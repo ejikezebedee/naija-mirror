@@ -10,6 +10,7 @@ vendor
 node_modules
 tests
 deploy
+!deploy/nginx/security.conf
 docs
 storage/logs/*
 storage/framework/cache/*
