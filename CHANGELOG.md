@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — 2026-11-30 (branch `feature/launch-readiness`, stacked on `feature/footer-pages`, not deployed)
+## Released 2026-11-30 19:25 UTC — `sha-567ab9db4f3c` (PRs #7 and #8)
+
+- Footer pages and launch readiness (entries below) released to staging, then production, with the release script (backup first, 3 migrations, smoke test). Rollback: `sha-127a560e5f89`.
+- Operations after the release (server, not in the image): contact-form alerts to `newsroom@` switched on and tested; 16 addresses deliver to `newsroom@`; public contact addresses set; reverse DNS set; permanent 301 from http and `www` to `https://thenaijamirror.com`; health watch emailing `newsroom@`; restore drill (46 tables, all row counts match). Details: `docs/infrastructure/README.md` §§ 9, 10, 10a.
+
+## Unreleased — 2026-11-30 (branch `ops/headers-monitoring-records`)
+
+- nginx: pages no longer send `X-Content-Type-Options` twice (`fastcgi_hide_header` drops the app's copy; nginx's remains on every response). Tested in a throwaway container; takes effect with the next image release.
+- Runbook and changelog updated for the 2026-11-30 release and the operations above.
+
+## 2026-11-30 — launch readiness (PR #8, released in `sha-567ab9db4f3c`)
 
 - **Brand**: official logo integrated (transparent light and dark variants, masthead, footer, newsroom), favicon set, web manifest, default share image, social images, email header; generator in `resources/brand/make_brand.py`.
 - **Front page**: live strip, lead, latest, "Most read this week" from real human views, featured, section blocks shown only when they have stories, no duplicates, configurable section order, `home-mid` ad slot, welcome panel when nothing is published. Cache key versioned (`home:v2`).
@@ -9,7 +19,7 @@
 - Larastan: trait and model types fixed; baseline 64 → 58 entries.
 - Report: `docs/LAUNCH-READINESS.md`.
 
-## Unreleased — 2026-11-30 (branch `feature/footer-pages`, not deployed)
+## 2026-11-30 — footer pages (PR #7, released in `sha-567ab9db4f3c`)
 
 ### Footer pages (spec: owner’s “Footer Pages and Public Information” handover)
 - **About, Editorial policy, Corrections policy, Privacy notice**: standard texts in `resources/content/pages/*.md`, installed by migration `2026_12_03_000100_footer_pages` into settings that are empty (production: all four were empty). Existing text is never replaced; rollback removes only unchanged standard text. Pages show "Last updated".
