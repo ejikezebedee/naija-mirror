@@ -1,8 +1,53 @@
 <?php
+
 namespace App\Providers;
-use Illuminate\Support\ServiceProvider;
+
+use App\Enums\Role;
+use App\Models\Category;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Support\Facades\View;
+use App\Services\ContentCache;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
-class AppServiceProvider extends ServiceProvider {
-    public function register(): void {}
-    public function boot(): void { Paginator::defaultView('partials.pagination'); }
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton(ContentCache::class);
+        $this->app->bind(\App\Services\Media\MalwareScanner::class, \App\Services\Media\ClamAvScanner::class);
+    }
+
+    public function boot(): void
+    {
+        Paginator::defaultView('partials.pagination');
+
+        // One Gate ability per permission in the role matrix (App\Enums\Role::PERMISSIONS).
+        foreach (array_keys(Role::PERMISSIONS) as $ability) {
+            Gate::define($ability, fn (User $user) => $user->canAccess($ability));
+        }
+
+        View::share('assetVersion', (string) config('site.asset_version'));
+
+        View::composer('layouts.public', function ($view) {
+            $cache = app(ContentCache::class);
+            $view->with('navCategories', $cache->remember('nav', fn () => Category::query()
+                ->whereNull('parent_id')->orderBy('position')->get()
+                ->map(fn (Category $c) => ['name' => $c->name, 'url' => $c->url()])->all(), 300, 3600));
+            $view->with('publisher', ['name' => Setting::get('publisher.legal_name')]);
+            $view->with('consentRequired', filled(config('services.ga4_measurement_id')));
+        });
+
+        RateLimiter::for('public-forms', fn (Request $request) => [
+            Limit::perMinute(5)->by('form:'.$request->ip()),
+            Limit::perDay(50)->by('form-day:'.$request->ip()),
+        ]);
+        RateLimiter::for('search', fn (Request $request) => Limit::perMinute(30)->by('search:'.$request->ip()));
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by('login:'.$request->ip()));
+    }
 }

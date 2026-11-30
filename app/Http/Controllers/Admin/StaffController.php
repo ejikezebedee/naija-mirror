@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Enums\Role;
+use App\Models\StaffInvitation;
+use App\Models\User;
+use App\Services\AuditLogger;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * Staff administration. Administrators manage non-owner staff; only owners can grant or
+ * change owner/administrator roles. The last active owner cannot be demoted or disabled.
+ */
+class StaffController
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    public function index(Request $request): View
+    {
+        Gate::authorize('staff.manage');
+
+        return view('admin.staff.index', [
+            'staff' => User::query()->orderByRaw("CASE WHEN role = 'reader' THEN 1 ELSE 0 END")->orderBy('name')->get(),
+            'invitations' => StaffInvitation::query()->with('inviter')->whereNull('accepted_at')->latest()->limit(50)->get(),
+            'assignable' => Role::assignableBy($request->user()->role),
+            'newLink' => $request->session()->pull('invitation_link'),
+        ]);
+    }
+
+    public function invite(Request $request): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $actor = $request->user();
+        $assignable = array_map(fn (Role $r) => $r->value, Role::assignableBy($actor->role));
+
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'role' => ['required', Rule::in(array_diff($assignable, [Role::Reader->value]))],
+        ]);
+        $email = mb_strtolower(trim($data['email']));
+
+        if (User::query()->where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => 'A staff account with this email already exists.']);
+        }
+
+        // Only one live invitation per address.
+        StaffInvitation::query()->where('email', $email)->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
+
+        $token = Str::random(64);
+        $invitation = StaffInvitation::create([
+            'email' => $email,
+            'role' => $data['role'],
+            'token_hash' => hash('sha256', $token),
+            'invited_by' => $actor->id,
+            'expires_at' => now()->addHours(config('newsroom.invitation_hours')),
+        ]);
+        $this->audit->record('staff.invited', $invitation, ['role' => $data['role']]);
+
+        // No email provider is active yet: the link is shown once for the inviter to deliver securely.
+        $request->session()->put('invitation_link', route('invitations.show', $token));
+
+        return back()->with('message', 'Invitation created. Copy the link below and send it to the new colleague through a trusted channel. It is shown only once.');
+    }
+
+    public function revokeInvitation(StaffInvitation $invitation): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $invitation->update(['revoked_at' => now()]);
+        $this->audit->record('staff.invitation_revoked', $invitation);
+
+        return back()->with('message', 'Invitation revoked.');
+    }
+
+    public function update(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $actor = $request->user();
+        $assignable = array_map(fn (Role $r) => $r->value, Role::assignableBy($actor->role));
+
+        $data = $request->validate([
+            'role' => ['required', Rule::in($assignable)],
+            'is_active' => ['required', 'boolean'],
+        ]);
+
+        // Administrators cannot modify owners or other administrators.
+        if (! in_array($user->role->value, $assignable, true)) {
+            abort(403, 'You cannot change this account.');
+        }
+        if ($user->is($actor) && ($data['role'] !== $actor->role->value || ! $data['is_active'])) {
+            throw ValidationException::withMessages(['role' => 'You cannot change your own role or disable your own account.']);
+        }
+        if ($user->role === Role::Owner && ($data['role'] !== Role::Owner->value || ! $data['is_active'])
+            && User::query()->where('role', Role::Owner->value)->where('is_active', true)->count() <= 1) {
+            throw ValidationException::withMessages(['role' => 'The last active owner cannot be demoted or disabled.']);
+        }
+
+        $before = ['role' => $user->role->value, 'active' => $user->is_active];
+        $changed = $before['role'] !== $data['role'] || $before['active'] !== (bool) $data['is_active'];
+        $user->forceFill([
+            'role' => $data['role'],
+            'is_active' => (bool) $data['is_active'],
+            // Any change of privilege ends that person's current sessions.
+            'session_epoch' => $changed ? $user->session_epoch + 1 : $user->session_epoch,
+        ])->save();
+
+        if ($changed) {
+            $this->audit->record($data['is_active'] ? 'staff.role_changed' : 'staff.deactivated', $user, [
+                'from' => $before['role'], 'to' => $data['role'], 'active' => (bool) $data['is_active'],
+            ]);
+        }
+
+        return back()->with('message', 'Access updated for '.$user->name.'.');
+    }
+
+    public function revokeSessions(User $user): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $user->forceFill(['session_epoch' => $user->session_epoch + 1])->save();
+        $this->audit->record('staff.sessions_revoked', $user, ['by' => 'administrator']);
+
+        return back()->with('message', $user->name.' has been signed out everywhere.');
+    }
+
+    public function resetMfa(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $assignable = array_map(fn (Role $r) => $r->value, Role::assignableBy($request->user()->role));
+        abort_unless(in_array($user->role->value, $assignable, true) && ! $user->is($request->user()), 403);
+
+        $user->forceFill([
+            'mfa_secret' => null, 'mfa_confirmed_at' => null, 'mfa_last_used_step' => null, 'mfa_recovery_codes' => null,
+            'session_epoch' => $user->session_epoch + 1,
+        ])->save();
+        $this->audit->record('mfa.reset', $user);
+
+        return back()->with('message', 'Two-step verification reset for '.$user->name.'. They must enrol again at next sign-in.');
+    }
+}

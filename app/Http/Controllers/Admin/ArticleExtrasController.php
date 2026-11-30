@@ -1,0 +1,164 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Enums\ArticleKind;
+use App\Enums\FactCheckRating;
+use App\Models\Article;
+use App\Models\ArticleSource;
+use App\Models\Correction;
+use App\Models\FactCheck;
+use App\Models\LiveUpdate;
+use App\Services\AuditLogger;
+use App\Services\ContentCache;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Corrections timeline, source records, fact-check verdicts and live updates attached to an article. */
+class ArticleExtrasController
+{
+    public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache) {}
+
+    /** Corrections are permanent and public; they cannot be edited or removed once posted. */
+    public function storeCorrection(Request $request, Article $article): RedirectResponse
+    {
+        Gate::authorize('manageCorrections', $article);
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(Correction::TYPES))],
+            'note' => ['required', 'string', 'max:3000'],
+        ]);
+
+        $correction = Correction::create($data + ['article_id' => $article->id, 'user_id' => $request->user()->id, 'published_at' => now()]);
+        // A correction is a content change for readers and search engines (dateModified).
+        Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
+        $this->audit->record('article.correction_added', $article, ['type' => $correction->type]);
+        $this->cache->bump();
+
+        return back()->with('message', Correction::TYPES[$data['type']].' published on the article.');
+    }
+
+    public function storeSource(Request $request, Article $article): RedirectResponse
+    {
+        Gate::authorize('manageSources', $article);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'url' => ['nullable', 'url:https,http', 'max:2048'],
+            'publisher' => ['nullable', 'string', 'max:160'],
+            'source_type' => ['required', Rule::in(array_keys(ArticleSource::TYPES))],
+            'accessed_on' => ['nullable', 'date', 'before_or_equal:today'],
+        ]);
+
+        $source = $article->sourceRecords()->create($data + ['position' => (int) $article->sourceRecords()->max('position') + 1]);
+        $this->audit->record('article.source_added', $article, ['source' => $source->id]);
+        $this->bumpIfPublic($article);
+
+        return back()->with('message', 'Source added.');
+    }
+
+    public function verifySource(Request $request, ArticleSource $source): RedirectResponse
+    {
+        Gate::authorize('articles.verify-sources');
+        $data = $request->validate(['verification_note' => ['required', 'string', 'max:2000']]);
+
+        $source->update(['verified_by' => $request->user()->id, 'verified_at' => now(), 'verification_note' => $data['verification_note']]);
+        $this->audit->record('article.source_verified', $source->article, ['source' => $source->id]);
+        $this->bumpIfPublic($source->article);
+
+        return back()->with('message', 'Source marked as verified.');
+    }
+
+    public function destroySource(ArticleSource $source): RedirectResponse
+    {
+        $article = $source->article;
+        Gate::authorize('update', $article);
+        if ($article->isVisible()) {
+            throw ValidationException::withMessages(['source' => 'Sources on a public article cannot be removed. Add a correction instead.']);
+        }
+        $source->delete();
+        $this->audit->record('article.source_removed', $article, ['source' => $source->id]);
+
+        return back()->with('message', 'Source removed.');
+    }
+
+    public function saveFactCheck(Request $request, Article $article): RedirectResponse
+    {
+        abort_unless($request->user()->can('update', $article) || $request->user()->canAccess('articles.fact-check'), 403);
+        abort_unless($article->kind === ArticleKind::FactCheck, 422, 'This article is not a fact check.');
+
+        $data = $request->validate([
+            'claim' => ['required', 'string', 'max:2000'],
+            'claimant' => ['required', 'string', 'max:160'],
+            'claim_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'claim_url' => ['nullable', 'url:https,http', 'max:2048'],
+            'rating' => ['required', Rule::enum(FactCheckRating::class)],
+            'rating_explanation' => ['required', 'string', 'max:3000'],
+        ]);
+
+        // Any change to the verdict invalidates an earlier sign-off.
+        $check = FactCheck::query()->updateOrCreate(['article_id' => $article->id], $data + ['checked_by' => null, 'checked_at' => null]);
+        $this->audit->record('article.fact_check_saved', $article, ['rating' => $check->rating->value]);
+
+        return back()->with('message', 'Fact-check verdict saved. It needs sign-off by a fact-checker or editor other than the author.');
+    }
+
+    public function signOffFactCheck(Request $request, Article $article): RedirectResponse
+    {
+        Gate::authorize('factCheck', $article);
+        $check = $article->factCheck;
+        abort_if($check === null, 422, 'There is no verdict to sign off.');
+
+        $check->update(['checked_by' => $request->user()->id, 'checked_at' => now()]);
+        $this->audit->record('article.fact_check_signed_off', $article, ['rating' => $check->rating->value]);
+
+        return back()->with('message', 'Verdict signed off.');
+    }
+
+    public function storeLiveUpdate(Request $request, Article $article): RedirectResponse
+    {
+        Gate::authorize('postLiveUpdate', $article);
+        abort_unless($article->kind === ArticleKind::Live, 422, 'This article is not live coverage.');
+        if ($article->live_ended_at !== null) {
+            throw ValidationException::withMessages(['body' => 'Live coverage has ended for this article.']);
+        }
+
+        $data = $request->validate([
+            'headline' => ['nullable', 'string', 'max:200'],
+            'body' => ['required', 'string', 'max:10000'],
+            'pinned' => ['nullable', 'boolean'],
+        ]);
+
+        $update = LiveUpdate::create([
+            'article_id' => $article->id,
+            'user_id' => $request->user()->id,
+            'headline' => $data['headline'] ?? null,
+            'body' => $data['body'],
+            'pinned' => (bool) ($data['pinned'] ?? false),
+            'posted_at' => now(),
+        ]);
+        Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
+        $this->audit->record('article.live_update', $article, ['update' => $update->id]);
+        $this->bumpIfPublic($article);
+
+        return back()->with('message', 'Live update posted.');
+    }
+
+    public function endLive(Article $article): RedirectResponse
+    {
+        Gate::authorize('postLiveUpdate', $article);
+        Article::query()->whereKey($article->id)->update(['live_ended_at' => now()]);
+        $this->audit->record('article.live_ended', $article);
+        $this->bumpIfPublic($article);
+
+        return back()->with('message', 'Live coverage marked as ended.');
+    }
+
+    private function bumpIfPublic(Article $article): void
+    {
+        if ($article->status->isPublicState()) {
+            $this->cache->bump();
+        }
+    }
+}

@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Services\Content;
+
+use App\Models\Article;
+use App\Models\Media;
+use App\Services\ContentCache;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
+use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
+use League\CommonMark\Extension\ExternalLink\ExternalLinkExtension;
+use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Node\Block\Paragraph;
+
+/**
+ * Converts the newsroom's structured text (a CommonMark subset) into safe HTML.
+ *
+ * Safety model:
+ *  - raw HTML in the source is escaped, never passed through (html_input = escape);
+ *  - javascript:, data: and other unsafe link schemes are removed (allow_unsafe_links = false);
+ *  - images may only reference approved library media ("media:123"); anything else is dropped;
+ *  - headings are clamped to h2–h4 because the page owns the single h1.
+ */
+class ContentRenderer
+{
+    public function __construct(private readonly ContentCache $cache) {}
+
+    public function renderArticle(Article $article): string
+    {
+        if ($article->body_format !== 'markdown') {
+            return collect($article->paragraphs())
+                ->map(fn (string $p) => '<p>'.e($p).'</p>')
+                ->implode("\n");
+        }
+
+        $key = 'article-html:'.$article->id.':'.$article->revision.':'.$this->cache->version();
+
+        return Cache::remember($key, now()->addHours(6), fn () => $this->render((string) $article->body));
+    }
+
+    public function render(string $markdown): string
+    {
+        $media = $this->resolveMedia($markdown);
+
+        $environment = new Environment([
+            'html_input' => 'escape',
+            'allow_unsafe_links' => false,
+            'max_nesting_level' => 12,
+            'max_delimiters_per_line' => 500,
+            'external_link' => [
+                'internal_hosts' => [parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost'],
+                'open_in_new_window' => false,
+                'nofollow' => '',
+                'noopener' => 'external',
+                'noreferrer' => 'external',
+            ],
+        ]);
+        $environment->addExtension(new CommonMarkCoreExtension);
+        $environment->addExtension(new ExternalLinkExtension);
+        $environment->addRenderer(Heading::class, new Renderers\ClampedHeadingRenderer, 10);
+        $environment->addRenderer(Image::class, new Renderers\MediaImageRenderer($media), 10);
+        $environment->addRenderer(Paragraph::class, new Renderers\FigureParagraphRenderer($media), 10);
+
+        return trim((new MarkdownConverter($environment))->convert($markdown)->getContent());
+    }
+
+    /** Plain text for search, word counts and meta descriptions. */
+    public function plainText(string $markdown): string
+    {
+        $text = preg_replace('/!\[[^\]]*\]\([^)]*\)/u', ' ', $markdown) ?? '';
+        $text = preg_replace('/\[([^\]]*)\]\([^)]*\)/u', '$1', $text) ?? '';
+        $text = preg_replace('/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/mu', '', $text) ?? '';
+        $text = str_replace(['**', '__', '`'], '', $text);
+
+        return trim(preg_replace('/[ \t]+/u', ' ', $text) ?? '');
+    }
+
+    /** @return list<int> media ids referenced as media:ID */
+    public static function referencedMediaIds(string $markdown): array
+    {
+        preg_match_all('/\(media:(\d+)/', $markdown, $matches);
+
+        return array_values(array_unique(array_map('intval', $matches[1])));
+    }
+
+    /** @return Collection<int, Media> approved media keyed by id */
+    private function resolveMedia(string $markdown): Collection
+    {
+        $ids = self::referencedMediaIds($markdown);
+
+        return $ids === [] ? collect() : Media::query()->whereIn('id', $ids)->where('status', Media::APPROVED)->get()->keyBy('id');
+    }
+}

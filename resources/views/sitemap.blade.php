@@ -1,2 +1,0 @@
-{!! '<?xml version="1.0" encoding="UTF-8"?>' !!}
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">@if(config('site.indexable'))<url><loc>{{ route('home') }}</loc></url>@foreach($categories as $category)<url><loc>{{ $category->url() }}</loc></url>@endforeach @foreach($articles as $article)<url><loc>{{ $article->url() }}</loc><lastmod>{{ ($article->content_updated_at??$article->publish_at)->toAtomString() }}</lastmod></url>@endforeach @endif</urlset>

@@ -1,3 +1,66 @@
 @extends('layouts.admin')
-@section('title','Analytics')
-@section('content')<div class="admin-heading"><div><div class="kicker">Insights / Audience</div><h1>Audience analytics</h1><p>Aggregate article requests, last 30 days. Includes repeat visits and bots; not unique visitors.</p></div></div><div class="editor-grid"><div class="panel"><h2>Top articles</h2><div class="table-scroll"><table><thead><tr><th>Article</th><th>Requests</th></tr></thead><tbody>@forelse($top as $row)<tr><td><a href="{{ route('admin.edit',$row->id) }}">{{ $row->title }}</a></td><td>{{ number_format($row->total) }}</td></tr>@empty<tr><td colspan="2">No activity recorded yet.</td></tr>@endforelse</tbody></table></div></div><div class="panel"><h2>Daily requests</h2><table><thead><tr><th>UTC date</th><th>Requests</th></tr></thead><tbody>@foreach($days as $row)<tr><td>{{ $row->day }}</td><td>{{ number_format($row->total) }}</td></tr>@endforeach</tbody></table></div></div><div class="panel"><h2>External data sources</h2><p>Search Console, GA4, advertising and revenue metrics: not connected. No fabricated statistics are shown.</p></div>@endsection
+@section('title', 'Audience analytics')
+@section('content')
+<div class="admin-heading">
+    <div><div class="kicker">Insights / Audience</div><h1>Audience analytics</h1><p>{{ $from->format('j M Y') }} to {{ $to->format('j M Y') }} (UTC dates). Each source is reported separately with its own definition. Nothing is estimated.</p></div>
+</div>
+<form class="filter panel" method="get">
+    <label>From<input type="date" name="from" value="{{ $from->toDateString() }}"></label>
+    <label>To<input type="date" name="to" value="{{ $to->toDateString() }}"></label>
+    <button>Apply</button>
+    <span class="muted">Quick: <a href="?from={{ now()->subDays(6)->toDateString() }}">7 days</a> · <a href="?from={{ now()->subDays(27)->toDateString() }}">28 days</a> · <a href="?from={{ now()->subDays(89)->toDateString() }}">90 days</a></span>
+</form>
+
+<section class="panel" aria-labelledby="internal-title">
+    <div class="admin-heading"><h2 id="internal-title">1 · First-party article requests</h2><a href="{{ route('admin.analytics.export', ['source' => 'internal', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a></div>
+    <p class="muted">Definition: server-side count of article page requests, updated live. Includes repeat visits. “Automated” is a user-agent heuristic that catches declared crawlers and tools but not bots disguised as browsers. No cookies or visitor identifiers are used.</p>
+    @if($internalDaily->isEmpty())
+        <p>No article requests recorded in this range.</p>
+    @else
+        <div class="editor-grid">
+            <div class="table-scroll"><table>
+                <caption>Top articles</caption>
+                <thead><tr><th scope="col">Article</th><th scope="col">Requests</th><th scope="col">Automated</th><th scope="col">Other</th></tr></thead>
+                <tbody>@foreach($internalTop as $row)<tr><td><a href="{{ route('admin.edit', $row->id) }}">{{ $row->title }}</a></td><td>{{ number_format($row->requests) }}</td><td>{{ number_format($row->automated) }}</td><td>{{ number_format($row->requests - $row->automated) }}</td></tr>@endforeach</tbody>
+            </table></div>
+            <div class="table-scroll"><table>
+                <caption>By day</caption>
+                <thead><tr><th scope="col">Date</th><th scope="col">Requests</th><th scope="col">Automated</th></tr></thead>
+                <tbody>@foreach($internalDaily as $row)<tr><td>{{ $row->day }}</td><td>{{ number_format($row->requests) }}</td><td>{{ number_format($row->automated) }}</td></tr>@endforeach</tbody>
+            </table></div>
+        </div>
+    @endif
+</section>
+
+<section class="panel" aria-labelledby="sc-title">
+    <div class="admin-heading"><h2 id="sc-title">2 · Google Search Console</h2>@if($scTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'search_console', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
+    <p class="muted">Definition: Google Search clicks and impressions for web results, by page; finalised data only, so the latest 2–3 days are not yet available. Average position is impression-weighted.
+        Source freshness: @if($searchConsole->last_synced_at) last imported {{ $searchConsole->last_synced_at->format('Y-m-d H:i') }} UTC, data through {{ $searchConsole->data_through?->format('Y-m-d') }}. @else never imported. @endif</p>
+    @if(! $googleConnected && ! $scTotals->row_count)
+        <p>Not connected. The owner can connect Search Console (read-only) on the Integrations page after approving the setup.</p>
+    @elseif(! $scTotals->row_count)
+        <p>No Search Console rows for this range.</p>
+    @else
+        <p class="metrics-inline"><span><strong>{{ number_format($scTotals->clicks) }}</strong> clicks</span><span><strong>{{ number_format($scTotals->impressions) }}</strong> impressions</span><span><strong>{{ $scTotals->impressions ? number_format(100 * $scTotals->clicks / $scTotals->impressions, 2) : '0.00' }}%</strong> CTR</span></p>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Page</th><th scope="col">Clicks</th><th scope="col">Impressions</th><th scope="col">CTR</th><th scope="col">Avg. position</th></tr></thead>
+            <tbody>@foreach($scTop as $row)<tr><td>{{ $row->page }}</td><td>{{ number_format($row->clicks) }}</td><td>{{ number_format($row->impressions) }}</td><td>{{ $row->impressions ? number_format(100 * $row->clicks / $row->impressions, 2) : '0.00' }}%</td><td>{{ $row->position !== null ? number_format($row->position, 1) : '—' }}</td></tr>@endforeach</tbody>
+        </table></div>
+    @endif
+</section>
+
+<section class="panel" aria-labelledby="ga-title">
+    <div class="admin-heading"><h2 id="ga-title">3 · Google Analytics 4</h2>@if($gaTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'ga4', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
+    <p class="muted">Definition: GA4 views, sessions and engaged sessions by page path, as reported by the GA4 Data API. GA4 only measures visitors who accepted analytics cookies, so it undercounts relative to first-party requests.
+        Source freshness: @if($ga4->last_synced_at) last imported {{ $ga4->last_synced_at->format('Y-m-d H:i') }} UTC, data through {{ $ga4->data_through?->format('Y-m-d') }}. @else never imported. @endif</p>
+    @if(! $gaTotals->row_count)
+        <p>{{ $googleConnected ? 'No GA4 rows for this range.' : 'Not connected.' }}</p>
+    @else
+        <p class="metrics-inline"><span><strong>{{ number_format($gaTotals->views) }}</strong> views</span><span><strong>{{ number_format($gaTotals->sessions) }}</strong> sessions</span><span><strong>{{ number_format($gaTotals->engaged) }}</strong> engaged sessions</span></p>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Page path</th><th scope="col">Views</th><th scope="col">Sessions</th></tr></thead>
+            <tbody>@foreach($gaTop as $row)<tr><td>{{ $row->page_path }}</td><td>{{ number_format($row->views) }}</td><td>{{ number_format($row->sessions) }}</td></tr>@endforeach</tbody>
+        </table></div>
+    @endif
+</section>
+@endsection

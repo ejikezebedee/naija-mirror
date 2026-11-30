@@ -1,0 +1,28 @@
+@extends('layouts.public')
+@section('title', 'Corrections | '.config('app.name'))
+@section('description', 'Corrections, clarifications and updates to The Naija Mirror’s journalism.')
+@section('canonical', $corrections->currentPage() > 1 ? $corrections->url($corrections->currentPage()) : route('corrections'))
+@section('content')
+<article class="article-page">
+    <h1>Corrections and clarifications</h1>
+    @if($policy)
+        <div class="article-body">{!! $policy !!}</div>
+    @else
+        <p class="standfirst">When we get something wrong we correct it openly and note the change on the article.</p>
+    @endif
+    <h2>Recent corrections</h2>
+    <ol class="timeline">
+        @forelse($corrections as $correction)
+            <li>
+                <strong>{{ $correction->label() }}</strong> ·
+                <time datetime="{{ $correction->published_at->toAtomString() }}">{{ $correction->published_at->setTimezone(config('site.display_timezone'))->format('j F Y') }}</time> ·
+                <a href="{{ $correction->article->url() }}">{{ $correction->article->title }}</a>
+                <p class="preserve">{{ $correction->note }}</p>
+            </li>
+        @empty
+            <li class="muted">No corrections have been published.</li>
+        @endforelse
+    </ol>
+    {{ $corrections->links() }}
+</article>
+@endsection

@@ -1,7 +1,17 @@
 <?php
+
 namespace App\Http\Middleware;
+
 use Closure;
 use Illuminate\Http\Request;
-class EditorialAccess {
- public function handle(Request $request,Closure $next){abort_unless($request->user()?->canEdit(),403);return $next($request);}
+use Symfony\Component\HttpFoundation\Response;
+
+class EditorialAccess
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        abort_unless($request->user()?->canAccess('newsroom.access'), 403);
+
+        return $next($request);
+    }
 }

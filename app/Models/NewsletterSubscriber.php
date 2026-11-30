@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class NewsletterSubscriber extends Model
+{
+    protected $fillable = ['email', 'status', 'confirm_token_hash', 'confirm_sent_at', 'confirmed_at', 'unsubscribed_at', 'consent_text', 'source'];
+
+    protected $hidden = ['confirm_token_hash'];
+
+    protected function casts(): array
+    {
+        return ['confirm_sent_at' => 'datetime', 'confirmed_at' => 'datetime', 'unsubscribed_at' => 'datetime'];
+    }
+
+    public static function hashEmail(string $email): string
+    {
+        return hash('sha256', mb_strtolower(trim($email)));
+    }
+}

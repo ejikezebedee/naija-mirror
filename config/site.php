@@ -1,2 +1,38 @@
 <?php
-return ['tagline'=>env('SITE_TAGLINE','Independent journalism. Informed perspectives.'),'indexable'=>(bool)env('SITE_INDEXABLE',false),'description'=>'Independent reporting and informed perspectives on Nigeria, Africa and the world.'];
+
+$appHost = parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST) ?: 'localhost';
+$hosts = array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_HOSTS', $appHost)))));
+
+return [
+    'tagline' => env('SITE_TAGLINE', 'Independent journalism. Informed perspectives.'),
+
+    // Indexing is deliberately off until the owner signs off a production launch.
+    'indexable' => (bool) env('SITE_INDEXABLE', false),
+
+    'description' => 'Independent reporting and informed perspectives on Nigeria, Africa and the world.',
+    'language' => env('SITE_LANGUAGE', 'en'),
+
+    // Exact host names, converted to anchored patterns for Symfony's trusted-host check.
+    'trusted_hosts' => array_map(fn (string $host) => '^'.preg_quote(strtolower($host), '/').'$', $hosts),
+
+    // Comma separated proxy IPs/CIDRs, or "*" only when the app is reachable exclusively through the proxy.
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    // Send HSTS only once HTTPS has been verified end to end in the target environment.
+    'hsts' => (bool) env('SITE_HSTS', false),
+    'hsts_max_age' => (int) env('SITE_HSTS_MAX_AGE', 31536000),
+
+    'per_page' => 15,
+
+    // Reader-facing dates are shown in West Africa Time; storage and the newsroom use UTC.
+    'display_timezone' => env('SITE_DISPLAY_TIMEZONE', 'Africa/Lagos'),
+    'display_timezone_label' => env('SITE_DISPLAY_TIMEZONE_LABEL', 'WAT'),
+
+    // Cache-busting suffix for /assets files. Set to the release id on deploy.
+    'asset_version' => env('ASSET_VERSION', '2026.12.1'),
+
+    // Sitemap shard size (Google's per-file limit is 50,000 URLs / 50MB uncompressed).
+    'sitemap_shard_size' => (int) env('SITEMAP_SHARD_SIZE', 10000),
+    'news_sitemap_limit' => 1000,
+    'news_sitemap_days' => 2,
+];

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "naija-mirror",
+      "runtimeExecutable": "C:\\Users\\ZebeDee\\Downloads\\Naija Mirror\\.toolchain\\serve.cmd",
+      "runtimeArgs": [],
+      "port": 8000
+    }
+  ]
+}

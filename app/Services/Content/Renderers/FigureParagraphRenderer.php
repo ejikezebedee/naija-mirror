@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Services\Content\Renderers;
+
+use App\Models\Media;
+use Illuminate\Support\Collection;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
+use League\CommonMark\Node\Block\Paragraph;
+use League\CommonMark\Node\Inline\Newline;
+use League\CommonMark\Node\Inline\Text;
+use League\CommonMark\Node\Node;
+use League\CommonMark\Renderer\Block\ParagraphRenderer;
+use League\CommonMark\Renderer\ChildNodeRendererInterface;
+use League\CommonMark\Renderer\NodeRendererInterface;
+use League\CommonMark\Util\HtmlElement;
+
+/**
+ * A paragraph containing only a library image becomes a <figure> with a caption
+ * (from the image title or the media record) and a visible credit line.
+ */
+final class FigureParagraphRenderer implements NodeRendererInterface
+{
+    /** @param Collection<int, Media> $media */
+    public function __construct(private readonly Collection $media) {}
+
+    public function render(Node $node, ChildNodeRendererInterface $childRenderer): string|HtmlElement|\Stringable|null
+    {
+        Paragraph::assertInstanceOf($node);
+
+        $image = $this->soleImage($node);
+        if ($image === null) {
+            return (new ParagraphRenderer)->render($node, $childRenderer);
+        }
+
+        $item = MediaImageRenderer::resolve($image, $this->media);
+        if ($item === null) {
+            return '';
+        }
+
+        $alt = trim(MediaImageRenderer::altText($image)) ?: (string) $item->alt;
+        $caption = trim((string) ($image->getTitle() ?: $item->caption));
+        $credit = trim((string) $item->credit);
+
+        $captionParts = [];
+        if ($caption !== '') {
+            $captionParts[] = e($caption);
+        }
+        if ($credit !== '') {
+            $captionParts[] = new HtmlElement('span', ['class' => 'credit'], e($credit));
+        }
+
+        $children = [MediaImageRenderer::picture($item, $alt)];
+        if ($captionParts !== []) {
+            $children[] = new HtmlElement('figcaption', [], implode(' ', array_map('strval', $captionParts)));
+        }
+
+        return new HtmlElement('figure', ['class' => 'body-figure'], $children);
+    }
+
+    private function soleImage(Paragraph $paragraph): ?Image
+    {
+        $image = null;
+        foreach ($paragraph->children() as $child) {
+            if ($child instanceof Image && $image === null) {
+                $image = $child;
+
+                continue;
+            }
+            if (($child instanceof Text && trim($child->getLiteral()) === '') || $child instanceof Newline) {
+                continue;
+            }
+
+            return null;
+        }
+
+        return $image;
+    }
+}

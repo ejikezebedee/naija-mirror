@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Politics;
+
+use App\Models\Election;
+use App\Models\ElectionResult;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+
+/** Result rows are verified one by one: a row is public only when it carries its own verification and source. */
+class ElectionResultController extends PoliticsController
+{
+    public function store(Request $request, int $id): RedirectResponse
+    {
+        Gate::authorize('politics.manage');
+        $election = Election::query()->findOrFail($id);
+
+        $result = $election->results()->make($this->validated($request));
+        $result->created_by = $request->user()->id;
+        $result->save();
+
+        $this->audit('politics.result.created', $election, ['result_id' => $result->id, 'status' => $result->result_status]);
+
+        return $this->toEdit('elections', $election, 'Result added. It stays hidden until a verifier checks it against its source.');
+    }
+
+    public function edit(ElectionResult $result): View
+    {
+        $this->authorizeView();
+
+        return view('admin.politics.result', ['result' => $result->load('election')]);
+    }
+
+    public function update(Request $request, ElectionResult $result): RedirectResponse
+    {
+        Gate::authorize('politics.manage');
+
+        $result->fill($this->validated($request));
+        $changed = array_keys($result->getDirty());
+
+        if ($changed !== []) {
+            $cleared = $result->verified_at !== null;
+            $result->verified_at = null;
+            $result->verified_by = null;
+            $result->save();
+            $this->audit('politics.result.updated', $result->election, ['result_id' => $result->id, 'fields' => implode(',', $changed), 'verification_cleared' => $cleared]);
+        }
+
+        return redirect()->route('admin.politics.entity.edit', ['elections', $result->election_id])
+            ->with('message', $changed === [] ? 'No changes.' : 'Result saved. It is hidden from readers until it is verified again.');
+    }
+
+    public function verify(Request $request, ElectionResult $result): RedirectResponse
+    {
+        Gate::authorize('politics.verify');
+
+        $result->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
+        $this->audit('politics.result.verified', $result->election, ['result_id' => $result->id]);
+
+        return redirect()->route('admin.politics.entity.edit', ['elections', $result->election_id])->with('message', 'Result marked as verified.');
+    }
+
+    private function validated(Request $request): array
+    {
+        $data = $request->validate([
+            'candidate_name' => ['required', 'string', 'max:200'],
+            'constituency' => ['nullable', 'string', 'max:160'],
+            'party_id' => ['nullable', 'exists:political_parties,id'],
+            'figure_id' => ['nullable', 'exists:political_figures,id'],
+            'votes' => ['nullable', 'integer', 'min:0'],
+            'vote_share' => ['nullable', 'numeric', 'between:0,100'],
+            'result_status' => ['required', Rule::in(array_keys(ElectionResult::STATUSES))],
+            'is_winner' => ['sometimes', 'boolean'],
+            'declared_at' => ['nullable', 'date'],
+            'source_name' => ['required', 'string', 'max:200'],
+            'source_url' => ['nullable', 'url:https,http', 'max:2048'],
+            'retrieved_at' => ['required', 'date', 'before_or_equal:today'],
+        ]);
+
+        $data['constituency'] ??= 'Overall';
+        $data['is_winner'] = (bool) ($data['is_winner'] ?? false);
+
+        return $data;
+    }
+}
