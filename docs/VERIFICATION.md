@@ -31,10 +31,13 @@ All results below were produced on 2026-11-30 on a Windows 11 developer machine 
 | Query counts (warm cache) | scratch script | home 0, politics 8, article 11, search 5, sitemap/feed 0 |
 | Independent review | read-only reviewer agent (NM-REV-1) + automated commit reviews | 4 medium + 6 low findings, all fixed except one noted in docs/SECURITY.md; regression tests in `tests/Feature/ReviewFindingsTest.php` |
 
+## GitHub Actions CI (first run, 2026-11-30)
+Run 46422438852 on branch `upgrade/production-foundation` (commit e1fdc9b): **all 5 jobs passed** — PHP 8.3 and 8.4 × SQLite and MariaDB 11.4 (tests, Larastan, composer audit, migration rollback round-trip, view/route/config caching) and Playwright + axe in Chromium. The run on `main` (the unmodified original archive) failed as expected: the original code lacks Mockery. Annotation: `actions/checkout@v4` / `setup-node@v4` target the deprecated Node 20 runtime; upgrade and pin by SHA before production.
+
 ## Simulations (not real integrations)
 - Google Search Console and GA4 ingestion: tested with `Http::fake` responses shaped like the documented APIs. **No real Google account was contacted.**
 - Mail: `Mail::fake` and the `log` transport. **No email was sent.**
 - ClamAV: only the "scanner not configured" branch was exercised.
 
 ## Not verified
-Concurrency of the politics row locks under real parallel requests (the locking is in place; PHPUnit runs requests sequentially). CI on GitHub; any deployed environment; TLS/HSTS; Redis cache/session/queue drivers; real Core Web Vitals; screen-reader testing; Google Rich Results test; backup restore drill.
+Concurrency of the politics row locks under real parallel requests (the locking is in place; PHPUnit runs requests sequentially). Any deployed environment; TLS/HSTS; Redis cache/session/queue drivers; real Core Web Vitals; screen-reader testing; Google Rich Results test; backup restore drill.
