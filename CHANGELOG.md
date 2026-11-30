@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2026-11-30 (branch `feature/launch-readiness`, stacked on `feature/footer-pages`, not deployed)
+
+- **Brand**: official logo integrated (transparent light and dark variants, masthead, footer, newsroom), favicon set, web manifest, default share image, social images, email header; generator in `resources/brand/make_brand.py`.
+- **Front page**: live strip, lead, latest, "Most read this week" from real human views, featured, section blocks shown only when they have stories, no duplicates, configurable section order, `home-mid` ad slot, welcome panel when nothing is published. Cache key versioned (`home:v2`).
+- **Sharing** links on articles (no third-party scripts). **Sponsored** content type with sponsor name, disclosure, nofollow links, `AdvertiserContentArticle`, excluded from the news sitemap; **affiliate links** disclosure; **ads.txt** from settings.
+- **Political database**: institutions and officeholder terms (current and historical) with the existing verification workflow; institution pages; offices on people's pages; search with filters.
+- Larastan: trait and model types fixed; baseline 64 → 58 entries.
+- Report: `docs/LAUNCH-READINESS.md`.
+
 ## Unreleased — 2026-11-30 (branch `feature/footer-pages`, not deployed)
 
 ### Footer pages (spec: owner’s “Footer Pages and Public Information” handover)

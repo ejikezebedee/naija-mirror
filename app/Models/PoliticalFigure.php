@@ -29,6 +29,12 @@ class PoliticalFigure extends Model
         return $this->hasMany(Legislation::class, 'sponsor_id');
     }
 
+    /** @return HasMany<PoliticalOffice, $this> */
+    public function offices(): HasMany
+    {
+        return $this->hasMany(PoliticalOffice::class, 'figure_id');
+    }
+
     public function url(): string
     {
         return route('politics.data.person', $this->slug);

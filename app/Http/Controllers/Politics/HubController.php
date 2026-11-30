@@ -6,6 +6,7 @@ use App\Models\Country;
 use App\Models\Election;
 use App\Models\Legislation;
 use App\Models\PoliticalFigure;
+use App\Models\PoliticalInstitution;
 use App\Models\PoliticalParty;
 use Illuminate\Contracts\View\View;
 
@@ -19,6 +20,7 @@ class HubController
         $sections = [
             'parties' => PoliticalParty::query()->live()->orderBy('name'),
             'people' => PoliticalFigure::query()->live()->orderBy('name'),
+            'institutions' => PoliticalInstitution::query()->live()->orderBy('name'),
             'legislation' => Legislation::query()->live()->orderByDesc('introduced_on')->orderBy('title'),
             'elections' => Election::query()->live()->orderByDesc('election_date')->orderBy('name'),
         ];

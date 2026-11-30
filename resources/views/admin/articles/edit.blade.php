@@ -106,6 +106,8 @@
                 <label>Content type<select name="kind">
                     @foreach(\App\Enums\ArticleKind::cases() as $k)<option value="{{ $k->value }}" @selected(old('kind', $article->kind?->value) === $k->value)>{{ $k->label() }}</option>@endforeach
                 </select></label>
+                <label>Sponsor (required for Sponsored content; shown to readers)<input name="sponsor" maxlength="120" value="{{ old('sponsor', $article->sponsor) }}"></label>
+                <label class="check"><input type="checkbox" name="affiliate_links" value="1" @checked(old('affiliate_links', $article->affiliate_links))> Contains affiliate links (adds a disclosure and marks outgoing links nofollow)</label>
                 <label>Workflow status<select name="status">
                     @foreach($statuses as $s)<option value="{{ $s->value }}" @selected(old('status', $article->status?->value) === $s->value)>{{ $s->label() }}</option>@endforeach
                 </select></label>

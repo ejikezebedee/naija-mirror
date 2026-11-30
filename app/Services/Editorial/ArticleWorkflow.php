@@ -29,7 +29,7 @@ class ArticleWorkflow
     public const INPUT_FIELDS = [
         'category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'status', 'publish_at',
         'embargo_until', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'featured', 'indexable',
-        'comments_enabled', 'video_url',
+        'comments_enabled', 'video_url', 'sponsor', 'affiliate_links',
     ];
 
     public function __construct(
@@ -400,6 +400,8 @@ class ArticleWorkflow
                 $input[$flag] = (bool) $input[$flag];
             }
         }
+        // Like every content field, a disclosure flag that is not submitted is cleared (false, never NULL).
+        $input['affiliate_links'] = (bool) ($input['affiliate_links'] ?? false);
 
         return $input;
     }

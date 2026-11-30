@@ -36,6 +36,12 @@ x-app: &app
     LOG_LEVEL: ${LOG_LEVEL:-warning}
     LOG_SECURITY_CHANNEL: security
     MAIL_MAILER: ${MAIL_MAILER:-log}
+    # SMTP submission to the self-hosted mail server (docs/infrastructure/README.md, "Email").
+    MAIL_HOST: ${MAIL_HOST:-}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_SCHEME: ${MAIL_SCHEME:-smtp}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
     MAIL_FROM_NAME: "The Naija Mirror"
     # Launch switches: stay false until the owner signs off (docs/DEPLOYMENT.md §10).

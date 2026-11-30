@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Mail\NewEnquiryAlert;
 use App\Models\Enquiry;
+use App\Models\Setting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 /**
  * Public contact form. The message is stored in the newsroom inbox before the reader is told it
- * arrived; nothing is emailed and the message text is never written to the application log.
+ * arrived. The optional newsroom alert carries only the category and reference, never the reader's
+ * details or message, and the message text is never written to the application log.
  */
 class EnquiryController
 {
@@ -45,6 +50,15 @@ class EnquiryController
             'status' => 'new',
             'fingerprint' => hash_hmac('sha256', $request->ip().'|'.now()->toDateString(), (string) config('app.key')),
         ]);
+
+        // Optional alert to the newsroom (queued; a mail problem never affects the reader's submission).
+        if ($to = Setting::get('notifications.enquiries_email')) {
+            try {
+                Mail::to($to)->queue(new NewEnquiryAlert($enquiry));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
 
         return redirect()->route('contact')->with('enquiry_sent', $enquiry->reference);
     }

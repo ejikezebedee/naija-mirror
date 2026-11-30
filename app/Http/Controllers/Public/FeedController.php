@@ -39,6 +39,15 @@ class FeedController
         return $this->xml('sitemaps.urlset', ['entries' => $entries]);
     }
 
+    /** ads.txt for advertising partners, entered in Publisher settings. 404 until there is one. */
+    public function adsTxt(): Response
+    {
+        $text = (string) \App\Models\Setting::get('commercial.ads_txt', '');
+        abort_if(trim($text) === '', 404);
+
+        return response(str_replace("\r\n", "\n", trim($text))."\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']);
+    }
+
     /** Google News sitemap: articles from the last 48 hours, at most 1,000. */
     public function newsSitemap(): Response
     {

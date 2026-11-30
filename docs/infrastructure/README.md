@@ -175,6 +175,20 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 - Records (proxy **off**, "DNS only", so Traefik on the server can obtain Let's Encrypt certificates): `@`, `www`, `staging` → A `145.223.117.153`, AAAA `2a02:4780:41:8328::1`.
 - Before Cloudflare proxying (orange cloud) is switched on later: set SSL/TLS mode to **Full (strict)** and restrict origin 80/443 as needed.
 
+## 10a. Email (self-hosted, since 2026-11-30)
+
+The owner chose to run mail on this server instead of an email provider. Details and commands: `/root/mailserver/README.md` on the server.
+
+- **docker-mailserver 16.0.1** in `/root/mailserver` (plain `docker compose`, not Coolify): Postfix, Dovecot IMAP, Rspamd (spam filter and DKIM signing), Fail2ban. Memory limit 1.5 GB, about 130 MB in use at idle.
+- `mail.thenaijamirror.com`, IPv4 only. Ports 25, 465, 587 and 993 are published by Docker; ufw lists them for reference.
+- TLS: Traefik obtains the certificate through a file route (`/data/coolify/proxy/dynamic/naija-mirror-mail.yaml`), and the mail server reads it from `acme.json`.
+- Mailboxes: `no-reply@` (used by the website) and `newsroom@` (owner). Aliases to `newsroom@`: postmaster, abuse, hostmaster, webmaster, dmarc, privacy, tips, corrections, editor, advertising.
+- DNS in Cloudflare: `A mail`, `MX 10 mail`, SPF `v=spf1 ip4:145.223.117.153 mx ~all`, DKIM `mail._domainkey`, DMARC `p=none` with reports to `dmarc@`. Tighten to `-all` and `p=quarantine` after a few weeks of clean DMARC reports.
+- Website: `MAIL_MAILER=smtp`, `MAIL_HOST=mail.thenaijamirror.com`, `MAIL_PORT=587`, `MAIL_USERNAME=no-reply@…`, `MAIL_PASSWORD` (Coolify only), `MAIL_FROM_ADDRESS=no-reply@…`. These are mapped in `deploy/docker-compose.yml` and take effect when the production service restarts.
+- Owner tasks: set the server's reverse DNS (PTR) to `mail.thenaijamirror.com` in hPanel; set the `newsroom@` password with `ssh -t kvm4 docker exec -it mailserver setup email update newsroom@thenaijamirror.com`.
+- Backups: included in the nightly `naija-mirror-backup` (`/data/coolify/backups/naija-mirror-mail`, 14 days, same server).
+- Deliverability: a new self-hosted server has no sending reputation. Send low volumes at first and watch the DMARC reports and spam placement.
+
 ## 11. Troubleshooting
 
 | Symptom | Check |

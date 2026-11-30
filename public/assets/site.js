@@ -110,3 +110,26 @@
   var target = document.getElementById('contact-errors') || document.getElementById('contact-result');
   if (target) target.focus();
 })();
+
+/* Article sharing: the device's own share sheet where available, and "copy link". */
+(function () {
+  document.querySelectorAll('[data-share]').forEach(function (button) {
+    if (!navigator.share) return;
+    button.hidden = false;
+    button.addEventListener('click', function () {
+      navigator.share({ title: button.getAttribute('data-share-title'), url: button.getAttribute('data-share-url') }).catch(function () { /* dismissed */ });
+    });
+  });
+  document.querySelectorAll('[data-copy-link]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var status = button.parentNode.querySelector('.share-status');
+      var url = button.getAttribute('data-copy-link');
+      var done = function (ok) { if (status) status.textContent = ok ? 'Link copied.' : 'Copy failed: ' + url; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(false); });
+      } else {
+        done(false);
+      }
+    });
+  });
+})();

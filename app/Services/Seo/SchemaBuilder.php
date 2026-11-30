@@ -28,6 +28,9 @@ class SchemaBuilder
         $logoId = Setting::get('publisher.logo_media_id');
         if ($logoId && ($logo = Media::query()->find($logoId)) && $logo->isPublic()) {
             $org['logo'] = ['@type' => 'ImageObject', 'url' => $logo->url(600), 'width' => min(600, $logo->width), 'height' => $logo->heightFor(min(600, $logo->width))];
+        } else {
+            // The official logo shipped with the site (public/brand, generated from resources/brand).
+            $org['logo'] = ['@type' => 'ImageObject', 'url' => asset('brand/logo.png'), 'width' => 960, 'height' => 276];
         }
         $sameAs = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) Setting::get('publisher.same_as', '')) ?: []), fn ($u) => filter_var($u, FILTER_VALIDATE_URL)));
         if ($sameAs !== []) {
@@ -62,6 +65,7 @@ class SchemaBuilder
             ArticleKind::Analysis => 'AnalysisNewsArticle',
             ArticleKind::Explainer => 'BackgroundNewsArticle',
             ArticleKind::Live => 'LiveBlogPosting',
+            ArticleKind::Sponsored => 'AdvertiserContentArticle',
         };
 
         $published = $article->first_published_at ?? $article->publish_at;

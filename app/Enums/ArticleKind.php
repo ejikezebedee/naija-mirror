@@ -14,6 +14,7 @@ enum ArticleKind: string
     case Explainer = 'explainer';
     case FactCheck = 'fact-check';
     case Live = 'live';
+    case Sponsored = 'sponsored';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum ArticleKind: string
             self::Explainer => 'Explainer',
             self::FactCheck => 'Fact check',
             self::Live => 'Live',
+            self::Sponsored => 'Sponsored',
         };
     }
 
@@ -36,6 +38,7 @@ enum ArticleKind: string
             self::Explainer => 'Explainer: background and context on a subject in the news.',
             self::FactCheck => 'Fact check: an assessment of a specific public claim against the available evidence.',
             self::Live => 'Live coverage: timestamped updates on a developing story. Details may change as events unfold.',
+            self::Sponsored => 'Sponsored: paid content published for a sponsor. It is not independent journalism by The Naija Mirror and is kept separate from our editorial decisions.',
         };
     }
 

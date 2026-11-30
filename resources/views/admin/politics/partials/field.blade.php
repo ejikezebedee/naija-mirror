@@ -7,7 +7,7 @@
 @endphp
 <div class="{{ $wide ? 'pol-wide' : '' }}">
     <label>{{ $field['label'] }}
-        @if(in_array($field['kind'], ['select', 'country', 'party', 'figure'], true))
+        @if(in_array($field['kind'], ['select', 'country', 'party', 'figure', 'institution'], true))
             <select name="{{ $name }}" @if($errors->has($name)) aria-invalid="true" @endif>
                 @if($field['kind'] !== 'select')<option value="">{{ ($field['optional'] ?? false) ? 'None' : 'Choose…' }}</option>@endif
                 @foreach(\App\Http\Controllers\Admin\Politics\Entities::options($field) as $key => $label)

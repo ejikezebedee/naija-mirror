@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\ContentCache;
+use App\Services\HomePage;
 use App\Services\Seo\SchemaBuilder;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,21 +23,13 @@ class SectionController
 
     public function home(SchemaBuilder $schema): View
     {
-        $data = $this->cache->remember('home', function () {
-            $featured = $this->articles()->where('featured', true)->first() ?? $this->articles()->first();
-            $latest = $this->articles()->when($featured, fn ($q) => $q->whereKeyNot($featured->id))->limit(12)->get();
-            $politics = Category::query()->where('slug', 'politics')->first();
-            $politicsLatest = $politics
-                ? $this->articles()->whereIn('category_id', $politics->children()->pluck('id')->push($politics->id))
-                    ->when($featured, fn ($q) => $q->whereKeyNot($featured->id))->limit(4)->get()
-                : collect();
-
-            return compact('featured', 'latest', 'politicsLatest');
-        });
+        // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
+        $data = $this->cache->remember('home:v2', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
             'placement' => $this->placement('home-leaderboard'),
+            'midPlacement' => $this->placement('home-mid'),
         ]);
     }
 

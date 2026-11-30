@@ -20,6 +20,7 @@ trait PoliticalRecord
         return $this->morphMany(DataSource::class, 'sourceable')->orderByDesc('retrieved_on')->orderBy('id');
     }
 
+    /** @return MorphToMany<Article, $this> */
     public function articles(): MorphToMany
     {
         return $this->morphToMany(Article::class, 'politicable', 'article_politics');

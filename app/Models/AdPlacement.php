@@ -13,6 +13,7 @@ class AdPlacement extends Model
 {
     public const KEYS = [
         'home-leaderboard' => 'Homepage, below the lead story',
+        'home-mid' => 'Homepage, between section blocks',
         'article-inline' => 'Article page, after the body',
         'listing-inline' => 'Section listings, after the stories',
     ];

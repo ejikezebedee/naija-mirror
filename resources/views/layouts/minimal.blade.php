@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>@yield('title') | The Naija Mirror</title>
+@include('partials.brand-head')
 <link rel="stylesheet" href="{{ asset('assets/site.css') }}">
 <script src="{{ asset('assets/theme-init.js') }}"></script>
 <script src="{{ asset('assets/theme.js') }}" defer></script>
