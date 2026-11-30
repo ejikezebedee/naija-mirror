@@ -33,6 +33,8 @@ class ResponseHeaders
             "img-src 'self' data:",
             "font-src 'self'",
             "connect-src 'self'",
+            // Only the privacy-enhanced YouTube player, inserted after the reader presses Play (App\Support\YouTube).
+            "frame-src https://www.youtube-nocookie.com",
             "object-src 'none'",
             "frame-ancestors 'none'",
             "base-uri 'self'",

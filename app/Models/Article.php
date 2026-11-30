@@ -41,10 +41,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url'];
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
-    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id'];
+    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url'];
 
     public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
 
@@ -52,7 +52,7 @@ class Article extends Model
         'category_id', 'user_id', 'title', 'slug', 'excerpt', 'body', 'body_format', 'sources', 'correction', 'kind',
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
-        'word_count', 'comments_enabled', 'lead_media_id',
+        'word_count', 'comments_enabled', 'lead_media_id', 'video_url',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -224,6 +224,12 @@ class Article extends Model
         }
 
         return in_array($this->illustration, self::ILLUSTRATIONS, true) ? asset('assets/'.$this->illustration.'.svg') : null;
+    }
+
+    /** Featured YouTube video id, when one is set (always re-validated from the stored URL). */
+    public function videoId(): ?string
+    {
+        return \App\Support\YouTube::id($this->video_url);
     }
 
     public function imageAlt(): string

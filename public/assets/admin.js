@@ -65,6 +65,17 @@
       var url = window.prompt('Link address (https://…)');
       if (url && /^(https?:\/\/|\/|mailto:)/i.test(url)) wrap('[', '](' + url.replace(/\)/g, '%29') + ')', 'link text');
     },
+    video: function () {
+      var url = window.prompt('YouTube link (youtube.com/watch?v=…, youtu.be/…, or a Shorts link)');
+      if (!url) return;
+      url = url.trim();
+      if (!/^(https?:\/\/)?((www|m|music)\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(url)) {
+        window.alert('Only YouTube links can be embedded.');
+        return;
+      }
+      // A link on a line of its own becomes a click-to-load video when published.
+      wrap('\n\n' + url + '\n\n', '', '');
+    },
     image: function () {
       if (!picker || typeof picker.showModal !== 'function') return;
       picker.showModal();

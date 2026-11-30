@@ -29,7 +29,7 @@ class ArticleWorkflow
     public const INPUT_FIELDS = [
         'category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'status', 'publish_at',
         'embargo_until', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'featured', 'indexable',
-        'comments_enabled',
+        'comments_enabled', 'video_url',
     ];
 
     public function __construct(

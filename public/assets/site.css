@@ -88,3 +88,23 @@ caption{text-align:left;font:700 16px var(--serif);padding:4px 0 8px}
 @media(max-width:1000px){.story-grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.story-grid.four{grid-template-columns:1fr}.snapshot{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Click-to-load video (App\Support\YouTube). A 16:9 frame; nothing loads from YouTube before Play. */
+.video-embed{position:relative;margin:24px 0;background:var(--nav);color:var(--navink);aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line)}
+.video-embed:not(.is-ready){aspect-ratio:auto;padding:14px 16px;background:var(--soft);color:var(--ink)}
+.video-embed:not(.is-ready) figcaption a{font-weight:bold;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.video-poster,.video-poster picture,.video-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.video-poster::after{content:"";position:absolute;inset:0;background:#0009}
+.video-play{position:absolute;inset:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;color:#fff;cursor:pointer;font:inherit;padding:16px}
+.video-play:hover{filter:none;background:#0000001a}
+.video-play:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+.video-play-icon{width:68px;height:48px;border-radius:12px;background:var(--accent);position:relative;box-shadow:0 4px 18px #0006}
+.video-play-icon::after{content:"";position:absolute;left:27px;top:14px;border-style:solid;border-width:10px 0 10px 17px;border-color:transparent transparent transparent #fff}
+.video-play-text{font:700 18px var(--serif);text-shadow:0 1px 4px #000}
+.video-play-note{font-size:11px;letter-spacing:.4px;opacity:.9;text-shadow:0 1px 3px #000}
+.video-embed.is-ready figcaption{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:11px;text-align:right;background:linear-gradient(transparent,#000a)}
+.video-embed.is-ready figcaption a{color:#fff}
+.video-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.cover-preview{margin:0 0 12px}.cover-preview img{max-width:100%;height:auto;border:1px solid var(--line)}
+.cover-preview figcaption{font-size:12px;color:var(--muted);margin-top:4px}
+.cover-upload{border-top:1px solid var(--line);padding-top:10px}.cover-upload summary{cursor:pointer;font-weight:bold;font-size:13px;margin-bottom:10px}

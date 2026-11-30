@@ -12,6 +12,9 @@ use App\Models\Tag;
 use App\Services\AuditLogger;
 use App\Services\Content\ContentRenderer;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Services\Media\MediaIngestor;
+use App\Services\Media\MediaPublisher;
+use App\Support\YouTube;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +32,8 @@ class ArticleController
         private readonly ArticleWorkflow $workflow,
         private readonly ContentRenderer $renderer,
         private readonly AuditLogger $audit,
+        private readonly MediaIngestor $ingestor,
+        private readonly MediaPublisher $publisher,
     ) {}
 
     public function index(Request $request): View
@@ -207,7 +212,7 @@ class ArticleController
     private function editor(Request $request, Article $article): View
     {
         $user = $request->user();
-        $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'liveUpdates.author', 'author']);
+        $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'liveUpdates.author', 'author', 'leadMedia']);
 
         $statuses = $user->canAccess('articles.edit-any')
             ? ArticleStatus::cases()
@@ -221,7 +226,8 @@ class ArticleController
             'canApprove' => $article->exists && $user->can('approve', $article),
             'canPublish' => $user->canAccess('articles.publish'),
             'approval' => $article->exists ? $this->workflow->validApprovalFor($article, $article->currentContentHash()) : null,
-            'leadMedia' => Media::query()->where('status', Media::APPROVED)->latest()->limit(60)->get(),
+            'leadMedia' => Media::query()->where('status', Media::APPROVED)->latest()->limit(60)->get()
+                ->when($article->leadMedia && ! $article->leadMedia->isPublic(), fn ($list) => $list->prepend($article->leadMedia)),
             'tagList' => $article->exists ? $article->tags->pluck('name')->implode(', ') : '',
         ]);
     }
@@ -257,7 +263,22 @@ class ArticleController
             'seo_title' => ['nullable', 'string', 'max:70'],
             'seo_description' => ['nullable', 'string', 'max:170'],
             'illustration' => ['nullable', Rule::in(Article::ILLUSTRATIONS)],
-            'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->where('status', Media::APPROVED)],
+            // A cover may still be awaiting approval while the article is a draft (checked again before publication).
+            // Unapproved covers: only the uploader's own, unless the user may approve media.
+            'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->where(function ($q) use ($request) {
+                $q->where('status', Media::APPROVED)->orWhere(function ($staged) use ($request) {
+                    $staged->where('status', Media::STAGING);
+                    if (! $request->user()->canAccess('media.approve')) {
+                        $staged->where('uploaded_by', $request->user()->id);
+                    }
+                });
+            })],
+            'video_url' => ['nullable', 'string', 'max:255'],
+            'cover_file' => ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
+            'cover_alt' => ['nullable', 'required_with:cover_file', 'string', 'max:300'],
+            'cover_caption' => ['nullable', 'string', 'max:500'],
+            'cover_credit' => ['nullable', 'required_with:cover_file', 'string', 'max:200'],
+            'cover_license' => ['nullable', 'required_with:cover_file', 'string', 'max:200'],
             'tags' => ['nullable', 'string', 'max:500'],
             'version' => [$article ? 'required' : 'nullable', 'integer', 'min:1'],
         ]);
@@ -276,8 +297,40 @@ class ArticleController
             $data['comments_enabled'] = $article !== null && $article->comments_enabled;
         }
 
+        // Featured video: only genuine YouTube links, stored in one canonical form.
+        if (filled($data['video_url'] ?? null)) {
+            $videoId = YouTube::id($data['video_url']);
+            if ($videoId === null) {
+                throw ValidationException::withMessages(['video_url' => 'Enter a YouTube video link (youtube.com/watch?v=…, youtu.be/…, or a Shorts link).']);
+            }
+            $data['video_url'] = YouTube::canonical($videoId);
+        } else {
+            $data['video_url'] = null;
+        }
+
+        // Cover image uploaded from the editor: same pipeline as the media library (MIME sniffing, pixel
+        // limit, malware scan, metadata stripped, derivatives). Editors' covers are approved at once when
+        // they pass every check; authors' covers wait for an editor in the media library.
+        if ($request->hasFile('cover_file')) {
+            abort_unless($request->user()->canAccess('media.upload'), 403);
+            $media = $this->ingestor->ingest($request->file('cover_file'), $request->user(), [
+                'alt' => $data['cover_alt'], 'caption' => $data['cover_caption'] ?? null,
+                'credit' => $data['cover_credit'], 'license' => $data['cover_license'],
+            ]);
+            if ($request->user()->canAccess('media.approve') && $media->canBeApproved()) {
+                $this->publisher->approve($media, $request->user());
+            }
+            $data['lead_media_id'] = $media->id;
+        }
+
+        $public = in_array($data['status'], ['published', 'scheduled'], true);
+        if ($public && filled($data['lead_media_id'] ?? null)
+            && ! Media::query()->whereKey($data['lead_media_id'])->where('status', Media::APPROVED)->exists()) {
+            throw ValidationException::withMessages(['lead_media_id' => 'The cover image has not been approved yet. An editor can approve it in the media library, or save as draft/review for now.']);
+        }
+
         // Public articles may only reference approved library images.
-        if (in_array($data['status'], ['published', 'scheduled'], true) && $data['body_format'] === 'markdown') {
+        if ($public && $data['body_format'] === 'markdown') {
             $ids = ContentRenderer::referencedMediaIds($data['body']);
             $approved = Media::query()->whereIn('id', $ids)->where('status', Media::APPROVED)->pluck('id')->all();
             $missing = array_diff($ids, $approved);
@@ -286,7 +339,7 @@ class ArticleController
             }
         }
 
-        unset($data['tags'], $data['version']);
+        unset($data['tags'], $data['version'], $data['cover_file'], $data['cover_alt'], $data['cover_caption'], $data['cover_credit'], $data['cover_license']);
 
         return $data;
     }

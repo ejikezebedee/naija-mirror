@@ -3,6 +3,8 @@
 namespace App\Services\Content\Renderers;
 
 use App\Models\Media;
+use App\Support\YouTube;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use Illuminate\Support\Collection;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
 use League\CommonMark\Node\Block\Paragraph;
@@ -26,6 +28,12 @@ final class FigureParagraphRenderer implements NodeRendererInterface
     public function render(Node $node, ChildNodeRendererInterface $childRenderer): string|HtmlElement|\Stringable|null
     {
         Paragraph::assertInstanceOf($node);
+        assert($node instanceof Paragraph);
+
+        $videoId = $this->soleYouTubeLink($node);
+        if ($videoId !== null) {
+            return (string) YouTube::placeholder($videoId, 'Video');
+        }
 
         $image = $this->soleImage($node);
         if ($image === null) {
@@ -55,6 +63,24 @@ final class FigureParagraphRenderer implements NodeRendererInterface
         }
 
         return new HtmlElement('figure', ['class' => 'body-figure'], $children);
+    }
+
+    /** A paragraph consisting only of a YouTube URL (as plain text or as a link) → the video id. */
+    private function soleYouTubeLink(Paragraph $paragraph): ?string
+    {
+        $text = '';
+        foreach ($paragraph->children() as $child) {
+            if ($child instanceof Link) {
+                $text .= $child->getUrl();
+            } elseif ($child instanceof Text) {
+                $text .= $child->getLiteral();
+            } elseif (! $child instanceof Newline) {
+                return null;
+            }
+        }
+        $text = trim($text);
+
+        return preg_match('#^https?://\S+$#i', $text) ? YouTube::id($text) : null;
     }
 
     private function soleImage(Paragraph $paragraph): ?Image
