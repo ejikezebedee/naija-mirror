@@ -14,13 +14,13 @@ All results below were produced on 2026-11-30 on a Windows 11 developer machine 
 | `migrate --seed` (SQLite) | OK |
 | Browser crawl | All public/admin pages responded; defects: 404s without security headers, empty 200 for out-of-range pages |
 
-## Final state — PHPUnit/migrations re-run on commit e28d95d (clean tree); Larastan, audit and E2E on c413a6b, 2026-11-30
+## Final state — PHPUnit/migrations re-run on commit 20be0bf (clean tree); Larastan, audit and E2E on c413a6b, 2026-11-30
 (Later commits change documentation only.)
 
 | Check | Command | Result |
 |---|---|---|
-| Unit/feature tests, SQLite | `vendor/bin/phpunit` | 112 tests, 580 assertions: 111 passed, 1 skipped (MySQL-only FULLTEXT test) |
-| Unit/feature tests, MariaDB 13.0.2 | `vendor/bin/phpunit -c phpunit.mariadb.xml` | 112 passed, 582 assertions |
+| Unit/feature tests, SQLite | `vendor/bin/phpunit` | 112 tests, 581 assertions: 111 passed, 1 skipped (MySQL-only FULLTEXT test) |
+| Unit/feature tests, MariaDB 13.0.2 | `vendor/bin/phpunit -c phpunit.mariadb.xml` | 112 passed, 583 assertions |
 | Static analysis | `vendor/bin/phpstan analyse` (Larastan level 5) | No errors beyond baseline (78 typing entries) |
 | Dependencies | `composer audit` / `composer validate --strict` | No advisories / valid |
 | Migrations round-trip | `migrate:fresh --seed` → `migrate:rollback --step=9` → `migrate` | OK on SQLite and MariaDB 13.0.2 |
@@ -37,4 +37,4 @@ All results below were produced on 2026-11-30 on a Windows 11 developer machine 
 - ClamAV: only the "scanner not configured" branch was exercised.
 
 ## Not verified
-CI on GitHub; any deployed environment; TLS/HSTS; Redis cache/session/queue drivers; real Core Web Vitals; screen-reader testing; Google Rich Results test; backup restore drill.
+Concurrency of the politics row locks under real parallel requests (the locking is in place; PHPUnit runs requests sequentially). CI on GitHub; any deployed environment; TLS/HSTS; Redis cache/session/queue drivers; real Core Web Vitals; screen-reader testing; Google Rich Results test; backup restore drill.
