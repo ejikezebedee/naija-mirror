@@ -138,7 +138,13 @@ Not yet done for this site: GHCR pull access on the server, the Coolify resource
 
 | Site | Coolify project | Domains | State |
 |---|---|---|---|
-| The Naija Mirror | — (to create) | — | image + stack verified on server; not deployed |
+| The Naija Mirror | — (to create) | `thenaijamirror.com`, `www.`, `staging.` | image + stack verified on server; not deployed |
+
+### DNS (2026-11-30)
+- Domain `thenaijamirror.com` registered at **GoDaddy** (registrar only; only the nameservers are changed there). No email on the domain. DNSSEC off (no DS record).
+- DNS hosted at **Cloudflare** (owner's account, Free plan). Assigned nameservers: `bill.ns.cloudflare.com`, `bristol.ns.cloudflare.com` — to be set at GoDaddy (Nameserver ändern → eigene Nameserver). Zone status stays *pending* until then.
+- Records (proxy **off**, "DNS only", so Traefik on the server can obtain Let's Encrypt certificates): `@`, `www`, `staging` → A `145.223.117.153`, AAAA `2a02:4780:41:8328::1`.
+- Before Cloudflare proxying (orange cloud) is switched on later: set SSL/TLS mode to **Full (strict)** and restrict origin 80/443 as needed.
 
 ## 11. Troubleshooting
 
