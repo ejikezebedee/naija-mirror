@@ -36,7 +36,8 @@ class DirectoryController
             'q' => ['nullable', 'string', 'max:100'],
             'type' => ['nullable', Rule::in(array_keys(self::TYPES))],
             'country' => ['nullable', 'string', 'max:140', 'exists:countries,slug'],
-            'party' => ['nullable', 'string', 'max:220', 'exists:political_parties,slug'],
+            // Only live parties count: a draft party's slug must not be confirmed by the filter's answer.
+            'party' => ['nullable', 'string', 'max:220', Rule::exists('political_parties', 'slug')->where(fn ($q) => $q->where('status', 'published')->whereNotNull('verified_at'))],
             'branch' => ['nullable', Rule::in(array_keys(PoliticalInstitution::BRANCHES))],
             'year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'status' => ['nullable', Rule::in(['current', 'former'])],

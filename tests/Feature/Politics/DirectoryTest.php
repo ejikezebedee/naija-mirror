@@ -85,6 +85,11 @@ class DirectoryTest extends PoliticsTestCase
             ->assertSee('Test Supreme Court')->assertDontSee('Test Electoral Commission');
         $this->get('/politics/data/search?q=%25')->assertOk()->assertSee('No verified records match');
         $this->get('/politics/data/search?type=bogus')->assertStatus(422)->assertSee('were not recognised');
+
+        // A draft party answers exactly like a party that does not exist.
+        $draft = $this->party(['name' => 'Test Party Draft']);
+        $this->get('/politics/data/search?party='.$draft->slug)->assertStatus(422);
+        $this->get('/politics/data/search?party=no-such-party')->assertStatus(422);
         $this->get('/politics/data')->assertOk()->assertSee('Search people, parties, institutions');
     }
 
