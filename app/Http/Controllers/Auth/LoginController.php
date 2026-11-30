@@ -91,8 +91,11 @@ class LoginController
             'recovery_code' => ['nullable', 'string', 'max:20'],
         ]);
 
+        // Two limiters: per user+IP (5 per 15 min) stops a single source quickly; per account (20 per hour)
+        // stops someone who holds the password from guessing codes by rotating IP addresses.
         $throttleKey = 'mfa:'.$user->id.'|'.$request->ip();
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+        $accountKey = 'mfa-account:'.$user->id;
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($accountKey, 20)) {
             $request->session()->forget(self::PENDING_KEY);
             $this->audit->record('auth.locked', $user, ['stage' => 'mfa']);
 
@@ -109,12 +112,14 @@ class LoginController
 
         if ($method === null) {
             RateLimiter::hit($throttleKey, 900);
+            RateLimiter::hit($accountKey, 3600);
             $this->audit->record('auth.mfa_failed', $user, [], $user);
 
             throw ValidationException::withMessages(['code' => 'That code is not valid. Check the time on your device and try again.']);
         }
 
         RateLimiter::clear($throttleKey);
+        RateLimiter::clear($accountKey);
         $request->session()->forget(self::PENDING_KEY);
 
         return $this->complete($request, $user, $method);

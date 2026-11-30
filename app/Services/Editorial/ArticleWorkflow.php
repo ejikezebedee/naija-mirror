@@ -241,7 +241,7 @@ class ArticleWorkflow
             ->when($before, fn ($q) => $q->where('created_at', '<=', $before->created_at))
             ->orderBy('id')->get(['user_id', 'snapshot', 'created_at']);
         foreach ($revisions as $revision) {
-            $hash = Article::fieldsHash($revision->snapshot ?? []);
+            $hash = $revision->snapshot['_content_hash'] ?? Article::fieldsHash($revision->snapshot ?? []);
             if ($hash !== $previousHash && ($since === null || $revision->created_at->gte($since))) {
                 $contributors[] = (int) $revision->user_id;
             }
@@ -368,12 +368,17 @@ class ArticleWorkflow
         return $article->fresh();
     }
 
-    private function snapshot(?User $actor, Article $article, string $event): void
+    /**
+     * Record a revision snapshot. Also used for changes made outside update() (sources, live
+     * updates) so that every contributor to the approved content is known. The full content hash
+     * (fields + tags + sources + live updates) is stored with the snapshot for contributor detection.
+     */
+    public function snapshot(?User $actor, Article $article, string $event): void
     {
         ArticleRevision::create([
             'article_id' => $article->id,
             'user_id' => $actor?->id ?? $article->user_id,
-            'snapshot' => $article->getAttributes(),
+            'snapshot' => $article->getAttributes() + ['_content_hash' => $article->currentContentHash()],
             'revision' => $article->revision,
             'event' => $event,
         ]);

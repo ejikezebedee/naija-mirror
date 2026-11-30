@@ -172,8 +172,13 @@ class Article extends Model
             ? ArticleSource::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'title', 'url', 'publisher', 'source_type'])
                 ->map(fn ($s) => [$s->id, $s->title, $s->url, $s->publisher, $s->source_type])->all()
             : [];
+        // Live updates written before publication go live with the article, so they are part of what is approved.
+        $updates = $this->exists
+            ? LiveUpdate::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'headline', 'body', 'pinned'])
+                ->map(fn ($u) => [$u->id, $u->headline, $u->body, (bool) $u->pinned])->all()
+            : [];
 
-        return hash('sha256', $fields.'|'.implode(',', array_unique($tagIds)).'|'.json_encode($sources, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return hash('sha256', $fields.'|'.implode(',', array_unique($tagIds)).'|'.json_encode([$sources, $updates], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     /** Hash of the content columns only (also used to detect which revisions changed content). */

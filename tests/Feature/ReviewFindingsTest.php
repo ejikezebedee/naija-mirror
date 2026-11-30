@@ -112,6 +112,39 @@ class ReviewFindingsTest extends TestCase
         $this->assertNotNull($workflow->validApprovalFor($a->fresh(), $a->fresh()->currentContentHash()));
     }
 
+    public function test_editor_who_only_added_a_source_cannot_approve(): void
+    {
+        $author = $this->staff(Role::Author);
+        $editorB = $this->staff(Role::Editor);
+        $a = $this->article($author, null, ['status' => 'review']);
+        $this->signIn($editorB)->post('/admin/articles/'.$a->id.'/sources', ['title' => 'Added by B', 'source_type' => 'document'])->assertRedirect();
+        $this->post('/admin/articles/'.$a->id.'/review', ['decision' => 'approved', 'version' => $a->fresh()->revision])->assertSessionHasErrors('decision');
+    }
+
+    public function test_live_updates_written_before_publication_are_covered_by_approval(): void
+    {
+        $author = $this->staff(Role::Author);
+        $editor = $this->staff(Role::Editor);
+        $a = $this->article($author, null, ['status' => 'review', 'kind' => 'live']);
+        $this->signIn($editor)->post('/admin/articles/'.$a->id.'/review', ['decision' => 'approved', 'version' => $a->revision])->assertSessionHasNoErrors();
+        $this->signIn($author)->post('/admin/articles/'.$a->id.'/live', ['body' => 'Written after approval'])->assertRedirect();
+        $a = $a->fresh();
+        $this->signIn($editor)->put('/admin/articles/'.$a->id, $this->form($a, ['status' => 'published']))->assertSessionHasErrors('status');
+    }
+
+    public function test_mfa_guessing_is_limited_per_account_across_ip_addresses(): void
+    {
+        $user = $this->staff(Role::Editor);
+        for ($i = 0; $i < 20; $i++) {
+            $ip = '198.51.100.'.($i + 1);
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])->post('/login', ['email' => $user->email, 'password' => 'a-long-test-password']);
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])->post('/login/verify', ['code' => '000000']);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.99'])->post('/login', ['email' => $user->email, 'password' => 'a-long-test-password']);
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.99'])->post('/login/verify', ['code' => '000000'])
+            ->assertRedirect('/login')->assertSessionHasErrors(['email' => 'Too many verification attempts. Try again later.']);
+    }
+
     public function test_finding6_any_decision_bumps_revision(): void
     {
         [$author, $editor, $a] = $this->approved();

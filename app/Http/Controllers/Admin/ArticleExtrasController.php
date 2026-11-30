@@ -20,7 +20,11 @@ use Illuminate\Validation\ValidationException;
 /** Corrections timeline, source records, fact-check verdicts and live updates attached to an article. */
 class ArticleExtrasController
 {
-    public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly ContentCache $cache,
+        private readonly \App\Services\Editorial\ArticleWorkflow $workflow,
+    ) {}
 
     /** Corrections are permanent and public; they cannot be edited or removed once posted. */
     public function storeCorrection(Request $request, Article $article): RedirectResponse
@@ -52,6 +56,7 @@ class ArticleExtrasController
         ]);
 
         $source = $article->sourceRecords()->create($data + ['position' => (int) $article->sourceRecords()->max('position') + 1]);
+        $this->workflow->snapshot($request->user(), $article->fresh(), 'source_added');
         $this->audit->record('article.source_added', $article, ['source' => $source->id]);
         $this->bumpIfPublic($article);
 
@@ -78,6 +83,7 @@ class ArticleExtrasController
             throw ValidationException::withMessages(['source' => 'Sources on a public article cannot be removed. Add a correction instead.']);
         }
         $source->delete();
+        $this->workflow->snapshot(request()->user(), $article->fresh(), 'source_removed');
         $this->audit->record('article.source_removed', $article, ['source' => $source->id]);
 
         return back()->with('message', 'Source removed.');
@@ -139,6 +145,7 @@ class ArticleExtrasController
             'posted_at' => now(),
         ]);
         Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
+        $this->workflow->snapshot($request->user(), $article->fresh(), 'live_update');
         $this->audit->record('article.live_update', $article, ['update' => $update->id]);
         $this->bumpIfPublic($article);
 

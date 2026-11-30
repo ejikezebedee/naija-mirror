@@ -42,6 +42,8 @@ Scope: the Laravel application in this repository. Infrastructure controls (TLS,
 ## Independent review (NM-REV-1, 2026-11-30)
 A separate reviewer (read-only, different context) reported 0 critical, 0 high, 4 medium (all reproduced) and 6 low/suspected findings. All four mediums and lows 5–10 were fixed: approval coverage, media metadata edits, author live updates, co-editor self-approval, politics verifier independence (creator cannot verify), decision race (revision bump), external redirects, keyed email hashes, IP retention (`audit:redact-ips`, default 90 days), MFA lockout keyed per user+IP and a production alarm for placeholder `TRUSTED_PROXIES`. Remaining from that review: politics verification is not bound to a content version (edits already clear it).
 
+A follow-up automated commit review flagged three edges of those fixes, also fixed with tests: MFA guessing is now limited per account (20/hour) as well as per account+IP (5/15 min); contributor detection uses the full content hash stored in every revision, and adding/removing sources or live updates records a revision; live updates are part of the approved content.
+
 ## Known gaps (open)
 - No WebAuthn/passkeys (TOTP only).
 - No automated alert delivery: security events go to `storage/logs/security-*.log`; wire them to a monitoring service.
