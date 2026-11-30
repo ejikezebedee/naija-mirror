@@ -140,17 +140,23 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 
 | Site | Coolify project | Domains | State |
 |---|---|---|---|
-| The Naija Mirror | `The Naija Mirror` (`yyq0uvqb4ew2gpyxuea4orja`): envs `production`, `staging` | `thenaijamirror.com` (public, **not indexed**), `www.` → 301 to the bare domain, `staging.` (password-protected) | **production + staging running** since 2026-11-30, image `sha-5d259c53b8f2` |
+| The Naija Mirror | `The Naija Mirror` (`yyq0uvqb4ew2gpyxuea4orja`): envs `production`, `staging` | `thenaijamirror.com` (public, **indexed since 2026-11-30**), `www.` → 301 to the bare domain, `staging.` (password-protected) | **production + staging running** since 2026-11-30, image `sha-127a560e5f89` (cover upload + YouTube, released 2026-11-30) |
 
 ### Production (owner go-ahead 2026-11-30)
 - Coolify service `naija-mirror-production` (`hrqivekvguedt1qcbt9ykqey`) in environment `production`, domains `https://thenaijamirror.com` and `https://www.thenaijamirror.com` (port 8080). Compose = `deploy/docker-compose.yml` plus three Traefik labels (`nm-www-redirect`, regex redirect www → bare domain, permanent, path and query kept). Server copy: `/root/naija-mirror-production-compose.yml` (root-only).
-- Separate secrets from staging, generated on the server, stored only in Coolify. `TRUSTED_HOSTS=thenaijamirror.com`. Launch switches still **off**: `SITE_INDEXABLE=false` (robots.txt `Disallow: /`, `X-Robots-Tag: noindex`, "Development edition" notice on pages), `SITE_HSTS=false` — both owner decisions.
+- Separate secrets from staging, generated on the server, stored only in Coolify. `TRUSTED_HOSTS=thenaijamirror.com`. **`SITE_INDEXABLE=true` since 2026-11-30 (owner request):** robots.txt allows crawling (except /admin, /login, /search, /preview/, /invitations/, /newsletter/) and lists both sitemaps; pages send `index,follow`; private pages keep `X-Robots-Tag: noindex`. Staging stays `noindex` + basic auth. `SITE_HSTS=false` — owner decision. Note: public pages are cached with stale-while-revalidate, so the first request after toggling indexing may still show the previous state.
 - Database: 10 migrations, 22 sections seeded, no sample content, no staff accounts yet. Create the owner (with a real email) with `ssh -t kvm4 "docker exec -it app-hrqivekvguedt1qcbt9ykqey php artisan mirror:staff <email> --role=owner"`.
 - Releases use `restart`, which is not zero-downtime (~30–40 s observed). Acceptable before launch; revisit before traffic.
 - Image headers: since `sha-5d259c53b8f2` the base image's nginx `security.conf` is replaced (`deploy/nginx/security.conf`, PR #4), so page security headers come only from the app. Known: static files/uploads do not get `nosniff` (base image `performance.conf` locations set their own headers).
 
+### Releasing (since 2026-11-30)
+- Always: `ssh kvm4 /root/bin/naija-mirror-deploy <staging|production> sha-<12 hex>` — staging first, production only with the owner's OK.
+- The script: (1) runs the backup and **aborts if it fails**; (2) sets `APP_TAG` and restarts the Coolify service; (3) waits until all six containers were started after the release began, run the new image and are healthy — otherwise stops without migrating; (4) `php artisan migrate --force`; (5) checks `/up`. Log: `/var/log/naija-mirror-deploy.log`.
+- Rollback: run the script with the previous tag (see the log). Schema rollbacks only after confirming a backup.
+- Restarts are not zero-downtime (~30–40 s).
+
 ### Local backups (2026-11-30)
-- `/root/bin/naija-mirror-backup` (bash, `pipefail`, refuses dumps without `CREATE TABLE`) runs from root's crontab at **02:15 UTC**: database dump + `storage-app` volume tarball for production and staging into `/data/coolify/backups/naija-mirror-<env>/` (root-only), 14-day retention, log `/var/log/naija-mirror-backup.log`.
+- `/root/bin/naija-mirror-backup` (bash, `pipefail`; counts `CREATE TABLE` with `grep -c` and refuses empty dumps — `grep -q` caused false failures on larger dumps via SIGPIPE, fixed 2026-11-30) runs from root's crontab at **02:15 UTC**: database dump + `storage-app` volume tarball for production and staging into `/data/coolify/backups/naija-mirror-<env>/` (root-only), 14-day retention, log `/var/log/naija-mirror-backup.log`.
 - Restore tested 2026-11-30: latest production dump loaded into a throwaway `mariadb:11.4` container → 42 tables, 22 sections, 10 migrations.
 - These copies live on the **same server**: they protect against mistakes and bad releases, not against losing the server. Off-site copies remain open (§ 8).
 
