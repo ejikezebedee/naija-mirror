@@ -1,6 +1,6 @@
 # Deployment runbook — The Naija Mirror
 
-Status: **not deployed**. This runbook prepares a production deployment; nothing here has been executed against a real server. Every step marked **[Owner]** needs the owner's explicit approval before it happens (publishing the site, activating external services, spending money, DNS/TLS changes).
+Status: **not deployed**. This runbook prepares a production deployment; nothing here has been executed against a real server. Container deployment on the shared Hostinger KVM 4 (Docker + Coolify) is documented in `docs/infrastructure/README.md`; it replaces the bare-metal layout in §§ 2–3 and 8. Every step marked **[Owner]** needs the owner's explicit approval before it happens (publishing the site, activating external services, spending money, DNS/TLS changes).
 
 ## 1. Target architecture
 
