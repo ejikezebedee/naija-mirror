@@ -38,9 +38,13 @@ class ArticleWorkflow
         private readonly ContentRenderer $renderer,
     ) {}
 
+    /** Set by assertTransition when a single-editor-mode publication needs its approval recorded. */
+    private bool $directApproval = false;
+
     public function create(User $actor, array $input): Article
     {
         Gate::forUser($actor)->authorize('create', Article::class);
+        $this->directApproval = false;
 
         $candidate = new Article(['user_id' => $actor->id] + $this->only($input));
         $status = $candidate->status;
@@ -63,6 +67,7 @@ class ArticleWorkflow
             }
             $this->snapshot($actor, $article, 'created');
             $this->audit->record('article.created', $article, ['status' => $article->status->value], $actor);
+            $this->recordDirectApproval($actor, $article);
 
             return $article;
         });
@@ -77,6 +82,7 @@ class ArticleWorkflow
     public function update(User $actor, Article $article, array $input, int $expectedRevision, string $event = 'updated'): Article
     {
         Gate::forUser($actor)->authorize('update', $article);
+        $this->directApproval = false;
 
         $candidate = (clone $article)->fill($this->only($input));
         $tagIds = $this->tagIds($input);
@@ -106,6 +112,7 @@ class ArticleWorkflow
                 $context += ['from' => $article->status->value, 'to' => $fresh->status->value];
             }
             $this->audit->record('article.'.$event, $fresh, $context, $actor);
+            $this->recordDirectApproval($actor, $fresh);
         });
 
         if ($article->status->isPublicState() || $fresh->status->isPublicState()) {
@@ -191,6 +198,23 @@ class ArticleWorkflow
         }
 
         return $count;
+    }
+
+    /** Single-editor mode: the editor's publication is their approval of this exact version. */
+    private function recordDirectApproval(User $actor, Article $article): void
+    {
+        if (! $this->directApproval) {
+            return;
+        }
+        $this->directApproval = false;
+        ArticleApproval::create([
+            'article_id' => $article->id,
+            'user_id' => $actor->id,
+            'content_hash' => $article->currentContentHash(),
+            'decision' => ArticleApproval::APPROVED,
+            'note' => 'Approved and published directly (single-editor mode).',
+        ]);
+        $this->audit->record('article.approved', $article, ['revision' => $article->revision, 'direct' => 'single-editor mode'], $actor);
     }
 
     /** Current editable values, used to merge partial changes (bulk actions, restore). */
@@ -286,7 +310,14 @@ class ArticleWorkflow
                 || ($contentChanged && (! $alreadySeen || config('newsroom.approval_for_published_edits')));
 
             if ($needsApproval) {
-                if ($original === null || $this->validApprovalFor($original, $candidateHash) === null) {
+                $approved = $original !== null && $this->validApprovalFor($original, $candidateHash) !== null;
+                // Single-editor mode: an editor who may approve publishes directly; the approval is recorded
+                // for this exact version (recordDirectApproval) so the trail still shows who approved what.
+                if (! $approved && ! config('newsroom.independent_approval') && $actor->canAccess('articles.approve')) {
+                    $this->directApproval = true;
+                    $approved = true;
+                }
+                if (! $approved) {
                     $errors['status'] = $original === null
                         ? 'New articles must be reviewed before publication. Save as draft or submit for review.'
                         : 'This exact version has not been approved by another editor. Request a review, or publish the approved version without changes.';

@@ -14,6 +14,16 @@ class MediaPublisher
 {
     public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache) {}
 
+    /**
+     * Single-editor mode (NEWSROOM_INDEPENDENT_APPROVAL=false): an editor's own action on an image
+     * (uploading it with full details, completing its details, choosing it as a cover) counts as approval,
+     * so a one-person newsroom is not asked to approve itself in a separate step.
+     */
+    public static function singleEditorApproves(User $user): bool
+    {
+        return ! config('newsroom.independent_approval') && $user->canAccess('media.approve');
+    }
+
     public function approve(Media $media, User $approver): Media
     {
         if (! $media->canBeApproved()) {

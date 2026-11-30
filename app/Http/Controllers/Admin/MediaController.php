@@ -45,7 +45,15 @@ class MediaController
 
         $media = $ingestor->ingest($request->file('file'), $request->user(), $data);
 
-        return redirect()->route('admin.media.edit', $media)->with('message', 'Image uploaded to private staging. Complete alt text, credit and licence, then an editor can approve it.');
+        if (MediaPublisher::singleEditorApproves($request->user()) && $media->canBeApproved()) {
+            app(MediaPublisher::class)->approve($media, $request->user());
+
+            return redirect()->route('admin.media.edit', $media)->with('message', 'Image uploaded and approved. You can use it in articles now.');
+        }
+
+        return redirect()->route('admin.media.edit', $media)->with('message', MediaPublisher::singleEditorApproves($request->user())
+            ? 'Image uploaded. Add alt text, credit and licence and save: it is approved as soon as the details are complete.'
+            : 'Image uploaded to private staging. Complete alt text, credit and licence, then an editor can approve it.');
     }
 
     public function edit(Media $media): View
@@ -89,6 +97,12 @@ class MediaController
         $this->audit->record('media.updated', $media);
         if ($media->status === Media::APPROVED) {
             app(\App\Services\ContentCache::class)->bump();
+        }
+
+        if (MediaPublisher::singleEditorApproves($user) && $media->canBeApproved()) {
+            app(MediaPublisher::class)->approve($media, $user);
+
+            return back()->with('message', 'Image details saved and the image is approved. You can use it in articles now.');
         }
 
         return back()->with('message', 'Image details saved.');
