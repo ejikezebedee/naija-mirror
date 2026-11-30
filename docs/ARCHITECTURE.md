@@ -19,7 +19,7 @@
 
 **ADR-1 Continue the existing app; reformat touched files to PSR-12.** The original used dense one-line PHP. Files that were changed were rewritten in standard formatting for reviewability; behaviour was preserved and the original seven tests still pass (adapted to the new helpers).
 
-**ADR-2 Additive migrations.** The original migration is untouched; seven new migrations extend it, each with a `down()` verified by a rollback round-trip on SQLite and MariaDB 13.0.2. Legacy free-text corrections are migrated into the corrections timeline.
+**ADR-2 Additive migrations.** The original migration is untouched; eight new migrations extend it, each with a `down()` verified by a rollback round-trip on SQLite and MariaDB 13.0.2. Legacy free-text corrections are migrated into the corrections timeline.
 
 **ADR-3 Structured text instead of a WYSIWYG HTML editor.** Article bodies use a CommonMark subset rendered server-side with raw HTML escaped. This removes the need for an HTML sanitiser on untrusted rich HTML, works without JavaScript, diff-friendly in revisions, and is safe under a strict CSP. The newsroom gets a toolbar, image picker and server-rendered preview. Legacy plain-text articles keep `body_format=text` until an editor converts them. Trade-off: journalists see markup, not WYSIWYG.
 
