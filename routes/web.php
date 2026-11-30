@@ -1,0 +1,31 @@
+<?php
+use App\Http\Controllers\{PublicController,EditorialController,LoginController};
+use Illuminate\Support\Facades\Route;
+Route::get('/',[PublicController::class,'home'])->name('home');
+Route::get('/politics',[PublicController::class,'politics'])->name('politics');
+Route::get('/politics/{slug}',[PublicController::class,'politicsTopic'])->name('politics.topic');
+Route::get('/sections/{slug}',[PublicController::class,'section'])->name('section');
+Route::get('/article/{slug}',[PublicController::class,'article'])->name('article');
+Route::get('/authors/{user}',[PublicController::class,'author'])->name('author');
+Route::get('/search',[PublicController::class,'search'])->name('search');
+Route::get('/about',[PublicController::class,'about'])->name('about');
+Route::get('/editorial-policy',[PublicController::class,'policy'])->name('policy');
+Route::get('/privacy',[PublicController::class,'privacy'])->name('privacy');
+Route::get('/robots.txt',[PublicController::class,'robots']);
+Route::get('/sitemap.xml',[PublicController::class,'sitemap']);
+Route::get('/news-sitemap.xml',[PublicController::class,'newsSitemap']);
+Route::get('/feed.xml',[PublicController::class,'feed']);
+Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:6,1');});
+Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
+Route::prefix('admin')->name('admin.')->middleware(['auth','editorial'])->group(function(){
+ Route::get('/',[EditorialController::class,'dashboard'])->name('dashboard');
+ Route::get('/articles',[EditorialController::class,'index'])->name('articles');
+ Route::get('/articles/create',[EditorialController::class,'create'])->name('create');
+ Route::post('/articles',[EditorialController::class,'store'])->name('store');
+ Route::get('/articles/{article}/edit',[EditorialController::class,'edit'])->name('edit');
+ Route::put('/articles/{article}',[EditorialController::class,'update'])->name('update');
+ Route::get('/articles/{article}/preview',[EditorialController::class,'preview'])->name('preview');
+ Route::get('/articles/{article}/revisions',[EditorialController::class,'revisions'])->name('revisions');
+ Route::get('/analytics',[EditorialController::class,'analytics'])->name('analytics');
+ Route::get('/audit',[EditorialController::class,'audit'])->name('audit');
+});

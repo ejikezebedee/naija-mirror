@@ -1,0 +1,5 @@
+PASS static HTML parse: 36 distinct page states
+PASS internal preview navigation destinations exist
+PASS embedded JS syntax (node --check)
+PASS embedded illustration references
+BLOCKED browser runtime checks: Chromium policy rejected file and localhost preview navigation (ERR_BLOCKED_BY_ADMINISTRATOR). No visual or interactive browser test claimed.

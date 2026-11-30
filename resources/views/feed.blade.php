@@ -1,0 +1,2 @@
+{!! '<?xml version="1.0" encoding="UTF-8"?>' !!}
+<rss version="2.0"><channel><title>{{ config('app.name') }}</title><link>{{ route('home') }}</link><description>{{ config('site.description') }}</description>@foreach($articles as $article)<item><title>{{ $article->title }}</title><link>{{ $article->url() }}</link><guid isPermaLink="true">{{ $article->url() }}</guid><description>{{ $article->excerpt }}</description><pubDate>{{ $article->publish_at->toRssString() }}</pubDate></item>@endforeach</channel></rss>

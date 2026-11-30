@@ -1,0 +1,2 @@
+@extends('layouts.admin')
+@section('content')<h1>Article revisions</h1><p>{{ $article->title }} · <a href="{{ route('admin.edit',$article) }}">Back to editor</a></p>@foreach($revisions as $r)<details class="panel"><summary>Revision #{{ $r->id }} · {{ $r->created_at }} UTC · Staff #{{ $r->user_id }}</summary><pre class="revision">{{ json_encode(json_decode($r->snapshot),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}</pre></details>@endforeach {{ $revisions->links() }}@endsection
