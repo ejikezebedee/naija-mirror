@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-11-30 (branch `infra/docker-coolify`, not deployed)
+
+### Container deployment (Hostinger KVM 4 + Coolify)
+- Added `Dockerfile` (PHP 8.4 FPM + Nginx, unprivileged, GD WebP/AVIF, intl, exif, bcmath; no automatic migrations), `.dockerignore`, `deploy/docker-compose.yml` (app, queue worker, scheduler, MariaDB 11.4, Redis 7.4, ClamAV; no host ports; resource limits) and `.github/workflows/image.yml` (build + push to GHCR after "Laravel checks" passes on `main`).
+- Verified on the server in a throwaway stack (removed afterwards): image builds; all six services healthy; all migrations run on MariaDB 11.4; `/up`, `/`, `/sitemap.xml`, `/robots.txt` return 200; wrong Host header returns 400; ClamAV reachable; Redis serves cache, queue and sessions. The GitHub workflow has not run yet.
+- Server platform, inventory and runbook: `docs/infrastructure/README.md`.
+- Open: GHCR pull access on the server, Coolify project and secrets, domain and DNS, staging, off-site backups and a restore drill, alerting, pinning the actions in `ci.yml` to SHAs (`image.yml` is pinned and builds only pushes to `main` of this repository). No public launch without owner sign-off.
+
 ## 2.0.0-rc — 2026-11-30 (branch `upgrade/production-foundation`, not deployed)
 
 ### Phase 0 — baseline (defects found and fixed)

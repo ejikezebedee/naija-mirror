@@ -1,0 +1,161 @@
+# The Naija Mirror — production stack, deployed as one Coolify "Docker Compose" resource.
+# Coolify's Traefik proxy routes the site's domain to the `app` service (port 8080) and issues HTTPS.
+# Nothing here publishes a port to the host: MariaDB, Redis and ClamAV are reachable only on this
+# project's private network. Every ${VAR} below is set in Coolify (Environment Variables), never in git.
+# See docs/infrastructure/README.md for the full runbook.
+
+x-app: &app
+  image: ${APP_IMAGE:-ghcr.io/ejikezebedee/naija-mirror}:${APP_TAG:-latest}
+  restart: unless-stopped
+  environment: &app-env
+    APP_NAME: "The Naija Mirror"
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?APP_KEY is required}
+    APP_URL: ${APP_URL:?APP_URL is required}
+    APP_TIMEZONE: UTC
+    TRUSTED_HOSTS: ${TRUSTED_HOSTS:?TRUSTED_HOSTS is required}
+    # Coolify's Docker networks live in 10.0.0.0/8; only the Traefik proxy reaches the app.
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8}
+    DB_CONNECTION: mariadb
+    DB_HOST: mariadb
+    DB_PORT: "3306"
+    DB_DATABASE: ${DB_DATABASE:-naija_mirror}
+    DB_USERNAME: ${DB_USERNAME:-naija_mirror}
+    DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    REDIS_CLIENT: phpredis
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    CACHE_STORE: redis
+    SESSION_DRIVER: redis
+    SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+    QUEUE_CONNECTION: redis
+    LOG_CHANNEL: stack
+    LOG_STACK: ${LOG_STACK:-stderr}
+    LOG_LEVEL: ${LOG_LEVEL:-warning}
+    LOG_SECURITY_CHANNEL: security
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+    MAIL_FROM_NAME: "The Naija Mirror"
+    # Launch switches: stay false until the owner signs off (docs/DEPLOYMENT.md §10).
+    SITE_INDEXABLE: ${SITE_INDEXABLE:-false}
+    SITE_HSTS: ${SITE_HSTS:-false}
+    NEWSROOM_REQUIRE_MFA: ${NEWSROOM_REQUIRE_MFA:-true}
+    NEWSROOM_INDEPENDENT_APPROVAL: ${NEWSROOM_INDEPENDENT_APPROVAL:-true}
+    NEWSROOM_APPROVAL_FOR_PUBLISHED_EDITS: ${NEWSROOM_APPROVAL_FOR_PUBLISHED_EDITS:-true}
+    CLAMAV_ENABLED: "true"
+    CLAMAV_HOST: clamav
+    CLAMAV_PORT: "3310"
+    MEDIA_ALLOW_UNSCANNED: "false"
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    GOOGLE_SEARCH_CONSOLE_PROPERTY: ${GOOGLE_SEARCH_CONSOLE_PROPERTY:-}
+  volumes:
+    - storage-app:/var/www/html/storage/app
+    - storage-logs:/var/www/html/storage/logs
+  depends_on:
+    mariadb:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  app:
+    <<: *app
+    # The app only answers to TRUSTED_HOSTS, so the health probe sends the real host name.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H \"Host: $${HEALTHCHECK_HOST}\" http://127.0.0.1:8080/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    environment:
+      <<: *app-env
+      HEALTHCHECK_HOST: ${HEALTHCHECK_HOST:?HEALTHCHECK_HOST is required (the site host name)}
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1536M }
+
+  worker:
+    <<: *app
+    command: ["php", "/var/www/html/artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600"]
+    stop_signal: SIGTERM
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768M }
+
+  scheduler:
+    <<: *app
+    command: ["php", "/var/www/html/artisan", "schedule:work"]
+    stop_signal: SIGTERM
+    healthcheck:
+      test: ["CMD", "healthcheck-schedule"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 384M }
+
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--innodb-buffer-pool-size=512M"]
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:-naija_mirror}
+      MARIADB_USER: ${DB_USERNAME:-naija_mirror}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD is required}
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 1536M }
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 768M }
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav-db:/var/lib/clamav
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 2048M }
+
+volumes:
+  storage-app:
+  storage-logs:
+  mariadb-data:
+  redis-data:
+  clamav-db:
