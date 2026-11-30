@@ -16,6 +16,8 @@ Route::prefix('politics/data')->name('politics.data')->group(function () {
     Route::get('/countries/{country:slug}', [Pub\CountryController::class, 'show'])->name('.country');
     Route::get('/parties/{slug}', [Pub\PartyController::class, 'show'])->name('.party');
     Route::get('/people/{slug}', [Pub\PersonController::class, 'show'])->name('.person');
+    Route::get('/institutions/{slug}', [Pub\InstitutionController::class, 'show'])->name('.institution');
+    Route::get('/search', [Pub\DirectoryController::class, 'index'])->middleware('throttle:search')->name('.search');
     Route::get('/legislation', [Pub\LegislationController::class, 'index'])->name('.legislation');
     Route::get('/legislation/{slug}', [Pub\LegislationController::class, 'show'])->name('.bill');
     Route::get('/elections/{slug}', [Pub\ElectionController::class, 'show'])->name('.election');

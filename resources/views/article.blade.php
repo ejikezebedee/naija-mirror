@@ -7,8 +7,12 @@
 @section('canonical', $article->url())
 @section('robots', $preview || ! $article->indexable || ! config('site.indexable') ? 'noindex,nofollow' : 'index,follow,max-image-preview:large,max-snippet:-1')
 @section('ogtype', 'article')
+@if($article->imageUrl())
+@section('ogimage')
+    <meta property="og:image" content="{{ $article->imageUrl(1600) }}">@if($article->imageAlt())<meta property="og:image:alt" content="{{ $article->imageAlt() }}">@endif
+@endsection
+@endif
 @section('social')
-    @if($article->imageUrl())<meta property="og:image" content="{{ $article->imageUrl(1600) }}">@if($article->imageAlt())<meta property="og:image:alt" content="{{ $article->imageAlt() }}">@endif @endif
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
     @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
@@ -45,6 +49,12 @@
         · {{ $article->readingMinutes() }} min read
     </div>
     <p class="kind-note">{{ $article->kind->readerNote() }}</p>
+    @if($article->kind === \App\Enums\ArticleKind::Sponsored)
+        <p class="notice notice-strong" role="note">@if($article->sponsor)Sponsored content, paid for by <strong>{{ $article->sponsor }}</strong>.@else Sponsored content.@endif Our journalists were not involved in producing it.</p>
+    @endif
+    @if($article->affiliate_links)
+        <p class="notice" role="note">This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>
+    @endif
 
     @if($article->videoId())
         {!! \App\Support\YouTube::placeholder($article->videoId(), $article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', '(min-width: 900px) 790px, 100vw', false) : null) !!}
@@ -69,6 +79,7 @@
     @endif
 
     <div class="article-body">{!! $bodyHtml !!}</div>
+    @include('partials.share')
 
     @if($article->kind->value === 'live')
         <section class="live-feed" aria-labelledby="live-title">

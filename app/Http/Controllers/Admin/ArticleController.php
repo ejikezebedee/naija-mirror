@@ -274,6 +274,8 @@ class ArticleController
                 });
             })],
             'video_url' => ['nullable', 'string', 'max:255'],
+            'sponsor' => ['nullable', 'required_if:kind,sponsored', 'string', 'max:120'],
+            'affiliate_links' => ['nullable', 'boolean'],
             'cover_file' => ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
             'cover_alt' => ['nullable', 'required_with:cover_file', 'string', 'max:300'],
             'cover_caption' => ['nullable', 'string', 'max:500'],
@@ -283,6 +285,9 @@ class ArticleController
             'version' => [$article ? 'required' : 'nullable', 'integer', 'min:1'],
         ]);
 
+        // Disclosure data: a sponsor name only makes sense on sponsored content.
+        $data['sponsor'] = ($data['kind'] ?? null) === 'sponsored' ? trim((string) ($data['sponsor'] ?? '')) : null;
+        $data['affiliate_links'] = $request->boolean('affiliate_links');
         foreach (['publish_at', 'embargo_until'] as $field) {
             $data[$field] = filled($data[$field] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $data[$field], 'UTC') : null;
         }

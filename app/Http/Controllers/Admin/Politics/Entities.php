@@ -6,21 +6,23 @@ use App\Models\Country;
 use App\Models\Election;
 use App\Models\Legislation;
 use App\Models\PoliticalFigure;
+use App\Models\PoliticalInstitution;
+use App\Models\PoliticalOffice;
 use App\Models\PoliticalParty;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 
 /**
- * Registry of the five political entity types. One definition drives the list,
+ * Registry of the political entity types. One definition drives the list,
  * the form, the validation rules and the audit event names, so the controllers stay generic.
  *
  * Field kinds: text, textarea, url, date, number, select (static options),
- * country | party | figure (options read from the database).
+ * country | party | figure | institution (options read from the database).
  */
 final class Entities
 {
-    public const TYPES = ['countries', 'parties', 'people', 'legislation', 'elections'];
+    public const TYPES = ['countries', 'parties', 'people', 'institutions', 'offices', 'legislation', 'elections'];
 
     private const URL_RULES = ['nullable', 'url:https,http', 'max:2048'];
 
@@ -60,6 +62,31 @@ final class Entities
                     ['name' => 'current_role', 'label' => 'Current role', 'kind' => 'text', 'rules' => ['nullable', 'string', 'max:200']],
                     ['name' => 'biography', 'label' => 'Biography (summary by The Naija Mirror)', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:10000']],
                     ['name' => 'official_url', 'label' => 'Official page', 'kind' => 'url', 'rules' => self::URL_RULES],
+                ],
+            ],
+            'institutions' => [
+                'model' => PoliticalInstitution::class, 'singular' => 'institution', 'label' => 'Institution', 'plural' => 'Institutions',
+                'title' => 'name', 'editorial' => true,
+                'fields' => [
+                    ['name' => 'country_id', 'label' => 'Country', 'kind' => 'country', 'rules' => ['required', 'exists:countries,id']],
+                    ['name' => 'name', 'label' => 'Name', 'kind' => 'text', 'rules' => ['required', 'string', 'max:200']],
+                    ['name' => 'branch', 'label' => 'Branch', 'kind' => 'select', 'options' => PoliticalInstitution::BRANCHES, 'rules' => ['required', Rule::in(array_keys(PoliticalInstitution::BRANCHES))]],
+                    ['name' => 'summary', 'label' => 'Summary by The Naija Mirror', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:5000']],
+                    ['name' => 'official_url', 'label' => 'Official website', 'kind' => 'url', 'rules' => self::URL_RULES],
+                ],
+            ],
+            'offices' => [
+                'model' => PoliticalOffice::class, 'singular' => 'term in office', 'label' => 'Term in office', 'plural' => 'Officeholders',
+                'title' => 'title', 'editorial' => true,
+                'fields' => [
+                    ['name' => 'figure_id', 'label' => 'Person', 'kind' => 'figure', 'rules' => ['required', 'exists:political_figures,id']],
+                    ['name' => 'title', 'label' => 'Office (for example "Governor of Lagos State")', 'kind' => 'text', 'rules' => ['required', 'string', 'max:200']],
+                    ['name' => 'institution_id', 'label' => 'Institution', 'kind' => 'institution', 'optional' => true, 'rules' => ['nullable', 'exists:political_institutions,id']],
+                    ['name' => 'jurisdiction', 'label' => 'State, constituency or area', 'kind' => 'text', 'rules' => ['nullable', 'string', 'max:160']],
+                    ['name' => 'started_on', 'label' => 'Took office', 'kind' => 'date', 'rules' => ['nullable', 'date']],
+                    ['name' => 'ended_on', 'label' => 'Left office (leave empty if still in office)', 'kind' => 'date', 'rules' => ['nullable', 'date', 'after_or_equal:started_on']],
+                    ['name' => 'summary', 'label' => 'Note by The Naija Mirror', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:3000']],
+                    ['name' => 'official_url', 'label' => 'Official record', 'kind' => 'url', 'rules' => self::URL_RULES],
                 ],
             ],
             'legislation' => [
@@ -131,6 +158,7 @@ final class Entities
             'country' => Country::query()->orderBy('name')->pluck('name', 'id')->all(),
             'party' => PoliticalParty::query()->orderBy('name')->pluck('name', 'id')->all(),
             'figure' => PoliticalFigure::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'institution' => PoliticalInstitution::query()->orderBy('name')->pluck('name', 'id')->all(),
             default => [],
         };
     }

@@ -14,7 +14,16 @@
 <meta property="og:url" content="@yield('canonical', url()->current())">
 <meta property="og:type" content="@yield('ogtype', 'website')">
 <meta name="twitter:card" content="summary_large_image">
+@hasSection('ogimage')
+@yield('ogimage')
+@else
+<meta property="og:image" content="{{ asset('brand/og-default.jpg') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ config('app.name') }} logo">
+@endif
 @yield('social')
+@include('partials.brand-head')
 @stack('head')
 <link rel="alternate" type="application/rss+xml" title="{{ config('app.name') }}" href="{{ route('feed') }}">
 <link rel="stylesheet" href="{{ asset('assets/site.css') }}?v={{ $assetVersion }}">
@@ -35,7 +44,10 @@
         </div>
     </div>
     <div class="masthead">
-        <a href="{{ route('home') }}" aria-label="{{ config('app.name') }}, home">THE NAIJA <em>MIRROR</em><span class="mast-dot" aria-hidden="true">.</span></a>
+        <a href="{{ route('home') }}" class="brand-logo">
+            <picture class="logo-light"><source srcset="{{ asset('brand/logo-480.webp') }} 480w, {{ asset('brand/logo.webp') }} 960w" sizes="(max-width: 720px) 88vw, 520px" type="image/webp"><img src="{{ asset('brand/logo.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home"></picture>
+            <picture class="logo-dark"><source srcset="{{ asset('brand/logo-dark-480.webp') }} 480w, {{ asset('brand/logo-dark.webp') }} 960w" sizes="(max-width: 720px) 88vw, 520px" type="image/webp"><img src="{{ asset('brand/logo-dark.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home" loading="lazy"></picture>
+        </a>
         <p>{{ config('site.tagline') }}</p>
     </div>
     <nav aria-label="Sections" class="nav">
@@ -61,7 +73,10 @@
 </main>
 <footer class="wrap footer">
     <div class="footer-brand">
-        <strong class="serif">THE NAIJA MIRROR.</strong>
+        <a href="{{ route('home') }}" class="brand-logo footer-logo">
+            <img class="logo-light" src="{{ asset('brand/logo-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
+            <img class="logo-dark" src="{{ asset('brand/logo-dark-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
+        </a>
         <p>{{ config('site.tagline') }}</p>
         @if($publisher['name'])<p class="muted">Published by {{ $publisher['name'] }}</p>@endif
     </div>

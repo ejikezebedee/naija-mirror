@@ -36,12 +36,14 @@ class ContentRenderer
                 ->implode("\n");
         }
 
-        $key = 'article-html:'.$article->id.':'.$article->revision.':'.$this->cache->version();
+        $paid = $article->kind === \App\Enums\ArticleKind::Sponsored || $article->affiliate_links;
+        $key = 'article-html:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '').$this->cache->version();
 
-        return Cache::remember($key, now()->addHours(6), fn () => $this->render((string) $article->body));
+        return Cache::remember($key, now()->addHours(6), fn () => $this->render((string) $article->body, $paid));
     }
 
-    public function render(string $markdown): string
+    /** @param bool $paidLinks mark external links nofollow (sponsored content, affiliate links) */
+    public function render(string $markdown, bool $paidLinks = false): string
     {
         $media = $this->resolveMedia($markdown);
 
@@ -53,7 +55,7 @@ class ContentRenderer
             'external_link' => [
                 'internal_hosts' => [parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost'],
                 'open_in_new_window' => false,
-                'nofollow' => '',
+                'nofollow' => $paidLinks ? 'external' : '',
                 'noopener' => 'external',
                 'noreferrer' => 'external',
             ],

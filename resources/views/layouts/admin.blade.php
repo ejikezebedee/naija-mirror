@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>@yield('title', 'Newsroom') | {{ config('app.name') }}</title>
+@include('partials.brand-head')
 <link rel="stylesheet" href="{{ asset('assets/site.css') }}?v={{ $assetVersion }}">
 <script src="{{ asset('assets/theme-init.js') }}?v={{ $assetVersion }}"></script>
 <script src="{{ asset('assets/theme.js') }}?v={{ $assetVersion }}" defer></script>
@@ -16,7 +17,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <div class="admin-shell">
     <aside class="admin-sidebar">
-        <a class="admin-brand" href="{{ route('admin.dashboard') }}">THE NAIJA<br>MIRROR<span>.</span></a>
+        <a class="admin-logo" href="{{ route('admin.dashboard') }}"><img src="{{ asset('brand/logo-dark-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }} newsroom"></a>
         <small>EDITORIAL CONTROL CENTRE</small>
         @php($u = auth()->user())
         <nav aria-label="Newsroom navigation">

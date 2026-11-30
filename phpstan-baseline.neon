@@ -163,12 +163,6 @@ parameters:
 			path: app/Http/Controllers/Public/PageController.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Public/SectionController.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:visible\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -199,12 +193,6 @@ parameters:
 			path: app/Models/Category.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/Country.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Election\:\:\$status\.$#'
 			identifier: property.notFound
 			count: 1
@@ -219,12 +207,6 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\Election\:\:\$verified_by\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Models/Election.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
-			identifier: method.notFound
 			count: 1
 			path: app/Models/Election.php
 
@@ -247,12 +229,6 @@ parameters:
 			path: app/Models/Legislation.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/Legislation.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\PoliticalFigure\:\:\$status\.$#'
 			identifier: property.notFound
 			count: 1
@@ -271,12 +247,6 @@ parameters:
 			path: app/Models/PoliticalFigure.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/PoliticalFigure.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\PoliticalParty\:\:\$status\.$#'
 			identifier: property.notFound
 			count: 1
@@ -291,12 +261,6 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\PoliticalParty\:\:\$verified_by\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Models/PoliticalParty.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
-			identifier: method.notFound
 			count: 1
 			path: app/Models/PoliticalParty.php
 

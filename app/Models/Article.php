@@ -41,10 +41,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links'];
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
-    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url'];
+    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links'];
 
     public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
 
@@ -52,7 +52,7 @@ class Article extends Model
         'category_id', 'user_id', 'title', 'slug', 'excerpt', 'body', 'body_format', 'sources', 'correction', 'kind',
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
-        'word_count', 'comments_enabled', 'lead_media_id', 'video_url',
+        'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -67,6 +67,7 @@ class Article extends Model
             'featured' => 'boolean',
             'indexable' => 'boolean',
             'comments_enabled' => 'boolean',
+            'affiliate_links' => 'boolean',
             'publish_at' => 'datetime',
             'content_updated_at' => 'datetime',
             'embargo_until' => 'datetime',
@@ -189,6 +190,11 @@ class Article extends Model
             $value = $attributes[$field] ?? null;
             if ($value instanceof \BackedEnum) {
                 $value = $value->value;
+            }
+            // Boolean content flags arrive as true/false from forms but as 0/1 or "0"/"1" from the
+            // database: compare them as booleans, with "off" hashed like an empty field.
+            if ($field === 'affiliate_links') {
+                $value = $value ? '1' : null;
             }
             if (is_string($value)) {
                 $value = str_replace("\r\n", "\n", trim($value));

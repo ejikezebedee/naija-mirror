@@ -20,6 +20,9 @@
 
     @include('politics.partials.summary', ['text' => $person->biography, 'label' => 'Biography (summary by The Naija Mirror)'])
 
+    @include('politics.partials.offices', ['offices' => $offices->filter->isCurrent()->values(), 'show' => 'institution', 'title' => 'Current offices'])
+    @include('politics.partials.offices', ['offices' => $offices->reject->isCurrent()->values(), 'show' => 'institution', 'title' => 'Previous offices'])
+
     @if($sponsored->isNotEmpty())
         <section class="pol-section" aria-labelledby="pol-sponsored">
             <h2 id="pol-sponsored">Sponsored legislation</h2>

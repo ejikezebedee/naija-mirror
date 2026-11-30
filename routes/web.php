@@ -37,6 +37,7 @@ Route::permanentRedirect('/political-database', '/politics/data');
 Route::permanentRedirect('/cookie-settings', '/cookies');
 
 Route::get('/robots.txt', [FeedController::class, 'robots'])->name('robots');
+Route::get('/ads.txt', [FeedController::class, 'adsTxt'])->name('ads.txt');
 Route::get('/sitemap.xml', [FeedController::class, 'sitemapIndex'])->name('sitemap');
 Route::get('/sitemaps/{name}.xml', [FeedController::class, 'sitemap'])->where('name', '[a-z0-9-]+')->name('sitemap.shard');
 Route::get('/news-sitemap.xml', [FeedController::class, 'newsSitemap'])->name('sitemap.news');

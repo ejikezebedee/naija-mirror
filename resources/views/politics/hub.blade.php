@@ -24,6 +24,13 @@
         <p>If you find an inaccurate or outdated entry, please <a href="{{ route('contact', ['category' => 'corrections']) }}">tell us, with supporting evidence</a>.</p>
     </section>
 
+    <form method="get" action="{{ route('politics.data.search') }}" class="inline-form pol-hub-search" role="search">
+        <label class="sr" for="pol-q">Search the political database</label>
+        <input id="pol-q" name="q" type="search" maxlength="100" placeholder="Search people, parties, institutions, laws, elections">
+        <button>Search</button>
+        <a href="{{ route('politics.data.search') }}">Filters</a>
+    </form>
+
     @if(array_sum($counts) === 0)
         <p class="notice" role="note">No verified records are currently available. This database will be updated as records are reviewed.</p>
     @endif
@@ -39,7 +46,7 @@
         @endforelse
     </section>
 
-    @foreach(['parties' => 'Political parties', 'people' => 'People', 'legislation' => 'Legislation', 'elections' => 'Elections'] as $key => $heading)
+    @foreach(['parties' => 'Political parties', 'people' => 'People', 'institutions' => 'Institutions', 'legislation' => 'Legislation', 'elections' => 'Elections'] as $key => $heading)
         <section class="pol-section" aria-labelledby="pol-{{ $key }}">
             <h2 id="pol-{{ $key }}">{{ $heading }} <span class="pol-count">({{ number_format($counts[$key]) }})</span></h2>
             @if($key === 'legislation')<p><a href="{{ route('politics.data.legislation') }}">Browse and filter all legislation</a></p>@endif

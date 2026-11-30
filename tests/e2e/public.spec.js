@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 
 /** Pages checked for WCAG 2.2 A/AA rules that axe can detect automatically (not a full audit). */
-const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/login', '/no-such-page'];
+const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page'];
 
 for (const path of pages) {
   test(`axe WCAG A/AA: ${path}`, async ({ page }) => {
@@ -109,4 +109,16 @@ test('cookie settings loads nothing from third parties without analytics configu
   await expect(page.locator('[role=note]').first()).toContainText('does not currently use any optional cookies');
   await expect(page.locator('[data-consent]')).toHaveCount(0);
   expect(external).toEqual([]);
+});
+
+test('logo switches with the colour theme and icons are linked', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.masthead .logo-light img')).toBeVisible();
+  await expect(page.locator('.masthead .logo-dark img')).toBeHidden();
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await expect(page.locator('.masthead .logo-dark img')).toBeVisible();
+  await expect(page.locator('.masthead .logo-light img')).toBeHidden();
+  for (const href of await page.locator('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').evaluateAll((els) => els.map((l) => l.getAttribute('href')))) {
+    expect((await page.request.get(href)).status(), href).toBe(200);
+  }
 });

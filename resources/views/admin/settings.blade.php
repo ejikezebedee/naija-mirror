@@ -30,6 +30,20 @@
                 <input type="hidden" name="features__comments" value="0">
                 <label class="check"><input type="checkbox" name="features__comments" value="1" @checked($v('features.comments'))> Allow pre-moderated comments on articles where editors enable them</label>
             </fieldset>
+            <fieldset class="panel">
+                <legend>Front page</legend>
+                <label>Section blocks, in order (one section address per line; sections with no published stories are hidden automatically)
+                    <textarea name="home__sections" rows="8" maxlength="1000">{{ $v('home.sections') ?? implode("\n", \App\Services\HomePage::DEFAULT_SECTIONS) }}</textarea>
+                </label>
+                <p class="muted">Available: {{ \App\Models\Category::query()->whereNull('parent_id')->orderBy('position')->pluck('slug')->implode(', ') }}</p>
+            </fieldset>
+            <fieldset class="panel">
+                <legend>Advertising</legend>
+                <label>ads.txt (served at /ads.txt; paste the lines your advertising partner gives you)
+                    <textarea name="commercial__ads_txt" rows="4" maxlength="5000">{{ $v('commercial.ads_txt') }}</textarea>
+                </label>
+                <p class="muted">Direct-sold placements are managed under Ad placements. Third-party ad networks (such as Google AdSense) need a consent tool certified by Google before they can be switched on.</p>
+            </fieldset>
         </div>
         <div>
             <fieldset class="panel">

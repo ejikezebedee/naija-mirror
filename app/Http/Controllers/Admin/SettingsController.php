@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\Category;
 use App\Models\Media;
 use App\Models\Setting;
 use App\Models\SettingRevision;
@@ -38,6 +39,8 @@ class SettingsController
         'page.privacy' => ['nullable', 'string', 'max:40000'],
         'page.corrections_policy' => ['nullable', 'string', 'max:10000'],
         'features.comments' => ['nullable', 'boolean'],
+        'home.sections' => ['nullable', 'string', 'max:1000'],
+        'commercial.ads_txt' => ['nullable', 'string', 'max:5000'],
     ];
 
     public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache) {}
@@ -87,6 +90,14 @@ class SettingsController
             $rules[str_replace('.', '__', $key)] = $rule;
         }
         $rules['publisher__logo_media_id'][] = Rule::exists('media', 'id')->where('status', Media::APPROVED);
+        // Front-page blocks: every line must be an existing top-level section.
+        $rules['home__sections'][] = function (string $attribute, mixed $value, \Closure $fail) {
+            $slugs = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $value) ?: [])));
+            $unknown = array_diff($slugs, Category::query()->whereNull('parent_id')->pluck('slug')->all());
+            if ($unknown !== []) {
+                $fail('Unknown section(s) for the front page: '.implode(', ', $unknown).'.');
+            }
+        };
         $data = $request->validate($rules);
 
         $changed = [];
