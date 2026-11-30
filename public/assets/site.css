@@ -108,3 +108,7 @@ caption{text-align:left;font:700 16px var(--serif);padding:4px 0 8px}
 .cover-preview{margin:0 0 12px}.cover-preview img{max-width:100%;height:auto;border:1px solid var(--line)}
 .cover-preview figcaption{font-size:12px;color:var(--muted);margin-top:4px}
 .cover-upload{border-top:1px solid var(--line);padding-top:10px}.cover-upload summary{cursor:pointer;font-weight:bold;font-size:13px;margin-bottom:10px}
+/* Footer pages: links outside .article-body that must still look like links. */
+.page-links a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.contact-form-section{border-top:2px solid var(--ink);margin-top:28px;padding-top:6px}.contact-form-section h2{font-size:28px}.contact-help{margin:-10px 0 15px}
+.cookie-settings table code{font-size:12px;overflow-wrap:anywhere}

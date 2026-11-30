@@ -28,19 +28,30 @@
 /*
  * Consent manager. Optional third-party scripts (currently only a GA4 tag, and only when the
  * owner has configured a measurement ID) load after the visitor explicitly accepts. The choice
- * is stored in localStorage; rejecting loads nothing. No fingerprinting, no consent walls.
+ * is stored in localStorage; rejecting loads nothing. Choices can be made in the banner or on the
+ * Cookie settings page, and withdrawing removes Google Analytics cookies and reloads the page so
+ * the tag stops. No fingerprinting, no consent walls.
  */
 (function () {
-  var banner = document.querySelector('[data-consent]');
   var configEl = document.getElementById('consent-config');
-  if (!banner || !configEl) return;
+  if (!configEl) return;
 
   var config = {};
   try { config = JSON.parse(configEl.textContent || '{}'); } catch (e) { return; }
   var key = 'mirror-consent-v1';
+  var banner = document.querySelector('[data-consent]');
+  var state = document.getElementById('consent-state');
 
   function stored() {
     try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function showState() {
+    if (!state) return;
+    var choice = stored();
+    state.textContent = choice === 'accept' ? 'Your current choice: analytics allowed.'
+      : choice === 'reject' ? 'Your current choice: essential only. No analytics is loaded.'
+      : 'You have not made a choice yet. No analytics is loaded until you allow it.';
   }
 
   function loadAnalytics() {
@@ -58,22 +69,44 @@
     window.gtag('config', config.ga4, { anonymize_ip: true });
   }
 
-  function decide(choice) {
-    try { localStorage.setItem(key, choice); } catch (e) { /* ignore */ }
-    banner.hidden = true;
-    if (choice === 'accept') loadAnalytics();
+  function removeAnalyticsCookies() {
+    var host = location.hostname;
+    var domains = ['', host, '.' + host, '.' + host.split('.').slice(-2).join('.')];
+    document.cookie.split(';').forEach(function (part) {
+      var name = part.split('=')[0].trim();
+      if (!/^_ga(_|$)/.test(name)) return;
+      domains.forEach(function (domain) {
+        document.cookie = name + '=; Max-Age=0; path=/' + (domain ? '; domain=' + domain : '');
+      });
+    });
   }
 
-  banner.querySelectorAll('[data-consent-choice]').forEach(function (button) {
+  function decide(choice) {
+    var previous = stored();
+    try { localStorage.setItem(key, choice); } catch (e) { /* ignore */ }
+    if (banner) banner.hidden = true;
+    showState();
+    if (choice === 'accept') {
+      loadAnalytics();
+    } else if (previous === 'accept' || window.__mirrorGa4) {
+      // Withdrawal: delete what we can reach and reload so the already-running tag stops.
+      removeAnalyticsCookies();
+      location.reload();
+    }
+  }
+
+  document.querySelectorAll('[data-consent-choice]').forEach(function (button) {
     button.addEventListener('click', function () { decide(button.getAttribute('data-consent-choice')); });
   });
 
-  document.querySelectorAll('[data-consent-open]').forEach(function (button) {
-    button.hidden = false;
-    button.addEventListener('click', function () { banner.hidden = false; });
-  });
-
   var choice = stored();
+  showState();
   if (choice === 'accept') loadAnalytics();
-  else if (choice !== 'reject') banner.hidden = false;
+  else if (choice !== 'reject' && banner && !state) banner.hidden = false;
+})();
+
+/* Move keyboard and screen-reader focus to the contact form's outcome after a submission. */
+(function () {
+  var target = document.getElementById('contact-errors') || document.getElementById('contact-result');
+  if (target) target.focus();
 })();

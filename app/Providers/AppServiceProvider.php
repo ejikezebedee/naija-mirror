@@ -52,6 +52,11 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('form:'.$request->ip()),
             Limit::perDay(50)->by('form-day:'.$request->ip()),
         ]);
+        // Contact form: a few messages per hour from one address is plenty for a genuine reader.
+        RateLimiter::for('contact', fn (Request $request) => [
+            Limit::perMinute(3)->by('contact:'.$request->ip()),
+            Limit::perHour(10)->by('contact-hour:'.$request->ip()),
+        ]);
         RateLimiter::for('search', fn (Request $request) => Limit::perMinute(30)->by('search:'.$request->ip()));
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by('login:'.$request->ip()));
     }

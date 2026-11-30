@@ -59,7 +59,15 @@ class FeedController
                 ->orderByDesc('publish_at')->limit(30)->get(), 120, 600)
             : collect();
 
-        return $this->xml('feed', ['articles' => $articles], 'application/rss+xml; charset=UTF-8');
+        $response = $this->xml('feed', ['articles' => $articles], 'application/rss+xml; charset=UTF-8');
+        // Conditional requests: feed readers that send If-Modified-Since get 304 when nothing changed.
+        $lastModified = $articles->max(fn ($a) => $a->content_updated_at ?? $a->publish_at);
+        if ($lastModified !== null) {
+            $response->setLastModified($lastModified);
+            $response->isNotModified(request());
+        }
+
+        return $response;
     }
 
     private function xml(string $view, array $data, string $type = 'application/xml; charset=UTF-8'): Response

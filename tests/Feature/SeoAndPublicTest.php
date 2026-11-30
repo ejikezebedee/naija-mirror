@@ -134,7 +134,9 @@ class SeoAndPublicTest extends TestCase
 
     public function test_static_pages_say_when_publisher_text_is_missing(): void
     {
-        $this->get('/about')->assertOk()->assertSee('has not yet been approved by the publisher');
+        // The standard text is installed by migration; an emptied page must say so plainly.
+        \App\Models\Setting::put('page.about', null);
+        $this->get('/about')->assertOk()->assertSee('has not yet been approved by the publisher')->assertSee('noindex,follow', false);
         \App\Models\Setting::put('page.about', "## Who we are\n\nAn independent newsroom.");
         $this->get('/about')->assertSee('<h2>Who we are</h2>', false);
     }

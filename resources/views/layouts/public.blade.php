@@ -89,14 +89,14 @@
         <a href="{{ route('privacy') }}">Privacy</a>
         <a href="{{ route('politics.data') }}">Political database</a>
         <a href="{{ route('feed') }}">RSS</a>
-        <button type="button" class="link-button" data-consent-open hidden>Cookie settings</button>
+        <a href="{{ route('cookies') }}">Cookie settings</a>
     </nav>
     <small>© {{ now()->year }} {{ $publisher['name'] ?: config('app.name') }}</small>
 </footer>
 @if($consentRequired)
 <div class="consent" data-consent hidden role="dialog" aria-modal="false" aria-labelledby="consent-title">
     <h2 id="consent-title">Your choices</h2>
-    <p>We use essential cookies to run this site. With your permission we would also use analytics cookies to understand which reporting is read. Nothing optional loads until you choose.</p>
+    <p>We use essential cookies to run this site. With your permission we would also use analytics cookies to understand which reporting is read. Nothing optional loads until you choose. You can change your choice at any time in <a href="{{ route('cookies') }}">Cookie settings</a>.</p>
     <div class="consent-actions">
         <button type="button" data-consent-choice="reject">Essential only</button>
         <button type="button" class="primary" data-consent-choice="accept">Accept analytics</button>

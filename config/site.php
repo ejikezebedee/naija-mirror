@@ -27,6 +27,11 @@ return [
 
     // Staff IP addresses in the audit log are removed after this many days (0 = keep).
     'audit_ip_retention_days' => (int) env('AUDIT_IP_RETENTION_DAYS', 90),
+    // Contact form retention (also stated in the privacy notice; change both together).
+    'enquiry_retention_days' => 365,
+    'enquiry_spam_retention_days' => 30,
+    'newsletter_pending_retention_days' => 30,
+    'feed_description' => 'News, analysis and commentary on Nigeria, Africa and the wider world from The Naija Mirror.',
 
     'per_page' => 15,
 
@@ -35,7 +40,7 @@ return [
     'display_timezone_label' => env('SITE_DISPLAY_TIMEZONE_LABEL', 'WAT'),
 
     // Cache-busting suffix for /assets files. Set to the release id on deploy.
-    'asset_version' => env('ASSET_VERSION', '2026.12.1'),
+    'asset_version' => env('ASSET_VERSION', '2026.12.3'),
 
     // Sitemap shard size (Google's per-file limit is 50,000 URLs / 50MB uncompressed).
     'sitemap_shard_size' => (int) env('SITEMAP_SHARD_SIZE', 10000),

@@ -5,6 +5,8 @@
 @section('content')
 <article class="article-page">
     <h1>Corrections and clarifications</h1>
+    @include('pages.partials.updated')
+    <p><a class="primary" href="{{ route('contact', ['category' => 'corrections']) }}">Report an error or request a reply</a></p>
     @if($policy)
         <div class="article-body">{!! $policy !!}</div>
     @else

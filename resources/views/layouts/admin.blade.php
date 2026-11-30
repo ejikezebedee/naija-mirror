@@ -45,6 +45,10 @@
                 <a href="{{ route('admin.comments') }}" @if(request()->routeIs('admin.comments')) aria-current="page" @endif>Reader comments</a>
                 <a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>Ad placements</a>
             @endcan
+            @can('enquiries.manage')
+                @php($openEnquiries = \App\Models\Enquiry::query()->where('status', 'new')->count())
+                <a href="{{ route('admin.enquiries') }}" @if(request()->routeIs('admin.enquiries*')) aria-current="page" @endif>Reader enquiries @if($openEnquiries)<span class="pill">{{ $openEnquiries }} new</span>@endif</a>
+            @endcan
             @if($u->canAccess('staff.manage') || $u->canAccess('settings.manage') || $u->canAccess('audit.view') || $u->canAccess('integrations.manage'))
                 <span class="nav-group">Administration</span>
             @endif

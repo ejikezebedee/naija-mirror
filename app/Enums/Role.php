@@ -39,6 +39,7 @@ enum Role: string
         'settings.manage' => ['owner', 'administrator'],
         'integrations.manage' => ['owner'],
         'audience.manage' => ['owner', 'administrator', 'editor'],
+        'enquiries.manage' => ['owner', 'administrator', 'editor'],
     ];
 
     public function label(): string

@@ -9,7 +9,7 @@
         <div>
             <fieldset class="panel">
                 <legend>Publisher identity</legend>
-                <label>Legal name of the publisher<input name="publisher__legal_name" required maxlength="200" value="{{ $v('publisher.legal_name') }}"></label>
+                <label>Legal name of the publisher<input name="publisher__legal_name" maxlength="200" value="{{ $v('publisher.legal_name') }}"></label>
                 <label>Registered address<textarea name="publisher__address" rows="3" maxlength="500">{{ $v('publisher.address') }}</textarea></label>
                 <label>Company / registration number<input name="publisher__registration" maxlength="200" value="{{ $v('publisher.registration') }}"></label>
                 <label>Founded (year)<input type="number" name="publisher__founding_year" min="1900" max="2100" value="{{ $v('publisher.founding_year') }}"></label>
@@ -22,6 +22,7 @@
                 <label>Editorial email<input type="email" name="contact__editorial_email" maxlength="255" value="{{ $v('contact.editorial_email') }}"></label>
                 <label>Corrections email<input type="email" name="contact__corrections_email" maxlength="255" value="{{ $v('contact.corrections_email') }}"></label>
                 <label>Tips email<input type="email" name="contact__tips_email" maxlength="255" value="{{ $v('contact.tips_email') }}"></label>
+                <label>Privacy contact email (shown on the privacy notice)<input type="email" name="contact__privacy_email" maxlength="255" value="{{ $v('contact.privacy_email') }}"></label>
                 <label>Telephone<input name="contact__phone" maxlength="60" value="{{ $v('contact.phone') }}"></label>
             </fieldset>
             <fieldset class="panel">
@@ -34,9 +35,13 @@
             <fieldset class="panel">
                 <legend>Policy pages (same formatting as articles)</legend>
                 <label>About<textarea name="page__about" rows="8" maxlength="20000">{{ $v('page.about') }}</textarea></label>
+                @include('admin.partials.setting-change', ['key' => 'page.about'])
                 <label>Editorial policy<textarea name="page__editorial_policy" rows="10" maxlength="40000">{{ $v('page.editorial_policy') }}</textarea></label>
+                @include('admin.partials.setting-change', ['key' => 'page.editorial_policy'])
                 <label>Corrections policy<textarea name="page__corrections_policy" rows="6" maxlength="10000">{{ $v('page.corrections_policy') }}</textarea></label>
+                @include('admin.partials.setting-change', ['key' => 'page.corrections_policy'])
                 <label>Privacy notice<textarea name="page__privacy" rows="10" maxlength="40000">{{ $v('page.privacy') }}</textarea></label>
+                @include('admin.partials.setting-change', ['key' => 'page.privacy'])
                 <p class="muted">Legal texts should be reviewed by a qualified adviser before publication.</p>
             </fieldset>
             <button class="primary">Save settings</button>

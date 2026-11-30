@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 
 /** Pages checked for WCAG 2.2 A/AA rules that axe can detect automatically (not a full audit). */
-const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/corrections', '/login', '/no-such-page'];
+const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/login', '/no-such-page'];
 
 for (const path of pages) {
   test(`axe WCAG A/AA: ${path}`, async ({ page }) => {
@@ -46,7 +46,7 @@ test('skip link is the first focusable element and moves focus to main', async (
 });
 
 test('no horizontal overflow on any key page', async ({ page }) => {
-  for (const path of ['/', '/politics', '/politics/data', '/login']) {
+  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(0);
@@ -76,4 +76,37 @@ test('newsletter sign-up gives a neutral confirmation message', async ({ page })
   await page.fill('#newsletter-email', `e2e-${Date.now()}@example.invalid`);
   await page.click('#newsletter button');
   await expect(page.locator('#newsletter [role=status]')).toContainText('If this address can be subscribed');
+});
+
+test('every footer link is reachable by keyboard and opens a working page', async ({ page }) => {
+  await page.goto('/');
+  const links = page.locator('nav[aria-label="Footer"] a');
+  await expect(links).toHaveText(['About', 'Editorial policy', 'Corrections', 'Contact', 'Privacy', 'Political database', 'RSS', 'Cookie settings']);
+  const hrefs = await links.evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+  for (const href of hrefs) {
+    const response = await page.request.get(href);
+    expect(response.status(), href).toBe(200);
+  }
+  await links.last().focus();
+  await expect(links.last()).toBeFocused();
+});
+
+test('contact form sends a message and confirms it with a reference', async ({ page }) => {
+  await page.goto('/contact?category=news_tip');
+  await expect(page.locator('#contact-category')).toHaveValue('news_tip');
+  await page.fill('#contact-subject', 'E2E tip');
+  await page.fill('#contact-message', 'An automated end-to-end test message.');
+  await page.click('.contact-form button.primary');
+  await expect(page.locator('#contact-result')).toContainText(/Your reference is NM-[A-Z2-9]{8}/);
+  await expect(page.locator('#contact-result')).toBeFocused();
+});
+
+test('cookie settings loads nothing from third parties without analytics configured', async ({ page }) => {
+  const external = [];
+  const origin = new URL(process.env.E2E_BASE_URL || 'http://127.0.0.1:8000').origin;
+  page.on('request', (r) => { if (!r.url().startsWith(origin)) external.push(r.url()); });
+  await page.goto('/cookies');
+  await expect(page.locator('[role=note]').first()).toContainText('does not currently use any optional cookies');
+  await expect(page.locator('[data-consent]')).toHaveCount(0);
+  expect(external).toEqual([]);
 });
