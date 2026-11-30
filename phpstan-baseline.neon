@@ -13,12 +13,6 @@ parameters:
 			path: app/Http/Controllers/Admin/ArticleExtrasController.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:isVisible\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/ArticleExtrasController.php
-
-		-
 			message: '#^Parameter \#1 \$article of method App\\Http\\Controllers\\Admin\\ArticleExtrasController\:\:bumpIfPublic\(\) expects App\\Models\\Article, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
 			identifier: argument.type
 			count: 1
