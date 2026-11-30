@@ -166,6 +166,38 @@ class FooterPagesTest extends TestCase
         $this->assertSame(0, Enquiry::query()->count(), 'honeypot submissions are not stored');
     }
 
+    public function test_new_enquiry_alert_is_queued_without_private_content(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $form = ['category' => 'privacy', 'name' => 'Private Person', 'email' => 'person@example.org',
+            'subject' => 'Delete my data please', 'message' => 'My secret details are here.'];
+
+        // No alert address configured: nothing is sent.
+        $this->post('/contact', $form)->assertRedirect('/contact');
+        \Illuminate\Support\Facades\Mail::assertNothingQueued();
+
+        Setting::put('notifications.enquiries_email', 'newsroom@example.org');
+        $this->post('/contact', $form)->assertRedirect('/contact');
+        $enquiry = Enquiry::query()->latest('id')->first();
+
+        \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\NewEnquiryAlert::class, function ($mail) use ($enquiry) {
+            $this->assertTrue($mail->hasTo('newsroom@example.org'));
+            $text = $mail->render();
+            $this->assertStringContainsString($enquiry->reference, $text);
+            $this->assertStringContainsString(route('admin.enquiries.show', $enquiry), $text);
+            foreach (['Private Person', 'person@example.org', 'Delete my data', 'secret details'] as $private) {
+                $this->assertStringNotContainsString($private, $text.$mail->envelope()->subject);
+            }
+
+            return true;
+        });
+
+        // Bots caught by the honeypot never trigger an alert.
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->post('/contact', $form + ['website' => 'spam']);
+        \Illuminate\Support\Facades\Mail::assertNothingQueued();
+    }
+
     public function test_contact_form_is_rate_limited(): void
     {
         $statuses = [];

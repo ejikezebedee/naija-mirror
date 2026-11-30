@@ -22,6 +22,7 @@
                 <label>Editorial email<input type="email" name="contact__editorial_email" maxlength="255" value="{{ $v('contact.editorial_email') }}"></label>
                 <label>Corrections email<input type="email" name="contact__corrections_email" maxlength="255" value="{{ $v('contact.corrections_email') }}"></label>
                 <label>Tips email<input type="email" name="contact__tips_email" maxlength="255" value="{{ $v('contact.tips_email') }}"></label>
+                <label>Email alerts for new contact messages (not shown publicly; the alert contains only the category and reference)<input type="email" name="notifications__enquiries_email" maxlength="255" value="{{ $v('notifications.enquiries_email') }}"></label>
                 <label>Privacy contact email (shown on the privacy notice)<input type="email" name="contact__privacy_email" maxlength="255" value="{{ $v('contact.privacy_email') }}"></label>
                 <label>Telephone<input name="contact__phone" maxlength="60" value="{{ $v('contact.phone') }}"></label>
             </fieldset>

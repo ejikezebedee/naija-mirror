@@ -32,6 +32,7 @@ class SettingsController
         'contact.corrections_email' => ['nullable', 'email', 'max:255'],
         'contact.tips_email' => ['nullable', 'email', 'max:255'],
         'contact.privacy_email' => ['nullable', 'email', 'max:255'],
+        'notifications.enquiries_email' => ['nullable', 'email', 'max:255'],
         'contact.phone' => ['nullable', 'string', 'max:60'],
         'contact.editor_in_chief' => ['nullable', 'string', 'max:160'],
         'page.about' => ['nullable', 'string', 'max:20000'],
