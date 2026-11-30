@@ -29,7 +29,6 @@ All results below were produced on 2026-11-30 on a Windows 11 developer machine 
 | Accessibility (automated) | axe-core WCAG 2.0–2.2 A/AA rules | 0 violations on 8 public pages (light) and homepage (dark). Automated rules only — not a full WCAG audit. |
 | Manual browser journey | login → MFA enrolment with real TOTP → dashboard → composer preview (XSS escaped) → admin crawl (36 pages) | All 200 (one intended 301) |
 | Query counts (warm cache) | scratch script | home 0, politics 8, article 11, search 5, sitemap/feed 0 |
-
 | Independent review | read-only reviewer agent (NM-REV-1) + automated commit reviews | 4 medium + 6 low findings, all fixed except one noted in docs/SECURITY.md; regression tests in `tests/Feature/ReviewFindingsTest.php` |
 
 ## Simulations (not real integrations)
