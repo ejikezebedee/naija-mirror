@@ -16,7 +16,7 @@ class RedirectValidator
     private const MAX_HOPS = 10;
 
     /** @return array{source_path: string, target: ?string} */
-    public function validate(string $source, ?string $target, int $status): array
+    public function validate(string $source, ?string $target, int $status, bool $allowExternal = false): array
     {
         $sourcePath = Redirect::normalise($source);
 
@@ -40,7 +40,12 @@ class RedirectValidator
         } elseif (filter_var($target, FILTER_VALIDATE_URL) && in_array(parse_url($target, PHP_URL_SCHEME), ['https', 'http'], true)) {
             $storedTarget = $target;
             $ownHost = parse_url((string) config('app.url'), PHP_URL_HOST);
-            $targetPath = parse_url($target, PHP_URL_HOST) === $ownHost ? Redirect::normalise($target) : null;
+            $targetHost = mb_strtolower((string) parse_url($target, PHP_URL_HOST));
+            $targetPath = $targetHost === $ownHost ? Redirect::normalise($target) : null;
+            // Off-site redirects from our domain could be abused for phishing: owner or allow-listed hosts only.
+            if ($targetPath === null && ! $allowExternal && ! in_array($targetHost, config('site.redirect_external_hosts', []), true)) {
+                throw ValidationException::withMessages(['target' => 'Redirects to other websites need an owner, or the host must be on the allow-list (REDIRECT_EXTERNAL_HOSTS).']);
+            }
         } else {
             throw ValidationException::withMessages(['target' => 'Use a path starting with / or a full https:// address.']);
         }

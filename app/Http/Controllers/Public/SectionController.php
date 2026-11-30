@@ -42,7 +42,7 @@ class SectionController
 
     public function politics(Request $request): View
     {
-        $category = Category::query()->with('children')->where('slug', 'politics')->firstOrFail();
+        $category = Category::query()->with('children.parent')->where('slug', 'politics')->firstOrFail();
         $ids = $category->children->pluck('id')->push($category->id)->all();
 
         return $this->listing($request, $this->articles()->whereIn('category_id', $ids), 'Politics', $category);
@@ -50,7 +50,7 @@ class SectionController
 
     public function politicsTopic(Request $request, string $slug): View
     {
-        $category = Category::query()->with(['parent', 'children'])->where('slug', $slug)
+        $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)
             ->whereHas('parent', fn ($q) => $q->where('slug', 'politics'))->firstOrFail();
 
         return $this->listing($request, $this->articles()->where('category_id', $category->id), $category->name, $category);
@@ -58,7 +58,7 @@ class SectionController
 
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse
     {
-        $category = Category::query()->with(['parent', 'children'])->where('slug', $slug)->firstOrFail();
+        $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)->firstOrFail();
         if ($category->isPolitics() || $category->isPoliticsTopic()) {
             return redirect()->to($category->url(), 301);
         }
@@ -142,6 +142,7 @@ class SectionController
 
     private function placement(string $key): ?AdPlacement
     {
-        return $this->cache->remember('placement:'.$key, fn () => AdPlacement::query()->with('media')->where('key', $key)->where('enabled', true)->first(), 300, 3600);
+        // Wrapped so that "no placement" is cached too (a bare null counts as a cache miss).
+        return $this->cache->remember('placement:'.$key, fn () => ['p' => AdPlacement::query()->with('media')->where('key', $key)->where('enabled', true)->first()], 300, 3600)['p'];
     }
 }

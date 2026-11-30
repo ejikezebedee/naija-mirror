@@ -80,9 +80,8 @@ class ArticleController
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Article::class);
-        $input = $this->validated($request, null);
+        $input = $this->validated($request, null) + ['tag_ids' => $this->resolveTagIds($request)];
         $article = $this->workflow->create($request->user(), $input);
-        $this->syncTags($request, $article);
 
         return redirect()->route('admin.edit', $article)->with('message', 'Article created.');
     }
@@ -90,9 +89,8 @@ class ArticleController
     public function update(Request $request, Article $article): RedirectResponse
     {
         Gate::authorize('update', $article);
-        $input = $this->validated($request, $article);
+        $input = $this->validated($request, $article) + ['tag_ids' => $this->resolveTagIds($request)];
         $fresh = $this->workflow->update($request->user(), $article, $input, (int) $request->input('version'));
-        $this->syncTags($request, $fresh);
 
         return redirect()->route('admin.edit', $fresh)->with('message', 'Article saved (revision '.$fresh->revision.').');
     }
@@ -267,9 +265,16 @@ class ArticleController
         foreach (['publish_at', 'embargo_until'] as $field) {
             $data[$field] = filled($data[$field] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $data[$field], 'UTC') : null;
         }
-        $data['featured'] = $request->boolean('featured');
-        $data['indexable'] = $request->boolean('indexable');
-        $data['comments_enabled'] = $request->boolean('comments_enabled');
+        // Placement and distribution flags are editorial decisions: authors cannot change them.
+        if ($request->user()->canAccess('articles.edit-any')) {
+            $data['featured'] = $request->boolean('featured');
+            $data['indexable'] = $request->boolean('indexable');
+            $data['comments_enabled'] = $request->boolean('comments_enabled');
+        } else {
+            $data['featured'] = $article !== null && $article->featured;
+            $data['indexable'] = $article === null || $article->indexable;
+            $data['comments_enabled'] = $article !== null && $article->comments_enabled;
+        }
 
         // Public articles may only reference approved library images.
         if (in_array($data['status'], ['published', 'scheduled'], true) && $data['body_format'] === 'markdown') {
@@ -286,7 +291,13 @@ class ArticleController
         return $data;
     }
 
-    private function syncTags(Request $request, Article $article): void
+    /**
+     * Resolve the comma-separated tag field to ids (creating tags only for taxonomy managers).
+     * The ids are saved by ArticleWorkflow so tag changes are part of the approved content.
+     *
+     * @return list<int>
+     */
+    private function resolveTagIds(Request $request): array
     {
         $names = collect(explode(',', (string) $request->input('tags')))
             ->map(fn ($n) => trim(preg_replace('/\s+/u', ' ', $n) ?? ''))
@@ -306,10 +317,11 @@ class ArticleController
                 $tag = Tag::create(['name' => $name, 'slug' => $slug]);
             }
             if ($tag !== null) {
-                $ids[] = $tag->id;
+                $ids[] = (int) $tag->id;
             }
         }
-        $article->tags()->sync($ids);
+
+        return $ids;
     }
 
     public static function escapeLike(string $value): string

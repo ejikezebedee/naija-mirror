@@ -44,7 +44,8 @@ class ArticleWorkflow
 
         $candidate = new Article(['user_id' => $actor->id] + $this->only($input));
         $status = $candidate->status;
-        $this->assertTransition($actor, null, $candidate, true);
+        $tagIds = $this->tagIds($input);
+        $this->assertTransition($actor, null, $candidate, true, $candidate->currentContentHash($tagIds ?? []));
 
         $attributes = $this->only($input) + [
             'user_id' => $actor->id,
@@ -55,8 +56,11 @@ class ArticleWorkflow
         ];
         $attributes = array_merge($attributes, $this->scheduleFields(null, $candidate, $status));
 
-        $article = DB::transaction(function () use ($actor, $attributes) {
+        $article = DB::transaction(function () use ($actor, $attributes, $tagIds) {
             $article = Article::create($attributes);
+            if ($tagIds !== null) {
+                $article->tags()->sync($tagIds);
+            }
             $this->snapshot($actor, $article, 'created');
             $this->audit->record('article.created', $article, ['status' => $article->status->value], $actor);
 
@@ -75,8 +79,10 @@ class ArticleWorkflow
         Gate::forUser($actor)->authorize('update', $article);
 
         $candidate = (clone $article)->fill($this->only($input));
-        $contentChanged = $candidate->currentContentHash() !== $article->currentContentHash();
-        $this->assertTransition($actor, $article, $candidate, $contentChanged);
+        $tagIds = $this->tagIds($input);
+        $candidateHash = $candidate->currentContentHash($tagIds);
+        $contentChanged = $candidateHash !== $article->currentContentHash();
+        $this->assertTransition($actor, $article, $candidate, $contentChanged, $candidateHash);
 
         $changes = [];
         foreach ($this->only($input) as $field => $value) {
@@ -90,7 +96,10 @@ class ArticleWorkflow
 
         $fresh = $this->compareAndSwap($article, $expectedRevision, $changes);
 
-        DB::transaction(function () use ($actor, $article, $fresh, $event) {
+        DB::transaction(function () use ($actor, $article, $fresh, $event, $tagIds) {
+            if ($tagIds !== null) {
+                $fresh->tags()->sync($tagIds);
+            }
             $this->snapshot($actor, $fresh, $event);
             $context = ['revision' => $fresh->revision];
             if ($article->status !== $fresh->status) {
@@ -120,6 +129,15 @@ class ArticleWorkflow
         if ($decision === ArticleApproval::CHANGES_REQUESTED && blank($note)) {
             throw ValidationException::withMessages(['note' => 'Explain what needs to change.']);
         }
+        if ($decision === ArticleApproval::APPROVED && config('newsroom.independent_approval')
+            && in_array((int) $actor->id, $this->contentContributors($article), true)) {
+            throw ValidationException::withMessages(['decision' => 'You changed this content since it was last approved, so another editor must approve it.']);
+        }
+
+        // Every decision bumps the revision, so any form opened before it must be reloaded.
+        $newStatus = $decision === ArticleApproval::CHANGES_REQUESTED && $article->status === ArticleStatus::Review
+            ? ['status' => ArticleStatus::Draft->value] : [];
+        $this->compareAndSwap($article, $expectedRevision, $newStatus);
 
         $approval = DB::transaction(function () use ($actor, $article, $decision, $note) {
             $approval = ArticleApproval::create([
@@ -133,10 +151,6 @@ class ArticleWorkflow
 
             return $approval;
         });
-
-        if ($decision === ArticleApproval::CHANGES_REQUESTED && $article->status === ArticleStatus::Review) {
-            $this->compareAndSwap($article, $expectedRevision, ['status' => ArticleStatus::Draft->value]);
-        }
 
         return $approval;
     }
@@ -202,14 +216,52 @@ class ArticleWorkflow
         if ($latest === null || $latest->decision !== ArticleApproval::APPROVED) {
             return null;
         }
-        if (config('newsroom.independent_approval') && (int) $latest->user_id === (int) $article->user_id) {
+        if (config('newsroom.independent_approval') && in_array((int) $latest->user_id, $this->contentContributors($article, $latest), true)) {
             return null;
         }
 
         return $latest;
     }
 
-    private function assertTransition(User $actor, ?Article $original, Article $candidate, bool $contentChanged): void
+    /**
+     * Everyone who wrote the content under review: the author, plus anyone whose revision
+     * changed the content fields since the previous approved version (before $before, if given).
+     *
+     * @return list<int>
+     */
+    public function contentContributors(Article $article, ?ArticleApproval $before = null): array
+    {
+        $since = ArticleApproval::query()->where('article_id', $article->id)->where('decision', ArticleApproval::APPROVED)
+            ->when($before, fn ($q) => $q->where('id', '<', $before->id))
+            ->latest('id')->value('created_at');
+
+        $contributors = [(int) $article->user_id];
+        $previousHash = null;
+        $revisions = ArticleRevision::query()->where('article_id', $article->id)
+            ->when($before, fn ($q) => $q->where('created_at', '<=', $before->created_at))
+            ->orderBy('id')->get(['user_id', 'snapshot', 'created_at']);
+        foreach ($revisions as $revision) {
+            $hash = Article::fieldsHash($revision->snapshot ?? []);
+            if ($hash !== $previousHash && ($since === null || $revision->created_at->gte($since))) {
+                $contributors[] = (int) $revision->user_id;
+            }
+            $previousHash = $hash;
+        }
+
+        return array_values(array_unique($contributors));
+    }
+
+    /** @return list<int>|null tag ids supplied with the input, or null when tags are not being changed */
+    private function tagIds(array $input): ?array
+    {
+        if (! array_key_exists('tag_ids', $input) || ! is_array($input['tag_ids'])) {
+            return null;
+        }
+
+        return array_values(array_unique(array_map('intval', $input['tag_ids'])));
+    }
+
+    private function assertTransition(User $actor, ?Article $original, Article $candidate, bool $contentChanged, string $candidateHash): void
     {
         $to = $candidate->status;
         $from = $original?->status;
@@ -234,7 +286,7 @@ class ArticleWorkflow
                 || ($contentChanged && (! $alreadySeen || config('newsroom.approval_for_published_edits')));
 
             if ($needsApproval) {
-                if ($original === null || $this->validApprovalFor($original, $candidate->currentContentHash()) === null) {
+                if ($original === null || $this->validApprovalFor($original, $candidateHash) === null) {
                     $errors['status'] = $original === null
                         ? 'New articles must be reviewed before publication. Save as draft or submit for review.'
                         : 'This exact version has not been approved by another editor. Request a review, or publish the approved version without changes.';

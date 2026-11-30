@@ -49,6 +49,7 @@ class WorkflowTest extends TestCase
 
         // Approve, then publishing the unchanged content works.
         $this->post('/admin/articles/'.$a->id.'/review', ['decision' => 'approved', 'version' => $a->revision])->assertRedirect();
+        $a = $a->fresh(); // approval bumps the revision
         $this->put('/admin/articles/'.$a->id, $this->form($a, ['status' => 'published']))->assertSessionHasNoErrors();
         $fresh = $a->fresh();
         $this->assertTrue($fresh->isVisible());
@@ -87,6 +88,7 @@ class WorkflowTest extends TestCase
         $editor = $this->staff(Role::Editor);
         $a = $this->article($author, null, ['status' => 'review', 'embargo_until' => now()->addHours(3)]);
         $this->signIn($editor)->post('/admin/articles/'.$a->id.'/review', ['decision' => 'approved', 'version' => 1]);
+        $a = $a->fresh(); // approval bumps the revision
 
         $this->put('/admin/articles/'.$a->id, $this->form($a, ['status' => 'published', 'embargo_until' => now()->addHours(3)->format('Y-m-d\TH:i')]))->assertSessionHasErrors('embargo_until');
         $this->put('/admin/articles/'.$a->id, $this->form($a, ['status' => 'scheduled', 'publish_at' => now()->addHour()->format('Y-m-d\TH:i'), 'embargo_until' => now()->addHours(3)->format('Y-m-d\TH:i')]))->assertSessionHasErrors('publish_at');

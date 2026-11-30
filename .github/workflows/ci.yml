@@ -2,17 +2,100 @@ name: Laravel checks
 on: [push, pull_request]
 permissions:
   contents: read
+
+# Before production: pin each action below to a full commit SHA (see docs/DEPLOYMENT.md § Supply chain).
 jobs:
-  tests:
+  php:
+    name: PHP ${{ matrix.php }} · ${{ matrix.db }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+        db: ['sqlite', 'mariadb']
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: naija_mirror_test
+          MARIADB_USER: nm_test
+          MARIADB_PASSWORD: nm-ci-only
+          MARIADB_ROOT_PASSWORD: root-ci-only
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, dom, xml, curl, gd, exif, fileinfo, intl, pdo_sqlite, pdo_mysql, sodium, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: composer validate --strict
+      - run: composer audit
+      - run: php vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+        if: matrix.db == 'sqlite'
+      - name: Tests (SQLite)
+        if: matrix.db == 'sqlite'
+        run: php vendor/bin/phpunit
+      - name: Tests (MariaDB)
+        if: matrix.db == 'mariadb'
+        run: |
+          sed -e 's#value="3417"#value="3306"#' -e 's#nm-local-test-only#nm-ci-only#' phpunit.mariadb.xml > phpunit.ci.xml
+          php vendor/bin/phpunit -c phpunit.ci.xml
+      - name: Migration rollback round-trip
+        env:
+          DB_CONNECTION: ${{ matrix.db }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ${{ matrix.db == 'sqlite' && '/tmp/rt.sqlite' || 'naija_mirror_test' }}
+          DB_USERNAME: nm_test
+          DB_PASSWORD: nm-ci-only
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        run: |
+          touch /tmp/rt.sqlite
+          php artisan migrate:fresh --seed --force
+          php artisan migrate:rollback --step=7 --force
+          php artisan migrate --force
+      - run: php artisan view:cache && php artisan route:cache && php artisan config:cache
+        env:
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+  e2e:
+    name: Browser (Playwright + axe)
+    runs-on: ubuntu-latest
+    needs: php
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, dom, xml, curl, pdo_sqlite, pdo_mysql
+          extensions: mbstring, dom, xml, curl, gd, exif, fileinfo, intl, pdo_sqlite, sodium
           coverage: none
-      - run: composer install --no-interaction --prefer-dist
-      - run: composer validate --strict --no-check-lock
-      - run: composer audit
-      - run: vendor/bin/phpunit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Prepare app
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+          php artisan migrate --seed --force
+          php artisan storage:link
+      - name: Serve
+        run: php artisan serve --host=127.0.0.1 --port=8000 > /tmp/serve.log 2>&1 &
+      - working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8000
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report

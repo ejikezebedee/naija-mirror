@@ -30,7 +30,7 @@ class RedirectController
             'status_code' => ['required', 'in:301,302,410'],
         ]);
 
-        $clean = $validator->validate($data['source_path'], $data['target'] ?? null, (int) $data['status_code']);
+        $clean = $validator->validate($data['source_path'], $data['target'] ?? null, (int) $data['status_code'], $request->user()->role === \App\Enums\Role::Owner);
         $redirect = Redirect::query()->updateOrCreate(
             ['source_path' => $clean['source_path']],
             ['target' => $clean['target'], 'status_code' => (int) $data['status_code'], 'created_by' => $request->user()->id],

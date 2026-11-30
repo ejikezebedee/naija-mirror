@@ -41,7 +41,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration'];
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
     public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id'];
@@ -155,8 +155,29 @@ class Article extends Model
         return $this->kind === ArticleKind::Live && $this->live_ended_at === null;
     }
 
-    /** Hash of the reader-facing content, used to bind approvals to exactly what was reviewed. */
-    public static function contentHash(array $attributes): string
+    /**
+     * Hash of everything readers see, used to bind approvals to exactly what was reviewed:
+     * the content fields plus the attached tags and source records.
+     *
+     * @param  list<int>|null  $tagIds  candidate tag ids (null = the article's current tags)
+     */
+    public function currentContentHash(?array $tagIds = null, ?array $attributes = null): string
+    {
+        $fields = self::fieldsHash(($attributes ?? $this->getAttributes()) + ['kind' => $this->kind]);
+        if ($tagIds === null) {
+            $tagIds = $this->exists ? $this->tags()->pluck('tags.id')->map(fn ($id) => (int) $id)->all() : [];
+        }
+        sort($tagIds);
+        $sources = $this->exists
+            ? ArticleSource::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'title', 'url', 'publisher', 'source_type'])
+                ->map(fn ($s) => [$s->id, $s->title, $s->url, $s->publisher, $s->source_type])->all()
+            : [];
+
+        return hash('sha256', $fields.'|'.implode(',', array_unique($tagIds)).'|'.json_encode($sources, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Hash of the content columns only (also used to detect which revisions changed content). */
+    public static function fieldsHash(array $attributes): string
     {
         $normalised = [];
         foreach (self::CONTENT_FIELDS as $field) {
@@ -171,11 +192,6 @@ class Article extends Model
         }
 
         return hash('sha256', json_encode($normalised, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-    }
-
-    public function currentContentHash(): string
-    {
-        return self::contentHash($this->getAttributes() + ['kind' => $this->kind]);
     }
 
     public function readingMinutes(): int

@@ -22,6 +22,7 @@ class NewsletterSubscriber extends Model
 
     public static function hashEmail(string $email): string
     {
-        return hash('sha256', mb_strtolower(trim($email)));
+        // Keyed so the stored hashes cannot be reversed with a dictionary of addresses. Rotating APP_KEY invalidates them.
+        return hash_hmac('sha256', mb_strtolower(trim($email)), (string) config('app.key'));
     }
 }

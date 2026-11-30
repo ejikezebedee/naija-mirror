@@ -26,7 +26,7 @@
         <p class="pill pill-ok">Approved by {{ $approval->user->name }} on {{ $approval->created_at->format('Y-m-d H:i') }} UTC for this exact version.</p>
         @if($canPublish && ! $article->status->isPublicState())<p class="muted">An editor can now set the status to Published or Scheduled without changing the content.</p>@endif
     @else
-        <p>This version has <strong>not</strong> been approved. {{ config('newsroom.independent_approval') ? 'Approval must come from an editor other than the author.' : '' }} Any change to the headline, standfirst, body, type, section, sources or lead image needs a fresh approval before first publication.</p>
+        <p>This version has <strong>not</strong> been approved. {{ config('newsroom.independent_approval') ? 'Approval must come from an editor who did not write or change this version.' : '' }} Any change to the headline, standfirst, body, type, section, SEO title or description, tags, source records, illustration or lead image needs a fresh approval before first publication.</p>
     @endif
     @if($canApprove)
         <form method="post" action="{{ route('admin.review', $article) }}" class="review-form">

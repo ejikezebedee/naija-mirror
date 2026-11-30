@@ -16,5 +16,6 @@
   "autoload-dev": {"psr-4": {"Tests\\": "tests/"}},
   "scripts": {"post-autoload-dump": ["Illuminate\\Foundation\\ComposerScripts::postAutoloadDump", "@php artisan package:discover --ansi"], "test": "@php artisan test"},
   "config": {"optimize-autoloader": true, "sort-packages": true, "preferred-install": "dist"},
-  "minimum-stability": "stable", "prefer-stable": true
+  "minimum-stability": "stable", "prefer-stable": true,
+  "license": ["proprietary"]
 }

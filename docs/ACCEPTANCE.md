@@ -1,9 +1,14 @@
-# Release acceptance checklist (all pending until verified)
+# Release acceptance checklist
 
-- [ ] Composer resolution/lock, framework boot, migrations, seed and staff setup on SQLite and intended MySQL/MariaDB version.
-- [ ] PHP unit/feature and browser tests, including unauthorized access, CSRF, rate limiting, session rotation, draft/schedule/archive visibility, noindex and sitemap filters, concurrent article edits, escaped content, malformed requests, database failure, RSS and XML parsing.
-- [ ] Author/editor role separation, MFA and recovery, explicit publication approval, upload sanitization and secure storage, audit export/retention.
-- [ ] Public and dashboard responsive behavior, keyboard and screen-reader flows, WCAG audit, mobile layout, real content with licensed images.
-- [ ] Google structured-data tests, no duplicate canonical paths, large sitemap handling, crawlability, real field performance, approved policy pages; indexing off until sign-off.
-- [ ] Search Console and analytics integration with source timestamps and privacy consent, bot-filtered reporting with clear definitions. No dummy metrics in production.
-- [ ] Staging access restrictions, production TLS, trusted hosts, separate secrets, database backup/restore drill, deployment/rollback runbook, monitoring, dependency review and threat model.
+Legend: ✅ evidenced locally (see `docs/VERIFICATION.md`) · 🟡 partly evidenced · ⬜ not done · 🔒 needs owner decision/approval. "Local" means a developer machine (Windows, PHP 8.3.33); nothing is deployed.
+
+| # | Requirement | Status | Evidence / what remains |
+|---|---|---|---|
+| 1 | Composer resolution + lock, framework boot, migrations, seed, staff setup on SQLite and MySQL/MariaDB | 🟡 | `composer.lock` committed; Laravel 13.44.1 boots; migrate/seed/rollback round-trip on SQLite and MariaDB 13.0.2. Remains: production MariaDB 11.4/MySQL 8.4 version in CI (CI not yet run). |
+| 2 | Unit/feature/browser tests incl. unauthorised access, CSRF, rate limiting, session rotation, visibility, noindex, sitemap filters, concurrency, escaping, malformed requests, RSS/XML parsing | 🟡 | 97 PHPUnit tests (SQLite 96 + 1 MySQL-only skipped; MariaDB 97 pass); Playwright 29 pass + 1 skipped (Edge, desktop+mobile). Remains: database-failure behaviour test; CSRF relies on framework middleware (not separately tested). |
+| 3 | Role separation, MFA + recovery, explicit approval, upload sanitisation + secure storage, audit export/retention | 🟡 | Implemented and tested. Remains: audit retention period is a publisher decision 🔒; ClamAV live scan untested; offsite export target not configured 🔒. |
+| 4 | Responsive, keyboard and screen-reader flows, WCAG audit, mobile, real content with licensed images | 🟡 | axe-core automated checks (WCAG 2.0–2.2 A/AA rules) pass on 8 public pages in light mode and the homepage in dark mode; keyboard skip link tested; no mobile overflow. Remains: manual screen-reader audit (NVDA/VoiceOver), newsroom pages audit, real licensed content 🔒. |
+| 5 | Structured data valid, no duplicate canonicals, large sitemap handling, crawlability, field performance, approved policy pages; indexing off until sign-off | 🟡 | JSON-LD generated and unit-tested for shape; sharded sitemap index; canonical/pagination tests; indexing off. Remains: Google Rich Results test on staging, real field CWV data, approved policy texts 🔒. |
+| 6 | Search Console and analytics with timestamps and consent; bot-filtered reporting with definitions; no dummy metrics | 🟡 | Read-only OAuth + ingestion built; tested against faked Google APIs (**simulation only**); definitions and freshness shown; consent-gated GA4 tag. Remains: real connection 🔒. |
+| 7 | Staging access restriction, TLS, trusted hosts, separate secrets, backup/restore drill, deployment/rollback runbook, monitoring, dependency review, threat model | 🟡 | Runbook (`docs/DEPLOYMENT.md`), threat model (`docs/SECURITY.md`), trusted hosts/proxies, HSTS switch, `composer audit` clean. Remains: hosting 🔒, TLS 🔒, restore drill, monitoring wiring, action SHA pinning. |
+| 8 | Owner approval to publish / index / activate services | 🔒 | Not requested yet. |

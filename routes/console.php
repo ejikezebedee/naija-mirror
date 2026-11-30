@@ -74,6 +74,24 @@ Artisan::command('audit:export {--disk=audit_exports}', function () {
     $this->info('Exported to '.$disk.':'.$name);
 })->purpose('Write the audit log (with hashes) to the offsite export disk');
 
+/*
+| Data minimisation: IP addresses are not part of the audit hash chain, so they can be removed
+| after the retention period without breaking verification. This is the only permitted change
+| to audit rows and is done here deliberately (the model itself refuses updates).
+*/
+Artisan::command('audit:redact-ips {--days=}', function () {
+    $days = (int) ($this->option('days') ?? config('site.audit_ip_retention_days'));
+    if ($days <= 0) {
+        $this->line('IP retention disabled; nothing to do.');
+
+        return 0;
+    }
+    $count = \Illuminate\Support\Facades\DB::table('audit_logs')->whereNotNull('ip')->where('created_at', '<', now()->subDays($days))->update(['ip' => null]);
+    $this->info($count.' audit record(s) had their IP address removed (older than '.$days.' days).');
+
+    return 0;
+})->purpose('Remove IP addresses from audit records older than the retention period');
+
 Artisan::command('analytics:sync', function () {
     if (! Integration::for('google')->isConnected()) {
         $this->line('Google not connected; nothing to do.');
@@ -92,5 +110,6 @@ Artisan::command('analytics:sync', function () {
 
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
+Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('analytics:sync')->dailyAt('06:15');
 Schedule::command('queue:prune-failed --hours=720')->daily();

@@ -57,7 +57,7 @@ class ArticleController
             'preview' => null,
             'commentsOpen' => $commentsOpen,
             'comments' => $commentsOpen ? $article->comments()->where('status', 'approved')->latest()->limit(100)->get() : collect(),
-            'placement' => $this->cache->remember('placement:article-inline', fn () => AdPlacement::query()->with('media')->where('key', 'article-inline')->where('enabled', true)->first(), 300, 3600),
+            'placement' => $this->cache->remember('placement:article-inline', fn () => ['p' => AdPlacement::query()->with('media')->where('key', 'article-inline')->where('enabled', true)->first()], 300, 3600)['p'],
         ]);
     }
 

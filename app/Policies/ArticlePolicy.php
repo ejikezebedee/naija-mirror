@@ -50,9 +50,22 @@ class ArticlePolicy
         return $user->canAccess('articles.fact-check') && (! config('newsroom.independent_approval') || ! $this->owns($user, $article));
     }
 
+    /**
+     * Live updates on a public article go straight to readers, so only editors may post them.
+     * Authors may prepare updates on their own live article before it is published.
+     */
     public function postLiveUpdate(User $user, Article $article): bool
     {
-        return $user->canAccess('articles.edit-any') || ($user->canAccess('articles.live') && $this->owns($user, $article));
+        if ($user->canAccess('articles.edit-any')) {
+            return true;
+        }
+
+        return $user->canAccess('articles.live') && $this->owns($user, $article) && ! $article->status->isPublicState();
+    }
+
+    public function endLive(User $user, Article $article): bool
+    {
+        return $user->canAccess('articles.edit-any');
     }
 
     public function manageCorrections(User $user, Article $article): bool

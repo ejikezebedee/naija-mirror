@@ -91,7 +91,7 @@ class LoginController
             'recovery_code' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $throttleKey = 'mfa:'.$user->id;
+        $throttleKey = 'mfa:'.$user->id.'|'.$request->ip();
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $request->session()->forget(self::PENDING_KEY);
             $this->audit->record('auth.locked', $user, ['stage' => 'mfa']);

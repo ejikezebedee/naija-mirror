@@ -56,6 +56,9 @@ class ElectionResultController extends PoliticsController
     public function verify(Request $request, ElectionResult $result): RedirectResponse
     {
         Gate::authorize('politics.verify');
+        if (config('newsroom.independent_approval') && (int) $result->created_by === (int) $request->user()->id) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['verify' => 'You entered this result, so another colleague must verify it against its source.']);
+        }
 
         $result->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
         $this->audit('politics.result.verified', $result->election, ['result_id' => $result->id]);

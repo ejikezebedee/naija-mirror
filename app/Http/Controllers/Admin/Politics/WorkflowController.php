@@ -17,6 +17,10 @@ class WorkflowController extends PoliticsController
         abort_unless($def['editorial'], 404);
 
         $record = Entities::find($type, $id);
+        // Verification must be independent of whoever entered the record.
+        if (config('newsroom.independent_approval') && (int) $record->getAttribute('created_by') === (int) $request->user()->id) {
+            throw ValidationException::withMessages(['verify' => 'You entered this record, so another colleague must verify it against its source.']);
+        }
         $record->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
         $this->audit("politics.{$def['singular']}.verified", $record);
 

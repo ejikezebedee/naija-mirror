@@ -72,6 +72,12 @@ class MediaController
     {
         Gate::authorize('media.upload');
         abort_if($media->status === Media::REJECTED, 409);
+        // Captions and credits on published images are public text: only approvers may change them.
+        // Staged images may be described by their uploader or an approver.
+        $user = $request->user();
+        $mayEdit = $user->canAccess('media.approve')
+            || ($media->status === Media::STAGING && (int) $media->uploaded_by === (int) $user->id);
+        abort_unless($mayEdit, 403);
         $data = $request->validate([
             'alt' => ['required', 'string', 'max:300'],
             'caption' => ['nullable', 'string', 'max:500'],
@@ -81,6 +87,9 @@ class MediaController
         ]);
         $media->update($data);
         $this->audit->record('media.updated', $media);
+        if ($media->status === Media::APPROVED) {
+            app(\App\Services\ContentCache::class)->bump();
+        }
 
         return back()->with('message', 'Image details saved.');
     }

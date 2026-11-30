@@ -32,6 +32,11 @@ class AppServiceProvider extends ServiceProvider
             Gate::define($ability, fn (User $user) => $user->canAccess($ability));
         }
 
+        // Behind a proxy, an unset or placeholder TRUSTED_PROXIES makes every visitor share one rate-limit bucket.
+        if ($this->app->isProduction() && str_contains((string) config('site.trusted_proxies'), 'CHANGE_ME')) {
+            \Illuminate\Support\Facades\Log::channel(config('logging.security_channel'))->critical('security.config.trusted_proxies_placeholder');
+        }
+
         View::share('assetVersion', (string) config('site.asset_version'));
 
         View::composer('layouts.public', function ($view) {

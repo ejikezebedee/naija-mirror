@@ -1,42 +1,46 @@
-# The Naija Mirror — Laravel editorial foundation
+# The Naija Mirror
 
-Authority newspaper design · light/dark/system themes · multi-category publishing · Politics hub.
+Independent news publishing platform: an Authority Press newspaper design (light, dark and system themes), multi-section publishing with Politics as the flagship hub, a political reference database, and a newsroom with editorial workflow, media library, SEO tooling and audience analytics.
 
-**Status:** Source implementation and standalone visual preview; not deployed or production-certified. This archive does not contain Composer dependencies or a lockfile. PHP syntax checks were possible, but Laravel integration tests require installation in a proper PHP environment. See `CLAUDE.md` and `docs/ACCEPTANCE.md`.
+**Status:** feature-complete foundation, tested locally on SQLite and MariaDB. **Not deployed and not production-certified.** See `docs/ACCEPTANCE.md` for what is evidenced and what remains, and `CHANGELOG.md` for what changed.
+
+## Requirements
+PHP 8.3+ (8.4 recommended) with mbstring, dom, xml, curl, gd (WebP/AVIF), exif, fileinfo, intl, pdo_sqlite and/or pdo_mysql, sodium, zip; Composer 2. Node 20+ only for the optional browser tests. No front-end build step: CSS/JS in `public/assets` are served as-is.
 
 ## Local start
-
-Requires PHP 8.3+ (8.4 recommended), Composer 2, Laravel-required PHP extensions including mbstring, DOM/XML, cURL, PDO SQLite or MySQL, and writable storage/bootstrap cache. No npm build is needed; CSS and JS are served directly.
-
 ```bash
 cp .env.example .env
 composer install
 php artisan key:generate
 touch database/database.sqlite
 php artisan migrate --seed
-php artisan mirror:staff editor@example.com --role=owner
+php artisan storage:link
+php artisan mirror:staff you@example.com --role=owner   # prompts for name and password
 php artisan serve
 ```
+Windows PowerShell: use `Copy-Item` for `cp` and `New-Item database/database.sqlite -ItemType File` for `touch`.
 
-On Windows PowerShell replace `cp` with `Copy-Item` and `touch` with `New-Item database/database.sqlite -ItemType File` (if absent). Open http://localhost:8000 and /admin. The staff creation command prompts for a name and password. No default admin credentials. The seed content is explicitly marked as illustrative and is created only in local/testing environments when indexing is disabled. Do not deploy the local SQLite database. Preview `design-preview.html` at any time without PHP.
+Open http://localhost:8000 and http://localhost:8000/login. On first sign-in you must enrol an authenticator app (TOTP). There are no default credentials. The seeder creates sections and, in local/testing only, clearly-labelled illustrative articles.
 
-Run tests after installing dependencies: `vendor/bin/phpunit` (Windows: `vendor\bin\phpunit`). Generate and commit `composer.lock` after successful dependency resolution. CI runs tests and dependency audit; check current action versions and pin them by commit before production.
+## Tests
+```bash
+vendor/bin/phpunit                          # SQLite in memory
+vendor/bin/phpunit -c phpunit.mariadb.xml   # MariaDB on 127.0.0.1:3417 (edit to match your server)
+vendor/bin/phpstan analyse                  # Larastan level 5 with baseline
+cd tests/e2e && npm ci && npx playwright install chromium && E2E_BASE_URL=http://127.0.0.1:8000 npx playwright test
+```
 
-## Implemented source
-- Public homepage, Politics + 10 topics, 11 other main sections, article and author pages, search, static policy placeholders.
-- Session-based staff authentication, login throttling, role guard, CSRF forms, escaped article text, security headers, draft preview.
-- Create/edit, draft/review/scheduled/published/archived states, feature flags, immutable slug, publication time in UTC, edit revision number, history snapshots and article-change audit.
-- Request-time visibility: scheduled articles become public when due without a cron process. No separate promotion job; stored status remains scheduled. Both editors and owners currently have publication permissions. Review is a state, not enforced dual approval.
-- Metadata, canonicals, article JSON-LD, Open Graph, XML sitemap/news sitemap, RSS, indexability flag and development-wide noindex. The main sitemap currently caps articles at 45,000 and news at 1,000; scale using a sitemap index and paginated generation.
-- Aggregate article request counts by UTC date (not unique users, no bot filtering, no cookies for analytics). No connected Search Console/GA4 data. No external traffic sent by preview.
+## Newsroom roles
+Owner · Administrator · Editor · Author · Fact-checker · Analyst. Authors write and submit; a different editor approves the exact version; an editor publishes or schedules. See `docs/SECURITY.md` and the Staff page in the newsroom.
 
-## Deployment blockers
+## Documentation
+- `docs/DEPLOYMENT.md` — production architecture, release/rollback, backups, launch gates, integrations
+- `docs/SECURITY.md` — threat model and controls
+- `docs/ARCHITECTURE.md` — layout and design decisions
+- `docs/ACCEPTANCE.md` — release checklist with evidence status
+- `docs/VERIFICATION.md` — commands run and their results
+- `docs/modules/POLITICS.md` — political database module
+- `CLAUDE.md` — engineering handover
 
-Do not expose this edition as a production newsroom until acceptance gates are met: TLS, secret management, secure cookies, MFA and recovery, separate roles/publishing permissions, trusted hosts/proxies, cache and queue scaling, backups/restore, monitoring, legal pages, production media storage and scanning, security review, full tests, real content and SEO validation. `SITE_INDEXABLE=false` is deliberate. Robots/noindex do not constitute access control: protect staging with authentication at the server or network edge. When approved, use a fresh production database, production APP_URL, APP_ENV=production, APP_DEBUG=false, SESSION_SECURE_COOKIE=true and approved content; only then enable indexing. Document root must be `/public`, never the project root.
-
-## Choices
-Custom Blade administration (not Filament), lightweight CSS/JS (not Tailwind or Livewire), no external CDN or tracking by default. Local assets are original geometric illustrations, not news photographs. All content samples and preview metrics are fictional/illustrative. Brand colors and tagline are proposed defaults. See handover for deferred modules.
-
-## Validation performed in the generation environment
-
-See `docs/PHP-LINT.txt` and `docs/PREVIEW-TESTS.txt`. All 28 non-Blade PHP files passed `php -l`; preview JavaScript syntax and static page-link checks passed. Browser runtime validation was blocked by the browser environment's navigation policy. Composer was absent, network DNS resolution for Composer failed, and required PHP extensions/database drivers were missing. Therefore no Laravel runtime, migration, Blade compilation, database, or PHPUnit result is claimed. The first Claude Code milestone is to establish that baseline.
+## Ground rules
+Indexing (`SITE_INDEXABLE`) stays off, and no external service (Google, mail provider, ad networks) is activated, until the owner approves. No sample metrics or political data are fabricated: empty sources say "not connected" or "none".

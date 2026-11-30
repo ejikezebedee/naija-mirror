@@ -22,6 +22,12 @@ return [
     'hsts' => (bool) env('SITE_HSTS', false),
     'hsts_max_age' => (int) env('SITE_HSTS_MAX_AGE', 31536000),
 
+    // Hosts SEO editors may redirect to (owners may redirect anywhere). Comma separated.
+    'redirect_external_hosts' => array_values(array_filter(array_map(fn ($h) => mb_strtolower(trim($h)), explode(',', (string) env('REDIRECT_EXTERNAL_HOSTS', ''))))),
+
+    // Staff IP addresses in the audit log are removed after this many days (0 = keep).
+    'audit_ip_retention_days' => (int) env('AUDIT_IP_RETENTION_DAYS', 90),
+
     'per_page' => 15,
 
     // Reader-facing dates are shown in West Africa Time; storage and the newsroom use UTC.

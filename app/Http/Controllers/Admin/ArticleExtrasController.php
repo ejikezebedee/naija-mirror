@@ -147,7 +147,7 @@ class ArticleExtrasController
 
     public function endLive(Article $article): RedirectResponse
     {
-        Gate::authorize('postLiveUpdate', $article);
+        Gate::authorize('endLive', $article);
         Article::query()->whereKey($article->id)->update(['live_ended_at' => now()]);
         $this->audit->record('article.live_ended', $article);
         $this->bumpIfPublic($article);
