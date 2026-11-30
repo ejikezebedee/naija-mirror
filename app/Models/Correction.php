@@ -12,6 +12,7 @@ class Correction extends Model
         'clarification' => 'Clarification',
         'update' => 'Update',
         'editors_note' => 'Editor’s note',
+        'retraction' => 'Retraction',
     ];
 
     protected $fillable = ['article_id', 'user_id', 'type', 'note', 'published_at'];

@@ -92,6 +92,29 @@ Artisan::command('audit:redact-ips {--days=}', function () {
     return 0;
 })->purpose('Remove IP addresses from audit records older than the retention period');
 
+/*
+| Contact-form retention, as stated in the privacy notice: closed enquiries are deleted 12 months
+| after closing, spam after 30 days. Open enquiries are never deleted automatically.
+*/
+Artisan::command('enquiries:prune', function () {
+    $closed = \App\Models\Enquiry::query()->where('status', 'closed')
+        ->where('closed_at', '<', now()->subDays((int) config('site.enquiry_retention_days')))->delete();
+    $spam = \App\Models\Enquiry::query()->where('status', 'spam')
+        ->where('closed_at', '<', now()->subDays((int) config('site.enquiry_spam_retention_days')))->delete();
+    $this->info("Deleted {$closed} closed and {$spam} spam enquiry(ies).");
+
+    return 0;
+})->purpose('Delete contact-form enquiries that have passed their retention period');
+
+/* Newsletter sign-ups that were never confirmed are deleted after 30 days (privacy notice). */
+Artisan::command('newsletter:prune-pending', function () {
+    $count = \App\Models\NewsletterSubscriber::query()->where('status', 'pending')
+        ->where('updated_at', '<', now()->subDays((int) config('site.newsletter_pending_retention_days')))->delete();
+    $this->info("Deleted {$count} unconfirmed newsletter sign-up(s).");
+
+    return 0;
+})->purpose('Delete newsletter sign-ups that were never confirmed');
+
 Artisan::command('analytics:sync', function () {
     if (! Integration::for('google')->isConnected()) {
         $this->line('Google not connected; nothing to do.');
@@ -111,5 +134,7 @@ Artisan::command('analytics:sync', function () {
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
+Schedule::command('enquiries:prune')->dailyAt('03:15');
+Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('analytics:sync')->dailyAt('06:15');
 Schedule::command('queue:prune-failed --hours=720')->daily();

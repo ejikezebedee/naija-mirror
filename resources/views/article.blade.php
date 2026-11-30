@@ -23,6 +23,13 @@
         <a href="{{ $article->category->url() }}">{{ $article->category->name }}</a>
     </nav>
     <div class="kicker"><span class="kind kind-{{ $article->kind->value }}">{{ $article->kind->label() }}</span> @if($article->isLive())<span class="live-badge">Live</span>@endif</div>
+    @php($retraction = $article->corrections->firstWhere('type', 'retraction'))
+    @if($retraction)
+        <div class="notice notice-strong" role="note">
+            <strong>Retracted</strong> on <time datetime="{{ $retraction->published_at->toAtomString() }}">{{ $retraction->published_at->setTimezone($tz)->format('j F Y') }}</time>. The central claims of this article can no longer be relied on.
+            <span class="preserve">{{ $retraction->note }}</span>
+        </div>
+    @endif
     <h1>{{ $article->title }}</h1>
     <p class="standfirst">{{ $article->excerpt }}</p>
     <div class="byline">
@@ -112,7 +119,7 @@
             </ol>
         </section>
     @endif
-    <p class="muted">Spotted an error? See our <a href="{{ route('corrections') }}">corrections policy</a> or <a href="{{ route('contact') }}">contact the newsroom</a>.</p>
+    <p class="muted">Spotted an error? See our <a href="{{ route('corrections') }}">corrections policy</a> or <a href="{{ route('contact', ['category' => 'corrections']) }}">report it to the newsroom</a>.</p>
 </article>
 
 @include('partials.placement', ['placement' => $placement ?? null])

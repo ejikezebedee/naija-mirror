@@ -84,6 +84,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/placements', [Admin\AudienceController::class, 'placements'])->name('placements');
     Route::put('/placements/{key}', [Admin\AudienceController::class, 'updatePlacement'])->whereIn('key', array_keys(\App\Models\AdPlacement::KEYS))->name('placements.update');
 
+    Route::get('/enquiries', [Admin\EnquiryController::class, 'index'])->name('enquiries');
+    Route::get('/enquiries/{enquiry}', [Admin\EnquiryController::class, 'show'])->name('enquiries.show');
+    Route::put('/enquiries/{enquiry}', [Admin\EnquiryController::class, 'update'])->name('enquiries.update');
+
     // Staff, settings and audit
     Route::get('/staff', [Admin\StaffController::class, 'index'])->name('staff');
     Route::post('/staff/invitations', [Admin\StaffController::class, 'invite'])->name('staff.invite');
@@ -94,6 +98,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
     Route::put('/settings', [Admin\SettingsController::class, 'update'])->name('settings.update');
+    Route::get('/settings/history/{key}', [Admin\SettingsController::class, 'history'])->where('key', '[a-z_]+\.[a-z_]+')->name('settings.history');
 
     Route::get('/audit', [Admin\AuditController::class, 'index'])->name('audit');
     Route::get('/audit/export', [Admin\AuditController::class, 'export'])->name('audit.export');

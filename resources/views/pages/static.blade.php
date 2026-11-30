@@ -1,10 +1,12 @@
 @extends('layouts.public')
 @section('title', $title.' | '.config('app.name'))
 @section('description', $summary)
+@section('canonical', url()->current())
 @section('robots', config('site.indexable') && $html ? 'index,follow' : 'noindex,follow')
 @section('content')
 <article class="article-page">
     <h1>{{ $title }}</h1>
+    @include('pages.partials.updated')
     @if($html)
         <div class="article-body">{!! $html !!}</div>
     @else

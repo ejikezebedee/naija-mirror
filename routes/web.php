@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Public\ArticleController;
 use App\Http\Controllers\Public\AudienceController;
+use App\Http\Controllers\Public\EnquiryController;
 use App\Http\Controllers\Public\FeedController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\SectionController;
@@ -28,6 +29,12 @@ Route::get('/editorial-policy', [PageController::class, 'policy'])->name('policy
 Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
 Route::get('/corrections', [PageController::class, 'corrections'])->name('corrections');
+Route::get('/cookies', [PageController::class, 'cookies'])->name('cookies');
+Route::post('/contact', [EnquiryController::class, 'store'])->middleware('throttle:contact')->name('contact.send');
+// Alternative addresses readers or other sites may use; the established URLs stay canonical.
+Route::permanentRedirect('/rss.xml', '/feed.xml');
+Route::permanentRedirect('/political-database', '/politics/data');
+Route::permanentRedirect('/cookie-settings', '/cookies');
 
 Route::get('/robots.txt', [FeedController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [FeedController::class, 'sitemapIndex'])->name('sitemap');

@@ -17,9 +17,16 @@
             <li>Facts such as dates, stages and vote counts are taken from the official source shown on each page.</li>
             <li>Text labelled &ldquo;Summary by The Naija Mirror&rdquo; is our own plain-language description, not an official statement.</li>
             <li>Election figures always carry their status in words. Provisional figures are not final.</li>
-            <li>If we have not verified a record it is not shown. Spotted a mistake? <a href="{{ route('corrections') }}">Tell us</a>.</li>
+            <li>If we have not verified a record it is not shown. Where information is disputed or incomplete, the record says so rather than presenting speculation as fact.</li>
+            <li>Affiliations, officeholders and election information can change. Each record shows the date we last verified it.</li>
         </ul>
+        <p>This database is for information only. It is not a voting recommendation or an endorsement of any party or candidate.</p>
+        <p>If you find an inaccurate or outdated entry, please <a href="{{ route('contact', ['category' => 'corrections']) }}">tell us, with supporting evidence</a>.</p>
     </section>
+
+    @if(array_sum($counts) === 0)
+        <p class="notice" role="note">No verified records are currently available. This database will be updated as records are reviewed.</p>
+    @endif
 
     <section class="pol-section" aria-labelledby="pol-countries">
         <h2 id="pol-countries">Countries</h2>

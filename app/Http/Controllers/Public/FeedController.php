@@ -59,7 +59,13 @@ class FeedController
                 ->orderByDesc('publish_at')->limit(30)->get(), 120, 600)
             : collect();
 
-        return $this->xml('feed', ['articles' => $articles], 'application/rss+xml; charset=UTF-8');
+        $response = $this->xml('feed', ['articles' => $articles], 'application/rss+xml; charset=UTF-8');
+        // Conditional requests: the ETag is a hash of the feed itself, so it changes whenever an item
+        // is added, edited or REMOVED (a date-based Last-Modified would not notice removals).
+        $response->setEtag(md5((string) $response->getContent()));
+        $response->isNotModified(request());
+
+        return $response;
     }
 
     private function xml(string $view, array $data, string $type = 'application/xml; charset=UTF-8'): Response

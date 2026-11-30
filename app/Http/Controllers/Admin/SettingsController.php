@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Media;
 use App\Models\Setting;
+use App\Models\SettingRevision;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
+use App\Support\PublisherPages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,7 +21,7 @@ use Illuminate\View\View;
 class SettingsController
 {
     public const FIELDS = [
-        'publisher.legal_name' => ['required', 'string', 'max:200'],
+        'publisher.legal_name' => ['nullable', 'string', 'max:200'],
         'publisher.address' => ['nullable', 'string', 'max:500'],
         'publisher.registration' => ['nullable', 'string', 'max:200'],
         'publisher.founding_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
@@ -28,6 +30,7 @@ class SettingsController
         'contact.editorial_email' => ['nullable', 'email', 'max:255'],
         'contact.corrections_email' => ['nullable', 'email', 'max:255'],
         'contact.tips_email' => ['nullable', 'email', 'max:255'],
+        'contact.privacy_email' => ['nullable', 'email', 'max:255'],
         'contact.phone' => ['nullable', 'string', 'max:60'],
         'contact.editor_in_chief' => ['nullable', 'string', 'max:160'],
         'page.about' => ['nullable', 'string', 'max:20000'],
@@ -47,9 +50,31 @@ class SettingsController
             $values[$key] = Setting::get($key);
         }
 
+        $changes = [];
+        foreach (array_keys(PublisherPages::DEFAULTS) as $key) {
+            $changes[$key] = [
+                'setting' => Setting::lastChange($key),
+                'revisions' => SettingRevision::query()->where('key', $key)->count(),
+            ];
+        }
+
         return view('admin.settings', [
             'values' => $values,
+            'changes' => $changes,
             'logos' => Media::query()->where('status', Media::APPROVED)->latest()->limit(40)->get(),
+        ]);
+    }
+
+    /** Earlier versions of one setting, newest first (read-only; restore by copying text back). */
+    public function history(string $key): View
+    {
+        Gate::authorize('settings.manage');
+        abort_unless(array_key_exists($key, self::FIELDS), 404);
+
+        return view('admin.settings-history', [
+            'key' => $key,
+            'current' => Setting::lastChange($key),
+            'revisions' => SettingRevision::query()->with('user:id,name')->where('key', $key)->latest('id')->paginate(20),
         ]);
     }
 
@@ -69,7 +94,9 @@ class SettingsController
             $field = str_replace('.', '__', $key);
             $value = $key === 'features.comments' ? $request->boolean($field) : ($data[$field] ?? null);
             if (is_string($value)) {
-                $value = trim($value);
+                // Browsers send textarea line breaks as CRLF; stored texts use LF. Without this, every
+                // save would look like a change to every multi-line text and create false revisions.
+                $value = trim(str_replace("\r\n", "\n", $value));
             }
             if (Setting::get($key) !== $value) {
                 Setting::put($key, $value, $request->user()->id);
