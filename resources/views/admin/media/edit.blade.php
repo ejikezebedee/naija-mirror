@@ -41,7 +41,7 @@
                     @if($media->canBeApproved())
                         <form method="post" action="{{ route('admin.media.approve', $media) }}">@csrf<button class="primary">Approve and publish image</button></form>
                     @else
-                        <p class="muted">Approval needs alt text, credit, licence and a passed malware scan@if($media->scan_status === 'unavailable' && ! config('media.allow_unscanned')) (no scanner is configured; unscanned approval is disabled in this environment)@endif.</p>
+                        <p class="muted">Approval needs alt text, credit, licence and a passed malware scan{{ ($media->scan_status === 'unavailable' && ! config('media.allow_unscanned')) ? ' (no scanner is configured; unscanned approval is disabled in this environment)' : '' }}.</p>
                     @endif
                     <form method="post" action="{{ route('admin.media.reject', $media) }}" class="subform">@csrf<label>Reason for rejection<input name="reason" required maxlength="500"></label><button>Reject and delete staged files</button></form>
                 </div>
