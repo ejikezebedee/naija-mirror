@@ -94,7 +94,9 @@ class SettingsController
             $field = str_replace('.', '__', $key);
             $value = $key === 'features.comments' ? $request->boolean($field) : ($data[$field] ?? null);
             if (is_string($value)) {
-                $value = trim($value);
+                // Browsers send textarea line breaks as CRLF; stored texts use LF. Without this, every
+                // save would look like a change to every multi-line text and create false revisions.
+                $value = trim(str_replace("\r\n", "\n", $value));
             }
             if (Setting::get($key) !== $value) {
                 Setting::put($key, $value, $request->user()->id);

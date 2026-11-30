@@ -60,12 +60,10 @@ class FeedController
             : collect();
 
         $response = $this->xml('feed', ['articles' => $articles], 'application/rss+xml; charset=UTF-8');
-        // Conditional requests: feed readers that send If-Modified-Since get 304 when nothing changed.
-        $lastModified = $articles->max(fn ($a) => $a->content_updated_at ?? $a->publish_at);
-        if ($lastModified !== null) {
-            $response->setLastModified($lastModified);
-            $response->isNotModified(request());
-        }
+        // Conditional requests: the ETag is a hash of the feed itself, so it changes whenever an item
+        // is added, edited or REMOVED (a date-based Last-Modified would not notice removals).
+        $response->setEtag(md5((string) $response->getContent()));
+        $response->isNotModified(request());
 
         return $response;
     }

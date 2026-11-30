@@ -7,7 +7,14 @@ The Naija Mirror respects the privacy of its readers, visitors, contributors and
 - **Information:** IP address, date and time, page requested, response status, amount of data sent, referring page, browser identification
 - **Purpose:** Delivering pages, finding and fixing errors, defending the site against attacks
 - **Basis:** Our legitimate interest in running a secure, working website
-- **How long:** Kept in log files with a fixed size limit and overwritten automatically as new entries arrive
+- **How long:** Web server and application logs have a fixed size limit and are overwritten automatically as new entries arrive
+
+### Security records
+
+- **Information:** For sign-in attempts and other security events on our newsroom login: IP address, time and the account concerned
+- **Purpose:** Detecting and investigating attacks on our systems
+- **Basis:** Our legitimate interest in keeping the website and newsroom secure
+- **How long:** 90 days
 
 ### Security cookies
 

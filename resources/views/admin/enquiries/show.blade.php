@@ -7,7 +7,7 @@
         <h2>Message</h2>
         <dl class="contact-list">
             <dt>From</dt><dd>{{ $enquiry->name ?? 'No name given' }}</dd>
-            <dt>Reply to</dt><dd>@if($enquiry->email)<a href="mailto:{{ $enquiry->email }}?subject={{ rawurlencode('Re: '.$enquiry->subject.' ['.$enquiry->reference.']') }}">{{ $enquiry->email }}</a>@else No email address given @endif</dd>
+            <dt>Reply to</dt><dd>@if($enquiry->email)<a href="mailto:{{ rawurlencode($enquiry->email) }}?subject={{ rawurlencode('Re: '.$enquiry->subject.' ['.$enquiry->reference.']') }}">{{ $enquiry->email }}</a>@else No email address given @endif</dd>
             @if($enquiry->article_url)
                 <dt>Article</dt>
                 <dd>@if($enquiry->internalArticleUrl())<a href="{{ $enquiry->internalArticleUrl() }}">{{ $enquiry->article_url }}</a>@else<span class="revision">{{ $enquiry->article_url }}</span> <span class="muted">(external address, shown as text)</span>@endif</dd>

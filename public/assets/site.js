@@ -74,7 +74,7 @@
     var domains = ['', host, '.' + host, '.' + host.split('.').slice(-2).join('.')];
     document.cookie.split(';').forEach(function (part) {
       var name = part.split('=')[0].trim();
-      if (!/^_ga(_|$)/.test(name)) return;
+      if (!/^_(ga|gid|gat)(_|$)/.test(name)) return;
       domains.forEach(function (domain) {
         document.cookie = name + '=; Max-Age=0; path=/' + (domain ? '; domain=' + domain : '');
       });

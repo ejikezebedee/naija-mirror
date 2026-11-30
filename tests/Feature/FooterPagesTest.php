@@ -106,6 +106,24 @@ class FooterPagesTest extends TestCase
         $this->signIn($this->staff(Role::Editor))->get('/admin/settings/history/page.about')->assertForbidden();
     }
 
+    public function test_saving_unchanged_texts_with_browser_line_breaks_records_no_false_revision(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        $form = [];
+        foreach (array_keys(\App\Http\Controllers\Admin\SettingsController::FIELDS) as $key) {
+            $value = Setting::get($key);
+            // Browsers submit textarea line breaks as CRLF.
+            $form[str_replace('.', '__', $key)] = is_string($value) ? str_replace("\n", "\r\n", $value) : $value;
+        }
+        $form['contact__phone'] = '+234 1 000 0000';
+
+        $this->signIn($owner)->put('/admin/settings', $form)->assertRedirect();
+
+        $this->assertSame('+234 1 000 0000', Setting::get('contact.phone'));
+        $this->assertSame(0, SettingRevision::query()->where('key', 'like', 'page.%')->count(), 'policy texts were not changed');
+        $this->assertNull(Setting::lastChange('page.about')->updated_by, 'still attributed to the installed standard text');
+    }
+
     public function test_contact_form_stores_the_enquiry_and_shows_a_reference(): void
     {
         $this->get('/contact?category=corrections')->assertOk()->assertSee('<option value="corrections" selected', false);
@@ -259,9 +277,14 @@ class FooterPagesTest extends TestCase
         $this->assertSame(config('site.feed_description'), (string) $xml->channel->description);
         $links = array_map('strval', $xml->xpath('//item/link'));
         $this->assertSame([$live->url()], $links);
-        $this->assertNotNull($response->headers->get('Last-Modified'));
+        $etag = $response->headers->get('ETag');
+        $this->assertNotNull($etag);
+        $this->get('/feed.xml', ['If-None-Match' => $etag])->assertStatus(304);
 
-        $this->get('/feed.xml', ['If-Modified-Since' => $response->headers->get('Last-Modified')])->assertStatus(304);
+        // Removing an item must change the validator, so readers do not keep a withdrawn article.
+        $live->forceFill(['status' => 'archived'])->save();
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get('/feed.xml', ['If-None-Match' => $etag])->assertOk()->assertDontSee('live-story');
         $this->get('/')->assertSee('type="application/rss+xml"', false);
     }
 

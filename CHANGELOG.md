@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-11-30 (branch `feature/footer-pages`, not deployed)
+
+### Footer pages (spec: owner’s “Footer Pages and Public Information” handover)
+- **About, Editorial policy, Corrections policy, Privacy notice**: standard texts in `resources/content/pages/*.md`, installed by migration `2026_12_03_000100_footer_pages` into settings that are empty (production: all four were empty). Existing text is never replaced; rollback removes only unchanged standard text. Pages show "Last updated".
+- **Revision history** for every publisher setting (`setting_revisions`), visible in Publisher settings ("History"). The legal name is no longer required to save other settings.
+- **Contact**: working form → newsroom inbox (Admin → Reader enquiries; permission `enquiries.manage` = owner, administrator, editor). Reference numbers, honeypot, 3/min and 10/h rate limit, no email sent, message text never logged. `enquiries:prune` (daily 03:15 UTC) deletes closed enquiries after 12 months, spam after 30 days.
+- **Privacy notice** written from an audit of real processing (access logs, session/XSRF cookies, theme storage, aggregate view counts, contact form, newsletter, comments, click-to-load YouTube, Hostinger hosting, Cloudflare DNS only). Publisher identity and the new `contact.privacy_email` come from settings. `newsletter:prune-pending` (daily 03:20 UTC) deletes sign-ups never confirmed after 30 days.
+- **Cookie settings** page `/cookies`: inventory of what is really used; no banner or switches while no analytics tag is configured; with GA4 configured, equal "Essential only" / "Allow analytics" choices and withdrawal that deletes `_ga` cookies.
+- **RSS**: `/rss.xml` → `/feed.xml` (301); feed description per spec; ETag + 304 (changes when items are removed). **Political database**: `/political-database` → `/politics/data` (301), disclaimer, truthful empty state. `/cookie-settings` → `/cookies`.
+- **Corrections**: "Report an error" opens the form on the Corrections category; new correction type "Retraction" shows a dated notice above the headline.
+- Tests: `tests/Feature/FooterPagesTest.php` (17 tests); Playwright: footer links by keyboard, contact journey, no third-party requests on `/cookies`; axe on `/editorial-policy`, `/contact`, `/privacy`, `/cookies`.
+- Open (owner): publisher legal name and address, privacy contact, hosting data-centre location, mail provider (production `MAIL_MAILER=log`: newsletter confirmations are not sent), Impressum/responsible-editor assessment, legal review of the policy texts. See `docs/FOOTER-PAGES.md`.
+
 ## Unreleased — 2026-11-30 (branch `infra/docker-coolify`, not deployed)
 
 ### Container deployment (Hostinger KVM 4 + Coolify)
