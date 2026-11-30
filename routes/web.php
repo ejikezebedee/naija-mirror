@@ -1,31 +1,59 @@
 <?php
-use App\Http\Controllers\{PublicController,EditorialController,LoginController};
+
+use App\Http\Controllers\Auth\InvitationController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Public\ArticleController;
+use App\Http\Controllers\Public\AudienceController;
+use App\Http\Controllers\Public\FeedController;
+use App\Http\Controllers\Public\PageController;
+use App\Http\Controllers\Public\SectionController;
 use Illuminate\Support\Facades\Route;
-Route::get('/',[PublicController::class,'home'])->name('home');
-Route::get('/politics',[PublicController::class,'politics'])->name('politics');
-Route::get('/politics/{slug}',[PublicController::class,'politicsTopic'])->name('politics.topic');
-Route::get('/sections/{slug}',[PublicController::class,'section'])->name('section');
-Route::get('/article/{slug}',[PublicController::class,'article'])->name('article');
-Route::get('/authors/{user}',[PublicController::class,'author'])->name('author');
-Route::get('/search',[PublicController::class,'search'])->name('search');
-Route::get('/about',[PublicController::class,'about'])->name('about');
-Route::get('/editorial-policy',[PublicController::class,'policy'])->name('policy');
-Route::get('/privacy',[PublicController::class,'privacy'])->name('privacy');
-Route::get('/robots.txt',[PublicController::class,'robots']);
-Route::get('/sitemap.xml',[PublicController::class,'sitemap']);
-Route::get('/news-sitemap.xml',[PublicController::class,'newsSitemap']);
-Route::get('/feed.xml',[PublicController::class,'feed']);
-Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:6,1');});
-Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
-Route::prefix('admin')->name('admin.')->middleware(['auth','editorial'])->group(function(){
- Route::get('/',[EditorialController::class,'dashboard'])->name('dashboard');
- Route::get('/articles',[EditorialController::class,'index'])->name('articles');
- Route::get('/articles/create',[EditorialController::class,'create'])->name('create');
- Route::post('/articles',[EditorialController::class,'store'])->name('store');
- Route::get('/articles/{article}/edit',[EditorialController::class,'edit'])->name('edit');
- Route::put('/articles/{article}',[EditorialController::class,'update'])->name('update');
- Route::get('/articles/{article}/preview',[EditorialController::class,'preview'])->name('preview');
- Route::get('/articles/{article}/revisions',[EditorialController::class,'revisions'])->name('revisions');
- Route::get('/analytics',[EditorialController::class,'analytics'])->name('analytics');
- Route::get('/audit',[EditorialController::class,'audit'])->name('audit');
+
+/*
+| Public website
+*/
+Route::get('/', [SectionController::class, 'home'])->name('home');
+Route::get('/politics', [SectionController::class, 'politics'])->name('politics');
+require __DIR__.'/politics.php';
+Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->name('politics.topic');
+Route::get('/sections/{slug}', [SectionController::class, 'section'])->name('section');
+Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
+Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');
+Route::get('/search', [SectionController::class, 'search'])->middleware('throttle:search')->name('search');
+Route::get('/article/{slug}', [ArticleController::class, 'show'])->name('article');
+Route::get('/preview/{article}', [ArticleController::class, 'sharedPreview'])->middleware('signed')->name('preview.shared');
+
+Route::get('/about', [PageController::class, 'about'])->name('about');
+Route::get('/editorial-policy', [PageController::class, 'policy'])->name('policy');
+Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
+Route::get('/contact', [PageController::class, 'contact'])->name('contact');
+Route::get('/corrections', [PageController::class, 'corrections'])->name('corrections');
+
+Route::get('/robots.txt', [FeedController::class, 'robots'])->name('robots');
+Route::get('/sitemap.xml', [FeedController::class, 'sitemapIndex'])->name('sitemap');
+Route::get('/sitemaps/{name}.xml', [FeedController::class, 'sitemap'])->where('name', '[a-z0-9-]+')->name('sitemap.shard');
+Route::get('/news-sitemap.xml', [FeedController::class, 'newsSitemap'])->name('sitemap.news');
+Route::get('/feed.xml', [FeedController::class, 'feed'])->name('feed');
+
+Route::middleware('throttle:public-forms')->group(function () {
+    Route::post('/newsletter', [AudienceController::class, 'subscribe'])->name('newsletter.subscribe');
+    Route::post('/article/{slug}/comments', [AudienceController::class, 'comment'])->name('comments.store');
 });
+Route::get('/newsletter/confirm/{token}', [AudienceController::class, 'confirm'])->where('token', '[A-Za-z0-9]{40,80}')->name('newsletter.confirm');
+Route::get('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribeForm'])->middleware('signed')->name('newsletter.unsubscribe');
+Route::post('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribe'])->middleware('signed')->name('newsletter.unsubscribe.confirm');
+
+/*
+| Staff authentication
+*/
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'form'])->name('login');
+    Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
+    Route::get('/login/verify', [LoginController::class, 'challengeForm'])->name('login.mfa');
+    Route::post('/login/verify', [LoginController::class, 'challenge'])->middleware('throttle:login');
+    Route::get('/invitations/{token}', [InvitationController::class, 'show'])->where('token', '[A-Za-z0-9]{40,80}')->name('invitations.show');
+    Route::post('/invitations/{token}', [InvitationController::class, 'accept'])->where('token', '[A-Za-z0-9]{40,80}')->middleware('throttle:login');
+});
+Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
+
+require __DIR__.'/admin.php';

@@ -1,0 +1,12 @@
+{
+  "name": "naija-mirror-e2e",
+  "private": true,
+  "description": "Real-browser end-to-end and accessibility checks for The Naija Mirror",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.55.0"
+  }
+}

@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Services;
+
+use Closure;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Versioned public-content cache. Any publish, unpublish or edit to public content
+ * bumps the version, which invalidates every derived key at once (works with any
+ * cache store, including those without tags). Reads use stale-while-revalidate
+ * (Cache::flexible) so a cold key is recomputed by one request, not a stampede.
+ */
+class ContentCache
+{
+    private const VERSION_KEY = 'content:version';
+
+    public function version(): int
+    {
+        return (int) Cache::rememberForever(self::VERSION_KEY, fn () => 1);
+    }
+
+    public function bump(): void
+    {
+        if (! Cache::has(self::VERSION_KEY)) {
+            Cache::forever(self::VERSION_KEY, 1);
+        }
+        Cache::increment(self::VERSION_KEY);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    public function remember(string $key, Closure $callback, int $fresh = 60, int $stale = 300): mixed
+    {
+        return Cache::flexible('public:'.$this->version().':'.$key, [$fresh, $stale], $callback);
+    }
+}

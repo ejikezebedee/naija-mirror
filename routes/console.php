@@ -1,11 +1,115 @@
 <?php
+
+use App\Enums\Role;
+use App\Jobs\SyncGoogleData;
+use App\Models\Integration;
 use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\Editorial\ArticleWorkflow;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
-Artisan::command('mirror:staff {email} {--role=owner}',function(){
- $email=strtolower(trim($this->argument('email')));$role=$this->option('role');
- $name=$this->ask('Display name');$password=$this->secret('Password (at least 14 characters)');
- $v=Validator::make(compact('name','email','password','role'),['name'=>'required|string|max:120','email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:14|max:72','role'=>'required|in:owner,editor']);
- if($v->fails()){foreach($v->errors()->all() as $error)$this->error($error);return 1;}
- User::create(compact('name','email','password','role'));$this->info('Staff account created.');return 0;
-})->purpose('Create a staff account without default credentials');
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+/*
+| First account bootstrap. Further staff join by invitation from the newsroom.
+*/
+Artisan::command('mirror:staff {email} {--role=owner}', function (AuditLogger $audit) {
+    $email = mb_strtolower(trim($this->argument('email')));
+    $role = (string) $this->option('role');
+    $name = $this->ask('Display name');
+    $password = $this->secret('Password (at least 14 characters)');
+
+    $validator = Validator::make(compact('name', 'email', 'password', 'role'), [
+        'name' => ['required', 'string', 'max:120'],
+        'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+        'password' => ['required', 'string', 'max:200', Password::min(14)],
+        'role' => ['required', Rule::in(array_diff(Role::values(), [Role::Reader->value]))],
+    ]);
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $error) {
+            $this->error($error);
+        }
+
+        return 1;
+    }
+
+    $user = User::create(compact('name', 'email', 'password', 'role'));
+    $audit->record('staff.created_cli', $user, ['role' => $role], $user);
+    $this->info('Staff account created. Sign in at /login and enrol two-step verification.');
+
+    return 0;
+})->purpose('Create a staff account from the command line (no default credentials exist)');
+
+Artisan::command('articles:publish-due', function (ArticleWorkflow $workflow) {
+    $count = $workflow->publishDue();
+    $this->info($count.' scheduled article(s) normalised to published.');
+})->purpose('Mark scheduled articles whose time has arrived as published (visibility itself is request-time)');
+
+Artisan::command('audit:verify', function (AuditLogger $audit) {
+    $broken = $audit->verify();
+    if ($broken === null) {
+        $this->info('Audit hash chain intact.');
+
+        return 0;
+    }
+    $this->error('Audit hash chain broken at record #'.$broken.'.');
+    \Illuminate\Support\Facades\Log::channel(config('logging.security_channel'))->critical('security.audit_chain_broken', ['record' => $broken]);
+
+    return 1;
+})->purpose('Verify the integrity of the audit log hash chain');
+
+Artisan::command('audit:export {--disk=audit_exports}', function () {
+    $disk = (string) $this->option('disk');
+    $name = 'audit-'.now()->format('Ymd-His').'.jsonl';
+    $handle = fopen('php://temp', 'w+');
+    foreach (\App\Models\AuditLog::query()->orderBy('id')->cursor() as $log) {
+        fwrite($handle, json_encode($log->only(['id', 'created_at', 'user_id', 'event', 'subject', 'ip', 'context', 'prev_hash', 'hash']), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+    }
+    rewind($handle);
+    Storage::disk($disk)->writeStream($name, $handle);
+    fclose($handle);
+    $this->info('Exported to '.$disk.':'.$name);
+})->purpose('Write the audit log (with hashes) to the offsite export disk');
+
+/*
+| Data minimisation: IP addresses are not part of the audit hash chain, so they can be removed
+| after the retention period without breaking verification. This is the only permitted change
+| to audit rows and is done here deliberately (the model itself refuses updates).
+*/
+Artisan::command('audit:redact-ips {--days=}', function () {
+    $days = (int) ($this->option('days') ?? config('site.audit_ip_retention_days'));
+    if ($days <= 0) {
+        $this->line('IP retention disabled; nothing to do.');
+
+        return 0;
+    }
+    $count = \Illuminate\Support\Facades\DB::table('audit_logs')->whereNotNull('ip')->where('created_at', '<', now()->subDays($days))->update(['ip' => null]);
+    $this->info($count.' audit record(s) had their IP address removed (older than '.$days.' days).');
+
+    return 0;
+})->purpose('Remove IP addresses from audit records older than the retention period');
+
+Artisan::command('analytics:sync', function () {
+    if (! Integration::for('google')->isConnected()) {
+        $this->line('Google not connected; nothing to do.');
+
+        return 0;
+    }
+    foreach (['search_console' => 3, 'ga4' => 1] as $provider => $lag) {
+        $through = Integration::for($provider)->data_through;
+        $start = $through ? $through->copy()->subDays(3)->toDateString() : now()->subDays(config('services.google.backfill_days'))->toDateString();
+        SyncGoogleData::dispatch($provider, $start, now()->subDays($lag)->toDateString());
+    }
+    $this->info('Sync jobs queued.');
+
+    return 0;
+})->purpose('Queue incremental Search Console and GA4 imports');
+
+Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
+Schedule::command('audit:verify')->dailyAt('02:30');
+Schedule::command('audit:redact-ips')->dailyAt('03:00');
+Schedule::command('analytics:sync')->dailyAt('06:15');
+Schedule::command('queue:prune-failed --hours=720')->daily();

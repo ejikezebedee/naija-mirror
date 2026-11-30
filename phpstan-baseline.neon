@@ -1,0 +1,397 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Match expression does not handle remaining value\: mixed$#'
+			identifier: match.unhandled
+			count: 1
+			path: app/Http/Controllers/Admin/ArticleController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/ArticleExtrasController.php
+
+		-
+			message: '#^Parameter \#1 \$article of method App\\Http\\Controllers\\Admin\\ArticleExtrasController\:\:bumpIfPublic\(\) expects App\\Models\\Article, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Admin/ArticleExtrasController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:articles\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Politics/CoverageController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/ElectionResultController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/ElectionResultController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$result_status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/ElectionResultController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$published_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:clearVerification\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:events\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:results\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Call to an undefined static method Illuminate\\Database\\Eloquent\\Model\:\:uniqueSlug\(\)\.$#'
+			identifier: staticMethod.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Politics/EntityController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Legislation\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/LegislationEventController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/LegislationEventController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:sources\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/SourceController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/WorkflowController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:hasProvenance\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Politics/WorkflowController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>password" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Auth/LoginController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:live\(\)\.$#'
+			identifier: method.notFound
+			count: 4
+			path: app/Http/Controllers/Politics/CountryController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:verified\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Politics/ElectionController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:live\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Politics/PartyController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:live\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Politics/PersonController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Public/PageController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Public/SectionController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Public/SectionController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>description" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/Public/SectionController.php
+
+		-
+			message: '#^Property App\\Models\\Integration\:\:\$data_through \(Illuminate\\Support\\Carbon\|null\) does not accept Carbon\\Carbon\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Jobs/SyncGoogleData.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/Article.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slug\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Category.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/Country.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Election\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Election.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Election\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Election.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Election\:\:\$verified_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Election.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/Election.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Legislation\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Legislation.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Legislation\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Legislation.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Legislation\:\:\$verified_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Legislation.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/Legislation.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\PoliticalFigure\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/PoliticalFigure.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\PoliticalFigure\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/PoliticalFigure.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\PoliticalFigure\:\:\$verified_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/PoliticalFigure.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/PoliticalFigure.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\PoliticalParty\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/PoliticalParty.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\PoliticalParty\:\:\$verified_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/PoliticalParty.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\PoliticalParty\:\:\$verified_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/PoliticalParty.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\MorphToMany\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/PoliticalParty.php
+
+		-
+			message: '#^Call to an undefined method League\\CommonMark\\Node\\Node\:\:getLevel\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/Content/Renderers/ClampedHeadingRenderer.php
+
+		-
+			message: '#^Parameter \#1 \$node of method League\\CommonMark\\Renderer\\Block\\ParagraphRenderer\:\:render\(\) expects League\\CommonMark\\Node\\Block\\Paragraph, League\\CommonMark\\Node\\Node given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Content/Renderers/FigureParagraphRenderer.php
+
+		-
+			message: '#^Parameter \#1 \$paragraph of method App\\Services\\Content\\Renderers\\FigureParagraphRenderer\:\:soleImage\(\) expects League\\CommonMark\\Node\\Block\\Paragraph, League\\CommonMark\\Node\\Node given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Content/Renderers/FigureParagraphRenderer.php
+
+		-
+			message: '#^Parameter \#1 \$node of static method App\\Services\\Content\\Renderers\\MediaImageRenderer\:\:resolve\(\) expects League\\CommonMark\\Extension\\CommonMark\\Node\\Inline\\Image, League\\CommonMark\\Node\\Node given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Content/Renderers/MediaImageRenderer.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Editorial/ArticleWorkflow.php
+
+		-
+			message: '#^Empty array passed to foreach\.$#'
+			identifier: foreach.emptyArray
+			count: 1
+			path: app/Services/Security/Totp.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Seo/SchemaBuilder.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:url\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/Seo/SchemaBuilder.php
+
+		-
+			message: '#^Cannot call method toAtomString\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Seo/SchemaBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\LiveUpdate\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Services/Seo/SchemaBuilder.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:visible\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Services/Seo/SeoAuditor.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Article\:\:\$lastmod\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Seo/SitemapService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Article\:\:\$shard\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Seo/SitemapService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:indexable\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/Seo/SitemapService.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type DateTimeInterface\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Seo/SitemapService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Election\|App\\Models\\Legislation\|App\\Models\\PoliticalFigure\|App\\Models\\PoliticalParty\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Support/PoliticsSitemap.php

@@ -1,17 +1,239 @@
 <?php
+
 namespace App\Models;
-use Illuminate\Database\Eloquent\Model;
+
+use App\Enums\ArticleKind;
+use App\Enums\ArticleStatus;
 use Illuminate\Database\Eloquent\Builder;
-class Article extends Model {
- protected $fillable=['category_id','user_id','title','slug','excerpt','body','sources','correction','kind','status','seo_title','seo_description','illustration','featured','indexable','publish_at','content_updated_at','revision'];
- protected function casts(): array {return ['revision'=>'integer','featured'=>'boolean','indexable'=>'boolean','publish_at'=>'datetime','content_updated_at'=>'datetime'];}
- public function category(){return $this->belongsTo(Category::class);}
- public function author(){return $this->belongsTo(User::class,'user_id');}
- public function scopeVisible(Builder $q): Builder {return $q->whereIn('status',['published','scheduled'])->whereNotNull('publish_at')->where('publish_at','<=',now());}
- public function scopeIndexable(Builder $q): Builder {return $q->visible()->where('indexable',true);}
- public function isVisible(): bool {return in_array($this->status,['published','scheduled'],true)&&$this->publish_at!==null&&$this->publish_at->lte(now());}
- public function readingMinutes(): int {return max(1,(int)ceil(str_word_count($this->body)/220));}
- public function url(): string {return route('article',$this->slug);}
- public function imageUrl(): ?string {return in_array($this->illustration,['governance','city','innovation','education'],true)?asset('assets/'.$this->illustration.'.svg'):null;}
- public function paragraphs(): array {return preg_split('/\R\s*\R/u',trim($this->body),-1,PREG_SPLIT_NO_EMPTY)?:[];}
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property int $category_id
+ * @property ArticleKind $kind
+ * @property ArticleStatus $status
+ * @property int $revision
+ * @property int $word_count
+ * @property bool $featured
+ * @property bool $indexable
+ * @property bool $comments_enabled
+ * @property \Illuminate\Support\Carbon|null $publish_at
+ * @property \Illuminate\Support\Carbon|null $content_updated_at
+ * @property \Illuminate\Support\Carbon|null $embargo_until
+ * @property \Illuminate\Support\Carbon|null $first_published_at
+ * @property \Illuminate\Support\Carbon|null $archived_at
+ * @property \Illuminate\Support\Carbon|null $live_ended_at
+ * @property-read Category $category
+ * @property-read User $author
+ * @property-read Media|null $leadMedia
+ * @property-read FactCheck|null $factCheck
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Tag> $tags
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, LiveUpdate> $liveUpdates
+ *
+ * @method static Builder<static> visible()
+ * @method static Builder<static> indexable()
+ */
+class Article extends Model
+{
+    /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration'];
+
+    /** Fields restored by a revision rollback (never status, slug or publication time). */
+    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id'];
+
+    public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
+
+    protected $fillable = [
+        'category_id', 'user_id', 'title', 'slug', 'excerpt', 'body', 'body_format', 'sources', 'correction', 'kind',
+        'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
+        'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
+        'word_count', 'comments_enabled', 'lead_media_id',
+    ];
+
+    protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
+
+    protected function casts(): array
+    {
+        return [
+            'kind' => ArticleKind::class,
+            'status' => ArticleStatus::class,
+            'revision' => 'integer',
+            'word_count' => 'integer',
+            'featured' => 'boolean',
+            'indexable' => 'boolean',
+            'comments_enabled' => 'boolean',
+            'publish_at' => 'datetime',
+            'content_updated_at' => 'datetime',
+            'embargo_until' => 'datetime',
+            'first_published_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'live_ended_at' => 'datetime',
+        ];
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function leadMedia(): BelongsTo
+    {
+        return $this->belongsTo(Media::class, 'lead_media_id');
+    }
+
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class);
+    }
+
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(Correction::class)->orderBy('published_at');
+    }
+
+    public function sourceRecords(): HasMany
+    {
+        return $this->hasMany(ArticleSource::class)->orderBy('position')->orderBy('id');
+    }
+
+    public function approvals(): HasMany
+    {
+        return $this->hasMany(ArticleApproval::class)->latest('id');
+    }
+
+    public function liveUpdates(): HasMany
+    {
+        return $this->hasMany(LiveUpdate::class)->orderByDesc('pinned')->orderByDesc('posted_at');
+    }
+
+    public function factCheck(): HasOne
+    {
+        return $this->hasOne(FactCheck::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class);
+    }
+
+    /** Publicly visible: published/scheduled, due, and past any embargo. Evaluated at request time. */
+    public function scopeVisible(Builder $query): Builder
+    {
+        $now = now();
+
+        return $query->whereIn('status', [ArticleStatus::Published->value, ArticleStatus::Scheduled->value])
+            ->whereNotNull('publish_at')
+            ->where('publish_at', '<=', $now)
+            ->where(fn (Builder $q) => $q->whereNull('embargo_until')->orWhere('embargo_until', '<=', $now));
+    }
+
+    public function scopeIndexable(Builder $query): Builder
+    {
+        return $query->visible()->where('indexable', true);
+    }
+
+    public function isVisible(): bool
+    {
+        return $this->status->isPublicState()
+            && $this->publish_at !== null
+            && $this->publish_at->lte(now())
+            && ($this->embargo_until === null || $this->embargo_until->lte(now()));
+    }
+
+    public function isLive(): bool
+    {
+        return $this->kind === ArticleKind::Live && $this->live_ended_at === null;
+    }
+
+    /**
+     * Hash of everything readers see, used to bind approvals to exactly what was reviewed:
+     * the content fields plus the attached tags and source records.
+     *
+     * @param  list<int>|null  $tagIds  candidate tag ids (null = the article's current tags)
+     */
+    public function currentContentHash(?array $tagIds = null, ?array $attributes = null): string
+    {
+        $fields = self::fieldsHash(($attributes ?? $this->getAttributes()) + ['kind' => $this->kind]);
+        if ($tagIds === null) {
+            $tagIds = $this->exists ? $this->tags()->pluck('tags.id')->map(fn ($id) => (int) $id)->all() : [];
+        }
+        sort($tagIds);
+        $sources = $this->exists
+            ? ArticleSource::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'title', 'url', 'publisher', 'source_type'])
+                ->map(fn ($s) => [$s->id, $s->title, $s->url, $s->publisher, $s->source_type])->all()
+            : [];
+        // Live updates written before publication go live with the article, so they are part of what is approved.
+        $updates = $this->exists
+            ? LiveUpdate::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'headline', 'body', 'pinned'])
+                ->map(fn ($u) => [$u->id, $u->headline, $u->body, (bool) $u->pinned])->all()
+            : [];
+
+        return hash('sha256', $fields.'|'.implode(',', array_unique($tagIds)).'|'.json_encode([$sources, $updates], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Hash of the content columns only (also used to detect which revisions changed content). */
+    public static function fieldsHash(array $attributes): string
+    {
+        $normalised = [];
+        foreach (self::CONTENT_FIELDS as $field) {
+            $value = $attributes[$field] ?? null;
+            if ($value instanceof \BackedEnum) {
+                $value = $value->value;
+            }
+            if (is_string($value)) {
+                $value = str_replace("\r\n", "\n", trim($value));
+            }
+            $normalised[$field] = ($value === null || $value === '') ? null : (string) $value;
+        }
+
+        return hash('sha256', json_encode($normalised, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    public function readingMinutes(): int
+    {
+        $words = $this->word_count ?: self::countWords((string) $this->body);
+
+        return max(1, (int) ceil($words / 220));
+    }
+
+    public static function countWords(string $text): int
+    {
+        return preg_match_all('/[\p{L}\p{N}][\p{L}\p{N}\'’-]*/u', $text);
+    }
+
+    public function url(): string
+    {
+        return route('article', $this->slug);
+    }
+
+    /** Lead image for cards and social metadata: approved media first, then legacy illustrations. */
+    public function imageUrl(int $width = 1200): ?string
+    {
+        if ($this->leadMedia && $this->leadMedia->isPublic()) {
+            return $this->leadMedia->url($width);
+        }
+
+        return in_array($this->illustration, self::ILLUSTRATIONS, true) ? asset('assets/'.$this->illustration.'.svg') : null;
+    }
+
+    public function imageAlt(): string
+    {
+        return $this->leadMedia && $this->leadMedia->isPublic() ? (string) $this->leadMedia->alt : '';
+    }
+
+    /** Legacy plain-text paragraphs (body_format = text). */
+    public function paragraphs(): array
+    {
+        return preg_split('/\R\s*\R/u', trim((string) $this->body), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
 }

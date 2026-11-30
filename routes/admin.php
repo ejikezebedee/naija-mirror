@@ -1,0 +1,100 @@
+<?php
+
+use App\Http\Controllers\Admin;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Newsroom administration. Every route requires an authenticated, active staff
+| account; MFA enrolment is enforced by the 'mfa' middleware; fine-grained
+| permissions are checked in each controller through Gate abilities and policies.
+*/
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])->group(function () {
+    Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
+
+    // Own account and MFA
+    Route::get('/account', [Admin\AccountController::class, 'edit'])->name('account');
+    Route::put('/account', [Admin\AccountController::class, 'update'])->name('account.update');
+    Route::post('/account/password', [Admin\AccountController::class, 'password'])->name('account.password');
+    Route::post('/account/sign-out-everywhere', [Admin\AccountController::class, 'revokeSessions'])->name('account.revoke');
+    Route::get('/account/mfa', [Admin\MfaController::class, 'setup'])->name('mfa.setup');
+    Route::post('/account/mfa', [Admin\MfaController::class, 'confirm'])->name('mfa.confirm');
+    Route::post('/account/mfa/recovery-codes', [Admin\MfaController::class, 'regenerate'])->name('mfa.recovery');
+
+    // Articles and workflow
+    Route::get('/articles', [Admin\ArticleController::class, 'index'])->name('articles');
+    Route::post('/articles/bulk', [Admin\ArticleController::class, 'bulk'])->name('articles.bulk');
+    Route::get('/articles/create', [Admin\ArticleController::class, 'create'])->name('create');
+    Route::post('/articles', [Admin\ArticleController::class, 'store'])->name('store');
+    Route::get('/articles/{article}/edit', [Admin\ArticleController::class, 'edit'])->name('edit');
+    Route::put('/articles/{article}', [Admin\ArticleController::class, 'update'])->name('update');
+    Route::get('/articles/{article}/preview', [Admin\ArticleController::class, 'preview'])->name('preview');
+    Route::post('/articles/{article}/share', [Admin\ArticleController::class, 'share'])->name('share');
+    Route::post('/articles/{article}/review', [Admin\ArticleController::class, 'review'])->name('review');
+    Route::get('/articles/{article}/revisions', [Admin\ArticleController::class, 'revisions'])->name('revisions');
+    Route::post('/articles/{article}/revisions/{revision}/restore', [Admin\ArticleController::class, 'restore'])->name('revisions.restore');
+    Route::post('/render-preview', [Admin\ArticleController::class, 'renderPreview'])->name('render-preview');
+
+    Route::post('/articles/{article}/corrections', [Admin\ArticleExtrasController::class, 'storeCorrection'])->name('corrections.store');
+    Route::post('/articles/{article}/sources', [Admin\ArticleExtrasController::class, 'storeSource'])->name('sources.store');
+    Route::post('/sources/{source}/verify', [Admin\ArticleExtrasController::class, 'verifySource'])->name('sources.verify');
+    Route::delete('/sources/{source}', [Admin\ArticleExtrasController::class, 'destroySource'])->name('sources.destroy');
+    Route::put('/articles/{article}/fact-check', [Admin\ArticleExtrasController::class, 'saveFactCheck'])->name('factcheck.save');
+    Route::post('/articles/{article}/fact-check/sign-off', [Admin\ArticleExtrasController::class, 'signOffFactCheck'])->name('factcheck.signoff');
+    Route::post('/articles/{article}/live', [Admin\ArticleExtrasController::class, 'storeLiveUpdate'])->name('live.store');
+    Route::post('/articles/{article}/live/end', [Admin\ArticleExtrasController::class, 'endLive'])->name('live.end');
+
+    Route::get('/calendar', [Admin\CalendarController::class, 'index'])->name('calendar');
+
+    // Media library
+    Route::get('/media', [Admin\MediaController::class, 'index'])->name('media');
+    Route::post('/media', [Admin\MediaController::class, 'store'])->middleware('throttle:30,1')->name('media.store');
+    Route::get('/media/picker', [Admin\MediaController::class, 'picker'])->name('media.picker');
+    Route::get('/media/{media}', [Admin\MediaController::class, 'edit'])->name('media.edit');
+    Route::get('/media/{media}/staging-preview', [Admin\MediaController::class, 'stagingPreview'])->name('media.staging');
+    Route::put('/media/{media}', [Admin\MediaController::class, 'update'])->name('media.update');
+    Route::post('/media/{media}/approve', [Admin\MediaController::class, 'approve'])->name('media.approve');
+    Route::post('/media/{media}/reject', [Admin\MediaController::class, 'reject'])->name('media.reject');
+
+    // Taxonomy
+    Route::get('/taxonomy', [Admin\TaxonomyController::class, 'index'])->name('taxonomy');
+    Route::post('/categories', [Admin\TaxonomyController::class, 'storeCategory'])->name('categories.store');
+    Route::put('/categories/{category}', [Admin\TaxonomyController::class, 'updateCategory'])->name('categories.update');
+    Route::post('/tags', [Admin\TaxonomyController::class, 'storeTag'])->name('tags.store');
+    Route::put('/tags/{tag}', [Admin\TaxonomyController::class, 'updateTag'])->name('tags.update');
+
+    // SEO
+    Route::get('/seo', [Admin\SeoController::class, 'audit'])->name('seo');
+    Route::get('/redirects', [Admin\RedirectController::class, 'index'])->name('redirects');
+    Route::post('/redirects', [Admin\RedirectController::class, 'store'])->name('redirects.store');
+    Route::delete('/redirects/{redirect}', [Admin\RedirectController::class, 'destroy'])->name('redirects.destroy');
+
+    // Audience and analytics
+    Route::get('/analytics', [Admin\AnalyticsController::class, 'index'])->name('analytics');
+    Route::get('/analytics/export', [Admin\AnalyticsController::class, 'export'])->name('analytics.export');
+    Route::get('/integrations', [Admin\IntegrationController::class, 'index'])->name('integrations');
+    Route::get('/integrations/google/connect', [Admin\IntegrationController::class, 'connect'])->name('integrations.connect');
+    Route::get('/integrations/google/callback', [Admin\IntegrationController::class, 'callback'])->name('integrations.callback');
+    Route::post('/integrations/{provider}/sync', [Admin\IntegrationController::class, 'sync'])->whereIn('provider', ['search_console', 'ga4'])->name('integrations.sync');
+    Route::post('/integrations/google/disconnect', [Admin\IntegrationController::class, 'disconnect'])->name('integrations.disconnect');
+
+    Route::get('/newsletter', [Admin\AudienceController::class, 'newsletter'])->name('newsletter');
+    Route::get('/newsletter/export', [Admin\AudienceController::class, 'exportSubscribers'])->name('newsletter.export');
+    Route::get('/comments', [Admin\AudienceController::class, 'comments'])->name('comments');
+    Route::post('/comments/{comment}/moderate', [Admin\AudienceController::class, 'moderate'])->name('comments.moderate');
+    Route::get('/placements', [Admin\AudienceController::class, 'placements'])->name('placements');
+    Route::put('/placements/{key}', [Admin\AudienceController::class, 'updatePlacement'])->whereIn('key', array_keys(\App\Models\AdPlacement::KEYS))->name('placements.update');
+
+    // Staff, settings and audit
+    Route::get('/staff', [Admin\StaffController::class, 'index'])->name('staff');
+    Route::post('/staff/invitations', [Admin\StaffController::class, 'invite'])->name('staff.invite');
+    Route::post('/staff/invitations/{invitation}/revoke', [Admin\StaffController::class, 'revokeInvitation'])->name('staff.invitations.revoke');
+    Route::put('/staff/{user}', [Admin\StaffController::class, 'update'])->name('staff.update');
+    Route::post('/staff/{user}/sign-out', [Admin\StaffController::class, 'revokeSessions'])->name('staff.revoke');
+    Route::post('/staff/{user}/reset-mfa', [Admin\StaffController::class, 'resetMfa'])->name('staff.reset-mfa');
+
+    Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
+    Route::put('/settings', [Admin\SettingsController::class, 'update'])->name('settings.update');
+
+    Route::get('/audit', [Admin\AuditController::class, 'index'])->name('audit');
+    Route::get('/audit/export', [Admin\AuditController::class, 'export'])->name('audit.export');
+});

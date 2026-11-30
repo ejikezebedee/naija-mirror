@@ -1,1 +1,108 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@yield('title',config('app.name'))</title><meta name="description" content="@yield('description',config('site.description'))"><meta name="robots" content="@yield('robots',config('site.indexable')?'index,follow,max-image-preview:large':'noindex,nofollow')"><link rel="canonical" href="@yield('canonical',url()->current())"><meta property="og:site_name" content="{{ config('app.name') }}"><meta property="og:title" content="@yield('title',config('app.name'))"><meta property="og:description" content="@yield('description',config('site.description'))"><meta property="og:url" content="@yield('canonical',url()->current())"><meta property="og:type" content="@yield('ogtype','website')">@yield('social')<link rel="alternate" type="application/rss+xml" title="The Naija Mirror" href="{{ url('/feed.xml') }}"><link rel="stylesheet" href="{{ asset('assets/site.css') }}"><script src="{{ asset('assets/theme.js') }}" defer></script>@yield('schema')</head><body><a class="skip" href="#main">Skip to content</a><header class="wrap"><div class="topline"><span>{{ now()->format('l, j F Y') }}</span><span class="edition">NIGERIA · AFRICA · THE WORLD</span><div class="tools"><a href="{{ route('login') }}">Newsroom</a><button type="button" class="theme" data-theme-toggle>Theme: system</button></div></div><div class="masthead"><a href="{{ route('home') }}">THE NAIJA <em>MIRROR</em><span class="mast-dot">.</span></a><p>{{ config('site.tagline') }}</p></div><nav aria-label="Sections" class="nav"><a href="{{ route('home') }}">Home</a>@foreach(\App\Models\Category::whereNull('parent_id')->orderBy('position')->get() as $nav)<a href="{{ $nav->url() }}">{{ $nav->name }}</a>@endforeach</nav><div class="subline"><span class="kicker">The independent edition</span><form action="{{ route('search') }}" method="get" role="search"><label class="sr" for="search">Search articles</label><input id="search" name="q" maxlength="120" placeholder="Search the Mirror" value="{{ is_string(request('q'))?request('q'):'' }}"><button>Search</button></form></div>@unless(config('site.indexable'))<div class="notice">Development edition · Search indexing disabled</div>@endunless</header><main id="main" class="wrap">@yield('content')</main><footer class="wrap footer"><div><strong class="serif">THE NAIJA MIRROR.</strong><p>{{ config('site.tagline') }}</p></div><nav aria-label="Footer"><a href="{{ route('about') }}">About</a><a href="{{ route('policy') }}">Editorial policy</a><a href="{{ route('privacy') }}">Privacy</a><a href="{{ url('/feed.xml') }}">RSS</a></nav><small>© {{ now()->year }} The Naija Mirror</small></footer></body></html>
+<!doctype html>
+<html lang="{{ config('site.language') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@yield('title', config('app.name'))</title>
+<meta name="description" content="@yield('description', config('site.description'))">
+<meta name="robots" content="@yield('robots', config('site.indexable') ? 'index,follow,max-image-preview:large' : 'noindex,nofollow')">
+<link rel="canonical" href="@yield('canonical', url()->current())">
+<meta property="og:site_name" content="{{ config('app.name') }}">
+<meta property="og:locale" content="en_NG">
+<meta property="og:title" content="@yield('title', config('app.name'))">
+<meta property="og:description" content="@yield('description', config('site.description'))">
+<meta property="og:url" content="@yield('canonical', url()->current())">
+<meta property="og:type" content="@yield('ogtype', 'website')">
+<meta name="twitter:card" content="summary_large_image">
+@yield('social')
+@stack('head')
+<link rel="alternate" type="application/rss+xml" title="{{ config('app.name') }}" href="{{ route('feed') }}">
+<link rel="stylesheet" href="{{ asset('assets/site.css') }}?v={{ $assetVersion }}">
+<script src="{{ asset('assets/theme-init.js') }}?v={{ $assetVersion }}"></script>
+<script src="{{ asset('assets/theme.js') }}?v={{ $assetVersion }}" defer></script>
+<script src="{{ asset('assets/site.js') }}?v={{ $assetVersion }}" defer></script>
+@yield('schema')
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap site-header">
+    <div class="topline">
+        <span>{{ now()->setTimezone(config('site.display_timezone'))->format('l, j F Y') }}</span>
+        <span class="edition">Nigeria · Africa · The World</span>
+        <div class="tools">
+            <a href="#newsletter">Newsletter</a>
+            <button type="button" class="theme" data-theme-toggle aria-live="polite">Theme: system</button>
+        </div>
+    </div>
+    <div class="masthead">
+        <a href="{{ route('home') }}" aria-label="{{ config('app.name') }}, home">THE NAIJA <em>MIRROR</em><span class="mast-dot" aria-hidden="true">.</span></a>
+        <p>{{ config('site.tagline') }}</p>
+    </div>
+    <nav aria-label="Sections" class="nav">
+        <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>Home</a>
+        @foreach($navCategories as $nav)
+            <a href="{{ $nav['url'] }}" @if(url()->current() === $nav['url']) aria-current="page" @endif>{{ $nav['name'] }}</a>
+        @endforeach
+    </nav>
+    <div class="subline">
+        <span class="kicker">The independent edition</span>
+        <form action="{{ route('search') }}" method="get" role="search">
+            <label class="sr" for="site-search">Search articles</label>
+            <input id="site-search" name="q" type="search" maxlength="120" placeholder="Search the Mirror" value="{{ is_string(request('q')) ? request('q') : '' }}">
+            <button>Search</button>
+        </form>
+    </div>
+    @unless(config('site.indexable'))
+        <div class="notice">Development edition · Search indexing disabled</div>
+    @endunless
+</header>
+<main id="main" class="wrap">
+    @yield('content')
+</main>
+<footer class="wrap footer">
+    <div class="footer-brand">
+        <strong class="serif">THE NAIJA MIRROR.</strong>
+        <p>{{ config('site.tagline') }}</p>
+        @if($publisher['name'])<p class="muted">Published by {{ $publisher['name'] }}</p>@endif
+    </div>
+    <section class="newsletter" id="newsletter" aria-labelledby="newsletter-title">
+        <h2 id="newsletter-title">The Mirror briefing</h2>
+        <p class="muted">An editor’s selection of our reporting. Double opt-in, one-click unsubscribe.</p>
+        <form method="post" action="{{ route('newsletter.subscribe') }}">
+            @csrf
+            <label class="sr" for="newsletter-email">Email address</label>
+            <div class="inline-form">
+                <input id="newsletter-email" type="email" name="email" required maxlength="255" autocomplete="email" placeholder="you@example.com">
+                <button>Subscribe</button>
+            </div>
+            <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+            <p class="muted">We use your email only to send the briefing. See our <a href="{{ route('privacy') }}">privacy notice</a>.</p>
+        </form>
+        @if(session('newsletter'))<p role="status" class="notice">{{ session('newsletter') }}</p>@endif
+        @error('email', 'newsletter')<p role="alert" class="error">{{ $message }}</p>@enderror
+    </section>
+    <nav aria-label="Footer">
+        <a href="{{ route('about') }}">About</a>
+        <a href="{{ route('policy') }}">Editorial policy</a>
+        <a href="{{ route('corrections') }}">Corrections</a>
+        <a href="{{ route('contact') }}">Contact</a>
+        <a href="{{ route('privacy') }}">Privacy</a>
+        <a href="{{ route('politics.data') }}">Political database</a>
+        <a href="{{ route('feed') }}">RSS</a>
+        <button type="button" class="link-button" data-consent-open hidden>Cookie settings</button>
+    </nav>
+    <small>© {{ now()->year }} {{ $publisher['name'] ?: config('app.name') }}</small>
+</footer>
+@if($consentRequired)
+<div class="consent" data-consent hidden role="dialog" aria-modal="false" aria-labelledby="consent-title">
+    <h2 id="consent-title">Your choices</h2>
+    <p>We use essential cookies to run this site. With your permission we would also use analytics cookies to understand which reporting is read. Nothing optional loads until you choose.</p>
+    <div class="consent-actions">
+        <button type="button" data-consent-choice="reject">Essential only</button>
+        <button type="button" class="primary" data-consent-choice="accept">Accept analytics</button>
+    </div>
+</div>
+<script type="application/json" id="consent-config">{!! json_encode(['ga4' => config('services.ga4_measurement_id')], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+@endif
+</body>
+</html>

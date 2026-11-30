@@ -1,5 +1,10 @@
 # Claude Code engineering handover — The Naija Mirror
 
+## Status (2026-11-30)
+Phases 0–3 are implemented on branch `upgrade/production-foundation` and Phase 4 is documented; nothing is deployed. Read `CHANGELOG.md` (what changed), `docs/ACCEPTANCE.md` (what is evidenced vs open), `docs/VERIFICATION.md` (commands and results), `docs/ARCHITECTURE.md` (decisions). Rules that still apply: all article writes go through `App\Services\Editorial\ArticleWorkflow`; every new permission goes into `App\Enums\Role::PERMISSIONS`; no new Larastan baseline entries; no external service or indexing without owner approval. Local toolchain notes: PHP extensions and Composer for this machine live in `../.toolchain` (outside the repo).
+
+The original phase plan follows for reference.
+
 You are continuing an existing Laravel 13 application, not creating a replacement. Preserve Authority Press visual design, light/dark/system modes, brand name, multi-category taxonomy and Politics as a flagship hub. Do not claim any test is passing until executed. No deployment or external service activation without the project owner's approval. Do not store production secrets in source or logs.
 
 ## Phase 0 — establish runnable baseline (first)

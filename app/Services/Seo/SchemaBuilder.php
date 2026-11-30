@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Services\Seo;
+
+use App\Enums\ArticleKind;
+use App\Models\Article;
+use App\Models\Media;
+use App\Models\Setting;
+
+/**
+ * schema.org structured data that mirrors what is visible on the page (Google's
+ * guidance: markup must describe visible content). Returned as arrays; the view
+ * JSON-encodes them with HTML-safe flags.
+ */
+class SchemaBuilder
+{
+    public function organization(): array
+    {
+        $org = [
+            '@type' => 'NewsMediaOrganization',
+            '@id' => url('/').'#publisher',
+            'name' => config('app.name'),
+            'url' => url('/'),
+        ];
+        if ($legal = Setting::get('publisher.legal_name')) {
+            $org['legalName'] = $legal;
+        }
+        $logoId = Setting::get('publisher.logo_media_id');
+        if ($logoId && ($logo = Media::query()->find($logoId)) && $logo->isPublic()) {
+            $org['logo'] = ['@type' => 'ImageObject', 'url' => $logo->url(600), 'width' => min(600, $logo->width), 'height' => $logo->heightFor(min(600, $logo->width))];
+        }
+        $sameAs = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) Setting::get('publisher.same_as', '')) ?: []), fn ($u) => filter_var($u, FILTER_VALIDATE_URL)));
+        if ($sameAs !== []) {
+            $org['sameAs'] = $sameAs;
+        }
+        foreach (['publishingPrinciples' => 'policy', 'correctionsPolicy' => 'corrections', 'masthead' => 'about'] as $property => $route) {
+            $org[$property] = route($route);
+        }
+        if ($email = Setting::get('contact.editorial_email')) {
+            $org['contactPoint'] = ['@type' => 'ContactPoint', 'contactType' => 'editorial', 'email' => $email];
+        }
+
+        return $org;
+    }
+
+    public function website(): array
+    {
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                ['@type' => 'WebSite', '@id' => url('/').'#website', 'url' => url('/'), 'name' => config('app.name'), 'inLanguage' => config('site.language'), 'publisher' => ['@id' => url('/').'#publisher']],
+                $this->organization(),
+            ],
+        ];
+    }
+
+    public function article(Article $article): array
+    {
+        $type = match ($article->kind) {
+            ArticleKind::News, ArticleKind::FactCheck => 'NewsArticle',
+            ArticleKind::Opinion => 'OpinionNewsArticle',
+            ArticleKind::Analysis => 'AnalysisNewsArticle',
+            ArticleKind::Explainer => 'BackgroundNewsArticle',
+            ArticleKind::Live => 'LiveBlogPosting',
+        };
+
+        $published = $article->first_published_at ?? $article->publish_at;
+        $modified = $article->content_updated_at && $article->content_updated_at->gt($published) ? $article->content_updated_at : $published;
+
+        $node = [
+            '@type' => $type,
+            '@id' => $article->url().'#article',
+            'mainEntityOfPage' => $article->url(),
+            'headline' => mb_substr($article->title, 0, 110),
+            'description' => $article->seo_description ?: $article->excerpt,
+            'datePublished' => $published->toAtomString(),
+            'dateModified' => $modified->toAtomString(),
+            'inLanguage' => config('site.language'),
+            'articleSection' => $article->category->name,
+            'author' => [[
+                '@type' => 'Person',
+                'name' => $article->author->name,
+                'url' => $article->author->publicUrl(),
+            ] + ($article->author->job_title ? ['jobTitle' => $article->author->job_title] : [])],
+            'publisher' => ['@id' => url('/').'#publisher'],
+            'isAccessibleForFree' => true,
+        ];
+        if ($article->word_count > 0) {
+            $node['wordCount'] = $article->word_count;
+        }
+        if ($article->tags->isNotEmpty()) {
+            $node['keywords'] = $article->tags->pluck('name')->implode(', ');
+        }
+        if ($image = $this->images($article)) {
+            $node['image'] = $image;
+        }
+
+        if ($article->kind === ArticleKind::Live) {
+            $node['coverageStartTime'] = $published->toAtomString();
+            if ($article->live_ended_at) {
+                $node['coverageEndTime'] = $article->live_ended_at->toAtomString();
+            }
+            $node['liveBlogUpdate'] = $article->liveUpdates->take(50)->map(fn ($u) => [
+                '@type' => 'BlogPosting',
+                'headline' => mb_substr($u->headline ?: strip_tags($u->body), 0, 110),
+                'datePublished' => $u->posted_at->toAtomString(),
+                'url' => $article->url().'#update-'.$u->id,
+            ])->values()->all();
+        }
+
+        $graph = [$node, $this->breadcrumbs($article), $this->organization()];
+
+        $check = $article->factCheck;
+        if ($article->kind === ArticleKind::FactCheck && $check && $check->isSignedOff()) {
+            $rating = ['@type' => 'Rating', 'alternateName' => $check->rating->label()];
+            if ($check->rating->scale() !== null) {
+                $rating += ['ratingValue' => $check->rating->scale(), 'bestRating' => 5, 'worstRating' => 1];
+            }
+            $graph[] = array_filter([
+                '@type' => 'ClaimReview',
+                'url' => $article->url(),
+                'claimReviewed' => $check->claim,
+                'datePublished' => $published->toDateString(),
+                'author' => ['@id' => url('/').'#publisher'],
+                'reviewRating' => $rating,
+                'itemReviewed' => array_filter([
+                    '@type' => 'Claim',
+                    'author' => ['@type' => 'Thing', 'name' => $check->claimant],
+                    'datePublished' => $check->claim_date?->toDateString(),
+                    'appearance' => $check->claim_url ? ['@type' => 'CreativeWork', 'url' => $check->claim_url] : null,
+                ]),
+            ]);
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => $graph];
+    }
+
+    public function breadcrumbs(Article $article): array
+    {
+        $items = [['name' => 'Home', 'item' => route('home')]];
+        $category = $article->category;
+        if ($category->parent) {
+            $items[] = ['name' => $category->parent->name, 'item' => $category->parent->url()];
+        }
+        $items[] = ['name' => $category->name, 'item' => $category->url()];
+        $items[] = ['name' => $article->title, 'item' => $article->url()];
+
+        return [
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => array_map(fn ($item, $i) => ['@type' => 'ListItem', 'position' => $i + 1] + $item, $items, array_keys($items)),
+        ];
+    }
+
+    /** Multiple aspect ratios are recommended; we provide the largest derivatives available. */
+    private function images(Article $article): array
+    {
+        if ($article->leadMedia && $article->leadMedia->isPublic()) {
+            return collect($article->leadMedia->variantsFor('jpeg'))->sortByDesc('width')->take(2)
+                ->map(fn ($v) => ['@type' => 'ImageObject', 'url' => $article->leadMedia->url($v['width']), 'width' => $v['width'], 'height' => $v['height']])
+                ->values()->all();
+        }
+
+        return $article->imageUrl() ? [$article->imageUrl()] : [];
+    }
+}

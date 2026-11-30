@@ -1,0 +1,251 @@
+@extends('layouts.admin')
+@section('title', $article->exists ? 'Edit: '.$article->title : 'New article')
+@section('content')
+<div class="admin-heading">
+    <div>
+        <div class="kicker">Editorial / Composer</div>
+        <h1>{{ $article->exists ? 'Edit article' : 'New article' }}</h1>
+        @if($article->exists)<p>@include('admin.partials.status', ['article' => $article]) · Revision {{ $article->revision }} · by {{ $article->author->name }}</p>@endif
+    </div>
+    @if($article->exists)
+        <div class="actions">
+            <a href="{{ route('admin.preview', $article) }}">Private preview</a> ·
+            <a href="{{ route('admin.revisions', $article) }}">Revisions</a>
+            @if($article->isVisible()) · <a href="{{ $article->url() }}">View live ↗</a>@endif
+            @if($canEdit && ! $article->embargo_until?->isFuture())
+                <form method="post" action="{{ route('admin.share', $article) }}" class="inline">@csrf<button class="link-button">Create 48-hour preview link</button></form>
+            @endif
+        </div>
+    @endif
+</div>
+
+@if($article->exists)
+<section class="panel workflow" aria-labelledby="workflow-title">
+    <h2 id="workflow-title">Review and approval</h2>
+    @if($approval)
+        <p class="pill pill-ok">Approved by {{ $approval->user->name }} on {{ $approval->created_at->format('Y-m-d H:i') }} UTC for this exact version.</p>
+        @if($canPublish && ! $article->status->isPublicState())<p class="muted">An editor can now set the status to Published or Scheduled without changing the content.</p>@endif
+    @else
+        <p>This version has <strong>not</strong> been approved. {{ config('newsroom.independent_approval') ? 'Approval must come from an editor who did not write or change this version.' : '' }} Any change to the headline, standfirst, body, type, section, SEO title or description, tags, source records, illustration or lead image needs a fresh approval before first publication.</p>
+    @endif
+    @if($canApprove)
+        <form method="post" action="{{ route('admin.review', $article) }}" class="review-form">
+            @csrf
+            <input type="hidden" name="version" value="{{ $article->revision }}">
+            <label>Note to the author (required when requesting changes)<textarea name="note" rows="2" maxlength="3000"></textarea></label>
+            <div class="button-row">
+                <button name="decision" value="approved" class="primary">Approve this version</button>
+                <button name="decision" value="changes_requested">Request changes</button>
+            </div>
+        </form>
+    @endif
+    @if($article->approvals->isNotEmpty())
+        <details><summary>Review history ({{ $article->approvals->count() }})</summary>
+            <ul class="plain-list">
+                @foreach($article->approvals as $decision)
+                    <li>{{ $decision->created_at->format('Y-m-d H:i') }} UTC · {{ $decision->user->name }} · <strong>{{ $decision->decision === 'approved' ? 'Approved' : 'Changes requested' }}</strong>@if($decision->note): <span class="preserve">{{ $decision->note }}</span>@endif</li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
+</section>
+@endif
+
+@unless($canEdit)
+    <div class="notice" role="note">You can view this article but not edit it in its current state.</div>
+@endunless
+
+<form method="post" action="{{ $article->exists ? route('admin.update', $article) : route('admin.store') }}" id="article-form">
+    @csrf
+    @if($article->exists)@method('PUT')<input type="hidden" name="version" value="{{ $article->revision }}">@endif
+    <fieldset @disabled(! $canEdit) class="bare">
+    <div class="editor-grid">
+        <div class="panel">
+            <h2>Article content</h2>
+            <label>Headline<input name="title" required maxlength="200" value="{{ old('title', $article->title) }}" data-count="200"></label>
+            <label>Standfirst / summary<textarea name="excerpt" required maxlength="500" rows="3" data-count="500">{{ old('excerpt', $article->excerpt) }}</textarea></label>
+            @php($format = old('body_format', $article->body_format ?? 'markdown'))
+            @if($format === 'text')
+                <label>Body format
+                    <select name="body_format"><option value="text" selected>Plain paragraphs (legacy)</option><option value="markdown">Structured formatting</option></select>
+                </label>
+            @else
+                <input type="hidden" name="body_format" value="markdown">
+            @endif
+            <div class="composer" data-composer data-preview-url="{{ route('admin.render-preview') }}" data-picker-url="{{ route('admin.media.picker') }}">
+                <div class="toolbar" role="toolbar" aria-label="Formatting" hidden>
+                    <button type="button" data-insert="h2">Heading</button>
+                    <button type="button" data-insert="h3">Subheading</button>
+                    <button type="button" data-insert="bold">Bold</button>
+                    <button type="button" data-insert="italic">Italic</button>
+                    <button type="button" data-insert="link">Link</button>
+                    <button type="button" data-insert="quote">Quote</button>
+                    <button type="button" data-insert="list">List</button>
+                    <button type="button" data-insert="image">Image…</button>
+                    <button type="button" data-insert="rule">Divider</button>
+                    <button type="button" data-toggle-preview aria-pressed="false">Preview</button>
+                </div>
+                <label>Article body
+                    <textarea name="body" required maxlength="100000" rows="22" data-body>{{ old('body', $article->body) }}</textarea>
+                </label>
+                <div class="composer-preview article-body" data-preview hidden aria-live="polite"></div>
+                <dialog data-picker class="picker"><form method="dialog"><h3>Insert an approved image</h3><input type="search" data-picker-search placeholder="Search alt text or caption" aria-label="Search images"><div class="picker-grid" data-picker-results></div><button value="cancel">Close</button></form></dialog>
+                <details class="help"><summary>Formatting guide</summary>
+                    <p>Separate paragraphs with a blank line. <code>## Heading</code>, <code>### Subheading</code>, <code>**bold**</code>, <code>_italic_</code>, <code>[link text](https://…)</code>, <code>&gt; quotation</code>, <code>- list item</code>, <code>---</code> divider. Images: <code>![alt text](media:12 "Caption")</code> using approved library images only. HTML is not allowed and will be shown as text.</p>
+                </details>
+            </div>
+            <label>Additional source notes (free text, shown under “Sources”)<textarea name="sources" maxlength="12000" rows="4">{{ old('sources', $article->sources) }}</textarea></label>
+        </div>
+        <div>
+            <div class="panel">
+                <h2>Publishing</h2>
+                <label>Section<select name="category_id" required>
+                    @foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) old('category_id', $article->category_id) === (string) $c->id)>{{ $c->parent ? $c->parent->name.' / ' : '' }}{{ $c->name }}</option>@endforeach
+                </select></label>
+                <label>Content type<select name="kind">
+                    @foreach(\App\Enums\ArticleKind::cases() as $k)<option value="{{ $k->value }}" @selected(old('kind', $article->kind?->value) === $k->value)>{{ $k->label() }}</option>@endforeach
+                </select></label>
+                <label>Workflow status<select name="status">
+                    @foreach($statuses as $s)<option value="{{ $s->value }}" @selected(old('status', $article->status?->value) === $s->value)>{{ $s->label() }}</option>@endforeach
+                </select></label>
+                <label>Publication time (UTC; required for Scheduled)<input type="datetime-local" name="publish_at" value="{{ old('publish_at', $article->publish_at?->format('Y-m-d\TH:i')) }}"></label>
+                <label>Embargo until (UTC; optional)<input type="datetime-local" name="embargo_until" value="{{ old('embargo_until', $article->embargo_until?->format('Y-m-d\TH:i')) }}"></label>
+                <label>Lead image<select name="lead_media_id"><option value="">None</option>
+                    @foreach($leadMedia as $m)<option value="{{ $m->id }}" @selected((string) old('lead_media_id', $article->lead_media_id) === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}</option>@endforeach
+                </select></label>
+                <label>Fallback illustration<select name="illustration"><option value="">None</option>
+                    @foreach(\App\Models\Article::ILLUSTRATIONS as $s)<option @selected(old('illustration', $article->illustration) === $s)>{{ $s }}</option>@endforeach
+                </select></label>
+                <label>Topic tags (comma separated)<input name="tags" maxlength="500" value="{{ old('tags', $tagList) }}"></label>
+                <label class="check"><input type="checkbox" name="featured" value="1" @checked(old('featured', $article->featured))> Lead story on the homepage</label>
+                <label class="check"><input type="checkbox" name="indexable" value="1" @checked(old('indexable', $article->indexable))> Allow search indexing</label>
+                <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
+                <button class="primary">Save article</button>
+            </div>
+            <div class="panel">
+                <h2>Search appearance</h2>
+                <label>SEO title (optional)<input name="seo_title" maxlength="70" value="{{ old('seo_title', $article->seo_title) }}" data-count="60"></label>
+                <label>Meta description (optional)<textarea name="seo_description" maxlength="170" rows="3" data-count="160">{{ old('seo_description', $article->seo_description) }}</textarea></label>
+                <p class="muted">Falls back to the headline and standfirst. The URL slug is fixed once created.</p>
+                @if($article->exists)<p class="muted">URL: {{ $article->url() }}</p>@endif
+            </div>
+        </div>
+    </div>
+    </fieldset>
+</form>
+
+@if($article->exists)
+<div class="editor-grid">
+    <section class="panel" aria-labelledby="sources-title">
+        <h2 id="sources-title">Source records</h2>
+        <ol class="sources">
+            @forelse($article->sourceRecords as $source)
+                <li>
+                    <strong>{{ $source->title }}</strong>@if($source->publisher) — {{ $source->publisher }}@endif
+                    @if($source->url) · <a href="{{ $source->url }}" rel="noopener noreferrer">link</a>@endif
+                    <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('Y-m-d') }}@endif)</span>
+                    @if($source->isVerified())
+                        <span class="pill pill-ok">Verified by {{ $source->verifier?->name ?? 'former staff' }}</span> <span class="muted">{{ $source->verification_note }}</span>
+                    @else
+                        @can('articles.verify-sources')
+                            <form method="post" action="{{ route('admin.sources.verify', $source) }}" class="inline-form">@csrf<input name="verification_note" required maxlength="2000" placeholder="How was it verified?" aria-label="Verification note"><button>Mark verified</button></form>
+                        @endcan
+                    @endif
+                    @if($canEdit && ! $article->isVisible())
+                        <form method="post" action="{{ route('admin.sources.destroy', $source) }}" class="inline">@csrf @method('DELETE')<button class="link-button">Remove</button></form>
+                    @endif
+                </li>
+            @empty
+                <li class="muted">No source records yet.</li>
+            @endforelse
+        </ol>
+        @can('manageSources', $article)
+            <form method="post" action="{{ route('admin.sources.store', $article) }}" class="subform">
+                @csrf
+                <h3>Add a source</h3>
+                <label>Title or description<input name="title" required maxlength="255"></label>
+                <label>URL (optional)<input name="url" type="url" maxlength="2048"></label>
+                <label>Publisher or originator<input name="publisher" maxlength="160"></label>
+                <label>Type<select name="source_type">@foreach(\App\Models\ArticleSource::TYPES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
+                <label>Accessed on<input type="date" name="accessed_on" max="{{ now()->toDateString() }}"></label>
+                <button>Add source</button>
+            </form>
+        @endcan
+    </section>
+
+    <section class="panel" aria-labelledby="corrections-title">
+        <h2 id="corrections-title">Corrections timeline</h2>
+        <ol class="timeline">
+            @forelse($article->corrections as $correction)
+                <li><strong>{{ $correction->label() }}</strong> · {{ $correction->published_at->format('Y-m-d H:i') }} UTC<p class="preserve">{{ $correction->note }}</p></li>
+            @empty
+                <li class="muted">No corrections.</li>
+            @endforelse
+        </ol>
+        @can('manageCorrections', $article)
+            <form method="post" action="{{ route('admin.corrections.store', $article) }}" class="subform">
+                @csrf
+                <h3>Publish a correction or update</h3>
+                <label>Type<select name="type">@foreach(\App\Models\Correction::TYPES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
+                <label>Note shown to readers<textarea name="note" rows="3" maxlength="3000" required></textarea></label>
+                <p class="muted">Corrections are public and permanent. Fix the text in the article as well.</p>
+                <button>Publish correction</button>
+            </form>
+        @endcan
+    </section>
+</div>
+
+@if($article->kind->value === 'fact-check')
+    <section class="panel" aria-labelledby="factcheck-title">
+        <h2 id="factcheck-title">Fact-check verdict</h2>
+        @php($check = $article->factCheck)
+        @if($check?->isSignedOff())
+            <p class="pill pill-ok">Signed off by {{ $check->checker?->name }} on {{ $check->checked_at->format('Y-m-d H:i') }} UTC</p>
+        @elseif($check)
+            <p class="pill pill-wait">Verdict saved, awaiting sign-off.</p>
+            @can('factCheck', $article)
+                <form method="post" action="{{ route('admin.factcheck.signoff', $article) }}" class="inline">@csrf<button class="primary">Sign off verdict</button></form>
+            @endcan
+        @endif
+        @if($canEdit || auth()->user()->canAccess('articles.fact-check'))
+            <form method="post" action="{{ route('admin.factcheck.save', $article) }}" class="subform">
+                @csrf @method('PUT')
+                <label>Claim (quoted exactly)<textarea name="claim" rows="2" maxlength="2000" required>{{ old('claim', $check?->claim) }}</textarea></label>
+                <label>Who made the claim<input name="claimant" maxlength="160" required value="{{ old('claimant', $check?->claimant) }}"></label>
+                <label>Date of the claim<input type="date" name="claim_date" value="{{ old('claim_date', $check?->claim_date?->toDateString()) }}"></label>
+                <label>Where the claim appeared (URL)<input type="url" name="claim_url" maxlength="2048" value="{{ old('claim_url', $check?->claim_url) }}"></label>
+                <label>Rating<select name="rating">@foreach(\App\Enums\FactCheckRating::cases() as $r)<option value="{{ $r->value }}" @selected(old('rating', $check?->rating?->value) === $r->value)>{{ $r->label() }}</option>@endforeach</select></label>
+                <label>Explanation of the rating<textarea name="rating_explanation" rows="4" maxlength="3000" required>{{ old('rating_explanation', $check?->rating_explanation) }}</textarea></label>
+                <p class="muted">Saving changes clears any previous sign-off.</p>
+                <button>Save verdict</button>
+            </form>
+        @endif
+    </section>
+@endif
+
+@if($article->kind->value === 'live')
+    <section class="panel" aria-labelledby="live-admin-title">
+        <h2 id="live-admin-title">Live updates</h2>
+        @can('postLiveUpdate', $article)
+            @if(! $article->live_ended_at)
+                <form method="post" action="{{ route('admin.live.store', $article) }}" class="subform">
+                    @csrf
+                    <label>Headline (optional)<input name="headline" maxlength="200"></label>
+                    <label>Update (same formatting as the body)<textarea name="body" rows="4" maxlength="10000" required></textarea></label>
+                    <label class="check"><input type="checkbox" name="pinned" value="1"> Pin to top</label>
+                    <button class="primary">Post update</button>
+                </form>
+                <form method="post" action="{{ route('admin.live.end', $article) }}" class="inline">@csrf<button>End live coverage</button></form>
+            @else
+                <p>Live coverage ended {{ $article->live_ended_at->format('Y-m-d H:i') }} UTC.</p>
+            @endif
+        @endcan
+        <ol class="timeline">
+            @foreach($article->liveUpdates as $update)
+                <li>{{ $update->posted_at->format('H:i') }} UTC · {{ $update->author->name }}@if($update->pinned) · pinned @endif<br><strong>{{ $update->headline }}</strong> <span class="preserve">{{ \Illuminate\Support\Str::limit($update->body, 200) }}</span></li>
+            @endforeach
+        </ol>
+    </section>
+@endif
+@endif
+@endsection

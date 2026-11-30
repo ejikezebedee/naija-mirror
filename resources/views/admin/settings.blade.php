@@ -1,0 +1,46 @@
+@extends('layouts.admin')
+@section('title', 'Publisher settings')
+@section('content')
+@php($v = fn ($key) => old(str_replace('.', '__', $key), $values[$key]))
+<div class="admin-heading"><div><div class="kicker">Administration / Publisher</div><h1>Publisher settings</h1><p>Legal identity, contacts and policy texts. These must be completed and approved by the publisher before launch.</p></div></div>
+<form method="post" action="{{ route('admin.settings.update') }}">
+    @csrf @method('PUT')
+    <div class="editor-grid">
+        <div>
+            <fieldset class="panel">
+                <legend>Publisher identity</legend>
+                <label>Legal name of the publisher<input name="publisher__legal_name" required maxlength="200" value="{{ $v('publisher.legal_name') }}"></label>
+                <label>Registered address<textarea name="publisher__address" rows="3" maxlength="500">{{ $v('publisher.address') }}</textarea></label>
+                <label>Company / registration number<input name="publisher__registration" maxlength="200" value="{{ $v('publisher.registration') }}"></label>
+                <label>Founded (year)<input type="number" name="publisher__founding_year" min="1900" max="2100" value="{{ $v('publisher.founding_year') }}"></label>
+                <label>Logo (approved media)<select name="publisher__logo_media_id"><option value="">None</option>@foreach($logos as $m)<option value="{{ $m->id }}" @selected((string) $v('publisher.logo_media_id') === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}</option>@endforeach</select></label>
+                <label>Official profiles (one URL per line; used as sameAs)<textarea name="publisher__same_as" rows="3" maxlength="1500">{{ $v('publisher.same_as') }}</textarea></label>
+            </fieldset>
+            <fieldset class="panel">
+                <legend>Editorial contacts</legend>
+                <label>Editor-in-chief<input name="contact__editor_in_chief" maxlength="160" value="{{ $v('contact.editor_in_chief') }}"></label>
+                <label>Editorial email<input type="email" name="contact__editorial_email" maxlength="255" value="{{ $v('contact.editorial_email') }}"></label>
+                <label>Corrections email<input type="email" name="contact__corrections_email" maxlength="255" value="{{ $v('contact.corrections_email') }}"></label>
+                <label>Tips email<input type="email" name="contact__tips_email" maxlength="255" value="{{ $v('contact.tips_email') }}"></label>
+                <label>Telephone<input name="contact__phone" maxlength="60" value="{{ $v('contact.phone') }}"></label>
+            </fieldset>
+            <fieldset class="panel">
+                <legend>Reader features</legend>
+                <input type="hidden" name="features__comments" value="0">
+                <label class="check"><input type="checkbox" name="features__comments" value="1" @checked($v('features.comments'))> Allow pre-moderated comments on articles where editors enable them</label>
+            </fieldset>
+        </div>
+        <div>
+            <fieldset class="panel">
+                <legend>Policy pages (same formatting as articles)</legend>
+                <label>About<textarea name="page__about" rows="8" maxlength="20000">{{ $v('page.about') }}</textarea></label>
+                <label>Editorial policy<textarea name="page__editorial_policy" rows="10" maxlength="40000">{{ $v('page.editorial_policy') }}</textarea></label>
+                <label>Corrections policy<textarea name="page__corrections_policy" rows="6" maxlength="10000">{{ $v('page.corrections_policy') }}</textarea></label>
+                <label>Privacy notice<textarea name="page__privacy" rows="10" maxlength="40000">{{ $v('page.privacy') }}</textarea></label>
+                <p class="muted">Legal texts should be reviewed by a qualified adviser before publication.</p>
+            </fieldset>
+            <button class="primary">Save settings</button>
+        </div>
+    </div>
+</form>
+@endsection

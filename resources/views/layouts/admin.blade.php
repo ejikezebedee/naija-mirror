@@ -1,1 +1,75 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>@yield('title','Newsroom') | The Naija Mirror</title><link rel="stylesheet" href="{{ asset('assets/site.css') }}"><script src="{{ asset('assets/theme.js') }}" defer></script></head><body class="admin-body"><a class="skip" href="#main">Skip to content</a><div class="admin-shell"><aside class="admin-sidebar"><a class="admin-brand" href="{{ route('admin.dashboard') }}">THE NAIJA<br>MIRROR<span>.</span></a><small>EDITORIAL CONTROL CENTER</small><nav aria-label="Newsroom navigation"><a href="{{ route('admin.dashboard') }}">Overview</a><a href="{{ route('admin.articles') }}">Articles & workflow</a><a href="{{ route('admin.create') }}">Write article</a><a href="{{ route('admin.analytics') }}">Audience analytics</a><a href="{{ route('admin.audit') }}">Audit log</a><a href="{{ route('home') }}">View public website ↗</a></nav><form method="post" action="{{ route('logout') }}">@csrf<button>Sign out</button></form></aside><main id="main" class="admin-main"><div class="admin-top"><span>{{ auth()->user()->name }} · {{ auth()->user()->role }}</span><button type="button" data-theme-toggle>Theme: system</button></div>@if(session('message'))<div role="status" class="notice">{{ session('message') }}</div>@endif @if($errors->any())<div role="alert" class="error"><strong>Please correct the following:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif @yield('content')</main></div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>@yield('title', 'Newsroom') | {{ config('app.name') }}</title>
+<link rel="stylesheet" href="{{ asset('assets/site.css') }}?v={{ $assetVersion }}">
+<script src="{{ asset('assets/theme-init.js') }}?v={{ $assetVersion }}"></script>
+<script src="{{ asset('assets/theme.js') }}?v={{ $assetVersion }}" defer></script>
+<script src="{{ asset('assets/admin.js') }}?v={{ $assetVersion }}" defer></script>
+@stack('head')
+</head>
+<body class="admin-body">
+<a class="skip" href="#main">Skip to content</a>
+<div class="admin-shell">
+    <aside class="admin-sidebar">
+        <a class="admin-brand" href="{{ route('admin.dashboard') }}">THE NAIJA<br>MIRROR<span>.</span></a>
+        <small>EDITORIAL CONTROL CENTRE</small>
+        @php($u = auth()->user())
+        <nav aria-label="Newsroom navigation">
+            <span class="nav-group">Publishing</span>
+            <a href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>Overview</a>
+            @if($u->canAccess('articles.library') || $u->canAccess('articles.create'))
+                <a href="{{ route('admin.articles') }}" @if(request()->routeIs('admin.articles', 'admin.edit', 'admin.revisions')) aria-current="page" @endif>Articles &amp; workflow</a>
+            @endif
+            @can('articles.create')<a href="{{ route('admin.create') }}" @if(request()->routeIs('admin.create')) aria-current="page" @endif>Write article</a>@endcan
+            @if($u->canAccess('articles.library'))<a href="{{ route('admin.calendar') }}" @if(request()->routeIs('admin.calendar')) aria-current="page" @endif>Editorial calendar</a>@endif
+            @can('media.upload')<a href="{{ route('admin.media') }}" @if(request()->routeIs('admin.media*')) aria-current="page" @endif>Media library</a>@endcan
+            @can('taxonomy.manage')<a href="{{ route('admin.taxonomy') }}" @if(request()->routeIs('admin.taxonomy')) aria-current="page" @endif>Sections &amp; tags</a>@endcan
+            @if(Route::has('admin.politics.index') && ($u->canAccess('politics.manage') || $u->canAccess('politics.verify')))
+                <a href="{{ route('admin.politics.index') }}" @if(request()->routeIs('admin.politics.*')) aria-current="page" @endif>Political database</a>
+            @endif
+            @if($u->canAccess('analytics.view') || $u->canAccess('seo.manage') || $u->canAccess('audience.manage'))
+                <span class="nav-group">Audience &amp; search</span>
+            @endif
+            @can('analytics.view')<a href="{{ route('admin.analytics') }}" @if(request()->routeIs('admin.analytics')) aria-current="page" @endif>Audience analytics</a>@endcan
+            @can('seo.manage')
+                <a href="{{ route('admin.seo') }}" @if(request()->routeIs('admin.seo')) aria-current="page" @endif>SEO audit</a>
+                <a href="{{ route('admin.redirects') }}" @if(request()->routeIs('admin.redirects')) aria-current="page" @endif>Redirects</a>
+            @endcan
+            @can('audience.manage')
+                <a href="{{ route('admin.newsletter') }}" @if(request()->routeIs('admin.newsletter')) aria-current="page" @endif>Newsletter</a>
+                <a href="{{ route('admin.comments') }}" @if(request()->routeIs('admin.comments')) aria-current="page" @endif>Reader comments</a>
+                <a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>Ad placements</a>
+            @endcan
+            @if($u->canAccess('staff.manage') || $u->canAccess('settings.manage') || $u->canAccess('audit.view') || $u->canAccess('integrations.manage'))
+                <span class="nav-group">Administration</span>
+            @endif
+            @can('staff.manage')<a href="{{ route('admin.staff') }}" @if(request()->routeIs('admin.staff')) aria-current="page" @endif>Staff &amp; access</a>@endcan
+            @can('settings.manage')<a href="{{ route('admin.settings') }}" @if(request()->routeIs('admin.settings')) aria-current="page" @endif>Publisher settings</a>@endcan
+            @can('integrations.manage')<a href="{{ route('admin.integrations') }}" @if(request()->routeIs('admin.integrations')) aria-current="page" @endif>Integrations</a>@endcan
+            @can('audit.view')<a href="{{ route('admin.audit') }}" @if(request()->routeIs('admin.audit')) aria-current="page" @endif>Audit log</a>@endcan
+            <a href="{{ route('home') }}">View public website ↗</a>
+        </nav>
+        <form method="post" action="{{ route('logout') }}">@csrf<button>Sign out</button></form>
+    </aside>
+    <main id="main" class="admin-main">
+        <div class="admin-top">
+            <span><a href="{{ route('admin.account') }}">{{ $u->name }}</a> · {{ $u->role->label() }}</span>
+            <button type="button" data-theme-toggle aria-live="polite">Theme: system</button>
+        </div>
+        @if(session('message'))<div role="status" class="notice">{{ session('message') }}</div>@endif
+        @if($errors->any())
+            <div role="alert" class="error">
+                <strong>Please correct the following:</strong>
+                <ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+            </div>
+        @endif
+        @yield('content')
+    </main>
+</div>
+</body>
+</html>
