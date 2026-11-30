@@ -1,4 +1,31 @@
 /*
+ * Click-to-load YouTube videos (App\Support\YouTube renders the placeholder). Nothing is requested from
+ * YouTube or Google until the reader presses Play; the player then loads from youtube-nocookie.com
+ * (privacy-enhanced mode). Without JavaScript the placeholder stays a plain "Watch on YouTube" link.
+ */
+(function () {
+  document.querySelectorAll('[data-youtube]').forEach(function (box) {
+    var id = box.getAttribute('data-youtube');
+    var button = box.querySelector('[data-youtube-play]');
+    if (!button || !/^[A-Za-z0-9_-]{11}$/.test(id || '')) return;
+    button.hidden = false;
+    box.classList.add('is-ready');
+    button.addEventListener('click', function () {
+      var frame = document.createElement('iframe');
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+      frame.title = box.getAttribute('data-title') || 'Video';
+      frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.loading = 'eager';
+      box.classList.add('is-playing');
+      box.replaceChildren(frame);
+      frame.focus();
+    });
+  });
+})();
+
+/*
  * Consent manager. Optional third-party scripts (currently only a GA4 tag, and only when the
  * owner has configured a measurement ID) load after the visitor explicitly accepts. The choice
  * is stored in localStorage; rejecting loads nothing. No fingerprinting, no consent walls.

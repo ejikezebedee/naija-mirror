@@ -55,7 +55,7 @@
     <div class="notice" role="note">You can view this article but not edit it in its current state.</div>
 @endunless
 
-<form method="post" action="{{ $article->exists ? route('admin.update', $article) : route('admin.store') }}" id="article-form">
+<form method="post" action="{{ $article->exists ? route('admin.update', $article) : route('admin.store') }}" id="article-form" enctype="multipart/form-data">
     @csrf
     @if($article->exists)@method('PUT')<input type="hidden" name="version" value="{{ $article->revision }}">@endif
     <fieldset @disabled(! $canEdit) class="bare">
@@ -82,6 +82,7 @@
                     <button type="button" data-insert="quote">Quote</button>
                     <button type="button" data-insert="list">List</button>
                     <button type="button" data-insert="image">Image…</button>
+                    <button type="button" data-insert="video">Video…</button>
                     <button type="button" data-insert="rule">Divider</button>
                     <button type="button" data-toggle-preview aria-pressed="false">Preview</button>
                 </div>
@@ -91,7 +92,7 @@
                 <div class="composer-preview article-body" data-preview hidden aria-live="polite"></div>
                 <dialog data-picker class="picker"><form method="dialog"><h3>Insert an approved image</h3><input type="search" data-picker-search placeholder="Search alt text or caption" aria-label="Search images"><div class="picker-grid" data-picker-results></div><button value="cancel">Close</button></form></dialog>
                 <details class="help"><summary>Formatting guide</summary>
-                    <p>Separate paragraphs with a blank line. <code>## Heading</code>, <code>### Subheading</code>, <code>**bold**</code>, <code>_italic_</code>, <code>[link text](https://…)</code>, <code>&gt; quotation</code>, <code>- list item</code>, <code>---</code> divider. Images: <code>![alt text](media:12 "Caption")</code> using approved library images only. HTML is not allowed and will be shown as text.</p>
+                    <p>Separate paragraphs with a blank line. <code>## Heading</code>, <code>### Subheading</code>, <code>**bold**</code>, <code>_italic_</code>, <code>[link text](https://…)</code>, <code>&gt; quotation</code>, <code>- list item</code>, <code>---</code> divider. Images: <code>![alt text](media:12 "Caption")</code> using approved library images only. Video: a YouTube link on a line of its own. HTML is not allowed and will be shown as text.</p>
                 </details>
             </div>
             <label>Additional source notes (free text, shown under “Sources”)<textarea name="sources" maxlength="12000" rows="4">{{ old('sources', $article->sources) }}</textarea></label>
@@ -110,9 +111,6 @@
                 </select></label>
                 <label>Publication time (UTC; required for Scheduled)<input type="datetime-local" name="publish_at" value="{{ old('publish_at', $article->publish_at?->format('Y-m-d\TH:i')) }}"></label>
                 <label>Embargo until (UTC; optional)<input type="datetime-local" name="embargo_until" value="{{ old('embargo_until', $article->embargo_until?->format('Y-m-d\TH:i')) }}"></label>
-                <label>Lead image<select name="lead_media_id"><option value="">None</option>
-                    @foreach($leadMedia as $m)<option value="{{ $m->id }}" @selected((string) old('lead_media_id', $article->lead_media_id) === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}</option>@endforeach
-                </select></label>
                 <label>Fallback illustration<select name="illustration"><option value="">None</option>
                     @foreach(\App\Models\Article::ILLUSTRATIONS as $s)<option @selected(old('illustration', $article->illustration) === $s)>{{ $s }}</option>@endforeach
                 </select></label>
@@ -121,6 +119,40 @@
                 <label class="check"><input type="checkbox" name="indexable" value="1" @checked(old('indexable', $article->indexable))> Allow search indexing</label>
                 <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
                 <button class="primary">Save article</button>
+            </div>
+            <div class="panel" id="cover">
+                <h2>Cover image</h2>
+                @php($cover = $article->leadMedia)
+                @if($cover)
+                    <figure class="cover-preview">
+                        @if($cover->isPublic())
+                            <img src="{{ $cover->url(480) }}" alt="{{ $cover->alt }}" width="480" height="{{ $cover->heightFor(480) }}">
+                        @elseif($cover->status === 'staging')
+                            <img src="{{ route('admin.media.staging', $cover) }}" alt="{{ $cover->alt }}" width="480" height="{{ $cover->heightFor(480) }}">
+                        @endif
+                        <figcaption>#{{ $cover->id }} · {{ $cover->isPublic() ? 'Approved' : 'Awaiting approval' }}@if(! $cover->isPublic()) · <a href="{{ route('admin.media.edit', $cover) }}">review in media library</a>@endif</figcaption>
+                    </figure>
+                @endif
+                <label>Choose from the library<select name="lead_media_id"><option value="">No cover image</option>
+                    @foreach($leadMedia as $m)<option value="{{ $m->id }}" @selected((string) old('lead_media_id', $article->lead_media_id) === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}{{ $m->isPublic() ? '' : ' (awaiting approval)' }}</option>@endforeach
+                </select></label>
+                @can('media.upload')
+                    <details class="cover-upload" @if($errors->hasAny(['cover_file', 'cover_alt', 'cover_credit', 'cover_license', 'file'])) open @endif>
+                        <summary>Or upload a new cover image</summary>
+                        <label>Image (JPEG, PNG or WebP, up to {{ round(config('media.max_upload_kb') / 1024) }} MB; at least 1200 px wide is best)<input type="file" name="cover_file" accept="image/jpeg,image/png,image/webp"></label>
+                        <label>Alt text (describe the image)<input name="cover_alt" maxlength="300" value="{{ old('cover_alt') }}"></label>
+                        <label>Caption (optional)<input name="cover_caption" maxlength="500" value="{{ old('cover_caption') }}"></label>
+                        <label>Credit (photographer / agency)<input name="cover_credit" maxlength="200" value="{{ old('cover_credit') }}"></label>
+                        <label>Licence / rights<input name="cover_license" maxlength="200" value="{{ old('cover_license') }}" placeholder="e.g. Staff photo; Licensed from …"></label>
+                        <p class="muted">Saved with the article. The file is scanned and re-encoded (location and camera data removed). @can('media.approve') Approved straight away when it passes every check. @else An editor approves it before the article can be published. @endcan Only use images you have the right to publish.</p>
+                    </details>
+                @endcan
+            </div>
+            <div class="panel" id="video">
+                <h2>Featured video</h2>
+                <label>YouTube link (optional)<input type="url" name="video_url" maxlength="255" value="{{ old('video_url', $article->video_url) }}" placeholder="https://www.youtube.com/watch?v=…"></label>
+                <p class="muted">Shown at the top of the article. Readers see a play button; nothing loads from YouTube until they press it (privacy-enhanced mode). To place a video inside the text, put the YouTube link on a line of its own, or use the Video button in the toolbar.</p>
+                @if($article->videoId())<p class="muted">Current: <a href="{{ $article->video_url }}" rel="noopener" target="_blank">{{ $article->video_url }}</a></p>@endif
             </div>
             <div class="panel">
                 <h2>Search appearance</h2>

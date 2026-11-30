@@ -307,18 +307,6 @@ parameters:
 			path: app/Services/Content/Renderers/ClampedHeadingRenderer.php
 
 		-
-			message: '#^Parameter \#1 \$node of method League\\CommonMark\\Renderer\\Block\\ParagraphRenderer\:\:render\(\) expects League\\CommonMark\\Node\\Block\\Paragraph, League\\CommonMark\\Node\\Node given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Content/Renderers/FigureParagraphRenderer.php
-
-		-
-			message: '#^Parameter \#1 \$paragraph of method App\\Services\\Content\\Renderers\\FigureParagraphRenderer\:\:soleImage\(\) expects League\\CommonMark\\Node\\Block\\Paragraph, League\\CommonMark\\Node\\Node given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Content/Renderers/FigureParagraphRenderer.php
-
-		-
 			message: '#^Parameter \#1 \$node of static method App\\Services\\Content\\Renderers\\MediaImageRenderer\:\:resolve\(\) expects League\\CommonMark\\Extension\\CommonMark\\Node\\Inline\\Image, League\\CommonMark\\Node\\Node given\.$#'
 			identifier: argument.type
 			count: 1
