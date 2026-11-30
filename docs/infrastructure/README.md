@@ -77,7 +77,9 @@ The dashboard is reachable **only** through an SSH tunnel from the owner's PC:
 ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 -L 127.0.0.1:6001:127.0.0.1:6001 -L 127.0.0.1:6002:127.0.0.1:6002 kvm4
 ```
 
-Then open <http://localhost:8000>. Close the window to end the tunnel. Root account created by the owner on 2026-11-30; public registration is off (`instance_settings.is_registration_enabled = false`). Turn on two-factor login under *Profile*.
+Then open <http://localhost:8000>. Close the window to end the tunnel.
+
+**Coolify API (enabled 2026-11-30, owner-approved):** reachable only from `127.0.0.1` inside the `coolify` container (`instance_settings.allowed_ips = 127.0.0.1`; requests from the host network get 403). Token `server-cli: staging setup` with abilities read/write/deploy (no `read:sensitive`, so the API never returns secret values) is stored root-only in `/root/.coolify-api-token`; helper `/root/bin/coolify-api METHOD PATH [< json]`. Revoke in Coolify → *Keys & Tokens* at any time. Root account created by the owner on 2026-11-30; public registration is off (`instance_settings.is_registration_enabled = false`). Turn on two-factor login under *Profile*.
 
 ## 6. Site: The Naija Mirror
 
@@ -92,12 +94,12 @@ Files in this repository:
 
 Verified on the server 2026-11-30 (throwaway stack `nm-test`, removed afterwards): image builds (928 MB); PHP 8.4.28 with all required extensions; GD WebP + AVIF true; all 6 services healthy; `migrate --force` ran every migration on MariaDB 11.4; `/up`, `/`, `/sitemap.xml`, `/robots.txt` → 200; unknown Host header → 400; clamd answers `PONG` from the app; cache/queue/session on Redis. Idle memory: app/worker/scheduler ~50 MB each, MariaDB ~115 MB, ClamAV ~950 MB.
 
-Not yet done for this site: GHCR pull access on the server, the Coolify resource, a domain, secrets, staging, backups (§ 8).
+Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous pull verified), Coolify project + staging, domain, secrets. Still open: production environment, scheduled off-site backups (§ 8).
 
 ### 6.1 First deployment (to do, owner approval needed before the site is public)
 
 1. In Coolify: **Projects → New → "The Naija Mirror"**, environments `production` and `staging`.
-2. Add resource → **Docker Compose** → from this Git repository (private repo via GitHub App) with compose path `deploy/docker-compose.yml`, or paste the file.
+2. Add resource → **Docker Compose** with the content of `deploy/docker-compose.yml` (the repository is public; staging was created through the API, see § 10).
 3. Environment variables (Coolify stores them encrypted; never commit them): `APP_KEY` (`php artisan key:generate --show`), `APP_URL`, `TRUSTED_HOSTS`, `HEALTHCHECK_HOST`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `REDIS_PASSWORD` (random, e.g. `openssl rand -hex 24`), `APP_TAG=sha-<commit>`.
 4. Domain on the `app` service: `https://<domain>:8080` (Traefik serves 443 and forwards to 8080). Point the domain's DNS A/AAAA records at `145.223.117.153` / `2a02:4780:41:8328::1`.
 5. Post-deployment command (service `app`): `php artisan migrate --force` — only after a fresh database backup (§ 8).
@@ -122,9 +124,9 @@ Not yet done for this site: GHCR pull access on the server, the Coolify resource
 | Layer | State |
 |---|---|
 | Hostinger weekly VPS backup | on (Hostinger default). Daily backups are a paid hPanel upgrade ($12/mo) — owner decision |
-| Database backups (per site) | **open** — Coolify scheduled backups, to be configured with an off-site S3-compatible bucket (needs an owner-chosen provider; cost) |
+| Database backups (per site) | **local nightly** (§ 10, restore tested) — **off-site still open**: needs an owner-chosen S3-compatible provider (cost) |
 | Uploads (`storage-app` volume) | **open** — encrypted off-site copy (restic to the same bucket) to be set up with the bucket |
-| Restore drill | **open** — must be performed and recorded before launch |
+| Restore drill | local restore of the production dump tested 2026-11-30; a full off-site restore drill is still open |
 
 ## 9. Security summary and monitoring
 
@@ -138,7 +140,28 @@ Not yet done for this site: GHCR pull access on the server, the Coolify resource
 
 | Site | Coolify project | Domains | State |
 |---|---|---|---|
-| The Naija Mirror | — (to create) | `thenaijamirror.com`, `www.`, `staging.` | image + stack verified on server; not deployed |
+| The Naija Mirror | `The Naija Mirror` (`yyq0uvqb4ew2gpyxuea4orja`): envs `production`, `staging` | `thenaijamirror.com` (public, **not indexed**), `www.` → 301 to the bare domain, `staging.` (password-protected) | **production + staging running** since 2026-11-30, image `sha-5d259c53b8f2` |
+
+### Production (owner go-ahead 2026-11-30)
+- Coolify service `naija-mirror-production` (`hrqivekvguedt1qcbt9ykqey`) in environment `production`, domains `https://thenaijamirror.com` and `https://www.thenaijamirror.com` (port 8080). Compose = `deploy/docker-compose.yml` plus three Traefik labels (`nm-www-redirect`, regex redirect www → bare domain, permanent, path and query kept). Server copy: `/root/naija-mirror-production-compose.yml` (root-only).
+- Separate secrets from staging, generated on the server, stored only in Coolify. `TRUSTED_HOSTS=thenaijamirror.com`. Launch switches still **off**: `SITE_INDEXABLE=false` (robots.txt `Disallow: /`, `X-Robots-Tag: noindex`, "Development edition" notice on pages), `SITE_HSTS=false` — both owner decisions.
+- Database: 10 migrations, 22 sections seeded, no sample content, no staff accounts yet. Create the owner (with a real email) with `ssh -t kvm4 "docker exec -it app-hrqivekvguedt1qcbt9ykqey php artisan mirror:staff <email> --role=owner"`.
+- Releases use `restart`, which is not zero-downtime (~30–40 s observed). Acceptable before launch; revisit before traffic.
+- Image headers: since `sha-5d259c53b8f2` the base image's nginx `security.conf` is replaced (`deploy/nginx/security.conf`, PR #4), so page security headers come only from the app. Known: static files/uploads do not get `nosniff` (base image `performance.conf` locations set their own headers).
+
+### Local backups (2026-11-30)
+- `/root/bin/naija-mirror-backup` (bash, `pipefail`, refuses dumps without `CREATE TABLE`) runs from root's crontab at **02:15 UTC**: database dump + `storage-app` volume tarball for production and staging into `/data/coolify/backups/naija-mirror-<env>/` (root-only), 14-day retention, log `/var/log/naija-mirror-backup.log`.
+- Restore tested 2026-11-30: latest production dump loaded into a throwaway `mariadb:11.4` container → 42 tables, 22 sections, 10 migrations.
+- These copies live on the **same server**: they protect against mistakes and bad releases, not against losing the server. Off-site copies remain open (§ 8).
+
+### Staging (2026-11-30)
+- Coolify service `naija-mirror-staging` (`drtqdwmqqdam7nuregtbkpny`) in environment `staging`; compose = `deploy/docker-compose.yml` plus one Traefik label adding HTTP basic auth (`nm-staging-auth`, bcrypt hash only). Server copy: `/root/naija-mirror-staging-compose.yml` (root-only).
+- Basic-auth login (user `staging`) is in `/root/naija-mirror-staging-basic-auth.txt` (root-only): `ssh kvm4 cat /root/naija-mirror-staging-basic-auth.txt`.
+- Secrets (`APP_KEY`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `REDIS_PASSWORD`) were generated on the server with `openssl rand` and stored only in Coolify (encrypted). `SITE_INDEXABLE=false`, `SITE_HSTS=false`, MFA required, `MEDIA_ALLOW_UNSCANNED=false`, `MAIL_MAILER=log`.
+- Containers: `<service>-drtqdwmqqdam7nuregtbkpny` (app, worker, scheduler, mariadb, redis, clamav), all healthy. Certificate: Let's Encrypt, auto-renewing.
+- Database: pre-migration dump in `/data/coolify/backups/naija-mirror-staging/` (root-only); 10 migrations ran; sections seeded. **Scheduled off-site backups are still open** (§ 8).
+- Create a staff account (interactive, the person sets their own password): `ssh -t kvm4 "docker exec -it app-drtqdwmqqdam7nuregtbkpny php artisan mirror:staff you@example.com --role=owner"`. Further staff join by invitation from the newsroom.
+- Deploy a new image: `echo '{"data":[{"key":"APP_TAG","value":"sha-<12>","is_literal":true}]}' | /root/bin/coolify-api PATCH /services/drtqdwmqqdam7nuregtbkpny/envs/bulk` then `/root/bin/coolify-api POST /services/drtqdwmqqdam7nuregtbkpny/restart`; run `php artisan migrate --force` in the app container after a fresh dump when the release has migrations.
 
 ### DNS (2026-11-30)
 - Domain `thenaijamirror.com` registered at **GoDaddy** (registrar only; only the nameservers are changed there). No email on the domain. DNSSEC off (no DS record).
