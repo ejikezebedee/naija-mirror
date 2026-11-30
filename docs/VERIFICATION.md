@@ -14,14 +14,14 @@ All results below were produced on 2026-11-30 on a Windows 11 developer machine 
 | `migrate --seed` (SQLite) | OK |
 | Browser crawl | All public/admin pages responded; defects: 404s without security headers, empty 200 for out-of-range pages |
 
-## Final state
-See the commit hash in `git log`; the results below were re-run on the final commit with a clean working tree (recorded in the final report).
+## Final state — commit c413a6b, clean working tree, 2026-11-30 12:17 UTC
+(Later commits change documentation only.)
 
 | Check | Command | Result |
 |---|---|---|
-| Unit/feature tests, SQLite | `vendor/bin/phpunit` | 97 tests: 96 passed, 1 skipped (MySQL-only FULLTEXT test) |
-| Unit/feature tests, MariaDB 13.0.2 | `vendor/bin/phpunit -c phpunit.mariadb.xml` | 97 passed |
-| Static analysis | `vendor/bin/phpstan analyse` (Larastan level 5) | No errors beyond baseline (79 typing entries) |
+| Unit/feature tests, SQLite | `vendor/bin/phpunit` | 109 tests, 561 assertions: 108 passed, 1 skipped (MySQL-only FULLTEXT test) |
+| Unit/feature tests, MariaDB 13.0.2 | `vendor/bin/phpunit -c phpunit.mariadb.xml` | 109 passed, 563 assertions |
+| Static analysis | `vendor/bin/phpstan analyse` (Larastan level 5) | No errors beyond baseline (78 typing entries) |
 | Dependencies | `composer audit` / `composer validate --strict` | No advisories / valid |
 | Migrations round-trip | `migrate:fresh --seed` → `migrate:rollback --step=7` → `migrate` | OK on SQLite and MariaDB 13.0.2 |
 | Caches | `view:cache`, `route:cache`, `config:cache` | OK (125 routes, no closures) |
@@ -29,6 +29,8 @@ See the commit hash in `git log`; the results below were re-run on the final com
 | Accessibility (automated) | axe-core WCAG 2.0–2.2 A/AA rules | 0 violations on 8 public pages (light) and homepage (dark). Automated rules only — not a full WCAG audit. |
 | Manual browser journey | login → MFA enrolment with real TOTP → dashboard → composer preview (XSS escaped) → admin crawl (36 pages) | All 200 (one intended 301) |
 | Query counts (warm cache) | scratch script | home 0, politics 8, article 11, search 5, sitemap/feed 0 |
+
+| Independent review | read-only reviewer agent (NM-REV-1) + automated commit reviews | 4 medium + 6 low findings, all fixed except one noted in docs/SECURITY.md; regression tests in `tests/Feature/ReviewFindingsTest.php` |
 
 ## Simulations (not real integrations)
 - Google Search Console and GA4 ingestion: tested with `Http::fake` responses shaped like the documented APIs. **No real Google account was contacted.**

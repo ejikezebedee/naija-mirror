@@ -42,5 +42,8 @@
 - `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, updated `docs/ACCEPTANCE.md`, `docs/VERIFICATION.md`.
 - Trusted hosts/proxies, HSTS switch, `.env.production.example`, scheduler, CI (PHP 8.3/8.4 × SQLite/MariaDB, Larastan, audit, rollback round-trip, Playwright + axe).
 
+### Independent review
+- NM-REV-1 reported 0 critical, 0 high, 4 medium (confirmed) and 6 low findings; fixed with regression tests (see docs/SECURITY.md). Three follow-up edges from an automated commit review also fixed.
+
 ### Open
-See `docs/ACCEPTANCE.md`. Notably: CI never run (no remote), no deployment, Google/mail/ads not connected, manual accessibility audit, restore drill, legal texts, Larastan baseline (79 typing entries).
+See `docs/ACCEPTANCE.md`. Notably: CI never run (no remote), no deployment, Google/mail/ads not connected, manual accessibility audit, restore drill, legal texts, Larastan baseline (78 typing entries).

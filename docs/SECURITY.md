@@ -49,4 +49,4 @@ A follow-up automated commit review flagged three edges of those fixes, also fix
 - No automated alert delivery: security events go to `storage/logs/security-*.log`; wire them to a monitoring service.
 - ClamAV path tested only by its "unavailable" branch; run an EICAR test on staging.
 - No independent penetration test yet.
-- Larastan baseline contains 79 typing entries (relation generics); new code must not add to it.
+- Larastan baseline contains 78 typing entries (relation generics); new code must not add to it.
