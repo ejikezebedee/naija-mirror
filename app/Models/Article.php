@@ -12,8 +12,31 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
+ * @property int $id
+ * @property int $user_id
+ * @property int $category_id
  * @property ArticleKind $kind
  * @property ArticleStatus $status
+ * @property int $revision
+ * @property int $word_count
+ * @property bool $featured
+ * @property bool $indexable
+ * @property bool $comments_enabled
+ * @property \Illuminate\Support\Carbon|null $publish_at
+ * @property \Illuminate\Support\Carbon|null $content_updated_at
+ * @property \Illuminate\Support\Carbon|null $embargo_until
+ * @property \Illuminate\Support\Carbon|null $first_published_at
+ * @property \Illuminate\Support\Carbon|null $archived_at
+ * @property \Illuminate\Support\Carbon|null $live_ended_at
+ * @property-read Category $category
+ * @property-read User $author
+ * @property-read Media|null $leadMedia
+ * @property-read FactCheck|null $factCheck
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Tag> $tags
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, LiveUpdate> $liveUpdates
+ *
+ * @method static Builder<static> visible()
+ * @method static Builder<static> indexable()
  */
 class Article extends Model
 {

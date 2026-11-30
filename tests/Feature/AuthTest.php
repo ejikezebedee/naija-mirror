@@ -145,6 +145,9 @@ class AuthTest extends TestCase
 
         $this->signIn($admin)->post('/admin/staff/invitations', ['email' => 'x@example.invalid', 'role' => 'owner'])->assertSessionHasErrors('role');
         $this->put('/admin/staff/'.$owner->id, ['role' => 'editor', 'is_active' => 1])->assertForbidden();
+        $this->post('/admin/staff/'.$owner->id.'/sign-out')->assertForbidden();
+        $this->post('/admin/staff/'.$owner->id.'/reset-mfa')->assertForbidden();
+        $this->assertSame($owner->session_epoch, $owner->fresh()->session_epoch);
         $this->assertSame(Role::Owner, $owner->fresh()->role);
 
         $this->put('/admin/staff/'.$editor->id, ['role' => 'author', 'is_active' => 1])->assertRedirect();

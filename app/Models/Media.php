@@ -11,6 +11,14 @@ use Illuminate\Support\Facades\Storage;
  * derivatives (metadata stripped) are copied to the public disk.
  *
  * variants: list of ['format' => 'webp'|'avif'|'jpeg', 'width' => int, 'height' => int, 'path' => string]
+ *
+ * @property int $id
+ * @property string $uuid
+ * @property string $status
+ * @property int $width
+ * @property int $height
+ * @property list<array{format: string, width: int, height: int, path: string}>|null $variants
+ * @property \Illuminate\Support\Carbon|null $approved_at
  */
 class Media extends Model
 {

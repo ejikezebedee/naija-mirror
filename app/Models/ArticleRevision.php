@@ -5,6 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property array<string, mixed>|null $snapshot
+ * @property int|null $revision
+ */
 class ArticleRevision extends Model
 {
     protected $fillable = ['article_id', 'user_id', 'snapshot', 'revision', 'event'];

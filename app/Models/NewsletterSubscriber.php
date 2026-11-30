@@ -4,6 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property \Illuminate\Support\Carbon|null $confirm_sent_at
+ * @property \Illuminate\Support\Carbon|null $confirmed_at
+ * @property \Illuminate\Support\Carbon|null $unsubscribed_at
+ */
 class NewsletterSubscriber extends Model
 {
     protected $fillable = ['email', 'status', 'confirm_token_hash', 'confirm_sent_at', 'confirmed_at', 'unsubscribed_at', 'consent_text', 'source'];

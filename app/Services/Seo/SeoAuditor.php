@@ -19,7 +19,7 @@ class SeoAuditor
 {
     public const LIMIT = 3000;
 
-    /** @return array{site: list<array{level:string,message:string}>, articles: Collection, scanned: int, duplicates: array} */
+    /** @return array{site: list<array{level:string,message:string}>, articles: Collection, scanned: int} */
     public function run(): array
     {
         $articles = Article::query()->visible()->with(['category', 'leadMedia', 'tags'])
@@ -87,7 +87,7 @@ class SeoAuditor
 
             return ['article' => $article, 'issues' => $issues];
         })->filter(fn ($row) => $row['issues'] !== [])
-            ->sortByDesc(fn ($row) => collect($row['issues'])->where(0, 'error')->count() * 10 + count($row['issues']))
+            ->sortByDesc(fn ($row) => count(array_filter($row['issues'], fn ($i) => $i[0] === 'error')) * 10 + count($row['issues']))
             ->values();
 
         return ['site' => $this->siteChecks(), 'articles' => $findings, 'scanned' => $articles->count()];

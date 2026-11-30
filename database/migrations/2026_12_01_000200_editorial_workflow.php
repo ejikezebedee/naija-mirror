@@ -155,9 +155,17 @@ return new class extends Migration
         foreach (['fact_checks', 'live_updates', 'article_sources', 'corrections', 'article_tag', 'tags', 'article_approvals'] as $name) {
             Schema::dropIfExists($name);
         }
+        // On MySQL/MariaDB the composite index also serves the article_id foreign key, so the
+        // key must be dropped first and recreated afterwards.
+        Schema::table('article_revisions', function (Blueprint $table) {
+            $table->dropForeign(['article_id']);
+        });
         Schema::table('article_revisions', function (Blueprint $table) {
             $table->dropIndex(['article_id', 'revision']);
             $table->dropColumn(['revision', 'event']);
+        });
+        Schema::table('article_revisions', function (Blueprint $table) {
+            $table->foreign('article_id')->references('id')->on('articles')->cascadeOnDelete();
         });
         if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
             Schema::table('articles', fn (Blueprint $table) => $table->dropFullText(['title', 'excerpt', 'body']));

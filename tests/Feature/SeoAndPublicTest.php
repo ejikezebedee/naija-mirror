@@ -118,7 +118,10 @@ class SeoAndPublicTest extends TestCase
     {
         $this->published($this->staff(), null, ['title' => 'Budget 2027']);
         $this->get('/search?q=%25%25')->assertOk()->assertDontSee('Budget 2027')->assertSee('noindex', false);
-        $this->get('/search?q=Budget')->assertOk()->assertSee('Budget 2027');
+        // InnoDB FULLTEXT ignores uncommitted rows, so on MySQL/MariaDB the match is proven in FullTextSearchTest (committed data).
+        if (! in_array(\Illuminate\Support\Facades\DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->get('/search?q=Budget')->assertOk()->assertSee('Budget 2027');
+        }
         $this->get('/search?q[]=x')->assertSessionHasErrors();
     }
 

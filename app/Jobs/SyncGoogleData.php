@@ -62,7 +62,7 @@ class SyncGoogleData implements ShouldQueue
             $provider = Integration::for($this->provider);
             $provider->fill(['status' => 'connected', 'last_synced_at' => now(), 'last_error' => null]);
             if ($provider->data_through === null || $provider->data_through->lt(CarbonImmutable::parse($this->end))) {
-                $provider->data_through = $this->end;
+                $provider->data_through = CarbonImmutable::parse($this->end)->toMutable();
             }
             $provider->save();
         } catch (Throwable $e) {

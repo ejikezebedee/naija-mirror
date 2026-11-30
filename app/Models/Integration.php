@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * External data provider connection (Search Console, GA4). Credentials are
  * encrypted with APP_KEY and hidden from serialisation.
+ *
+ * @property array<string, string>|null $credentials
+ * @property \Illuminate\Support\Carbon|null $data_through
+ * @property \Illuminate\Support\Carbon|null $last_synced_at
+ * @property \Illuminate\Support\Carbon|null $connected_at
  */
 class Integration extends Model
 {

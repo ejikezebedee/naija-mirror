@@ -69,9 +69,10 @@ class StaffController
         return back()->with('message', 'Invitation created. Copy the link below and send it to the new colleague through a trusted channel. It is shown only once.');
     }
 
-    public function revokeInvitation(StaffInvitation $invitation): RedirectResponse
+    public function revokeInvitation(Request $request, StaffInvitation $invitation): RedirectResponse
     {
         Gate::authorize('staff.manage');
+        abort_unless(in_array($invitation->role, Role::assignableBy($request->user()->role), true), 403);
         $invitation->update(['revoked_at' => now()]);
         $this->audit->record('staff.invitation_revoked', $invitation);
 
@@ -119,9 +120,10 @@ class StaffController
         return back()->with('message', 'Access updated for '.$user->name.'.');
     }
 
-    public function revokeSessions(User $user): RedirectResponse
+    public function revokeSessions(Request $request, User $user): RedirectResponse
     {
         Gate::authorize('staff.manage');
+        $this->assertCanManage($request->user(), $user);
         $user->forceFill(['session_epoch' => $user->session_epoch + 1])->save();
         $this->audit->record('staff.sessions_revoked', $user, ['by' => 'administrator']);
 
@@ -131,8 +133,7 @@ class StaffController
     public function resetMfa(Request $request, User $user): RedirectResponse
     {
         Gate::authorize('staff.manage');
-        $assignable = array_map(fn (Role $r) => $r->value, Role::assignableBy($request->user()->role));
-        abort_unless(in_array($user->role->value, $assignable, true) && ! $user->is($request->user()), 403);
+        $this->assertCanManage($request->user(), $user);
 
         $user->forceFill([
             'mfa_secret' => null, 'mfa_confirmed_at' => null, 'mfa_last_used_step' => null, 'mfa_recovery_codes' => null,
@@ -141,5 +142,12 @@ class StaffController
         $this->audit->record('mfa.reset', $user);
 
         return back()->with('message', 'Two-step verification reset for '.$user->name.'. They must enrol again at next sign-in.');
+    }
+
+    /** Actors may only act on accounts whose role they could assign (never owners for administrators), and not on themselves. */
+    private function assertCanManage(User $actor, User $target): void
+    {
+        $assignable = array_map(fn (Role $r) => $r->value, Role::assignableBy($actor->role));
+        abort_unless(in_array($target->role->value, $assignable, true) && ! $target->is($actor), 403);
     }
 }
