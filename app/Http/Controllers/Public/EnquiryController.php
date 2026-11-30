@@ -13,7 +13,8 @@ use Throwable;
 
 /**
  * Public contact form. The message is stored in the newsroom inbox before the reader is told it
- * arrived; nothing is emailed and the message text is never written to the application log.
+ * arrived. The optional newsroom alert carries only the category and reference, never the reader's
+ * details or message, and the message text is never written to the application log.
  */
 class EnquiryController
 {
