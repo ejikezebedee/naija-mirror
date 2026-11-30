@@ -57,7 +57,7 @@ jobs:
         run: |
           touch /tmp/rt.sqlite
           php artisan migrate:fresh --seed --force
-          php artisan migrate:rollback --step=8 --force
+          php artisan migrate:rollback --step=9 --force
           php artisan migrate --force
       - run: php artisan view:cache && php artisan route:cache && php artisan config:cache
         env:

@@ -18,10 +18,10 @@ class WorkflowController extends PoliticsController
 
         $record = Entities::find($type, $id);
         // Verification must be independent of whoever entered or last changed the record.
-        $authors = [(int) $record->getAttribute('created_by'), (int) $record->getAttribute('last_edited_by')];
-        if (config('newsroom.independent_approval') && in_array((int) $request->user()->id, $authors, true)) {
-            throw ValidationException::withMessages(['verify' => 'You entered or last changed this record, so another colleague must verify it against its source.']);
+        if (config('newsroom.independent_approval') && \App\Support\EditorTrail::isIneligibleVerifier($record, (int) $request->user()->id)) {
+            throw ValidationException::withMessages(['verify' => 'You entered or changed this record since it was last verified, so another colleague must verify it against its source.']);
         }
+        \App\Support\EditorTrail::resetOnVerification($record);
         $record->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
         $this->audit("politics.{$def['singular']}.verified", $record);
 

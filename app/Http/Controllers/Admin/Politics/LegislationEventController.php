@@ -33,7 +33,7 @@ class LegislationEventController extends PoliticsController
         if ($cleared) {
             $bill->clearVerification();
         }
-        $bill->last_edited_by = $request->user()->id;
+        \App\Support\EditorTrail::add($bill, (int) $request->user()->id);
         $bill->save();
         $this->audit('politics.bill.event_added', $bill, ['stage' => $data['stage'], 'verification_cleared' => $cleared]);
 

@@ -20,7 +20,7 @@ class ElectionResultController extends PoliticsController
 
         $result = $election->results()->make($this->validated($request));
         $result->created_by = $request->user()->id;
-        $result->setAttribute('last_edited_by', $request->user()->id);
+        \App\Support\EditorTrail::add($result, (int) $request->user()->id);
         $result->save();
 
         $this->audit('politics.result.created', $election, ['result_id' => $result->id, 'status' => $result->result_status]);
@@ -46,7 +46,7 @@ class ElectionResultController extends PoliticsController
             $cleared = $result->verified_at !== null;
             $result->verified_at = null;
             $result->verified_by = null;
-            $result->last_edited_by = $request->user()->id;
+            \App\Support\EditorTrail::add($result, (int) $request->user()->id);
             $result->save();
             $this->audit('politics.result.updated', $result->election, ['result_id' => $result->id, 'fields' => implode(',', $changed), 'verification_cleared' => $cleared]);
         }
@@ -59,10 +59,11 @@ class ElectionResultController extends PoliticsController
     {
         Gate::authorize('politics.verify');
         // Verification must be independent of whoever entered or last changed the result.
-        if (config('newsroom.independent_approval') && in_array((int) $request->user()->id, [(int) $result->created_by, (int) $result->last_edited_by], true)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['verify' => 'You entered or last changed this result, so another colleague must verify it against its source.']);
+        if (config('newsroom.independent_approval') && \App\Support\EditorTrail::isIneligibleVerifier($result, (int) $request->user()->id)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['verify' => 'You entered or changed this result since it was last verified, so another colleague must verify it against its source.']);
         }
 
+        \App\Support\EditorTrail::resetOnVerification($result);
         $result->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
         $this->audit('politics.result.verified', $result->election, ['result_id' => $result->id]);
 

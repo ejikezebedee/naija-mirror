@@ -46,7 +46,7 @@ class EntityController extends PoliticsController
         if ($def['editorial']) {
             $record->status = 'draft';
             $record->created_by = $request->user()->id;
-            $record->setAttribute('last_edited_by', $request->user()->id);
+            \App\Support\EditorTrail::add($record, (int) $request->user()->id);
         }
         $record->save();
 
@@ -97,7 +97,7 @@ class EntityController extends PoliticsController
 
         if ($changed !== []) {
             if ($def['editorial']) {
-                $record->setAttribute('last_edited_by', $request->user()->id);
+                \App\Support\EditorTrail::add($record, (int) $request->user()->id);
             }
             $record->save();
             $this->audit("politics.{$def['singular']}.updated", $record, ['fields' => implode(',', $changed), 'verification_cleared' => $cleared]);

@@ -41,4 +41,23 @@ class IndependentVerificationTest extends PoliticsTestCase
         $this->post(route('admin.politics.results.verify', $result))->assertSessionHasErrors('verify');
         $this->signIn($this->staff(Role::FactChecker))->post(route('admin.politics.results.verify', $result))->assertSessionHasNoErrors();
     }
+
+    public function test_any_editor_since_last_verification_is_ineligible_not_just_the_latest(): void
+    {
+        $creator = $this->staff(Role::Editor);
+        $b = $this->staff(Role::Editor);
+        $c = $this->staff(Role::Editor);
+        $party = $this->party();
+        $party->forceFill(['created_by' => $creator->id])->save();
+
+        $this->signIn($b)->put(route('admin.politics.entity.update', ['parties', $party->id]), ['country_id' => $party->country_id, 'name' => 'Test Party Alpha (edited by B)'])->assertRedirect();
+        $this->signIn($c)->put(route('admin.politics.entity.update', ['parties', $party->id]), ['country_id' => $party->country_id, 'name' => 'Test Party Alpha (edited by C)'])->assertRedirect();
+        $this->assertSame($c->id, (int) $party->fresh()->last_edited_by);
+
+        // B edited before C, so B is still ineligible even though C was the last editor.
+        $this->signIn($b)->post(route('admin.politics.entity.verify', ['parties', $party->id]))->assertSessionHasErrors('verify');
+        $checker = $this->staff(Role::FactChecker);
+        $this->signIn($checker)->post(route('admin.politics.entity.verify', ['parties', $party->id]))->assertSessionHasNoErrors();
+        $this->assertSame([], \App\Support\EditorTrail::editors($party->fresh()));
+    }
 }
