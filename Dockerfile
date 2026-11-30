@@ -45,3 +45,5 @@ ENV ASSET_VERSION=${ASSET_VERSION} \
     AUTORUN_LARAVEL_MIGRATION=false
 WORKDIR /var/www/html
 COPY --from=vendor --chown=www-data:www-data /var/www/html /var/www/html
+# Security headers come from the app; replace the base image's conflicting nginx defaults (see the file).
+COPY --chown=root:root deploy/nginx/security.conf /etc/nginx/server-opts.d/security.conf
