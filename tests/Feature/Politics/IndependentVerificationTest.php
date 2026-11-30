@@ -59,5 +59,6 @@ class IndependentVerificationTest extends PoliticsTestCase
         $checker = $this->staff(Role::FactChecker);
         $this->signIn($checker)->post(route('admin.politics.entity.verify', ['parties', $party->id]))->assertSessionHasNoErrors();
         $this->assertSame([], \App\Support\EditorTrail::editors($party->fresh()));
+        $this->assertDatabaseCount('political_record_editors', 0);
     }
 }

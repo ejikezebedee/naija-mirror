@@ -7,6 +7,7 @@ use App\Models\ElectionResult;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -20,8 +21,10 @@ class ElectionResultController extends PoliticsController
 
         $result = $election->results()->make($this->validated($request));
         $result->created_by = $request->user()->id;
-        \App\Support\EditorTrail::add($result, (int) $request->user()->id);
-        $result->save();
+        DB::transaction(function () use ($result, $request) {
+            $result->save();
+            \App\Support\EditorTrail::add($result, (int) $request->user()->id);
+        });
 
         $this->audit('politics.result.created', $election, ['result_id' => $result->id, 'status' => $result->result_status]);
 
@@ -38,18 +41,24 @@ class ElectionResultController extends PoliticsController
     public function update(Request $request, ElectionResult $result): RedirectResponse
     {
         Gate::authorize('politics.manage');
+        $data = $this->validated($request);
 
-        $result->fill($this->validated($request));
-        $changed = array_keys($result->getDirty());
+        // Under a row lock so a concurrent verification cannot interleave with the edit.
+        $changed = DB::transaction(function () use ($result, $data, $request) {
+            $locked = ElectionResult::query()->lockForUpdate()->findOrFail($result->id);
+            $locked->fill($data);
+            $changed = array_keys($locked->getDirty());
+            if ($changed !== []) {
+                $cleared = $locked->verified_at !== null;
+                $locked->verified_at = null;
+                $locked->verified_by = null;
+                $locked->save();
+                \App\Support\EditorTrail::add($locked, (int) $request->user()->id);
+                $this->audit('politics.result.updated', $locked->election, ['result_id' => $locked->id, 'fields' => implode(',', $changed), 'verification_cleared' => $cleared]);
+            }
 
-        if ($changed !== []) {
-            $cleared = $result->verified_at !== null;
-            $result->verified_at = null;
-            $result->verified_by = null;
-            \App\Support\EditorTrail::add($result, (int) $request->user()->id);
-            $result->save();
-            $this->audit('politics.result.updated', $result->election, ['result_id' => $result->id, 'fields' => implode(',', $changed), 'verification_cleared' => $cleared]);
-        }
+            return $changed;
+        });
 
         return redirect()->route('admin.politics.entity.edit', ['elections', $result->election_id])
             ->with('message', $changed === [] ? 'No changes.' : 'Result saved. It is hidden from readers until it is verified again.');
@@ -58,13 +67,16 @@ class ElectionResultController extends PoliticsController
     public function verify(Request $request, ElectionResult $result): RedirectResponse
     {
         Gate::authorize('politics.verify');
-        // Verification must be independent of whoever entered or last changed the result.
-        if (config('newsroom.independent_approval') && \App\Support\EditorTrail::isIneligibleVerifier($result, (int) $request->user()->id)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['verify' => 'You entered or changed this result since it was last verified, so another colleague must verify it against its source.']);
-        }
 
-        \App\Support\EditorTrail::resetOnVerification($result);
-        $result->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
+        DB::transaction(function () use ($result, $request) {
+            $locked = ElectionResult::query()->lockForUpdate()->findOrFail($result->id);
+            // Verification must be independent of whoever entered or changed the result since its last check.
+            if (config('newsroom.independent_approval') && \App\Support\EditorTrail::isIneligibleVerifier($locked, (int) $request->user()->id)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['verify' => 'You entered or changed this result since it was last verified, so another colleague must verify it against its source.']);
+            }
+            \App\Support\EditorTrail::resetOnVerification($locked);
+            $locked->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
+        });
         $this->audit('politics.result.verified', $result->election, ['result_id' => $result->id]);
 
         return redirect()->route('admin.politics.entity.edit', ['elections', $result->election_id])->with('message', 'Result marked as verified.');

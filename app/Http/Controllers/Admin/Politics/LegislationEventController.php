@@ -14,7 +14,7 @@ class LegislationEventController extends PoliticsController
     public function store(Request $request, int $id): RedirectResponse
     {
         Gate::authorize('politics.manage');
-        $bill = Legislation::query()->findOrFail($id);
+        Legislation::query()->findOrFail($id);
 
         $data = $request->validate([
             'stage' => ['required', Rule::in(array_keys(Legislation::STAGES))],
@@ -24,17 +24,22 @@ class LegislationEventController extends PoliticsController
             'source_url' => ['nullable', 'url:https,http', 'max:2048'],
         ]);
 
-        $event = $bill->events()->make($data);
-        $event->created_by = $request->user()->id;
-        $event->save();
+        [$bill, $cleared] = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $data, $request) {
+            $bill = Legislation::query()->lockForUpdate()->findOrFail($id);
+            $event = $bill->events()->make($data);
+            $event->created_by = $request->user()->id;
+            $event->save();
 
-        // The timeline is factual content, so adding to it invalidates the earlier verification.
-        $cleared = $bill->verified_at !== null;
-        if ($cleared) {
-            $bill->clearVerification();
-        }
-        \App\Support\EditorTrail::add($bill, (int) $request->user()->id);
-        $bill->save();
+            // The timeline is factual content, so adding to it invalidates the earlier verification.
+            $cleared = $bill->verified_at !== null;
+            if ($cleared) {
+                $bill->clearVerification();
+                $bill->save();
+            }
+            \App\Support\EditorTrail::add($bill, (int) $request->user()->id);
+
+            return [$bill, $cleared];
+        });
         $this->audit('politics.bill.event_added', $bill, ['stage' => $data['stage'], 'verification_cleared' => $cleared]);
 
         return $this->toEdit('legislation', $bill, 'Timeline entry added.'.($cleared ? ' The bill must be verified again before it is public.' : ''));

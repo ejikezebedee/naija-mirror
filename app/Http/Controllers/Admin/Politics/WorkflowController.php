@@ -16,13 +16,19 @@ class WorkflowController extends PoliticsController
         $def = Entities::get($type);
         abort_unless($def['editorial'], 404);
 
-        $record = Entities::find($type, $id);
-        // Verification must be independent of whoever entered or last changed the record.
-        if (config('newsroom.independent_approval') && \App\Support\EditorTrail::isIneligibleVerifier($record, (int) $request->user()->id)) {
-            throw ValidationException::withMessages(['verify' => 'You entered or changed this record since it was last verified, so another colleague must verify it against its source.']);
-        }
-        \App\Support\EditorTrail::resetOnVerification($record);
-        $record->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
+        // Under a row lock: the eligibility check, the reset of the editor trail and the stamp are atomic
+        // with respect to concurrent edits.
+        $record = \Illuminate\Support\Facades\DB::transaction(function () use ($type, $id, $request) {
+            $record = Entities::find($type, $id, lock: true);
+            // Verification must be independent of whoever entered or changed the record since its last check.
+            if (config('newsroom.independent_approval') && \App\Support\EditorTrail::isIneligibleVerifier($record, (int) $request->user()->id)) {
+                throw ValidationException::withMessages(['verify' => 'You entered or changed this record since it was last verified, so another colleague must verify it against its source.']);
+            }
+            \App\Support\EditorTrail::resetOnVerification($record);
+            $record->forceFill(['verified_by' => $request->user()->id, 'verified_at' => now()])->save();
+
+            return $record;
+        });
         $this->audit("politics.{$def['singular']}.verified", $record);
 
         return $this->toEdit($type, $record, $def['label'].' marked as verified.');

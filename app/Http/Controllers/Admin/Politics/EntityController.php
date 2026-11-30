@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Politics;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /** Generic create / edit for countries, parties, people, legislation and elections. There is no delete: records are corrected, not erased. */
@@ -46,9 +47,13 @@ class EntityController extends PoliticsController
         if ($def['editorial']) {
             $record->status = 'draft';
             $record->created_by = $request->user()->id;
-            \App\Support\EditorTrail::add($record, (int) $request->user()->id);
         }
-        $record->save();
+        DB::transaction(function () use ($record, $def, $request) {
+            $record->save();
+            if ($def['editorial']) {
+                \App\Support\EditorTrail::add($record, (int) $request->user()->id);
+            }
+        });
 
         $this->audit("politics.{$def['singular']}.created", $record, ['title' => $data[$def['title']]]);
 
@@ -75,10 +80,22 @@ class EntityController extends PoliticsController
     {
         Gate::authorize('politics.manage');
         $def = Entities::get($type);
-        $record = Entities::find($type, $id);
-
         $request->merge(Entities::normalise($type, $request->all()));
-        $record->fill($request->validate(Entities::rules($type, $record)));
+        $data = $request->validate(Entities::rules($type, Entities::find($type, $id)));
+
+        [$record, $cleared, $changed] = DB::transaction(fn () => $this->applyUpdate($request, $type, $id, $data));
+
+        $message = $cleared ? $def['label'].' saved. Verification was cleared and it is hidden from readers until it is verified again.' : $def['label'].' saved.';
+
+        return $this->toEdit($type, $record, $message);
+    }
+
+    /** Runs under a row lock so a concurrent verification cannot interleave with the edit. */
+    private function applyUpdate(Request $request, string $type, int $id, array $data): array
+    {
+        $def = Entities::get($type);
+        $record = Entities::find($type, $id, lock: true);
+        $record->fill($data);
 
         $changed = array_keys($record->getDirty());
         $cleared = false;
@@ -96,15 +113,13 @@ class EntityController extends PoliticsController
         }
 
         if ($changed !== []) {
+            $record->save();
             if ($def['editorial']) {
                 \App\Support\EditorTrail::add($record, (int) $request->user()->id);
             }
-            $record->save();
             $this->audit("politics.{$def['singular']}.updated", $record, ['fields' => implode(',', $changed), 'verification_cleared' => $cleared]);
         }
 
-        $message = $cleared ? $def['label'].' saved. Verification was cleared and it is hidden from readers until it is verified again.' : $def['label'].' saved.';
-
-        return $this->toEdit($type, $record, $message);
+        return [$record, $cleared, $changed];
     }
 }

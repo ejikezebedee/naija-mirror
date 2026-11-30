@@ -94,9 +94,10 @@ final class Entities
         };
     }
 
-    public static function find(string $type, int $id): Model
+    /** With $lock, takes a row lock (call inside DB::transaction) so edits and verification are serialised. */
+    public static function find(string $type, int $id, bool $lock = false): Model
     {
-        return self::get($type)['model']::query()->findOrFail($id);
+        return self::get($type)['model']::query()->when($lock, fn ($q) => $q->lockForUpdate())->findOrFail($id);
     }
 
     /** Upper-case fields (ISO codes) are normalised before validation so uniqueness is case-insensitive. */
