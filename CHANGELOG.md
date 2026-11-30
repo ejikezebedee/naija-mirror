@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 2026-11-30 (branch `docs/handover-2026-11-30`, docs only)
+
+- `docs/HANDOVER.md`: where things stand, how to release and roll back, what was done on 2026-11-30, open items. `CLAUDE.md` status points to it. Runbook: health watch now alerts after two failing runs in a row.
+
 ## Released 2026-11-30 19:25 UTC — `sha-567ab9db4f3c` (PRs #7 and #8)
 
 - Footer pages and launch readiness (entries below) released to staging, then production, with the release script (backup first, 3 migrations, smoke test). Rollback: `sha-127a560e5f89`.
