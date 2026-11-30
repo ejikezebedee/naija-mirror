@@ -32,8 +32,9 @@ class LegislationEventController extends PoliticsController
         $cleared = $bill->verified_at !== null;
         if ($cleared) {
             $bill->clearVerification();
-            $bill->save();
         }
+        $bill->last_edited_by = $request->user()->id;
+        $bill->save();
         $this->audit('politics.bill.event_added', $bill, ['stage' => $data['stage'], 'verification_cleared' => $cleared]);
 
         return $this->toEdit('legislation', $bill, 'Timeline entry added.'.($cleared ? ' The bill must be verified again before it is public.' : ''));
