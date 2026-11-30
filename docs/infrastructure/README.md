@@ -124,9 +124,9 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 | Layer | State |
 |---|---|
 | Hostinger weekly VPS backup | on (Hostinger default). Daily backups are a paid hPanel upgrade ($12/mo) — owner decision |
-| Database backups (per site) | **open** — Coolify scheduled backups, to be configured with an off-site S3-compatible bucket (needs an owner-chosen provider; cost) |
+| Database backups (per site) | **local nightly** (§ 10, restore tested) — **off-site still open**: needs an owner-chosen S3-compatible provider (cost) |
 | Uploads (`storage-app` volume) | **open** — encrypted off-site copy (restic to the same bucket) to be set up with the bucket |
-| Restore drill | **open** — must be performed and recorded before launch |
+| Restore drill | local restore of the production dump tested 2026-11-30; a full off-site restore drill is still open |
 
 ## 9. Security summary and monitoring
 
@@ -140,7 +140,19 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 
 | Site | Coolify project | Domains | State |
 |---|---|---|---|
-| The Naija Mirror | `The Naija Mirror` (`yyq0uvqb4ew2gpyxuea4orja`): envs `production` (empty), `staging` | `staging.thenaijamirror.com` (live, password-protected); `thenaijamirror.com`, `www.` (DNS only, not routed) | **staging running** since 2026-11-30 (image `sha-1e81592dce2c`); production not deployed |
+| The Naija Mirror | `The Naija Mirror` (`yyq0uvqb4ew2gpyxuea4orja`): envs `production`, `staging` | `thenaijamirror.com` (public, **not indexed**), `www.` → 301 to the bare domain, `staging.` (password-protected) | **production + staging running** since 2026-11-30, image `sha-5d259c53b8f2` |
+
+### Production (owner go-ahead 2026-11-30)
+- Coolify service `naija-mirror-production` (`hrqivekvguedt1qcbt9ykqey`) in environment `production`, domains `https://thenaijamirror.com` and `https://www.thenaijamirror.com` (port 8080). Compose = `deploy/docker-compose.yml` plus three Traefik labels (`nm-www-redirect`, regex redirect www → bare domain, permanent, path and query kept). Server copy: `/root/naija-mirror-production-compose.yml` (root-only).
+- Separate secrets from staging, generated on the server, stored only in Coolify. `TRUSTED_HOSTS=thenaijamirror.com`. Launch switches still **off**: `SITE_INDEXABLE=false` (robots.txt `Disallow: /`, `X-Robots-Tag: noindex`, "Development edition" notice on pages), `SITE_HSTS=false` — both owner decisions.
+- Database: 10 migrations, 22 sections seeded, no sample content, no staff accounts yet. Create the owner (with a real email) with `ssh -t kvm4 "docker exec -it app-hrqivekvguedt1qcbt9ykqey php artisan mirror:staff <email> --role=owner"`.
+- Releases use `restart`, which is not zero-downtime (~30–40 s observed). Acceptable before launch; revisit before traffic.
+- Image headers: since `sha-5d259c53b8f2` the base image's nginx `security.conf` is replaced (`deploy/nginx/security.conf`, PR #4), so page security headers come only from the app. Known: static files/uploads do not get `nosniff` (base image `performance.conf` locations set their own headers).
+
+### Local backups (2026-11-30)
+- `/root/bin/naija-mirror-backup` (bash, `pipefail`, refuses dumps without `CREATE TABLE`) runs from root's crontab at **02:15 UTC**: database dump + `storage-app` volume tarball for production and staging into `/data/coolify/backups/naija-mirror-<env>/` (root-only), 14-day retention, log `/var/log/naija-mirror-backup.log`.
+- Restore tested 2026-11-30: latest production dump loaded into a throwaway `mariadb:11.4` container → 42 tables, 22 sections, 10 migrations.
+- These copies live on the **same server**: they protect against mistakes and bad releases, not against losing the server. Off-site copies remain open (§ 8).
 
 ### Staging (2026-11-30)
 - Coolify service `naija-mirror-staging` (`drtqdwmqqdam7nuregtbkpny`) in environment `staging`; compose = `deploy/docker-compose.yml` plus one Traefik label adding HTTP basic auth (`nm-staging-auth`, bcrypt hash only). Server copy: `/root/naija-mirror-staging-compose.yml` (root-only).
