@@ -328,6 +328,15 @@ class ArticleController
             $data['lead_media_id'] = $media->id;
         }
 
+        // Single-editor mode: an editor who chooses a complete, scanned library image as the cover approves
+        // it by doing so, instead of making a separate trip to the media library.
+        if (MediaPublisher::singleEditorApproves($request->user()) && filled($data['lead_media_id'] ?? null)) {
+            $cover = Media::query()->find($data['lead_media_id']);
+            if ($cover !== null && $cover->canBeApproved()) {
+                $this->publisher->approve($cover, $request->user());
+            }
+        }
+
         $public = in_array($data['status'], ['published', 'scheduled'], true);
         if ($public && filled($data['lead_media_id'] ?? null)
             && ! Media::query()->whereKey($data['lead_media_id'])->where('status', Media::APPROVED)->exists()) {
