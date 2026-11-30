@@ -158,4 +158,22 @@ class CoverAndVideoTest extends TestCase
         $this->put('/admin/articles/'.$a->id, $this->form($a, ['status' => 'published', 'video_url' => 'https://youtu.be/dQw4w9WgXcQ']))
             ->assertSessionHasErrors('status');
     }
+
+    public function test_authors_cannot_attach_someone_elses_unapproved_image(): void
+    {
+        $other = $this->staff(Role::Author);
+        $author = $this->staff(Role::Author);
+        $staged = Media::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(), 'status' => Media::STAGING, 'original_name' => 'x.jpg', 'mime' => 'image/jpeg',
+            'size' => 1, 'width' => 800, 'height' => 600, 'sha256' => str_repeat('d', 64), 'scan_status' => 'pending',
+            'uploaded_by' => $other->id, 'variants' => [],
+        ]);
+        $a = $this->article($author);
+        $this->signIn($author)->put('/admin/articles/'.$a->id, $this->form($a, ['lead_media_id' => $staged->id]))->assertSessionHasErrors('lead_media_id');
+        $this->assertNull($a->fresh()->lead_media_id);
+
+        $editor = $this->staff(Role::Editor);
+        $b = $this->article($editor);
+        $this->signIn($editor)->put('/admin/articles/'.$b->id, $this->form($b, ['lead_media_id' => $staged->id]))->assertSessionHasNoErrors();
+    }
 }

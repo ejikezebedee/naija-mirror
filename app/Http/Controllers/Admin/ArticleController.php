@@ -264,7 +264,15 @@ class ArticleController
             'seo_description' => ['nullable', 'string', 'max:170'],
             'illustration' => ['nullable', Rule::in(Article::ILLUSTRATIONS)],
             // A cover may still be awaiting approval while the article is a draft (checked again before publication).
-            'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->whereIn('status', [Media::APPROVED, Media::STAGING])],
+            // Unapproved covers: only the uploader's own, unless the user may approve media.
+            'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->where(function ($q) use ($request) {
+                $q->where('status', Media::APPROVED)->orWhere(function ($staged) use ($request) {
+                    $staged->where('status', Media::STAGING);
+                    if (! $request->user()->canAccess('media.approve')) {
+                        $staged->where('uploaded_by', $request->user()->id);
+                    }
+                });
+            })],
             'video_url' => ['nullable', 'string', 'max:255'],
             'cover_file' => ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
             'cover_alt' => ['nullable', 'required_with:cover_file', 'string', 'max:300'],
