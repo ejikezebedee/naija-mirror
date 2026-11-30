@@ -77,7 +77,7 @@ class ArticleExtrasController
 
     public function destroySource(ArticleSource $source): RedirectResponse
     {
-        $article = $source->article;
+        $article = Article::query()->findOrFail($source->article_id);
         Gate::authorize('update', $article);
         if ($article->isVisible()) {
             throw ValidationException::withMessages(['source' => 'Sources on a public article cannot be removed. Add a correction instead.']);
