@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `feature/homepage-breaking`, enterprise Stage 1 part B, on top of part A)
+
+- **Homepage builder** (`/admin/front-page`, editors): choose the lead story, number up to 5 top stories for "Latest news" (drag rows to reorder; number boxes work without JavaScript), order and show/hide the section blocks. Choices are stored as publisher settings (with revisions) and audited (`homepage.updated`); a chosen story that stops being public falls back to the automatic choice. "What readers see now" preview on the page.
+- **Breaking news** (`/admin/breaking`, editors): a short line with an optional link to a published story or a web address, label Breaking / Developing / Alert, shown for 1–24 hours in a red bar at the top of every public page; "End now"; earlier alerts listed; audited (`breaking.published`, `breaking.ended`). Sidebar shows "on" while an alert runs.
+- Migration `2026_12_06_000200_breaking_alerts`.
+- Sidebar count badges are readable on the dark sidebar (also fixes the existing "Reader enquiries" badge).
+- Tests: `FrontPageBuilderTest` (6). Full suite 258 on SQLite (1 skipped, as before); Larastan clean; browser check on the local site (bar and builder).
+
 ## Unreleased — 2026-12-01 (branch `feature/newsroom-roles-desks`, enterprise Stage 1 part A)
 
 - **Newsroom roles from the owner's role matrix** (`App\Enums\Role`): Platform owner, Administrator, Editor-in-Chief, Managing editor, Editor, Section editor, Journalist (stored value `author`, unchanged), Correspondent, Contributor, Fact-checker, Legal reviewer, Multimedia producer, Commercial manager, Finance manager, Moderator, Analyst, Technical administrator. Stored values of existing roles are unchanged. Staff page: "What each role can do".

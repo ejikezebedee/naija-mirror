@@ -36,6 +36,17 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+@php($breakingBar = \App\Models\BreakingAlert::stillShowing(app(\App\Services\ContentCache::class)->remember('breaking-bar', fn () => \App\Models\BreakingAlert::forBar(), 60, 120)))
+@if($breakingBar !== [])
+<div class="breaking-bar" role="region" aria-label="Breaking news" data-area="Breaking news bar">
+    <div class="wrap">
+        @foreach($breakingBar as $alert)
+            <p><strong class="breaking-label breaking-{{ $alert['level'] }}">{{ $alert['label'] }}</strong>
+                @if($alert['url'])<a href="{{ $alert['url'] }}">{{ $alert['headline'] }}</a>@else{{ $alert['headline'] }}@endif</p>
+        @endforeach
+    </div>
+</div>
+@endif
 <header class="wrap site-header">
     <div class="topline">
         <span>{{ now()->setTimezone(config('site.display_timezone'))->format('l, j F Y') }}</span>
