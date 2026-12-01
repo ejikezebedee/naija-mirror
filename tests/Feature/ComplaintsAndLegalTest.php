@@ -40,6 +40,17 @@ class ComplaintsAndLegalTest extends TestCase
         $this->get('/news/budget-passes')->assertSee('use our complaints process');
 
         $this->post('/complaints', ['type' => 'accuracy', 'description' => 'short'])->assertSessionHasErrorsIn('complaint', ['description', 'name', 'email', 'understood']);
+
+        // The acknowledgement carries none of the visitor's text, and one address gets at most three a day.
+        $text = (new ComplaintUpdate($complaint, 'received'))->render();
+        $this->assertStringNotContainsString('Ada Obi', $text);
+        // (The form's own per-address throttle is lifted here to reach the per-recipient limit.)
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        foreach (range(1, 4) as $i) {
+            $this->file(['name' => 'Spam '.$i]);
+        }
+        Mail::assertQueued(ComplaintUpdate::class, fn ($m) => $m->hasTo('ada@example.org') && $m->kind === 'received');
+        $this->assertSame(3, Mail::queued(ComplaintUpdate::class, fn ($m) => $m->hasTo('ada@example.org'))->count());
     }
 
     public function test_decision_with_correction_then_independent_appeal(): void

@@ -1,0 +1,79 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "The Naija Mirror public API",
+    "version": "1.0.0",
+    "description": "Read-only access to published material: story summaries and links, sections, topics, writers, podcast episodes, breaking news, election records and the Government Accountability Centre (verified records only). Full article text is not included: syndication and licensing are available by agreement with the publisher. Rate limit: 60 requests per minute per address. Attribute The Naija Mirror and link to the original URL."
+  },
+  "paths": {
+    "/articles": {
+      "get": {
+        "summary": "Published stories, newest first (summaries and links)",
+        "parameters": [
+          {"name": "section", "in": "query", "schema": {"type": "string"}, "description": "Section slug, for example politics (includes its sub-sections)"},
+          {"name": "topic", "in": "query", "schema": {"type": "string"}, "description": "Topic (tag) slug"},
+          {"name": "kind", "in": "query", "schema": {"type": "string"}, "description": "news, analysis, opinion, fact_check, live, podcast, …"},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1}}
+        ],
+        "responses": {"200": {"description": "A page of stories", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ArticlePage"}}}}}
+      }
+    },
+    "/articles/{slug}": {
+      "get": {
+        "summary": "One published story",
+        "parameters": [{"name": "slug", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "The story", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"$ref": "#/components/schemas/Article"}}}}}}, "404": {"description": "Not published or not found"}}
+      }
+    },
+    "/categories": {"get": {"summary": "Sections", "responses": {"200": {"description": "All sections"}}}},
+    "/topics": {"get": {"summary": "Topics with at least one published story", "responses": {"200": {"description": "Topics and story counts"}}}},
+    "/authors": {"get": {"summary": "Writers with published stories", "responses": {"200": {"description": "Writers"}}}},
+    "/podcasts/episodes": {"get": {"summary": "Published podcast episodes with audio file details", "parameters": [{"name": "page", "in": "query", "schema": {"type": "integer"}}], "responses": {"200": {"description": "A page of episodes"}}}},
+    "/breaking-news": {"get": {"summary": "Breaking-news alerts showing on the site now", "responses": {"200": {"description": "Active alerts"}}}},
+    "/elections": {"get": {"summary": "Verified election records from the political database", "responses": {"200": {"description": "Elections"}}}},
+    "/public-projects": {
+      "get": {
+        "summary": "Verified public projects (Government Accountability Centre)",
+        "parameters": [
+          {"name": "sector", "in": "query", "schema": {"type": "string"}, "description": "roads, education, health, water, power, …"},
+          {"name": "state", "in": "query", "schema": {"type": "string"}, "description": "Federal, FCT or a state name"},
+          {"name": "page", "in": "query", "schema": {"type": "integer"}}
+        ],
+        "responses": {"200": {"description": "A page of projects; amounts are whole naira, null when no official figure is published"}}
+      }
+    },
+    "/promises": {"get": {"summary": "Verified promises and our assessment", "responses": {"200": {"description": "Promises"}}}},
+    "/budgets": {
+      "get": {
+        "summary": "Verified budget lines: approved vs released vs spent",
+        "parameters": [{"name": "year", "in": "query", "schema": {"type": "integer"}}, {"name": "state", "in": "query", "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "Budget lines; amounts are whole naira"}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Article": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "integer"}, "slug": {"type": "string"}, "url": {"type": "string", "format": "uri"}, "title": {"type": "string"},
+          "summary": {"type": "string"}, "kind": {"type": "string"},
+          "section": {"type": ["object", "null"], "properties": {"name": {"type": "string"}, "slug": {"type": "string"}, "url": {"type": "string"}}},
+          "topics": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "slug": {"type": "string"}}}},
+          "author": {"type": ["object", "null"], "properties": {"name": {"type": "string"}, "url": {"type": ["string", "null"]}}},
+          "image": {"type": ["string", "null"], "format": "uri"},
+          "published_at": {"type": ["string", "null"], "format": "date-time"},
+          "updated_at": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
+      "ArticlePage": {
+        "type": "object",
+        "properties": {
+          "data": {"type": "array", "items": {"$ref": "#/components/schemas/Article"}},
+          "meta": {"type": "object", "properties": {"page": {"type": "integer"}, "per_page": {"type": "integer"}, "total": {"type": "integer"}, "last_page": {"type": "integer"}}},
+          "links": {"type": "object", "properties": {"next": {"type": ["string", "null"]}, "prev": {"type": ["string", "null"]}}}
+        }
+      }
+    }
+  }
+}

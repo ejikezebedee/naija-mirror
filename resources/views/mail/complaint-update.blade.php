@@ -1,4 +1,4 @@
-Hello{{ $complaint->name ? ' '.$complaint->name : '' }},
+Hello,
 
 @if($kind === 'received')
 Thank you. We received your complaint, reference {{ $complaint->reference }}.

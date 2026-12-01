@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Complaint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -54,10 +55,16 @@ class ComplaintController
             'email' => $data['email'],
             'fingerprint' => hash_hmac('sha256', $request->ip().'|'.now()->toDateString(), (string) config('app.key')),
         ]);
-        try {
-            Mail::to($data['email'])->queue(new ComplaintUpdate($complaint, 'received'));
-        } catch (Throwable $e) {
-            report($e);
+        // The acknowledgement contains nothing the visitor typed (only our reference), and any one address
+        // receives at most three a day, so the form cannot be used to send messages to strangers.
+        $key = 'complaint-ack:'.hash_hmac('sha256', mb_strtolower(trim($data['email'])), (string) config('app.key')).':'.now()->toDateString();
+        Cache::add($key, 0, now()->addDay());
+        if (Cache::increment($key) <= 3) {
+            try {
+                Mail::to($data['email'])->queue(new ComplaintUpdate($complaint, 'received'));
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
         return redirect()->route('complaints')->with('complaint', 'Thank you. Your complaint '.$complaint->reference.' has reached our editors. We aim to reply within '.Complaint::RESPONSE_DAYS.' days.');
