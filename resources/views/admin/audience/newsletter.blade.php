@@ -10,7 +10,7 @@
 </div>
 <div class="panel">
     <p>Mail transport in this environment: <strong>{{ $mailer }}</strong>@if($mailer === 'log') — messages are written to the application log, not sent. Choosing and activating an email provider needs owner approval.@endif</p>
-    <p class="muted">Campaign sending is not enabled. Each newsletter must carry a one-click unsubscribe link (signed URL to /newsletter/unsubscribe/…) and List-Unsubscribe headers.</p>
+    <p class="muted">Write and send issues under <a href="{{ route('admin.newsletter.campaigns') }}">Newsletter issues</a>. Every issue carries a one-click unsubscribe link and List-Unsubscribe headers.</p>
 </div>
 <div class="panel table-scroll">
     <h2>Latest sign-ups</h2>

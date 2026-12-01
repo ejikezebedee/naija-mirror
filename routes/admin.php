@@ -122,6 +122,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     Route::get('/newsletter', [Admin\AudienceController::class, 'newsletter'])->name('newsletter');
     Route::get('/newsletter/export', [Admin\AudienceController::class, 'exportSubscribers'])->name('newsletter.export');
+    Route::get('/newsletter/issues', [Admin\NewsletterCampaignController::class, 'index'])->name('newsletter.campaigns');
+    Route::get('/newsletter/issues/create', [Admin\NewsletterCampaignController::class, 'create'])->name('newsletter.campaigns.create');
+    Route::post('/newsletter/issues', [Admin\NewsletterCampaignController::class, 'store'])->name('newsletter.store');
+    Route::get('/newsletter/issues/{campaign}', [Admin\NewsletterCampaignController::class, 'edit'])->name('newsletter.campaign');
+    Route::put('/newsletter/issues/{campaign}', [Admin\NewsletterCampaignController::class, 'update'])->name('newsletter.update');
+    Route::get('/newsletter/issues/{campaign}/preview', [Admin\NewsletterCampaignController::class, 'preview'])->name('newsletter.preview');
+    Route::post('/newsletter/issues/{campaign}/test', [Admin\NewsletterCampaignController::class, 'test'])->middleware('throttle:10,1')->name('newsletter.test');
+    Route::post('/newsletter/issues/{campaign}/send', [Admin\NewsletterCampaignController::class, 'send'])->name('newsletter.send');
+    Route::post('/newsletter/issues/{campaign}/cancel', [Admin\NewsletterCampaignController::class, 'cancel'])->name('newsletter.cancel');
     Route::get('/comments', [Admin\AudienceController::class, 'comments'])->name('comments');
     Route::post('/comments/{comment}/moderate', [Admin\AudienceController::class, 'moderate'])->name('comments.moderate');
     Route::get('/placements', [Admin\AudienceController::class, 'placements'])->name('placements');

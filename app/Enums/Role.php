@@ -58,6 +58,8 @@ enum Role: string
         // Newsletter subscribers (comments and ads have their own permissions below).
         'audience.manage' => self::EDITORS,
         'comments.moderate' => [...self::EDITORS, 'moderator'],
+        // Composing and sending newsletter issues to subscribers.
+        'newsletter.send' => self::EDITORS,
         'ads.manage' => ['owner', 'administrator', 'commercial_manager'],
         // Approving campaigns and adverts (another colleague when independent approval is on).
         'ads.approve' => ['owner', 'administrator', 'commercial_manager'],
