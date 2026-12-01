@@ -123,7 +123,12 @@ class AccountabilityController
     public function evidence(): View
     {
         $types = [PublicProject::class, PublicCommitment::class, BudgetLine::class];
-        $sources = DataSource::query()->whereIn('sourceable_type', $types)->with('sourceable')->latest('retrieved_on')->limit(200)->get()
+        // Only sources of live records are fetched (the limit applies to those, not to drafts).
+        $sources = DataSource::query()->where(function ($query) use ($types) {
+            foreach ($types as $model) {
+                $query->orWhere(fn ($q) => $q->where('sourceable_type', (new $model)->getMorphClass())->whereIn('sourceable_id', $model::query()->live()->select('id')));
+            }
+        })->with('sourceable')->latest('retrieved_on')->limit(200)->get()
             ->filter(fn (DataSource $s) => ($s->sourceable instanceof PublicProject || $s->sourceable instanceof PublicCommitment || $s->sourceable instanceof BudgetLine)
                 && $s->sourceable->isLive());
 
@@ -151,7 +156,7 @@ class AccountabilityController
             'state' => ['required', Rule::in(array_keys(Accountability::STATES))],
             'lga' => ['nullable', 'string', 'max:120'],
             'place' => ['nullable', 'string', 'max:200'],
-            'project_id' => ['nullable', 'integer', Rule::exists('public_projects', 'id')->where('status', 'published')],
+            'project_id' => ['nullable', 'integer', Rule::exists('public_projects', 'id')->where('status', 'published')->whereNotNull('verified_at')],
             'description' => ['required', 'string', 'min:20', 'max:5000'],
             'reporter_name' => ['nullable', 'string', 'max:120'],
             'contact' => ['nullable', 'string', 'max:200'],

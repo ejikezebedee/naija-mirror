@@ -69,13 +69,14 @@
                 <p class="muted">Dated developments with their source: site visits, fund releases, official statements, completion. Readers see them as a timeline.</p>
                 <div class="table-scroll"><table>
                     <caption class="sr">Updates</caption>
-                    <thead><tr><th scope="col">Date</th><th scope="col">What happened</th><th scope="col">Source</th><th scope="col">Added by</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">What happened</th><th scope="col">Source</th><th scope="col">Added by</th>@if($canManage)<th scope="col"><span class="sr">Remove</span></th>@endif</tr></thead>
                     <tbody>
                         @forelse($updates as $update)
                             <tr><th scope="row">{{ $update->happened_on->format('Y-m-d') }}</th><td><strong>{{ $update->title }}</strong>@if($update->note)<br><span class="preserve">{{ $update->note }}</span>@endif</td>
-                                <td>@if($update->source_url)<a href="{{ $update->source_url }}" rel="noopener" target="_blank">source</a>@else — @endif</td><td>{{ $update->author?->name ?? '—' }}</td></tr>
+                                <td>@if($update->source_url)<a href="{{ $update->source_url }}" rel="noopener" target="_blank">source</a>@else — @endif</td><td>{{ $update->author?->name ?? '—' }}</td>
+                                @if($canManage)<td><form method="post" action="{{ route('admin.politics.entity.updates.destroy', [$type, $record->id, $update->id]) }}">@csrf @method('delete')<button>Remove</button></form></td>@endif</tr>
                         @empty
-                            <tr><td colspan="4">No updates yet.</td></tr>
+                            <tr><td colspan="5">No updates yet.</td></tr>
                         @endforelse
                     </tbody>
                 </table></div>
