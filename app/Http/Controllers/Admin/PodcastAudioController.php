@@ -60,7 +60,7 @@ class PodcastAudioController
         $absolute = $disk->path($part);
 
         if ($index === 0) {
-            $this->pruneStale($directory);
+            $this->pruneStale();
             $disk->makeDirectory($directory);
             file_put_contents($absolute, '');
         } elseif (! is_file($absolute)) {
@@ -120,11 +120,11 @@ class PodcastAudioController
         return response()->json(['message' => $message, 'errors' => ['audio_file' => [$message]]], 422);
     }
 
-    /** Unfinished uploads by this user that are more than a day old. */
-    private function pruneStale(string $directory): void
+    /** Unfinished uploads (anyone's) that are more than a day old. Paths are built only from the user id and a validated UUID. */
+    private function pruneStale(): void
     {
         $disk = Storage::disk('local');
-        foreach ($disk->files($directory) as $file) {
+        foreach ($disk->allFiles('podcast-uploads') as $file) {
             if (str_ends_with($file, '.part') && $disk->lastModified($file) < now()->subDay()->getTimestamp()) {
                 $disk->delete($file);
             }

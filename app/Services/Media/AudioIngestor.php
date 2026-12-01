@@ -16,7 +16,8 @@ use Illuminate\Validation\ValidationException;
  *  1. size limit (config media.max_audio_kb);
  *  2. content-sniffed MIME (finfo), independent of the file name: MP3 (audio/mpeg) or M4A (audio/mp4, audio/x-m4a);
  *  3. the file must parse as that format (getID3) with a duration and no video track;
- *  4. the same bytes already stored (sha256) are reused instead of stored twice;
+ *  4. the same bytes already stored (sha256) are reused instead of stored twice, when the uploader may use that
+ *     copy (own upload, or media.approve); otherwise a separate copy owned by the uploader is stored;
  *  5. malware scan, with the same rules as images: infected = refused and audited; scanner unavailable = only
  *     accepted when MEDIA_ALLOW_UNSCANNED is true; any other scanner failure = refused;
  *  6. stored on the public disk under an unguessable UUID directory (served by nginx with Range support).
@@ -71,7 +72,12 @@ class AudioIngestor
         }
 
         $sha = (string) hash_file('sha256', $path);
-        $existing = PodcastAudio::query()->where('sha256', $sha)->oldest('id')->first();
+        // Reuse only a copy this person may attach (the same rule as the form's audio choices): their own upload,
+        // or any upload for editors who may approve media. Anyone else gets their own copy, so another user's
+        // row (name, uploader, id) is never handed out.
+        $existing = PodcastAudio::query()->where('sha256', $sha)
+            ->when(! $uploader->canAccess('media.approve'), fn ($q) => $q->where('uploaded_by', $uploader->id))
+            ->oldest('id')->first();
         if ($existing !== null) {
             return $existing;
         }

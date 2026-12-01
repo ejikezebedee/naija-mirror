@@ -322,6 +322,47 @@ class PodcastTest extends TestCase
             ->assertSessionHasErrors(['audio_id' => 'That audio file cannot be used. Choose another one or upload the file again.']);
     }
 
+    public function test_an_author_reuploading_someone_elses_audio_gets_their_own_copy_never_the_other_row(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        $ownersAudio = $this->publishEpisode($owner)->audio;
+        $author = $this->staff(Role::Author);
+
+        // Form path.
+        $this->signIn($author)->post('/admin/articles', $this->form(['publish_action' => 'draft', 'audio_file' => $this->upload('tone-3s.mp3', 'mine.mp3')]))
+            ->assertSessionHasNoErrors();
+        $draft = Article::query()->where('user_id', $author->id)->firstOrFail();
+        $this->assertNotSame($ownersAudio->id, $draft->audio_id);
+        $authorsAudio = PodcastAudio::query()->findOrFail($draft->audio_id);
+        $this->assertSame($author->id, $authorsAudio->uploaded_by);
+        $this->assertSame('mine.mp3', $authorsAudio->original_name);
+        $this->assertNotSame($ownersAudio->path, $authorsAudio->path);
+
+        // The author's form lists only their own file.
+        $html = (string) $this->signIn($author)->get('/admin/articles/create?kind=podcast')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#<select name="audio_id"[^>]*>(.*?)</select>#s', $html, $select));
+        $this->assertStringNotContainsString('<option value="'.$ownersAudio->id.'"', $select[1]);
+        $this->assertStringContainsString('<option value="'.$authorsAudio->id.'"', $select[1]);
+
+        // Parts path: the author's own copy is reused, the owner's row is never returned.
+        $bytes = (string) file_get_contents(base_path('tests/fixtures/audio/tone-3s.mp3'));
+        $response = $this->sendParts($author, $bytes, 'again.mp3')->assertOk();
+        $this->assertSame($authorsAudio->id, $response->json('id'));
+        $this->assertStringNotContainsString((string) $ownersAudio->original_name, (string) $response->getContent());
+    }
+
+    public function test_editors_and_the_owner_reuse_any_existing_copy(): void
+    {
+        $author = $this->staff(Role::Author);
+        $this->signIn($author)->post('/admin/articles', $this->form(['publish_action' => 'draft', 'audio_file' => $this->upload('tone-3s.mp3')]))
+            ->assertSessionHasNoErrors();
+        $authorsAudio = PodcastAudio::query()->firstOrFail();
+
+        $episode = $this->publishEpisode($this->staff(Role::Editor));
+        $this->assertSame($authorsAudio->id, $episode->audio_id);
+        $this->assertSame(1, PodcastAudio::query()->count());
+    }
+
     public function test_when_the_audio_fails_after_the_cover_was_stored_the_cover_is_kept(): void
     {
         $this->signIn($this->staff(Role::Owner))->post('/admin/articles', $this->form([
@@ -457,6 +498,49 @@ class PodcastTest extends TestCase
             ->assertJsonPath('message', 'Only MP3 and M4A audio files are accepted, and this file is not one (it looks like an image). Export the episode as an MP3 file and upload that.');
         $this->assertSame(0, PodcastAudio::query()->count());
         $this->assertSame([], Storage::disk('local')->allFiles('podcast-uploads'));
+    }
+
+    public function test_parts_upload_only_accepts_a_uuid_as_upload_id_and_prunes_abandoned_parts(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        foreach (['../../evil', 'a/b', str_repeat('a', 36)] as $bad) {
+            $this->signIn($owner)->postJson('/admin/podcast-audio', [
+                'upload_id' => $bad, 'index' => 0, 'total' => 1, 'size' => 10, 'name' => 'a.mp3',
+                'chunk' => UploadedFile::fake()->createWithContent('part', '0123456789'),
+            ])->assertStatus(422)->assertJsonValidationErrors('upload_id');
+        }
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        // An abandoned upload from another user, two days old, is removed when anyone starts a new upload.
+        $stale = 'podcast-uploads/999/'.Str::uuid().'.part';
+        Storage::disk('local')->put($stale, 'old');
+        touch(Storage::disk('local')->path($stale), now()->subDays(2)->getTimestamp());
+        $fresh = 'podcast-uploads/998/'.Str::uuid().'.part';
+        Storage::disk('local')->put($fresh, 'in progress');
+
+        config(['media.audio_chunk_kb' => 4]);
+        $this->signIn($owner)->postJson('/admin/podcast-audio', [
+            'upload_id' => (string) Str::uuid(), 'index' => 0, 'total' => 2, 'size' => 5000, 'name' => 'a.mp3',
+            'chunk' => UploadedFile::fake()->createWithContent('part', str_repeat('x', 4096)),
+        ])->assertOk();
+        Storage::disk('local')->assertMissing($stale);
+        Storage::disk('local')->assertExists($fresh);
+    }
+
+    public function test_parts_cannot_grow_the_file_beyond_the_declared_size(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        config(['media.audio_chunk_kb' => 4]);
+        $id = (string) Str::uuid();
+        $send = fn (int $index, int $bytes) => $this->signIn($owner)->postJson('/admin/podcast-audio', [
+            'upload_id' => $id, 'index' => $index, 'total' => 2, 'size' => 5000, 'name' => 'a.mp3',
+            'chunk' => UploadedFile::fake()->createWithContent('part', str_repeat('x', $bytes)),
+        ]);
+
+        $send(0, 4096)->assertOk();
+        // The last part must be exactly the remaining 904 bytes.
+        $send(1, 4096)->assertStatus(422)->assertJson(['message' => 'Part of the audio file arrived incomplete. Check your connection and try again.']);
+        $this->assertSame(4096, Storage::disk('local')->size('podcast-uploads/'.$owner->id.'/'.$id.'.part'));
     }
 
     public function test_parts_upload_needs_upload_permission(): void
