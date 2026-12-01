@@ -10,6 +10,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\ContentCache;
 use App\Services\HomePage;
+use App\Services\Search\SearchIndex;
 use App\Services\Seo\SchemaBuilder;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,7 +20,7 @@ use Illuminate\View\View;
 
 class SectionController
 {
-    public function __construct(private readonly ContentCache $cache) {}
+    public function __construct(private readonly ContentCache $cache, private readonly SearchIndex $searchIndex) {}
 
     public function home(SchemaBuilder $schema): View
     {
@@ -81,8 +82,17 @@ class SectionController
         $q = trim((string) ($data['q'] ?? ''));
 
         $query = $this->articles();
+        $ranked = ($q !== '' && mb_strlen($q) >= 2 && $this->searchIndex->enabled()) ? $this->searchIndex->search($q) : null;
         if ($q === '' || mb_strlen($q) < 2) {
             $query->whereRaw('1 = 0');
+        } elseif ($ranked !== null) {
+            // Meilisearch ranks; the database decides what may be shown (visible stories only) and keeps that order.
+            if ($ranked === []) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('articles.id', $ranked)->reorder()
+                    ->orderByRaw('CASE articles.id '.implode(' ', array_map(fn (int $id, int $rank) => 'WHEN '.$id.' THEN '.$rank, $ranked, array_keys($ranked))).' END');
+            }
         } elseif (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
             $query->whereFullText(['title', 'excerpt', 'body'], $q);
         } else {

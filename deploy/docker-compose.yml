@@ -54,6 +54,13 @@ x-app: &app
     CLAMAV_HOST: clamav
     CLAMAV_PORT: "3310"
     MEDIA_ALLOW_UNSCANNED: "false"
+    # Search (Stage 3E). Rollout: set MEILI_MASTER_KEY in Coolify (the app then keeps the index up to date), run
+    # `php artisan search:rebuild` once, then set SEARCH_DRIVER=meilisearch. Until then, and whenever the service
+    # cannot answer, search uses the database. (Hardening: replace the master key here with a Meilisearch API key
+    # limited to the articles* indexes once the service runs.)
+    SEARCH_DRIVER: ${SEARCH_DRIVER:-database}
+    MEILISEARCH_HOST: http://meilisearch:7700
+    MEILISEARCH_KEY: ${MEILI_MASTER_KEY:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     GOOGLE_SEARCH_CONSOLE_PROPERTY: ${GOOGLE_SEARCH_CONSOLE_PROPERTY:-}
@@ -168,6 +175,26 @@ services:
       resources:
         limits: { cpus: "0.5", memory: 768M }
 
+  # Self-hosted search (Stage 3E). Private network only (no published port); analytics to Meilisearch's makers
+  # switched off; data on its own volume. The index only holds published or scheduled stories and is rebuilt
+  # nightly from the database, so it needs no backup.
+  meilisearch:
+    image: getmeili/meilisearch:v1.59.0
+    restart: unless-stopped
+    environment:
+      MEILI_ENV: production
+      # At least 16 random bytes. Without it this service does not start (production mode), and the site keeps
+      # using database search; the rest of the stack is unaffected.
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_DB_PATH: /meili_data/data.ms
+      MEILI_MAX_INDEXING_MEMORY: 256Mb
+    volumes:
+      - meili-data:/meili_data
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
   clamav:
     image: clamav/clamav:stable
     restart: unless-stopped
@@ -188,4 +215,5 @@ volumes:
   storage-logs:
   mariadb-data:
   redis-data:
+  meili-data:
   clamav-db:
