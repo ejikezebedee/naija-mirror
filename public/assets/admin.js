@@ -373,3 +373,91 @@
     });
   });
 })();
+
+/*
+ * Video upload (Video studio). Videos are too large for one request, so the file is sent in small parts
+ * (see App\Services\Media\ChunkedUpload), with progress and automatic retries; the last part returns the
+ * video's page, which the browser then opens. Without JavaScript the form explains that it is needed.
+ */
+(function () {
+  var form = document.querySelector('[data-video-upload]');
+  if (!form || !window.fetch || !window.FormData || !window.Promise) return;
+  var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
+  var input = form.querySelector('input[type="file"]');
+  var title = form.querySelector('input[name="title"]');
+  var bar = form.querySelector('progress');
+  var status = form.querySelector('[data-upload-status]');
+  var button = form.querySelector('button');
+  form.querySelectorAll('[data-needs-js]').forEach(function (el) { el.hidden = true; });
+  if (button) button.disabled = false;
+
+  function say(text) { status.hidden = !text; status.textContent = text; }
+  function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function megabytes(bytes) { return (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0); }
+  function uuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    var b = new Uint8Array(16);
+    window.crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var file = input.files && input.files[0];
+    if (!file) { say('Choose a video file first.'); return; }
+    var url = form.getAttribute('data-chunk-url');
+    var chunkBytes = parseInt(form.getAttribute('data-chunk-bytes'), 10);
+    var maxBytes = parseInt(form.getAttribute('data-max-bytes'), 10);
+    if (file.size > maxBytes) { say('The video is too large: the limit is ' + Math.round(maxBytes / 1048576) + ' MB. Export it at 720p or shorten it, and try again.'); return; }
+    var total = Math.max(1, Math.ceil(file.size / chunkBytes));
+    var id = uuid();
+    button.disabled = true;
+    bar.hidden = false;
+
+    function send(index, attempt) {
+      var body = new FormData();
+      body.append('upload_id', id);
+      body.append('index', String(index));
+      body.append('total', String(total));
+      body.append('size', String(file.size));
+      body.append('name', file.name);
+      body.append('title', title ? title.value : '');
+      body.append('chunk', file.slice(index * chunkBytes, Math.min(file.size, (index + 1) * chunkBytes)), 'part');
+      var sent = Math.min(file.size, index * chunkBytes);
+      bar.value = Math.floor(sent * 100 / file.size);
+      say(index === total - 1 ? 'Checking the video (format and virus scan)… Please keep this page open.'
+        : 'Uploading the video… ' + bar.value + '% (' + megabytes(sent) + ' of ' + megabytes(file.size) + ' MB). Please keep this page open.');
+      return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token }, body: body })
+        .then(function (response) {
+          return response.json().catch(function () { return {}; }).then(function (data) {
+            if (response.ok) return data;
+            if (response.status === 419) throw new Error('Your session has expired. Reload the page (sign in again if asked), then try again.');
+            if (response.status === 422 || response.status === 403 || response.status === 413) throw new Error(data.message || 'The video could not be uploaded.');
+            var e = new Error('retry'); e.retry = true; throw e;
+          });
+        }, function () { var e = new Error('retry'); e.retry = true; throw e; })
+        .catch(function (error) {
+          if (!error.retry) throw error;
+          if (attempt >= 4) throw new Error('The upload stopped because of a connection problem. Check your internet connection, then try again.');
+          say('Connection problem. Trying again in a moment… Please keep this page open.');
+          return wait(2000 * attempt).then(function () { return send(index, attempt + 1); });
+        })
+        .then(function (data) { return index + 1 < total ? send(index + 1, 1) : data; });
+    }
+
+    send(0, 1).then(function (data) {
+      bar.value = 100;
+      say(data.message || 'Video uploaded.');
+      window.location.assign(data.url);
+    }).catch(function (error) {
+      button.disabled = false;
+      bar.hidden = true;
+      say(error.message);
+      status.setAttribute('tabindex', '-1');
+      status.focus();
+    });
+  });
+})();

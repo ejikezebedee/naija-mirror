@@ -97,6 +97,24 @@ services:
       resources:
         limits: { cpus: "1.0", memory: 768M }
 
+  # Video conversion (Stage 3C): its own queue connection (redis-video, retry_after 4000) so an hour-long
+  # FFmpeg run is never handed out twice, one job at a time, never retried automatically. A conversion still
+  # running when the container stops (a deploy) is marked failed with the original kept: "Try converting again".
+  video-worker:
+    <<: *app
+    command: ["php", "/var/www/html/artisan", "queue:work", "redis-video", "--queue=video", "--sleep=5", "--tries=1", "--timeout=3700", "--max-time=21600", "--memory=256"]
+    stop_signal: SIGTERM
+    stop_grace_period: 120s
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1G }
+
   scheduler:
     <<: *app
     command: ["php", "/var/www/html/artisan", "schedule:work"]

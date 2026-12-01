@@ -103,6 +103,18 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/investigations/{investigation}/evidence/{evidence}/source', [Admin\InvestigationController::class, 'reveal'])->name('investigations.reveal');
     Route::post('/investigations/{investigation}/notes', [Admin\InvestigationController::class, 'storeNote'])->name('investigations.note');
 
+    // Video studio (permissions checked in the controller)
+    Route::get('/videos', [Admin\VideoController::class, 'index'])->name('videos');
+    Route::post('/videos/chunk', [Admin\VideoController::class, 'chunk'])->middleware('throttle:300,1')->name('videos.chunk');
+    Route::get('/videos/{video}', [Admin\VideoController::class, 'show'])->name('videos.show');
+    Route::put('/videos/{video}', [Admin\VideoController::class, 'update'])->name('videos.update');
+    Route::delete('/videos/{video}', [Admin\VideoController::class, 'destroy'])->name('videos.destroy');
+    Route::post('/videos/{video}/approve', [Admin\VideoController::class, 'approve'])->name('videos.approve');
+    Route::post('/videos/{video}/retry', [Admin\VideoController::class, 'retry'])->name('videos.retry');
+    Route::post('/videos/{video}/withdraw', [Admin\VideoController::class, 'withdraw'])->name('videos.withdraw');
+    Route::post('/videos/{video}/captions', [Admin\VideoController::class, 'storeCaption'])->middleware('throttle:30,1')->name('videos.captions.store');
+    Route::delete('/videos/{video}/captions/{caption}', [Admin\VideoController::class, 'destroyCaption'])->name('videos.captions.destroy');
+
     // Data journalism (permissions checked in the controller)
     Route::get('/datasets', [Admin\DatasetController::class, 'index'])->name('datasets');
     Route::post('/datasets', [Admin\DatasetController::class, 'store'])->middleware('throttle:30,1')->name('datasets.store');

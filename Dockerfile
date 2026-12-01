@@ -8,6 +8,10 @@ FROM serversideup/php:${PHP_VERSION}-fpm-nginx AS base
 USER root
 ENV IPE_GD_WITHAVIF=1
 RUN install-php-extensions intl gd exif bcmath
+# FFmpeg converts newsroom videos to web MP4 (App\Services\Media\Ffmpeg, run by the video-worker service).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
 USER www-data
 
 # ---- vendor: production Composer dependencies, checked against the real runtime's extensions ----
