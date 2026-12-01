@@ -1,15 +1,15 @@
 # Handover — start here
 
-Last updated: **2026-12-01, 11:40 UTC**. Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-01, Stage 2 release**. Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-730dce7e7d03`** (released 2026-12-01 11:35 UTC: enterprise Stage 1, PRs #18–#21). Rollback: `sha-c11a6cf2194c`, before that `sha-b79ea26d7a91` — read 5b before rolling back further |
+| Live site | https://thenaijamirror.com, image **`sha-eefbf9ba1012`** (enterprise Stage 2, PRs #22–#25). Rollback: `sha-730dce7e7d03` (Stage 1), before that `sha-c11a6cf2194c` — read 5b/5d before rolling back |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`), same image |
-| Code | `main` = `730dce7` (PR #21). Everything up to PR #21 merged and released. Docs PR #17 (this file) waits for the owner |
+| Code | `main` = `eefbf9b` (PR #25). Everything up to PR #25 merged and released |
 | Content | Two stories published by the owner (now at `/news/apcs-campaign-strategies-may-be-unintentionally` and `/news/2027-elections-nigerian-opposition-parties-agree-hold-joint`; old `/article/...` links forward). No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
@@ -107,6 +107,14 @@ The owner asked to turn the site into an enterprise news platform following `Mas
 - **Executive dashboard** (`/admin/executive`): owner, administrator, Editor-in-Chief, managing editor. Revenue shows "not connected".
 - Verified: 269 tests on SQLite and MariaDB 13; new screens rendered on staging and production (MariaDB 10.11); independent review, fixes applied. Not done: photo uploads in community reports, accountability pages in the sitemap.
 - **Next**: Stage 2 (advertising manager, newsletter campaigns, complaints and appeals, notifications, public API). Owner decisions still open: company registration and payments, AdSense + consent banner, AI provider and budget, offsite backups, languages.
+
+## 5d. Enterprise Stage 2 (released 2026-12-01, `sha-eefbf9ba1012`)
+
+- **Advertising** (`/admin/ads`, invoices `/admin/ads/invoices`; commercial manager, administrator, owner; invoices also finance manager): advertisers, campaigns with dates, places, section/topic targeting, caps, budget and CPM/CPC/flat pricing; adverts in the plan's sizes from approved media; separate approval (another person when independent approval is on, excluding whoever last changed the terms). `App\Services\Ads\AdServer` serves contextually with the house ad as fallback; viewable impressions come through the `/hit` beacon, clicks through signed day-bound `/ad/...` links; billing limits per reader and per network address (IPv6 /64). Invoices are records only (no payments).
+- **Newsletter issues** (`/admin/newsletter/issues`, editors): compose, preview, test to yourself, send to confirmed subscribers via the queue (30 a minute, each subscriber once). `newsletter:recover` every 10 minutes. With independent approval on, nobody who wrote or edited the issue may send it. RFC 8058 one-click unsubscribe.
+- **Complaints** (public `/complaints`, newsroom `/admin/complaints`), one appeal decided by a different editor, **legal register** (`/admin/legal`) and **retention schedule** (`/admin/retention`). `complaints:prune` at 03:30.
+- **Public API v1** (`/api/v1/...`, `/developers`): summaries only, 60/min per address. **Notifications** (top bar, `/admin/notifications`), queued, email copies opt-in per person.
+- Not yet used for real: a newsletter issue through the VPS mail server, a paid campaign. Owner decisions still open (roadmap): payments/memberships, AdSense + consent banner, AI provider, offsite backups, languages, phone push.
 
 ## 6. Working rules for this project
 
