@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
+use App\Services\NewsroomNotifier;
 use App\Support\ArticleSlug;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -90,6 +91,9 @@ class ArticleWorkflow
         if ($article->status->isPublicState()) {
             $this->cache->bump();
         }
+        if ($article->status === ArticleStatus::Review) {
+            app(NewsroomNotifier::class)->reviewRequested($article, $actor);
+        }
 
         return $article;
     }
@@ -154,6 +158,9 @@ class ArticleWorkflow
         if ($article->status->isPublicState() || $fresh->status->isPublicState()) {
             $this->cache->bump();
         }
+        if ($fresh->status === ArticleStatus::Review && $article->status !== ArticleStatus::Review) {
+            app(NewsroomNotifier::class)->reviewRequested($fresh, $actor);
+        }
 
         return $fresh;
     }
@@ -191,6 +198,7 @@ class ArticleWorkflow
                 'note' => $note,
             ]);
             $this->audit->record('article.'.($decision === ArticleApproval::APPROVED ? 'approved' : 'changes_requested'), $article, ['revision' => $article->revision], $actor);
+            app(NewsroomNotifier::class)->reviewDecided($article, $actor, $decision === ArticleApproval::APPROVED);
 
             return $approval;
         });

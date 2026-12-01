@@ -55,6 +55,9 @@ class ComplaintController
             'email' => $data['email'],
             'fingerprint' => hash_hmac('sha256', $request->ip().'|'.now()->toDateString(), (string) config('app.key')),
         ]);
+        app(\App\Services\NewsroomNotifier::class)->toAbility('complaints.manage', 'complaint',
+            'New complaint '.$complaint->reference.' ('.mb_strtolower(Complaint::TYPES[$complaint->type] ?? $complaint->type).')', route('admin.complaints.show', $complaint));
+
         // The acknowledgement contains nothing the visitor typed (only our reference), and any one address
         // receives at most three a day, so the form cannot be used to send messages to strangers.
         $key = 'complaint-ack:'.hash_hmac('sha256', mb_strtolower(trim($data['email'])), (string) config('app.key')).':'.now()->toDateString();

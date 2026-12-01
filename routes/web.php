@@ -71,6 +71,7 @@ Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
 Route::get('/corrections', [PageController::class, 'corrections'])->name('corrections');
 Route::get('/cookies', [PageController::class, 'cookies'])->name('cookies');
+Route::view('/developers', 'pages.developers')->name('developers');
 Route::post('/contact', [EnquiryController::class, 'store'])->middleware('throttle:contact')->name('contact.send');
 // Formal complaints about published content, and the complainant's appeal (signed, expiring link from the decision email).
 Route::get('/complaints', [ComplaintController::class, 'form'])->name('complaints');

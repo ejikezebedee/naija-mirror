@@ -10,6 +10,7 @@
         <label>Job title<input name="job_title" maxlength="120" value="{{ old('job_title', $user->job_title) }}"></label>
         <label>Short biography<textarea name="bio" rows="5" maxlength="2000">{{ old('bio', $user->bio) }}</textarea></label>
         <label>Public contact email (optional)<input type="email" name="public_email" maxlength="255" value="{{ old('public_email', $user->public_email) }}"></label>
+        <label class="check"><input type="checkbox" name="notify_by_email" value="1" @checked(old('notify_by_email', $user->notify_by_email))> Email me copies of my newsroom notifications (assignments, reviews, complaints)</label>
         <fieldset class="bare">
             <legend>Professional links (https only)</legend>
             @for($i = 0; $i < 5; $i++)

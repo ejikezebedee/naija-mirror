@@ -6,14 +6,18 @@ use App\Enums\Role;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * @property Role $role
+ * @property bool $notify_by_email
  */
 class User extends Authenticatable
 {
+    use Notifiable;
+
     protected $fillable = ['name', 'email', 'password', 'role', 'slug', 'job_title', 'bio', 'public_email', 'profile_links', 'is_active'];
 
     protected $hidden = ['password', 'remember_token', 'email', 'mfa_secret', 'mfa_recovery_codes', 'mfa_last_used_step', 'session_epoch'];
@@ -25,6 +29,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'role' => Role::class,
+            'notify_by_email' => 'boolean',
             'profile_links' => 'array',
             'is_active' => 'boolean',
             'session_epoch' => 'integer',
