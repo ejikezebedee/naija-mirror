@@ -5,8 +5,10 @@ namespace App\Services\Content;
 use App\Models\Article;
 use App\Models\DataChart;
 use App\Models\Media;
+use App\Models\Video;
 use App\Services\ContentCache;
 use App\Services\Data\ChartRenderer;
+use App\Services\Media\VideoRenderer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use League\CommonMark\Environment\Environment;
@@ -28,7 +30,7 @@ use League\CommonMark\Node\Block\Paragraph;
  */
 class ContentRenderer
 {
-    public function __construct(private readonly ContentCache $cache, private readonly ChartRenderer $charts) {}
+    public function __construct(private readonly ContentCache $cache, private readonly ChartRenderer $charts, private readonly VideoRenderer $videos) {}
 
     public function renderArticle(Article $article): string
     {
@@ -66,7 +68,7 @@ class ContentRenderer
         $environment->addExtension(new ExternalLinkExtension);
         $environment->addRenderer(Heading::class, new Renderers\ClampedHeadingRenderer, 10);
         $environment->addRenderer(Image::class, new Renderers\MediaImageRenderer($media), 10);
-        $environment->addRenderer(Paragraph::class, new Renderers\FigureParagraphRenderer($media, $this->resolveCharts($markdown)), 10);
+        $environment->addRenderer(Paragraph::class, new Renderers\FigureParagraphRenderer($media, $this->resolveCharts($markdown) + $this->resolveVideos($markdown)), 10);
 
         return trim((new MarkdownConverter($environment))->convert($markdown)->getContent());
     }
@@ -74,7 +76,7 @@ class ContentRenderer
     /** Plain text for search, word counts and meta descriptions. */
     public function plainText(string $markdown): string
     {
-        $text = preg_replace('/^\s*\[chart:\d+\]\s*$/mu', ' ', $markdown) ?? '';
+        $text = preg_replace('/^\s*\[(chart|video):\d+\]\s*$/mu', ' ', $markdown) ?? '';
         $text = preg_replace('/!\[[^\]]*\]\([^)]*\)/u', ' ', $text) ?? '';
         $text = preg_replace('/\[([^\]]*)\]\([^)]*\)/u', '$1', $text) ?? '';
         $text = preg_replace('/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/mu', '', $text) ?? '';
@@ -99,7 +101,28 @@ class ContentRenderer
         return array_values(array_unique(array_map('intval', $matches[1])));
     }
 
-    /** @return array<int, string> charts of published datasets, rendered, keyed by id */
+    /** @return list<int> video ids mentioned as "[video:ID]" */
+    public static function referencedVideoIds(string $markdown): array
+    {
+        preg_match_all('/\[video:(\d{1,9})\]/', $markdown, $matches);
+
+        return array_values(array_unique(array_map('intval', $matches[1])));
+    }
+
+    /** @return array<string, string> approved, captioned, converted videos, rendered, keyed "video:ID" */
+    private function resolveVideos(string $markdown): array
+    {
+        $ids = self::referencedVideoIds($markdown);
+        if ($ids === []) {
+            return [];
+        }
+
+        return Video::query()->with('captions')->whereIn('id', $ids)->where('status', 'ready')->whereNotNull('approved_at')->get()
+            ->filter(fn (Video $video) => $video->embeddable())
+            ->mapWithKeys(fn (Video $video) => ['video:'.$video->id => $this->videos->render($video)])->all();
+    }
+
+    /** @return array<string, string> charts of published datasets, rendered, keyed "chart:ID" */
     private function resolveCharts(string $markdown): array
     {
         $ids = self::referencedChartIds($markdown);
@@ -109,7 +132,7 @@ class ContentRenderer
 
         return DataChart::query()->with('dataset')->whereIn('id', $ids)
             ->whereHas('dataset', fn ($q) => $q->where('status', 'published'))->get()
-            ->mapWithKeys(fn (DataChart $chart) => [$chart->id => $this->charts->render($chart)])->all();
+            ->mapWithKeys(fn (DataChart $chart) => ['chart:'.$chart->id => $this->charts->render($chart)])->all();
     }
 
     /** @return Collection<int, Media> approved media keyed by id */

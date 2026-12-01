@@ -19,25 +19,26 @@ use League\CommonMark\Util\HtmlElement;
 /**
  * A paragraph containing only a library image becomes a <figure> with a caption
  * (from the image title or the media record) and a visible credit line. A paragraph
- * containing only "[chart:ID]" becomes that chart (pre-rendered, published datasets only).
+ * containing only "[chart:ID]" or "[video:ID]" becomes that chart or video (pre-rendered;
+ * only published datasets and approved, captioned videos are present).
  */
 final class FigureParagraphRenderer implements NodeRendererInterface
 {
     /**
      * @param  Collection<int, Media>  $media
-     * @param  array<int, string>  $charts  chart id => rendered HTML
+     * @param  array<string, string>  $embeds  "chart:ID" / "video:ID" => rendered HTML
      */
-    public function __construct(private readonly Collection $media, private readonly array $charts = []) {}
+    public function __construct(private readonly Collection $media, private readonly array $embeds = []) {}
 
     public function render(Node $node, ChildNodeRendererInterface $childRenderer): string|HtmlElement|\Stringable|null
     {
         Paragraph::assertInstanceOf($node);
         assert($node instanceof Paragraph);
 
-        $chartId = self::soleChart($node);
-        if ($chartId !== null) {
-            // A chart that is missing or whose dataset is not published renders nothing.
-            return $this->charts[$chartId] ?? '';
+        $embed = self::soleEmbed($node);
+        if ($embed !== null) {
+            // A chart or video that is missing or not cleared for readers renders nothing.
+            return $this->embeds[$embed] ?? '';
         }
 
         $videoId = $this->soleYouTubeLink($node);
@@ -93,8 +94,8 @@ final class FigureParagraphRenderer implements NodeRendererInterface
         return preg_match('#^https?://\S+$#i', $text) ? YouTube::id($text) : null;
     }
 
-    /** A paragraph consisting only of "[chart:ID]" → the chart id. */
-    private static function soleChart(Paragraph $paragraph): ?int
+    /** A paragraph consisting only of "[chart:ID]" or "[video:ID]" → "chart:ID" / "video:ID". */
+    private static function soleEmbed(Paragraph $paragraph): ?string
     {
         $text = '';
         foreach ($paragraph->children() as $child) {
@@ -105,7 +106,7 @@ final class FigureParagraphRenderer implements NodeRendererInterface
             }
         }
 
-        return preg_match('/^\[chart:(\d{1,9})\]$/', trim($text), $m) ? (int) $m[1] : null;
+        return preg_match('/^\[(chart|video):(\d{1,9})\]$/', trim($text), $m) ? $m[1].':'.(int) $m[2] : null;
     }
 
     private function soleImage(Paragraph $paragraph): ?Image

@@ -6,6 +6,7 @@ use App\Http\Controllers\Public\AccountabilityController;
 use App\Http\Controllers\Public\AdClickController;
 use App\Http\Controllers\Public\ArticleController;
 use App\Http\Controllers\Public\DataController;
+use App\Http\Controllers\Public\VideoCaptionController;
 use App\Http\Controllers\Public\ComplaintController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
@@ -37,6 +38,9 @@ Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/report', [AccountabilityController::class, 'reportForm'])->name('.report');
     Route::post('/report', [AccountabilityController::class, 'storeReport'])->middleware('throttle:public-forms')->name('.report.store');
 });
+// Caption tracks for the story video player
+Route::get('/videos/{uuid}/captions/{language}.vtt', [VideoCaptionController::class, 'show'])
+    ->where(['uuid' => '[0-9a-f-]{36}', 'language' => '[a-z]{2,3}'])->name('video.captions');
 // Data journalism: published datasets
 Route::get('/data', [DataController::class, 'index'])->name('data');
 Route::get('/data/{slug}', [DataController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('data.show');

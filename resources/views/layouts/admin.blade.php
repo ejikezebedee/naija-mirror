@@ -37,6 +37,7 @@
                 <a href="{{ route('admin.breaking') }}" @if(request()->routeIs('admin.breaking')) aria-current="page" @endif>Breaking news @if($breakingOn)<span class="pill">on</span>@endif</a>
             @endcan
             <a href="{{ route('admin.investigations') }}" @if(request()->routeIs('admin.investigations*')) aria-current="page" @endif>Investigations</a>
+            @if($u->canAccess('media.upload'))<a href="{{ route('admin.videos') }}" @if(request()->routeIs('admin.videos*')) aria-current="page" @endif>Videos</a>@endif
             @if($u->canAccess('datasets.manage'))<a href="{{ route('admin.datasets') }}" @if(request()->routeIs('admin.datasets*')) aria-current="page" @endif>Datasets &amp; charts</a>@endif
             @if($u->canAccessAnywhere('newsroom.manage'))<a href="{{ route('admin.desks') }}" @if(request()->routeIs('admin.desks*')) aria-current="page" @endif>Desks</a>@endif
             @if($u->canAccess('politics.manage') || $u->canAccess('politics.verify'))<a href="{{ route('admin.politics.entity.index', 'projects') }}" @if(request()->is('admin/politics/projects*', 'admin/politics/promises*', 'admin/politics/budgets*')) aria-current="page" @endif>Accountability trackers</a>@endif
