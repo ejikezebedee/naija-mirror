@@ -62,6 +62,8 @@ enum Role: string
         'enquiries.manage' => [...self::EDITORS, 'moderator'],
         // Desks, assignments for everyone, front-page choices and breaking news.
         'newsroom.manage' => self::EDITORS,
+        // Readers' accountability reports (moderation queue).
+        'community.reports' => [...self::EDITORS, 'fact_checker', 'moderator'],
         // Legal sign-off on assignments of type "legal review".
         'legal.review' => ['owner', 'administrator', 'editor_in_chief', 'legal_reviewer'],
     ];

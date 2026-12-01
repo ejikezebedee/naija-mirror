@@ -44,6 +44,10 @@ class Category extends Model
         if ($this->slug === 'podcast' && $this->parent_id === null) {
             return route('podcast');
         }
+        // The Accountability section is the Government Accountability Centre's hub.
+        if ($this->slug === 'accountability' && $this->parent_id === null) {
+            return route('accountability');
+        }
 
         return $this->isPoliticsTopic() ? route('politics.topic', $this->slug) : route('section', $this->slug);
     }

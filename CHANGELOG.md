@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `feature/accountability-centre`, enterprise Stage 1 part C, on top of part B)
+
+- **Government Accountability Centre** (`/accountability`), built on the political database's engine, so every record follows the same rules: draft → official source → verified by a colleague who did not enter or edit it → published; any later edit or new update clears verification.
+  - **Public project tracker** (`/accountability/projects`): sector, state/Federal, LGA, agency, contractor, official responsible (linked to the political database), status (announced … completed, stalled, abandoned), budget vs released vs spent (whole naira, shown as ₦12.5bn with bars and percentages), dates, "past the promised date" flag, timeline of dated updates with sources, related coverage, sources and verification. **Road infrastructure / Education / Healthcare trackers** are the project tracker filtered by sector.
+  - **Promise tracker** (`/accountability/promises`): who promised what and when (quoted, with where it was said), deadline, assessment (not started, in progress, kept, partly kept, broken, cannot be verified yet) with reasons; tally by assessment.
+  - **Budget tracker** (`/accountability/budgets`): approved allocation vs released vs spent per budget line, by year and government, summed by sector, each line linked to its official document.
+  - **Evidence centre** (`/accountability/evidence`): every official source behind published records. **Public officials directory** links to the political database. **Accountability reports**: a new "Accountability" section (created by the migration; its section page is the hub).
+  - **Community reports** (`/accountability/report`): readers report a project or service problem (state, LGA, place, optional project, description, optional name and contact, explicit acknowledgement; honeypot; rate-limited). Never published as submitted. Newsroom queue `/admin/community-reports` (new permission `community.reports`: editors, fact-checkers, moderators): status (new, being checked, verified, not confirmed, duplicate), newsroom note, linked project, "delete contact details now"; views and changes audited. Contact details are encrypted at rest and removed after 90 days; unconfirmed/duplicate reports deleted after 180 days (`accountability:prune-reports`, daily).
+- Newsroom: "Accountability trackers" and "Community reports" in the sidebar; projects, promises and budget lines appear in the political database overview with their verification queues; "Updates" timeline on each record.
+- Migration `2026_12_06_000300_accountability_centre`: `public_projects`, `public_commitments`, `budget_lines`, `accountability_updates`, `community_reports`, section "Accountability".
+- Reader analytics counts the Accountability pages.
+- Tests: `AccountabilityCentreTest` (6). Full suite 264 on SQLite (1 skipped, as before); Larastan clean; browser check on the local site with a clearly marked sample record (removed afterwards). No real accountability data has been entered: every record must come from an official source.
+
 ## Unreleased — 2026-12-01 (branch `feature/homepage-breaking`, enterprise Stage 1 part B, on top of part A)
 
 - **Homepage builder** (`/admin/front-page`, editors): choose the lead story, number up to 5 top stories for "Latest news" (drag rows to reorder; number boxes work without JavaScript), order and show/hide the section blocks. Choices are stored as publisher settings (with revisions) and audited (`homepage.updated`); a chosen story that stops being public falls back to the automatic choice. "What readers see now" preview on the page.

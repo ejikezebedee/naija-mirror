@@ -57,6 +57,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/desks/{desk}', [Admin\NewsroomController::class, 'updateDesk'])->name('desks.update');
     Route::delete('/desks/{desk}', [Admin\NewsroomController::class, 'destroyDesk'])->name('desks.destroy');
 
+    // Accountability: readers' community reports (the trackers live in the political database screens)
+    Route::get('/community-reports', [Admin\CommunityReportController::class, 'index'])->name('community-reports');
+    Route::get('/community-reports/{report}', [Admin\CommunityReportController::class, 'show'])->name('community-reports.show');
+    Route::put('/community-reports/{report}', [Admin\CommunityReportController::class, 'update'])->name('community-reports.update');
+
     // Front page and breaking news
     Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
     Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');
