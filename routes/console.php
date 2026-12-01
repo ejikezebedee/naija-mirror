@@ -172,7 +172,21 @@ Artisan::command('newsletter:recover', function () {
     return 0;
 })->purpose('Recover newsletter sends interrupted by a crashed worker');
 
+Artisan::command('search:rebuild', function (\App\Services\Search\SearchIndex $index) {
+    if (! $index->configured()) {
+        $this->info('No search service is configured (MEILISEARCH_KEY is empty); nothing to rebuild.');
+
+        return 0;
+    }
+    $count = $index->rebuild();
+    $this->info('Search index rebuilt: '.$count.' stories.');
+
+    return 0;
+})->purpose('Rebuild the Meilisearch story index from the database (no gap: built aside, then swapped in)');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
+// Repairs anything a failed sync missed (renamed sections and topics, a search outage).
+Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');

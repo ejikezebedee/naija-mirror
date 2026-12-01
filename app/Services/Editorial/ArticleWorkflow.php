@@ -4,6 +4,7 @@ namespace App\Services\Editorial;
 
 use App\Enums\ArticleKind;
 use App\Enums\ArticleStatus;
+use App\Jobs\SyncArticleSearch;
 use App\Models\Article;
 use App\Models\ArticleApproval;
 use App\Models\ArticleRevision;
@@ -67,6 +68,7 @@ class ArticleWorkflow
 
         $save = fn (array $attributes) => DB::transaction(function () use ($actor, $attributes, $tagIds) {
             $article = Article::create($attributes);
+            SyncArticleSearch::forArticle($article->id);
             if ($tagIds !== null) {
                 $article->tags()->sync($tagIds);
             }
@@ -231,6 +233,7 @@ class ArticleWorkflow
                 ->update(['status' => ArticleStatus::Published->value, 'revision' => DB::raw('revision + 1')]);
             if ($affected === 1) {
                 $count++;
+                SyncArticleSearch::forArticle($article->id);
                 $fresh = $article->fresh();
                 $this->snapshot(null, $fresh, 'auto_published');
                 $this->audit->record('article.auto_published', $fresh, ['revision' => $fresh->revision]);
@@ -478,6 +481,8 @@ class ArticleWorkflow
         if ($affected !== 1) {
             throw $this->conflict();
         }
+        // Every edit, decision and status change passes here: keep the search index in step (after commit).
+        SyncArticleSearch::forArticle($article->id);
 
         return $article->fresh();
     }
