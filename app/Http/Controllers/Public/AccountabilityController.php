@@ -127,7 +127,8 @@ class AccountabilityController
             ->filter(fn (DataSource $s) => ($s->sourceable instanceof PublicProject || $s->sourceable instanceof PublicCommitment || $s->sourceable instanceof BudgetLine)
                 && $s->sourceable->isLive());
 
-        $official = collect($types)->flatMap(fn ($model) => $model::query()->live()->whereNotNull('official_url')->get(['id', 'title', 'slug', 'official_url', 'fiscal_year', 'state'])
+        // Whole rows: each type builds its own address (budget lines need their year and state).
+        $official = collect($types)->flatMap(fn ($model) => $model::query()->live()->whereNotNull('official_url')->latest('published_at')->limit(200)->get()
             ->map(fn ($record) => ['record' => $record, 'url' => $record->official_url]));
 
         return view('accountability.evidence', ['sources' => $sources, 'official' => $official]);
