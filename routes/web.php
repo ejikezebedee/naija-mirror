@@ -7,6 +7,7 @@ use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
 use App\Http\Controllers\Public\FeedController;
 use App\Http\Controllers\Public\PageController;
+use App\Http\Controllers\Public\PodcastController;
 use App\Http\Controllers\Public\SectionController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +19,8 @@ Route::get('/politics', [SectionController::class, 'politics'])->name('politics'
 require __DIR__.'/politics.php';
 Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->name('politics.topic');
 Route::get('/sections/{slug}', [SectionController::class, 'section'])->name('section');
+Route::get('/podcast', [PodcastController::class, 'index'])->name('podcast');
+Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podcast.feed');
 Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');
 Route::get('/search', [SectionController::class, 'search'])->middleware('throttle:search')->name('search');

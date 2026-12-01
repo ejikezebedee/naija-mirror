@@ -151,3 +151,189 @@
     });
   }
 })();
+
+/*
+ * Article form (progressive: without JavaScript the form still posts everything, including the audio file).
+ * - The "Episode audio" fields are shown only for the "Podcast episode" content type.
+ * - A chosen audio file is sent first, in small parts (see App\Http\Controllers\Admin\PodcastAudioController),
+ *   with a progress bar; then the form is submitted with the stored file's id. Each part is a short request, so
+ *   large episodes are not cut off by upload size limits or by proxy time limits.
+ * - While anything uploads or saves, the buttons are disabled and a plain message asks to keep the page open.
+ */
+(function () {
+  var form = document.getElementById('article-form');
+  if (!form) return;
+  var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
+  var kind = form.querySelector('[data-kind-select]');
+  var podcast = form.querySelector('[data-podcast-fields]');
+  var audioInput = form.querySelector('[data-audio-file]');
+  var audioId = form.querySelector('[data-audio-id]');
+  var progress = form.querySelector('[data-upload-progress]');
+  var status = form.querySelector('[data-submit-status]');
+  var busy = false;
+
+  if (kind && podcast) {
+    var sync = function () { podcast.hidden = kind.value !== 'podcast'; };
+    kind.addEventListener('change', sync);
+    sync();
+  }
+
+  function say(text) {
+    if (!status) return;
+    status.hidden = !text;
+    status.textContent = text;
+  }
+
+  function lock(submitter) {
+    // Disabled buttons are not submitted: keep the pressed button's value ("publish" / "draft") in a hidden field.
+    if (submitter && submitter.name) {
+      var keep = document.createElement('input');
+      keep.type = 'hidden';
+      keep.name = submitter.name;
+      keep.value = submitter.value;
+      keep.setAttribute('data-kept-submitter', '');
+      form.appendChild(keep);
+    }
+    busy = true;
+    form.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+  }
+
+  function unlock() {
+    busy = false;
+    form.querySelectorAll('[data-kept-submitter]').forEach(function (el) { el.remove(); });
+    form.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+  }
+
+  // Coming back with the browser's Back button must not leave the form locked.
+  window.addEventListener('pageshow', function () { if (busy) unlock(); });
+
+  function uuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    var b = new Uint8Array(16);
+    window.crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  function megabytes(bytes) { return (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0); }
+
+  function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+  function useAudio(data) {
+    if (audioId.tagName === 'SELECT') {
+      var option = audioId.querySelector('option[value="' + data.id + '"]');
+      if (!option) {
+        option = document.createElement('option');
+        option.value = String(data.id);
+        option.textContent = data.label;
+        audioId.appendChild(option);
+      }
+    }
+    audioId.value = String(data.id);
+  }
+
+  function retryable() {
+    var error = new Error('retry');
+    error.retry = true;
+    return error;
+  }
+
+  function uploadAudio(file) {
+    var url = audioInput.getAttribute('data-chunk-url');
+    var chunkBytes = parseInt(audioInput.getAttribute('data-chunk-bytes'), 10);
+    var maxBytes = parseInt(audioInput.getAttribute('data-max-bytes'), 10);
+    if (file.size > maxBytes) {
+      return Promise.reject(new Error('The audio file is too large: the limit is ' + Math.round(maxBytes / 1048576) + ' MB. Export it at a lower quality (for example MP3 at 128 kbps) and try again.'));
+    }
+    var total = Math.max(1, Math.ceil(file.size / chunkBytes));
+    var id = uuid();
+    var bar = progress ? progress.querySelector('progress') : null;
+    if (progress) progress.hidden = false;
+
+    function report(index) {
+      var sent = Math.min(file.size, index * chunkBytes);
+      var percent = Math.floor(sent * 100 / file.size);
+      if (bar) bar.value = percent;
+      say('Uploading the audio… ' + percent + '% (' + megabytes(sent) + ' of ' + megabytes(file.size) + ' MB). Please keep this page open.');
+    }
+
+    function send(index, attempt) {
+      var body = new FormData();
+      body.append('upload_id', id);
+      body.append('index', String(index));
+      body.append('total', String(total));
+      body.append('size', String(file.size));
+      body.append('name', file.name);
+      body.append('chunk', file.slice(index * chunkBytes, Math.min(file.size, (index + 1) * chunkBytes)), 'part');
+      if (index === total - 1) {
+        if (bar) bar.value = 100;
+        say('Checking the audio file (format and virus scan)… Please keep this page open.');
+      }
+      return fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+        body: body
+      }).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (response.ok) return data;
+          if (response.status === 419) throw new Error('Your session has expired. Reload the page (sign in again if asked), then try again.');
+          if (response.status === 422 || response.status === 403 || response.status === 413) {
+            throw new Error(data.message || 'The audio file could not be uploaded.');
+          }
+          throw retryable();
+        });
+      }, function () {
+        throw retryable();
+      }).catch(function (error) {
+        if (!error.retry) throw error;
+        if (attempt >= 4) throw new Error('The upload stopped because of a connection problem. Check your internet connection, then press the button again.');
+        say('Connection problem. Trying again in a moment… Please keep this page open.');
+        return wait(2000 * attempt).then(function () { return send(index, attempt + 1); });
+      });
+    }
+
+    function next(index) {
+      report(index);
+      return send(index, 1).then(function (data) {
+        return index + 1 < total ? next(index + 1) : data;
+      });
+    }
+
+    return next(0);
+  }
+
+  form.addEventListener('submit', function (event) {
+    if (busy) { event.preventDefault(); return; }
+    var submitter = event.submitter;
+    var file = audioInput && podcast && !podcast.hidden && audioInput.files && audioInput.files[0];
+    var cover = form.querySelector('input[name="cover_file"]');
+    var hasCover = !!(cover && cover.files && cover.files.length > 0);
+
+    if (!file || !audioId || !window.fetch || !window.FormData || !window.Promise) {
+      lock(submitter);
+      say(hasCover || file ? 'Uploading… please keep this page open.' : 'Saving… please keep this page open.');
+      return;
+    }
+
+    event.preventDefault();
+    lock(submitter);
+    uploadAudio(file).then(function (data) {
+      useAudio(data);
+      audioInput.value = '';
+      if (progress) progress.hidden = true;
+      say((data.message || 'Audio uploaded. Saving the episode…') + (hasCover ? ' Uploading the cover image…' : '') + ' Please keep this page open.');
+      form.submit();
+    }).catch(function (error) {
+      unlock();
+      if (progress) progress.hidden = true;
+      say(error.message);
+      if (status) {
+        status.setAttribute('tabindex', '-1');
+        status.focus();
+      }
+    });
+  });
+})();

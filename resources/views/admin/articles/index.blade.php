@@ -3,7 +3,7 @@
 @section('content')
 <div class="admin-heading">
     <div><div class="kicker">Editorial / Library</div><h1>Articles</h1></div>
-    @can('articles.create')<a class="primary" href="{{ route('admin.create') }}">+ New article</a>@endcan
+    @can('articles.create')<a class="primary" href="{{ route('admin.create') }}">+ New article</a> <a class="primary" href="{{ route('admin.create', ['kind' => 'podcast']) }}">+ New podcast episode</a>@endcan
 </div>
 <form class="filter panel" method="get" action="{{ route('admin.articles') }}">
     <label>Search titles<input type="search" name="q" maxlength="120" value="{{ $filters['q'] ?? '' }}"></label>

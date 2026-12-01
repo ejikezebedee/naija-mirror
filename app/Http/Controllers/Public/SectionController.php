@@ -24,7 +24,7 @@ class SectionController
     public function home(SchemaBuilder $schema): View
     {
         // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
-        $data = $this->cache->remember('home:v2', fn () => app(HomePage::class)->build());
+        $data = $this->cache->remember('home:v3', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
@@ -52,7 +52,7 @@ class SectionController
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse
     {
         $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)->firstOrFail();
-        if ($category->isPolitics() || $category->isPoliticsTopic()) {
+        if ($category->isPolitics() || $category->isPoliticsTopic() || $category->url() !== route('section', $category->slug)) {
             return redirect()->to($category->url(), 301);
         }
         $ids = $category->children->pluck('id')->push($category->id)->all();
@@ -130,7 +130,7 @@ class SectionController
 
     private function articles(): Builder
     {
-        return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia'])->orderByDesc('publish_at')->orderByDesc('id');
+        return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');
     }
 
     private function placement(string $key): ?AdPlacement

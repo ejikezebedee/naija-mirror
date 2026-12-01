@@ -49,6 +49,8 @@
 
 **ADR-16 First-party advertising only.** Placements show an approved image, sponsor and link with an "Advertisement" label; no third-party scripts or tracking. Networks need a separate approval and consent review.
 
+**ADR-17 Podcast episodes are articles; audio uploads in parts.** An episode is an article of kind `podcast` with an `audio_id`, so the workflow, revisions, approvals (the audio id and episode fields are in the content hash; they are hashed only when set, so existing hashes and approvals did not change), audit, scheduling, sitemap and one-page publishing apply unchanged; `ArticleWorkflow` refuses to make a podcast public without audio. Audio files (`podcast_audios`) are immutable rows on the public disk under a UUID directory, served by nginx (Range requests), reused by sha256. Unlike images there is no private staging step: the file is public (at an unguessable URL) as soon as it is stored, which matters only for embargoed episodes. The form uploads audio in 4 MB parts because the Traefik proxy ends requests that take longer than 60 s to arrive and a 300 MB body limit on every route would invite abuse; without JavaScript the plain file field still works up to the PHP limit (16 MB). The feed (`/podcast/feed.xml`) follows Apple's RSS requirements and the Podcasting 2.0 `podcast:guid`.
+
 ## Not built (deferred, needs decisions)
 - Newsletter campaign sending (provider choice and approval first).
 - Paid subscriptions (requires separate approval).

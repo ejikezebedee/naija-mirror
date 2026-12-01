@@ -61,6 +61,8 @@
         <div class="story-grid">@foreach($featured as $item)@include('partials.card')@endforeach</div>
     @endif
 
+    @include('partials.podcast-strip')
+
     @foreach($sections as $i => $block)
         <div class="section-heading">
             <h2><a href="{{ $block['category']->url() }}">{{ $block['category']->name }}</a></h2>
@@ -89,5 +91,6 @@
             <li><a href="{{ route('contact', ['category' => 'news_tip']) }}">Send us a news tip</a></li>
         </ul>
     </section>
+    @include('partials.podcast-strip')
 @endif
 @endsection

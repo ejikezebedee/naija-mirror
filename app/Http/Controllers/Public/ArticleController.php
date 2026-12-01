@@ -26,7 +26,7 @@ class ArticleController
     public function show(Request $request, string $slug, BotDetector $bots): View
     {
         $article = Article::query()->visible()->where('slug', $slug)
-            ->with(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia'])
+            ->with(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia', 'audio'])
             ->first();
 
         if ($article === null) {
@@ -41,7 +41,7 @@ class ArticleController
 
         $related = $this->cache->remember('related:'.$article->id, function () use ($article) {
             $tagIds = $article->tags->pluck('id');
-            $base = fn () => Article::query()->visible()->with(['category.parent', 'author', 'leadMedia'])->whereKeyNot($article->id)->latest('publish_at');
+            $base = fn () => Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->whereKeyNot($article->id)->latest('publish_at');
             $byTag = $tagIds->isEmpty() ? collect() : $base()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $tagIds))->limit(4)->get();
 
             return $byTag->concat($base()->where('category_id', $article->category_id)->whereNotIn('id', $byTag->pluck('id'))->limit(4 - $byTag->count())->get());
@@ -67,7 +67,7 @@ class ArticleController
         abort_unless((int) $request->query('rev') === $article->revision, 410);
         abort_if($article->embargo_until?->isFuture(), 403);
 
-        $article->load(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia']);
+        $article->load(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia', 'audio']);
 
         return view('article', [
             'article' => $article,

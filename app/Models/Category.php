@@ -40,6 +40,10 @@ class Category extends Model
         if ($this->isPolitics()) {
             return route('politics');
         }
+        // The Podcast section has its own hub with players and the podcast feed.
+        if ($this->slug === 'podcast' && $this->parent_id === null) {
+            return route('podcast');
+        }
 
         return $this->isPoliticsTopic() ? route('politics.topic', $this->slug) : route('section', $this->slug);
     }

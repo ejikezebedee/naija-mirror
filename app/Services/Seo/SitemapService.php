@@ -75,7 +75,11 @@ class SitemapService
         yield ['loc' => route('home')];
         foreach (Category::query()->with('parent')->orderBy('position')->get() as $category) {
             $ids = $category->isPolitics() ? $category->children()->pluck('id')->push($category->id)->all() : [$category->id];
-            $latest = Article::query()->indexable()->whereIn('category_id', $ids)->max('publish_at');
+            // The Podcast hub lists every episode, whichever section it was filed under.
+            $hub = $category->slug === 'podcast' && $category->parent_id === null;
+            $latest = Article::query()->indexable()
+                ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast')))
+                ->max('publish_at');
             if ($latest) {
                 yield ['loc' => $category->url(), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
             }

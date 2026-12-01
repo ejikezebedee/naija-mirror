@@ -26,7 +26,8 @@
             @if($u->canAccess('articles.library') || $u->canAccess('articles.create'))
                 <a href="{{ route('admin.articles') }}" @if(request()->routeIs('admin.articles', 'admin.edit', 'admin.revisions')) aria-current="page" @endif>Articles &amp; workflow</a>
             @endif
-            @can('articles.create')<a href="{{ route('admin.create') }}" @if(request()->routeIs('admin.create')) aria-current="page" @endif>Write article</a>@endcan
+            @can('articles.create')<a href="{{ route('admin.create') }}" @if(request()->routeIs('admin.create') && request('kind') !== 'podcast') aria-current="page" @endif>Write article</a>@endcan
+            @can('articles.create')<a href="{{ route('admin.create', ['kind' => 'podcast']) }}" @if(request()->routeIs('admin.create') && request('kind') === 'podcast') aria-current="page" @endif>New podcast episode</a>@endcan
             @if($u->canAccess('articles.library'))<a href="{{ route('admin.calendar') }}" @if(request()->routeIs('admin.calendar')) aria-current="page" @endif>Editorial calendar</a>@endif
             @can('media.upload')<a href="{{ route('admin.media') }}" @if(request()->routeIs('admin.media*')) aria-current="page" @endif>Media library</a>@endcan
             @can('taxonomy.manage')<a href="{{ route('admin.taxonomy') }}" @if(request()->routeIs('admin.taxonomy')) aria-current="page" @endif>Sections &amp; tags</a>@endcan

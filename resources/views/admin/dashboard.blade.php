@@ -3,7 +3,7 @@
 @section('content')
 <div class="admin-heading">
     <div><div class="kicker">Newsroom / Overview</div><h1>Publishing overview</h1><p>Workflow, review queue and items needing attention.</p></div>
-    @can('articles.create')<a class="primary" href="{{ route('admin.create') }}">+ New article</a>@endcan
+    @can('articles.create')<a class="primary" href="{{ route('admin.create') }}">+ New article</a> <a class="primary" href="{{ route('admin.create', ['kind' => 'podcast']) }}">+ New podcast episode</a>@endcan
 </div>
 <div class="metrics">
     @foreach($counts as $label => $value)

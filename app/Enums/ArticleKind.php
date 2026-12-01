@@ -15,6 +15,7 @@ enum ArticleKind: string
     case FactCheck = 'fact-check';
     case Live = 'live';
     case Sponsored = 'sponsored';
+    case Podcast = 'podcast';
 
     public function label(): string
     {
@@ -26,6 +27,7 @@ enum ArticleKind: string
             self::FactCheck => 'Fact check',
             self::Live => 'Live',
             self::Sponsored => 'Sponsored',
+            self::Podcast => 'Podcast episode',
         };
     }
 
@@ -39,6 +41,7 @@ enum ArticleKind: string
             self::FactCheck => 'Fact check: an assessment of a specific public claim against the available evidence.',
             self::Live => 'Live coverage: timestamped updates on a developing story. Details may change as events unfold.',
             self::Sponsored => 'Sponsored: paid content published for a sponsor. It is not independent journalism by The Naija Mirror and is kept separate from our editorial decisions.',
+            self::Podcast => 'Podcast: an audio episode from The Naija Mirror. The show notes summarise what is discussed; guests speak for themselves.',
         };
     }
 

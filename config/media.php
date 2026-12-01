@@ -3,6 +3,13 @@
 return [
     'max_upload_kb' => (int) env('MEDIA_MAX_UPLOAD_KB', 15360),
 
+    // Podcast audio (MP3/M4A). Default 300 MB. The newsroom form uploads large files in parts of
+    // audio_chunk_kb each, so no single request comes near the PHP/nginx body limits or the proxy's
+    // 60-second read timeout. ClamAV must accept streams this large (CLAMD_CONF_StreamMaxLength and
+    // CLAMD_CONF_MaxFileSize in deploy/docker-compose.yml), or uploads above its limit are refused.
+    'max_audio_kb' => (int) env('MEDIA_MAX_AUDIO_KB', 307200),
+    'audio_chunk_kb' => (int) env('MEDIA_AUDIO_CHUNK_KB', 4096),
+
     // Decompression-bomb guard: refuse images above this many pixels before decoding.
     'max_pixels' => (int) env('MEDIA_MAX_PIXELS', 40000000),
     'min_width' => 320,

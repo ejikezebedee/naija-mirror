@@ -7,6 +7,7 @@ use App\Enums\ArticleStatus;
 use App\Models\Article;
 use App\Models\ArticleApproval;
 use App\Models\ArticleRevision;
+use App\Models\PodcastAudio;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Content\ContentRenderer;
@@ -29,7 +30,8 @@ class ArticleWorkflow
     public const INPUT_FIELDS = [
         'category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'status', 'publish_at',
         'embargo_until', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'featured', 'indexable',
-        'comments_enabled', 'video_url', 'sponsor', 'affiliate_links',
+        'comments_enabled', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number',
+        'explicit',
     ];
 
     public function __construct(
@@ -331,6 +333,12 @@ class ArticleWorkflow
                 }
             }
 
+            // A podcast episode is its audio: it cannot go public without a stored, scanned audio file.
+            if ($candidate->kind === ArticleKind::Podcast
+                && ($candidate->audio_id === null || ! PodcastAudio::query()->whereKey($candidate->audio_id)->exists())) {
+                $errors['audio_file'] = 'A podcast episode needs its audio file before it can be published. Choose the MP3 or M4A file under “Episode audio”, then publish.';
+            }
+
             if ($to === ArticleStatus::Scheduled && $candidate->publish_at === null) {
                 $errors['publish_at'] = 'Choose a publication time for a scheduled article.';
             }
@@ -433,6 +441,7 @@ class ArticleWorkflow
         }
         // Like every content field, a disclosure flag that is not submitted is cleared (false, never NULL).
         $input['affiliate_links'] = (bool) ($input['affiliate_links'] ?? false);
+        $input['explicit'] = (bool) ($input['explicit'] ?? false);
 
         return $input;
     }

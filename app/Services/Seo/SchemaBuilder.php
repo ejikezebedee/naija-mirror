@@ -6,6 +6,7 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Media;
 use App\Models\Setting;
+use App\Support\Podcast;
 
 /**
  * schema.org structured data that mirrors what is visible on the page (Google's
@@ -59,6 +60,10 @@ class SchemaBuilder
 
     public function article(Article $article): array
     {
+        if ($article->kind === ArticleKind::Podcast && $article->audio !== null) {
+            return $this->podcastEpisode($article);
+        }
+
         $type = match ($article->kind) {
             ArticleKind::News, ArticleKind::FactCheck => 'NewsArticle',
             ArticleKind::Opinion => 'OpinionNewsArticle',
@@ -66,6 +71,8 @@ class SchemaBuilder
             ArticleKind::Explainer => 'BackgroundNewsArticle',
             ArticleKind::Live => 'LiveBlogPosting',
             ArticleKind::Sponsored => 'AdvertiserContentArticle',
+            // An episode without audio (not publishable, but possible in previews) is described as an article.
+            ArticleKind::Podcast => 'Article',
         };
 
         $published = $article->first_published_at ?? $article->publish_at;
@@ -137,6 +144,59 @@ class SchemaBuilder
         }
 
         return ['@context' => 'https://schema.org', '@graph' => $graph];
+    }
+
+    /**
+     * A podcast episode page: PodcastEpisode with the audio as associatedMedia (AudioObject), part of the
+     * PodcastSeries whose feed is /podcast/feed.xml. Only what the page shows: title, summary, date, duration,
+     * episode and season numbers, cover.
+     */
+    public function podcastEpisode(Article $article): array
+    {
+        $audio = $article->audio;
+        $published = $article->first_published_at ?? $article->publish_at;
+        $modified = $article->content_updated_at && $article->content_updated_at->gt($published) ? $article->content_updated_at : $published;
+
+        $node = array_filter([
+            '@type' => 'PodcastEpisode',
+            '@id' => $article->url().'#episode',
+            'url' => $article->url(),
+            'mainEntityOfPage' => $article->url(),
+            'name' => mb_substr($article->title, 0, 110),
+            'headline' => mb_substr($article->title, 0, 110),
+            'description' => $article->seo_description ?: $article->excerpt,
+            'datePublished' => $published->toAtomString(),
+            'dateModified' => $modified->toAtomString(),
+            'inLanguage' => config('site.language'),
+            'episodeNumber' => $article->episode_number,
+            'timeRequired' => $audio->isoDuration(),
+            'author' => [[
+                '@type' => 'Person',
+                'name' => $article->author->name,
+                'url' => $article->author->publicUrl(),
+            ]],
+            'publisher' => ['@id' => url('/').'#publisher'],
+            'isAccessibleForFree' => true,
+            'image' => $this->images($article) ?: null,
+            'keywords' => $article->tags->isNotEmpty() ? $article->tags->pluck('name')->implode(', ') : null,
+            'partOfSeason' => $article->season_number ? ['@type' => 'PodcastSeason', 'seasonNumber' => $article->season_number] : null,
+            'partOfSeries' => [
+                '@type' => 'PodcastSeries',
+                '@id' => route('podcast').'#series',
+                'name' => Podcast::title(),
+                'url' => route('podcast'),
+                'webFeed' => route('podcast.feed'),
+            ],
+            'associatedMedia' => array_filter([
+                '@type' => 'AudioObject',
+                'contentUrl' => $audio->url(),
+                'encodingFormat' => $audio->mime,
+                'duration' => $audio->isoDuration(),
+                'contentSize' => $audio->size.' B',
+            ]),
+        ], fn ($value) => $value !== null);
+
+        return ['@context' => 'https://schema.org', '@graph' => [$node, $this->breadcrumbs($article), $this->organization()]];
     }
 
     public function breadcrumbs(Article $article): array

@@ -71,6 +71,23 @@ Mistakes worth remembering: three false "Server problem" emails while building t
 - Releases restart the service (~30–40 s offline); zero-downtime releases before traffic grows.
 - Coolify 2FA; hPanel firewall as a second layer; pin GitHub Actions in `ci.yml`.
 
+## 5a. Podcast (branch `feature/podcast`, 2026-12-01)
+
+**How the owner publishes an episode (one page):**
+1. Newsroom → **New podcast episode** (sidebar, or "+ New podcast episode" on the overview and article list). The type "Podcast episode" and the section "Podcast" are already chosen.
+2. Fill in **Episode title**, **Short summary** and **Show notes** (what the episode is about, guests, links).
+3. Under **Episode audio**, choose the finished MP3 or M4A file (up to 300 MB). Optional: episode number, season, "Explicit".
+4. Optional: a cover image (upload, or choose one from the library) — same as for articles.
+5. Press **Publish now**. A progress bar shows the upload ("Uploading the audio… 45%"); keep the page open until "Published" appears. "Save draft" keeps it private.
+
+If something goes wrong the page says what to do in plain words (wrong file type, too large, virus scanner busy, no audio yet). A stored audio file or cover stays selected after an error, so it does not have to be uploaded again. The same file uploaded twice is stored once.
+
+**Where it appears:** `/podcast` (hub with players, newest first; "Podcast" in the site navigation), each episode's own page (player, download link, show notes), a "Latest podcast" strip on the front page, the sitemap, and the podcast feed **`/podcast/feed.xml`** (Apple Podcasts / Spotify). Show title, description, artwork (square, ≥ 1600 px) and contact email: Publisher settings → Podcast (defaults: "The Naija Mirror Podcast", `public/brand/podcast-artwork.jpg`, the editorial email).
+
+**Submitting the feed (owner's decision, external accounts):** Apple: podcastsconnect.apple.com → "+" → New Show → "Add a show with an RSS feed" → `https://thenaijamirror.com/podcast/feed.xml`. Spotify: creators.spotify.com → "Add your podcast" → "Somewhere else" → same URL (Spotify emails a code to the podcast contact email). Both need at least one published episode first. Indexing must be on (it is in production); staging's feed is empty on purpose.
+
+**Technical notes:** episodes are articles (`kind = podcast`) with `audio_id` → `podcast_audios` (public disk `podcast/<uuid>/<name>.mp3`, served by nginx with Range support). Large files are sent by the form in 4 MB parts (`POST /admin/podcast-audio`, `PodcastAudioController`), so no PHP/nginx limit was raised and the proxy's 60-second request limit does not apply; the last part runs `AudioIngestor` (finfo MIME sniffing, getID3 format/duration check, sha256 duplicate reuse limited to copies the uploader may attach, ClamAV). ClamAV must accept 300 MB streams: `CLAMD_CONF_StreamMaxLength`/`CLAMD_CONF_MaxFileSize` in `deploy/docker-compose.yml` (must be added in Coolify too). Audio files are never deleted automatically: an archived episode's file stays (another episode may use it). Unfinished part uploads are removed when the same person starts a new upload a day later. Rolling the image back to a version without podcasts while episodes exist breaks pages listing them (unknown content type): change them first with `UPDATE articles SET kind='news' WHERE kind='podcast'` or roll forward.
+
 ## 6. Working rules for this project
 
 - The owner merges, or tells Claude in plain words to merge ("Yes, you merge it"); the app's safety check blocks merges otherwise.

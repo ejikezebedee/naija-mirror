@@ -38,6 +38,14 @@
                 </label>
                 <p class="muted">Available: {{ \App\Models\Category::query()->whereNull('parent_id')->orderBy('position')->pluck('slug')->implode(', ') }}</p>
             </fieldset>
+            <fieldset class="panel" id="podcast">
+                <legend>Podcast</legend>
+                <label>Podcast title<input name="podcast__title" maxlength="150" value="{{ $v('podcast.title') }}" placeholder="{{ \App\Support\Podcast::DEFAULT_TITLE }}"></label>
+                <label>Podcast description (shown in podcast apps)<textarea name="podcast__description" rows="4" maxlength="3500" placeholder="{{ \App\Support\Podcast::DEFAULT_DESCRIPTION }}">{{ $v('podcast.description') }}</textarea></label>
+                <label>Podcast artwork (approved, square, at least 1600 × 1600 px)<select name="podcast__artwork_media_id"><option value="">The Naija Mirror podcast artwork (built in)</option>@foreach($artworks as $m)<option value="{{ $m->id }}" @selected((string) $v('podcast.artwork_media_id') === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}</option>@endforeach</select></label>
+                <label>Podcast contact email (podcast directories send ownership checks here; empty = the editorial email)<input type="email" name="podcast__owner_email" maxlength="255" value="{{ $v('podcast.owner_email') }}"></label>
+                <p class="muted">Feed address for Apple Podcasts, Spotify and other apps: <code>{{ route('podcast.feed') }}</code></p>
+            </fieldset>
             <fieldset class="panel">
                 <legend>Advertising</legend>
                 <label>ads.txt (served at /ads.txt; paste the lines your advertising partner gives you)
