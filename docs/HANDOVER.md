@@ -1,16 +1,16 @@
 # Handover — start here
 
-Last updated: **2026-11-30, 20:45 UTC**. Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-01, 10:30 UTC**. Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-5087ba334621`** (released 2026-11-30 20:35 UTC). Rollback: `sha-567ab9db4f3c`, before that `sha-127a560e5f89` |
+| Live site | https://thenaijamirror.com, image **`sha-c11a6cf2194c`** (released 2026-12-01 10:20 UTC: reader analytics + short `/news/` addresses, PRs #15 + #16). Rollback: `sha-b79ea26d7a91` (podcast), before that `sha-d339c66adb94` — read 5b before rolling back |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`), same image |
-| Code | `main` = `5087ba3` (PR #9). PRs #7, #8, #9 merged and released. Nothing waiting to deploy |
-| Content | No articles published yet (front page shows the "getting ready to publish" panel, which is correct). One test enquiry `NM-KJFSBDAT` in Reader enquiries (can be closed) |
+| Code | `main` = `c11a6cf` (PR #16). Everything up to PR #16 merged and released. Nothing waiting to deploy |
+| Content | Two stories published by the owner (now at `/news/apcs-campaign-strategies-may-be-unintentionally` and `/news/2027-elections-nigerian-opposition-parties-agree-hold-joint`; old `/article/...` links forward). No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
 | Monitoring | Health watch every 5 min emails `newsroom@`; nightly local backups; restore drill passed |
@@ -87,6 +87,15 @@ If something goes wrong the page says what to do in plain words (wrong file type
 **Submitting the feed (owner's decision, external accounts):** Apple: podcastsconnect.apple.com → "+" → New Show → "Add a show with an RSS feed" → `https://thenaijamirror.com/podcast/feed.xml`. Spotify: creators.spotify.com → "Add your podcast" → "Somewhere else" → same URL (Spotify emails a code to the podcast contact email). Both need at least one published episode first. Indexing must be on (it is in production); staging's feed is empty on purpose.
 
 **Technical notes:** episodes are articles (`kind = podcast`) with `audio_id` → `podcast_audios` (public disk `podcast/<uuid>/<name>.mp3`, served by nginx with Range support). Large files are sent by the form in 4 MB parts (`POST /admin/podcast-audio`, `PodcastAudioController`), so no PHP/nginx limit was raised and the proxy's 60-second request limit does not apply; the last part runs `AudioIngestor` (finfo MIME sniffing, getID3 format/duration check, sha256 duplicate reuse limited to copies the uploader may attach, ClamAV). ClamAV must accept 300 MB streams: `CLAMD_CONF_StreamMaxLength`/`CLAMD_CONF_MaxFileSize` in `deploy/docker-compose.yml` (must be added in Coolify too). Audio files are never deleted automatically: an archived episode's file stays (another episode may use it). Unfinished part uploads are removed when the same person starts a new upload a day later. Rolling the image back to a version without podcasts while episodes exist breaks pages listing them (unknown content type): change them first with `UPDATE articles SET kind='news' WHERE kind='podcast'` or roll forward.
+
+## 5b. Reader analytics and short addresses (released 2026-12-01, `sha-c11a6cf2194c`)
+
+- **Where to look**: Newsroom → Audience analytics, section 1 "Readers" (live readers, visitors, views, read-to-the-end, stories/topics doing best, sources, countries, devices, clicks, shares, per-story view, CSV).
+- **How it counts**: `public/assets/site.js` (signed-out readers only) → `POST /hit` → `App\Services\Analytics\Tracker`. Daily totals only; no IP or user agent stored; daily salt in Redis cache only (`analytics:salt:<day>`, 2 days); `analytics:prune` every 10 minutes. Country file `storage/app/geoip/dbip-country-lite.mmdb` (DB-IP, CC BY 4.0) installed on staging and production 2026-12-01; `analytics:geoip-update` refreshes it on the 3rd of each month (and nightly if missing). Verified live: a real browser visit was stored with source, device and country.
+- **Staging caught a bug** that tests missed: with cached routes and trusted hosts, every count failed silently (`SuspiciousOperationException`, not logged). Fixed in PR #16 with a test that compiles routes like production.
+- **Addresses**: stories are at `/news/<slug>`; earlier slugs in `article_slug_history`; `/article/<old>` and `/news/<old>` → 301 (published stories only, query string kept). Editors can type a "Web address" on the article form.
+- **Rollback caution**: images before `sha-0ae781aec153` know only `/article/<slug>`. Rolling back would break every `/news/` link (shared links, sitemap, Google). Roll forward instead; if a rollback is unavoidable, first run `php artisan migrate:rollback --step=1` on the current image (restores the original slugs) and accept that `/news/` links 404 until the next release.
+- **Next**: the owner asked (2026-12-01) to turn the site into an enterprise news platform following `Master.pdf`. Plan and owner decisions: `docs/ENTERPRISE-ROADMAP.md`. Stage 1 = newsroom roles/desks/assignments, homepage builder, breaking news, Government Accountability Centre, executive dashboard.
 
 ## 6. Working rules for this project
 

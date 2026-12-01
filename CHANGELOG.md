@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased — 2026-12-01 (branch `fix/analytics-trusted-host`)
+## Released 2026-12-01 10:20 UTC — `sha-c11a6cf2194c` (PRs #15 + #16)
+
+- Released to staging (where the counting bug below was found) and then production after a backup; migration ran in 0.2 s; two live stories got short addresses and their old links answer 301. Country file installed on both. Live check: a real browser visit was stored (source, device, browser, country). Rollback: `sha-b79ea26d7a91` (see HANDOVER 5b first).
+
+### Fix (PR #16, branch `fix/analytics-trusted-host`)
 
 - **Fix: reader counts were silently dropped in production setups.** Found on staging before the production release of `sha-0ae781aec153`: `Tracker::resolve()` matched routes with a request for `localhost`; with cached routes (production) the matcher reads the host, and TrustHosts only allows the site's own host, so every beacon raised `SuspiciousOperationException` (not logged by Laravel) and nothing was stored. The check now uses `APP_URL`'s host. Regression test uses compiled routes and trusted hosts like production (fails without the fix).
 
-## Unreleased — 2026-12-01 (branch `feature/analytics-short-urls`)
+### Reader analytics and short addresses (PR #15, branch `feature/analytics-short-urls`)
 
 - **Short article addresses.** Stories now live at `/news/<short-slug>`: the first meaningful words of the headline, at most 60 characters (small words such as "the", "of" and "to" left out), `-2`, `-3` … on a clash. Editors may type their own on the article form ("Web address"); a published story's address can only be changed by someone with `articles.publish`. Every earlier slug is kept in `article_slug_history`, so `/article/<old>` and `/news/<old>` answer **301** to the current address, and an old slug can never be given to a different story. Changes go through `ArticleWorkflow` and are audited (`article.slug_changed`). The migration shortens existing slugs (history kept; `down()` restores the original). Comment form posts to `/news/<slug>/comments` (the old path still accepted). SEO audit understands both paths and forwarded links.
 - **Reader analytics (first-party, no cookies).** A small script in `assets/site.js` (signed-out readers only) sends page views, referrer/`utm_source`, clicks by page area (`data-area`), outbound hosts, share buttons, podcast plays, newsletter submissions and "read to the end" (end of story text on screen after ≥ 15 s) to `POST /hit` (no session/cookies/CSRF; same-origin check; 120/min per IP; always 204). `App\Services\Analytics\Tracker` keeps **daily totals only**: site, pages, sources, devices, browsers, systems, countries, events. Visitors are counted once a day with an HMAC of IP + browser using a random salt of the day; salts and marks are deleted after two days (`analytics:prune`, every 10 minutes), IPs and user agents are never stored. Declared bots are counted separately and excluded.
