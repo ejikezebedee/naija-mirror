@@ -119,6 +119,23 @@ class ReaderAnalyticsTest extends TestCase
         $this->assertSame(1, (int) $this->site()->completions);
     }
 
+    public function test_counting_works_when_only_the_site_host_is_trusted(): void
+    {
+        // Production uses cached (compiled) routes, whose matcher reads the host, and trusts only its own host name
+        // (TrustHosts). Together they made every count fail silently on staging on 2026-12-01.
+        $router = app('router');
+        $router->setCompiledRoutes($router->getRoutes()->compile());
+        config(['app.url' => 'https://news.example.test']);
+        \Symfony\Component\HttpFoundation\Request::setTrustedHosts(['^news\.example\.test$']);
+        try {
+            $this->published($this->staff(Role::Owner), null, ['slug' => 'budget-passes']);
+            $this->assertSame(['/news/budget-passes', DB::table('articles')->value('id')], app(Tracker::class)->resolve('/news/budget-passes'));
+            $this->assertSame(['/', null], app(Tracker::class)->resolve('/'));
+        } finally {
+            \Symfony\Component\HttpFoundation\Request::setTrustedHosts([]);
+        }
+    }
+
     public function test_tracking_script_is_offered_to_readers_but_not_to_signed_in_staff(): void
     {
         $this->get('/')->assertOk()->assertSee('name="nm-analytics"', false);

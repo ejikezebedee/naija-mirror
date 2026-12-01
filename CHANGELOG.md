@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `fix/analytics-trusted-host`)
+
+- **Fix: reader counts were silently dropped in production setups.** Found on staging before the production release of `sha-0ae781aec153`: `Tracker::resolve()` matched routes with a request for `localhost`; with cached routes (production) the matcher reads the host, and TrustHosts only allows the site's own host, so every beacon raised `SuspiciousOperationException` (not logged by Laravel) and nothing was stored. The check now uses `APP_URL`'s host. Regression test uses compiled routes and trusted hosts like production (fails without the fix).
+
 ## Unreleased — 2026-12-01 (branch `feature/analytics-short-urls`)
 
 - **Short article addresses.** Stories now live at `/news/<short-slug>`: the first meaningful words of the headline, at most 60 characters (small words such as "the", "of" and "to" left out), `-2`, `-3` … on a clash. Editors may type their own on the article form ("Web address"); a published story's address can only be changed by someone with `articles.publish`. Every earlier slug is kept in `article_slug_history`, so `/article/<old>` and `/news/<old>` answer **301** to the current address, and an old slug can never be given to a different story. Changes go through `ArticleWorkflow` and are audited (`article.slug_changed`). The migration shortens existing slugs (history kept; `down()` restores the original). Comment form posts to `/news/<slug>/comments` (the old path still accepted). SEO audit understands both paths and forwarded links.
