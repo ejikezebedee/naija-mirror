@@ -55,7 +55,7 @@
                 <input id="contact-subject" name="subject" required minlength="3" maxlength="160" value="{{ old('subject') }}" @error('subject', 'contact') aria-invalid="true" @enderror>
             </label>
             <label for="contact-article">Article address <span class="muted">(optional, for corrections and replies)</span>
-                <input id="contact-article" type="url" name="article_url" maxlength="500" inputmode="url" placeholder="https://thenaijamirror.com/article/…" value="{{ old('article_url') }}" @error('article_url', 'contact') aria-invalid="true" @enderror>
+                <input id="contact-article" type="url" name="article_url" maxlength="500" inputmode="url" placeholder="https://thenaijamirror.com/news/…" value="{{ old('article_url') }}" @error('article_url', 'contact') aria-invalid="true" @enderror>
             </label>
             <label for="contact-message">Message
                 <textarea id="contact-message" name="message" rows="8" required minlength="10" maxlength="5000" @error('message', 'contact') aria-invalid="true" @enderror>{{ old('message') }}</textarea>

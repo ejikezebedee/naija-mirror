@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\Article;
 use App\Models\Integration;
+use App\Services\Analytics\GeoIp;
+use App\Services\Analytics\Report;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +24,8 @@ class AnalyticsController
     {
         Gate::authorize('analytics.view');
         [$from, $to] = $this->range($request);
+        $articleId = $request->validate(['article' => ['nullable', 'integer', 'exists:articles,id']])['article'] ?? null;
+        $report = new Report($from, $to, $articleId ? (int) $articleId : null);
 
         $internalDaily = DB::table('article_views')
             ->selectRaw('day, SUM(views) AS requests, SUM(bot_views) AS automated')
@@ -48,6 +53,9 @@ class AnalyticsController
 
         return view('admin.analytics', [
             'from' => $from, 'to' => $to,
+            'report' => $report, 'story' => $articleId ? Article::query()->find($articleId) : null,
+            'live' => Report::live(),
+            'geoIpReady' => is_file(GeoIp::path()),
             'internalDaily' => $internalDaily, 'internalTop' => $internalTop,
             'scTotals' => $scTotals, 'scTop' => $scTop, 'searchConsole' => Integration::for('search_console'),
             'gaTotals' => $gaTotals, 'gaTop' => $gaTop, 'ga4' => Integration::for('ga4'),
@@ -59,12 +67,20 @@ class AnalyticsController
     {
         Gate::authorize('analytics.view');
         [$from, $to] = $this->range($request);
-        $source = $request->validate(['source' => ['required', 'in:internal,search_console,ga4']])['source'];
+        $source = $request->validate(['source' => ['required', 'in:readers,internal,search_console,ga4']])['source'];
 
         return response()->streamDownload(function () use ($source, $from, $to) {
             $out = fopen('php://output', 'w');
             $range = [$from->toDateString(), $to->toDateString()];
-            if ($source === 'internal') {
+            if ($source === 'readers') {
+                fputcsv($out, ['date_utc', 'path', 'article_id', 'title', 'views', 'daily_visitors', 'read_to_end']);
+                $rows = DB::table('analytics_pages_daily')->leftJoin('articles', 'articles.id', '=', 'analytics_pages_daily.article_id')
+                    ->whereBetween('day', $range)->orderBy('day')->orderByDesc('views')
+                    ->select('day', 'path', 'article_id', 'articles.title', 'views', 'visitors', 'completions')->cursor();
+                foreach ($rows as $r) {
+                    fputcsv($out, [$r->day, self::csvSafe($r->path), $r->article_id, self::csvSafe($r->title), $r->views, $r->visitors, $r->completions]);
+                }
+            } elseif ($source === 'internal') {
                 fputcsv($out, ['date_utc', 'article_id', 'title', 'requests_all', 'requests_automated_heuristic']);
                 $rows = DB::table('article_views')->join('articles', 'articles.id', '=', 'article_views.article_id')
                     ->whereBetween('day', $range)->orderBy('day')->select('day', 'article_id', 'articles.title', 'views', 'bot_views')->cursor();

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>@yield('title', config('app.name'))</title>
 <meta name="description" content="@yield('description', config('site.description'))">
+@guest<meta name="nm-analytics" content="{{ route('analytics.hit', absolute: false) }}">
+@endguest
 <meta name="robots" content="@yield('robots', config('site.indexable') ? 'index,follow,max-image-preview:large' : 'noindex,nofollow')">
 <link rel="canonical" href="@yield('canonical', url()->current())">
 <meta property="og:site_name" content="{{ config('app.name') }}">

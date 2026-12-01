@@ -26,7 +26,7 @@
         @csrf
         <h2>Add or update</h2>
         <label>From path<input name="source_path" required maxlength="500" placeholder="/old-path"></label>
-        <label>To (path or full https:// URL)<input name="target" maxlength="2048" placeholder="/article/new-slug"></label>
+        <label>To (path or full https:// URL)<input name="target" maxlength="2048" placeholder="/news/new-address"></label>
         <label>Type<select name="status_code"><option value="301">301 Moved permanently</option><option value="302">302 Temporary</option><option value="410">410 Gone (removed on purpose)</option></select></label>
         <button class="primary">Save</button>
     </form>

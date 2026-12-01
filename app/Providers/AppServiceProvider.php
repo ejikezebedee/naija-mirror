@@ -20,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ContentCache::class);
+        $this->app->singleton(\App\Services\Analytics\GeoIp::class);
         $this->app->bind(\App\Services\Media\MalwareScanner::class, \App\Services\Media\ClamAvScanner::class);
     }
 
@@ -57,6 +58,15 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(3)->by('contact:'.$request->ip()),
             Limit::perHour(10)->by('contact-hour:'.$request->ip()),
         ]);
+        // Reader analytics beacon: a busy reader sends a handful per page; anything faster is not a person.
+        // Generous because many mobile readers share one carrier address; IPv6 is limited per /64 (one home or phone).
+        RateLimiter::for('analytics', function (Request $request) {
+            $ip = (string) $request->ip();
+            $packed = str_contains($ip, ':') ? inet_pton($ip) : false;
+            $key = $packed !== false ? bin2hex(substr($packed, 0, 8)) : $ip;
+
+            return Limit::perMinute(300)->by('hit:'.$key)->response(fn () => response()->noContent());
+        });
         RateLimiter::for('search', fn (Request $request) => Limit::perMinute(30)->by('search:'.$request->ip()));
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by('login:'.$request->ip()));
     }

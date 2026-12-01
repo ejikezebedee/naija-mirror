@@ -10,6 +10,7 @@ use App\Services\Analytics\BotDetector;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
 use App\Services\Seo\SchemaBuilder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -23,13 +24,17 @@ class ArticleController
         private readonly ContentCache $cache,
     ) {}
 
-    public function show(Request $request, string $slug, BotDetector $bots): View
+    public function show(Request $request, string $slug, BotDetector $bots): View|RedirectResponse
     {
         $article = Article::query()->visible()->where('slug', $slug)
             ->with(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia', 'audio'])
             ->first();
 
         if ($article === null) {
+            // An earlier address of a story forwards to its current one.
+            if ($moved = self::movedTo($slug)) {
+                return redirect()->to(self::withQuery($moved, $request), 301);
+            }
             // Archived articles are gone on purpose (410) rather than missing (404).
             $archived = Article::query()->where('slug', $slug)->where('status', ArticleStatus::Archived->value)->exists();
             abort($archived ? 410 : 404);
@@ -59,6 +64,33 @@ class ArticleController
             'comments' => $commentsOpen ? $article->comments()->where('status', 'approved')->latest()->limit(100)->get() : collect(),
             'placement' => $this->cache->remember('placement:article-inline', fn () => ['p' => AdPlacement::query()->with('media')->where('key', 'article-inline')->where('enabled', true)->first()], 300, 3600)['p'],
         ]);
+    }
+
+    /** Old /article/<slug> addresses: forward permanently to the story's current /news/ address. */
+    public function legacy(Request $request, string $slug): RedirectResponse
+    {
+        $current = Article::query()->visible()->where('slug', $slug)->exists() ? route('article', $slug) : self::movedTo($slug);
+        abort_if($current === null, 404);
+
+        return redirect()->to(self::withQuery($current, $request), 301);
+    }
+
+    /** Keep ?utm_source=... and similar on forwarded links, so shared old links are still attributed. */
+    private static function withQuery(string $url, Request $request): string
+    {
+        $query = $request->getQueryString();
+
+        return $query ? $url.'?'.$query : $url;
+    }
+
+    /** Current address of the published article that once used this slug, if any. */
+    private static function movedTo(string $slug): ?string
+    {
+        $articleId = DB::table('article_slug_history')->where('slug', $slug)->value('article_id');
+        // Only published stories forward: an old address never reveals where an unpublished one now lives.
+        $current = $articleId ? Article::query()->visible()->whereKey($articleId)->value('slug') : null;
+
+        return $current ? route('article', $current) : null;
     }
 
     /** Signed, expiring preview link for one specific revision. */

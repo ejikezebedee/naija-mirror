@@ -106,7 +106,7 @@
         @endif
         <h2 class="show-notes-title">Show notes</h2>
     @endif
-    <div class="article-body">{!! $bodyHtml !!}</div>
+    <div class="article-body" data-article-body>{!! $bodyHtml !!}</div>
     @include('partials.share')
 
     @if($article->kind->value === 'live')
@@ -186,6 +186,6 @@
 
 @if($related->count())
     <div class="section-heading"><h2>Related reporting</h2></div>
-    <div class="story-grid four">@foreach($related as $item)@include('partials.card')@endforeach</div>
+    <div class="story-grid four" data-area="Related reporting">@foreach($related as $item)@include('partials.card')@endforeach</div>
 @endif
 @endsection

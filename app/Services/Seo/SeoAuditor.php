@@ -74,7 +74,7 @@ class SeoAuditor
             }
             foreach ($this->outgoingSlugs($article) as $slug) {
                 if (! isset($visibleSlugs[$slug]) && ! Article::query()->visible()->where('slug', $slug)->exists()) {
-                    $issues[] = ['error', 'Links to an article that is not public: /article/'.$slug];
+                    $issues[] = ['error', 'Links to an article that is not public: /news/'.$slug];
                 }
             }
             if ($article->body_format === 'markdown') {
@@ -148,8 +148,13 @@ class SeoAuditor
     private function outgoingSlugs(Article $article): array
     {
         $host = preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '#');
-        preg_match_all('#\]\((?:https?://'.$host.')?/article/([a-z0-9-]+)#i', (string) $article->body, $m);
+        preg_match_all('#\]\((?:https?://'.$host.')?/(?:news|article)/([a-z0-9-]+)#i', (string) $article->body, $m);
+        $slugs = array_values(array_unique($m[1]));
+        // A link to an earlier address forwards to the story's current one: check that story instead.
+        $moved = $slugs === [] ? collect() : \Illuminate\Support\Facades\DB::table('article_slug_history')
+            ->join('articles', 'articles.id', '=', 'article_slug_history.article_id')
+            ->whereIn('article_slug_history.slug', $slugs)->pluck('articles.slug', 'article_slug_history.slug');
 
-        return array_values(array_unique($m[1]));
+        return array_values(array_unique(array_map(fn ($slug) => $moved[$slug] ?? $slug, $slugs)));
     }
 }

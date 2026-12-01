@@ -6,6 +6,7 @@ use App\Http\Controllers\Public\ArticleController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
 use App\Http\Controllers\Public\FeedController;
+use App\Http\Controllers\Public\HitController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\PodcastController;
 use App\Http\Controllers\Public\SectionController;
@@ -24,7 +25,19 @@ Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podca
 Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');
 Route::get('/search', [SectionController::class, 'search'])->middleware('throttle:search')->name('search');
-Route::get('/article/{slug}', [ArticleController::class, 'show'])->name('article');
+Route::get('/news/{slug}', [ArticleController::class, 'show'])->name('article');
+// Addresses used before 2026-12-05: forwarded permanently to the story's current /news/ address.
+Route::get('/article/{slug}', [ArticleController::class, 'legacy'])->name('article.legacy');
+// Reader analytics beacon (see App\Services\Analytics\Tracker). No session, cookies or CSRF token:
+// it is sent by this site's own pages, checked by origin, and stores no personal data.
+Route::post('/hit', HitController::class)->middleware('throttle:analytics')->name('analytics.hit')->withoutMiddleware([
+    \Illuminate\Cookie\Middleware\EncryptCookies::class,
+    \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+    \Illuminate\Session\Middleware\StartSession::class,
+    \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+    \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+    \App\Http\Middleware\EnsureSessionIsCurrent::class,
+]);
 Route::get('/preview/{article}', [ArticleController::class, 'sharedPreview'])->middleware('signed')->name('preview.shared');
 
 Route::get('/about', [PageController::class, 'about'])->name('about');
@@ -48,7 +61,8 @@ Route::get('/feed.xml', [FeedController::class, 'feed'])->name('feed');
 
 Route::middleware('throttle:public-forms')->group(function () {
     Route::post('/newsletter', [AudienceController::class, 'subscribe'])->name('newsletter.subscribe');
-    Route::post('/article/{slug}/comments', [AudienceController::class, 'comment'])->name('comments.store');
+    Route::post('/news/{slug}/comments', [AudienceController::class, 'comment'])->name('comments.store');
+    Route::post('/article/{slug}/comments', [AudienceController::class, 'comment']);
 });
 Route::get('/newsletter/confirm/{token}', [AudienceController::class, 'confirm'])->where('token', '[A-Za-z0-9]{40,80}')->name('newsletter.confirm');
 Route::get('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribeForm'])->middleware('signed')->name('newsletter.unsubscribe');

@@ -8,6 +8,7 @@
 /storage/logs/*.log
 /storage/app/private/*
 /storage/app/public/*
+/storage/app/geoip/
 !/storage/app/**/.gitkeep
 /public/storage
 /.phpunit.cache/

@@ -1,0 +1,6 @@
+{{-- Fixed, factual description of first-party visitor statistics (App\Services\Analytics\Tracker). --}}
+<section class="source-box page-links" aria-labelledby="visitor-stats-title">
+    <h2 id="visitor-stats-title" class="serif">Visitor statistics (no cookies)</h2>
+    <p>To learn which reporting is read, this website counts page views itself. When a page opens, your browser tells our own server which page it was, the site you came from (for example a search engine), and clicks on links and share buttons. Nothing is sent to anyone else and no cookie or other data is stored on your device.</p>
+    <p>We do not store your IP address or browser details. To count each visitor once a day, our server makes a scrambled code from them with a secret that changes every day. The secret is kept only in temporary memory (never in our database or backups) and expires after two days, and the codes are deleted after two days, so visits on different days cannot be linked and afterwards no code can be traced back to your address. Your country is looked up on our own server (using the free DB-IP database) and only the country total is kept. What we keep are daily totals, such as "120 visitors from Nigeria read this story".</p>
+</section>

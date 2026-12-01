@@ -90,7 +90,8 @@ class AudienceController
 
     public function comment(Request $request, string $slug): RedirectResponse
     {
-        $article = Article::query()->visible()->where('slug', $slug)->firstOrFail();
+        $article = Article::query()->visible()->where('slug', $slug)->first()
+            ?? Article::query()->visible()->whereKey(\App\Support\ArticleSlug::articleIdForOldSlug($slug))->firstOrFail();
         abort_unless($article->comments_enabled && Setting::get('features.comments', false), 404);
 
         if (filled($request->input('website'))) {
