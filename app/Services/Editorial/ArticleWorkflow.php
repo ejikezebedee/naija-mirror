@@ -110,6 +110,13 @@ class ArticleWorkflow
             $changes[$field] = $candidate->getAttributes()[$field] ?? $value;
         }
         $changes = array_merge($changes, $this->scheduleFields($article, $candidate, $candidate->status));
+        // Someone who edits other people's stories only on their desks may not move such a story to a section
+        // outside those desks (it would land on another desk without its editors deciding).
+        if ((int) $candidate->category_id !== (int) $article->category_id && (int) $article->user_id !== (int) $actor->id
+            && ! $actor->canAccess('articles.edit-any')
+            && ! $actor->canAccessFor('articles.edit-any', $candidate->category_id ? (int) $candidate->category_id : null)) {
+            throw ValidationException::withMessages(['category_id' => 'You can move a colleague\'s story only between the sections of your desks.']);
+        }
         $newSlug = filled($input['slug'] ?? null) ? $this->slugFor($input['slug'], $candidate->title, $article) : $article->slug;
         if ($newSlug !== $article->slug) {
             if ($article->status->isPublicState() && ! $actor->canAccessFor('articles.publish', $article->category_id ? (int) $article->category_id : null)) {

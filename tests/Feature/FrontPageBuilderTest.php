@@ -93,6 +93,19 @@ class FrontPageBuilderTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('event', 'breaking.ended')->exists());
     }
 
+    public function test_an_alert_disappears_when_it_expires_even_if_the_bar_is_cached(): void
+    {
+        $editor = $this->staff(Role::Editor);
+        $this->signIn($editor)->post('/admin/breaking', ['headline' => 'Short-lived alert', 'level' => 'alert', 'hours' => 1])->assertSessionHasNoErrors();
+        $this->get('/')->assertSee('Short-lived alert');
+
+        $this->travel(61)->minutes();
+        $this->get('/')->assertOk()->assertDontSee('Short-lived alert');
+        // Even a list cached before expiry is filtered at render time.
+        $cached = [['headline' => 'Cached alert', 'level' => 'alert', 'label' => 'Alert', 'url' => null, 'expires' => now()->subSecond()->getTimestamp()]];
+        $this->assertSame([], \App\Models\BreakingAlert::stillShowing($cached));
+    }
+
     public function test_expired_alerts_are_not_shown_and_draft_links_are_refused(): void
     {
         $editor = $this->staff(Role::Editor);
