@@ -249,7 +249,8 @@ class AdController
             throw ValidationException::withMessages(['campaign_id' => 'That campaign belongs to a different advertiser.']);
         }
 
-        $invoice = DB::transaction(fn () => AdInvoice::create([
+        // The year's first invoice has no row to lock, so two at once could pick the same number: retry once.
+        $create = fn () => DB::transaction(fn () => AdInvoice::create([
             'number' => AdInvoice::nextNumber(),
             'advertiser_id' => $data['advertiser_id'],
             'campaign_id' => $data['campaign_id'] ?? null,
@@ -261,6 +262,11 @@ class AdController
             'due_on' => $data['due_on'] ?? null,
             'created_by' => $request->user()->id,
         ]));
+        try {
+            $invoice = $create();
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            $invoice = $create();
+        }
         $this->audit->record('ads.invoice_created', $invoice, ['number' => $invoice->number], $request->user());
 
         return redirect()->route('admin.ads.invoice', $invoice)->with('message', 'Invoice '.$invoice->number.' created as a draft.');

@@ -165,6 +165,13 @@ Artisan::command('complaints:prune', function () {
     return 0;
 })->purpose('Remove complainants\' contact details two years after closure');
 
+Artisan::command('newsletter:recover', function () {
+    $result = \App\Jobs\SendNewsletterDelivery::recover();
+    $this->info("Stuck deliveries marked failed: {$result['stuck']}; queued deliveries re-dispatched: {$result['requeued']}.");
+
+    return 0;
+})->purpose('Recover newsletter sends interrupted by a crashed worker');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
@@ -172,6 +179,7 @@ Schedule::command('enquiries:prune')->dailyAt('03:15');
 Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('analytics:sync')->dailyAt('06:15');
 Schedule::command('analytics:prune')->everyTenMinutes();
+Schedule::command('newsletter:recover')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('accountability:prune-reports')->dailyAt('03:25');
 Schedule::command('complaints:prune')->dailyAt('03:30');
 // DB-IP publishes a new free country database each month; also fetch it at once if it is missing.

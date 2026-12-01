@@ -57,6 +57,7 @@ class NewsletterCampaignTest extends TestCase
     public function test_sending_reaches_each_confirmed_subscriber_exactly_once(): void
     {
         Mail::fake();
+        config(['newsroom.independent_approval' => false]);
         $campaign = $this->draft();
         $this->subscriber('one@example.org');
         $this->subscriber('two@example.org');
@@ -79,6 +80,40 @@ class NewsletterCampaignTest extends TestCase
         $fresh->forceFill(['status' => 'sending'])->save();
         SendNewsletterCampaign::dispatchSync($campaign->id);
         Mail::assertSent(NewsletterIssue::class, 2);
+    }
+
+    public function test_with_independent_approval_another_editor_sends_and_text_part_is_plain(): void
+    {
+        Mail::fake();
+        config(['newsroom.independent_approval' => true]);
+        $campaign = $this->draft(['intro' => "Tinubu's budget & the week"]);
+        $writer = \App\Models\User::query()->findOrFail($campaign->created_by);
+        $this->subscriber('one@example.org');
+
+        $this->signIn($writer)->post("/admin/newsletter/issues/{$campaign->id}/send", ['confirm' => 1])->assertSessionHasErrors('send');
+        $this->signIn($this->staff(Role::EditorInChief))->post("/admin/newsletter/issues/{$campaign->id}/send", ['confirm' => 1])->assertSessionHasNoErrors();
+        Mail::assertSent(NewsletterIssue::class, 1);
+
+        $text = view('mail.newsletter-issue-text', ['campaign' => $campaign, 'stories' => $campaign->stories(), 'unsubscribeUrl' => null, 'address' => null])->render();
+        $this->assertStringContainsString("Tinubu's budget & the week", $text);
+    }
+
+    public function test_interrupted_sends_are_recovered_without_duplicates(): void
+    {
+        Mail::fake();
+        $campaign = $this->draft();
+        $campaign->forceFill(['status' => 'sending'])->save();
+        $stuck = \App\Models\NewsletterDelivery::create(['campaign_id' => $campaign->id, 'subscriber_id' => $this->subscriber('stuck@example.org')->id, 'status' => 'sending']);
+        $orphan = \App\Models\NewsletterDelivery::create(['campaign_id' => $campaign->id, 'subscriber_id' => $this->subscriber('orphan@example.org')->id, 'status' => 'queued']);
+        DB::table('newsletter_deliveries')->update(['updated_at' => now()->subHour()]);
+
+        $this->artisan('newsletter:recover')->assertExitCode(0);
+
+        $this->assertSame('failed', $stuck->fresh()->status);
+        $this->assertSame('sent', $orphan->fresh()->status);
+        Mail::assertSent(NewsletterIssue::class, fn ($m) => $m->hasTo('orphan@example.org'));
+        Mail::assertNotSent(NewsletterIssue::class, fn ($m) => $m->hasTo('stuck@example.org'));
+        $this->assertSame('sent', $campaign->fresh()->status);
     }
 
     public function test_every_issue_carries_one_click_unsubscribe_that_mail_clients_can_use(): void
