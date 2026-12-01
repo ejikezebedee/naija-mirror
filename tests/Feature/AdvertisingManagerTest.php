@@ -191,6 +191,13 @@ class AdvertisingManagerTest extends TestCase
         $c = \Illuminate\Http\Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:1:3::1']);
         $this->assertSame(\App\Services\Analytics\VisitorId::forAddress($a), \App\Services\Analytics\VisitorId::forAddress($b));
         $this->assertNotSame(\App\Services\Analytics\VisitorId::forAddress($a), \App\Services\Analytics\VisitorId::forAddress($c));
+
+        // IPv4 in IPv6 form and NAT64 addresses keep their own IPv4 identity.
+        $v = \App\Services\Analytics\VisitorId::class;
+        $this->assertSame('102.89.1.10', $v::network('::ffff:102.89.1.10'));
+        $this->assertSame('102.89.1.10', $v::network('64:ff9b::102.89.1.10'));
+        $this->assertNotSame($v::network('::ffff:102.89.1.10'), $v::network('::ffff:102.89.1.11'));
+        $this->assertSame('102.89.1.10', $v::network('102.89.1.10'));
     }
 
     public function test_invoices_are_numbered_issued_and_paid_with_a_reference(): void
