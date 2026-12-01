@@ -27,6 +27,9 @@ class HomePage
 
     public const PODCAST_STRIP_SIZE = 4;
 
+    /** Top stories an editor may pin in "Latest news" (the rest fills with the newest stories). */
+    public const TOP_MAX = 5;
+
     /** @var list<int> */
     private array $shown = [];
 
@@ -36,12 +39,18 @@ class HomePage
         $this->shown = [];
 
         $live = $this->take($this->articles()->where('kind', ArticleKind::Live->value)->whereNull('live_ended_at')->limit(3)->get());
-        $lead = $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)->first()
+        // Editors' choices (Homepage builder) come first; a choice that is no longer public is skipped.
+        $curation = self::curation();
+        $lead = ($curation['lead_id'] ? $this->articles()->whereKey($curation['lead_id'])->whereNotIn('id', $this->shown)->first() : null)
+            ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)->first()
             ?? $this->articles()->whereNotIn('id', $this->shown)->first();
         if ($lead) {
             $this->shown[] = $lead->id;
         }
-        $briefing = $this->take($this->articles()->whereNotIn('id', $this->shown)->limit(5)->get());
+        $pinned = $curation['top_ids'] === [] ? collect() : $this->articles()->whereKey($curation['top_ids'])->whereNotIn('id', $this->shown)->get()
+            ->sortBy(fn (Article $a) => array_search($a->id, $curation['top_ids'], true))->values();
+        $this->take($pinned);
+        $briefing = $pinned->concat($this->take($this->articles()->whereNotIn('id', $this->shown)->limit(max(0, 5 - $pinned->count()))->get()));
         $featured = $this->take($this->articles()->where('featured', true)->whereNotIn('id', $this->shown)->limit(3)->get());
         $trending = $this->trending();
 
@@ -74,8 +83,27 @@ class HomePage
     public static function configuredSections(): array
     {
         $configured = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) Setting::get('home.sections', '')) ?: [])));
+        $hidden = self::curation()['hidden_sections'];
 
-        return $configured !== [] ? $configured : self::DEFAULT_SECTIONS;
+        return array_values(array_diff($configured !== [] ? $configured : self::DEFAULT_SECTIONS, $hidden));
+    }
+
+    /**
+     * The editors' front-page choices (Publisher settings, audited with revisions).
+     *
+     * @return array{lead_id: ?int, top_ids: list<int>, hidden_sections: list<string>}
+     */
+    public static function curation(): array
+    {
+        $lead = Setting::get('home.lead_id');
+        $top = Setting::get('home.top_ids', []);
+        $hidden = Setting::get('home.hidden_sections', []);
+
+        return [
+            'lead_id' => is_numeric($lead) ? (int) $lead : null,
+            'top_ids' => is_array($top) ? array_values(array_map('intval', $top)) : [],
+            'hidden_sections' => is_array($hidden) ? array_values(array_filter($hidden, 'is_string')) : [],
+        ];
     }
 
     /**

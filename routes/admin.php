@@ -57,6 +57,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/desks/{desk}', [Admin\NewsroomController::class, 'updateDesk'])->name('desks.update');
     Route::delete('/desks/{desk}', [Admin\NewsroomController::class, 'destroyDesk'])->name('desks.destroy');
 
+    // Front page and breaking news
+    Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
+    Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');
+    Route::get('/breaking', [Admin\FrontPageController::class, 'breaking'])->name('breaking');
+    Route::post('/breaking', [Admin\FrontPageController::class, 'storeBreaking'])->name('breaking.store');
+    Route::post('/breaking/{alert}/end', [Admin\FrontPageController::class, 'endBreaking'])->name('breaking.end');
+
     // Media library
     Route::get('/media', [Admin\MediaController::class, 'index'])->name('media');
     Route::post('/media', [Admin\MediaController::class, 'store'])->middleware('throttle:30,1')->name('media.store');

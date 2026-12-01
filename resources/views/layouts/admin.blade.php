@@ -30,6 +30,11 @@
             @can('articles.create')<a href="{{ route('admin.create', ['kind' => 'podcast']) }}" @if(request()->routeIs('admin.create') && request('kind') === 'podcast') aria-current="page" @endif>New podcast episode</a>@endcan
             @if($u->canAccess('newsroom.access'))<a href="{{ route('admin.calendar') }}" @if(request()->routeIs('admin.calendar')) aria-current="page" @endif>Editorial calendar</a>@endif
             <a href="{{ route('admin.assignments') }}" @if(request()->routeIs('admin.assignments*')) aria-current="page" @endif>Assignments @php($myOpen = \App\Models\Assignment::query()->active()->where('assignee_id', $u->id)->count())@if($myOpen)<span class="pill">{{ $myOpen }}</span>@endif</a>
+            @can('newsroom.manage')
+                @php($breakingOn = \App\Models\BreakingAlert::query()->active()->count())
+                <a href="{{ route('admin.frontpage') }}" @if(request()->routeIs('admin.frontpage')) aria-current="page" @endif>Front page</a>
+                <a href="{{ route('admin.breaking') }}" @if(request()->routeIs('admin.breaking')) aria-current="page" @endif>Breaking news @if($breakingOn)<span class="pill">on</span>@endif</a>
+            @endcan
             @if($u->canAccessAnywhere('newsroom.manage'))<a href="{{ route('admin.desks') }}" @if(request()->routeIs('admin.desks*')) aria-current="page" @endif>Desks</a>@endif
             @can('media.upload')<a href="{{ route('admin.media') }}" @if(request()->routeIs('admin.media*')) aria-current="page" @endif>Media library</a>@endcan
             @can('taxonomy.manage')<a href="{{ route('admin.taxonomy') }}" @if(request()->routeIs('admin.taxonomy')) aria-current="page" @endif>Sections &amp; tags</a>@endcan
