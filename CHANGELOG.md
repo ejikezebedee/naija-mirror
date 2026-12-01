@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — enterprise Stage 3
+## Released 2026-12-01 — `sha-dd125820138a` (PRs #27–#31, enterprise Stage 3)
+
+- Merged in order #27 → #28 → #29 → #30 → #31 (CI green on PHP 8.3/8.4, SQLite/MariaDB, browser + axe). Coolify compose for staging and then production gained `video-worker` and `meilisearch` and the search settings; each site got its own Meilisearch master key (generated on the server, never shown). Staging first, then production, each with a fresh backup; 4 migrations.
+- Checked inside the app container on both: FFmpeg 7.1.5 conversion to 720p, location metadata removed, poster, crafted DASH-as-MOV file refused; real Meilisearch rebuild and search (production: 2 stories found, also with a typo); all new newsroom screens, `/data` and `/login` answer 200 as the owner. Production then switched to `SEARCH_DRIVER=meilisearch`; verified live that a misspelt word finds the story. Staging stays on database search (no stories).
+- Not yet tried for real: passkey sign-in with a real device, a video uploaded through the browser, a real dataset and chart in a story.
+
 
 ### Part E: search with Meilisearch (PR pending)
 

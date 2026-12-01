@@ -1,15 +1,15 @@
 # Handover — start here
 
-Last updated: **2026-12-01, Stage 2 release**. Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-01, Stage 3 release**. Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-eefbf9ba1012`** (enterprise Stage 2, PRs #22–#25). Rollback: `sha-730dce7e7d03` (Stage 1), before that `sha-c11a6cf2194c` — read 5b/5d before rolling back |
+| Live site | https://thenaijamirror.com, image **`sha-dd125820138a`** (enterprise Stage 3, PRs #27–#31). Rollback: `sha-eefbf9ba1012` (Stage 2), before that `sha-730dce7e7d03` — read 5b/5e before rolling back |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`), same image |
-| Code | `main` = `eefbf9b` (PR #25). Everything up to PR #25 merged and released |
+| Code | `main` = `dd12582` (PR #31). Everything up to PR #31 merged and released |
 | Content | Two stories published by the owner (now at `/news/apcs-campaign-strategies-may-be-unintentionally` and `/news/2027-elections-nigerian-opposition-parties-agree-hold-joint`; old `/article/...` links forward). No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
@@ -19,7 +19,7 @@ Last updated: **2026-12-01, Stage 2 release**. Read this first in a new session,
 
 - **Hostinger VPS KVM 4** `srv1159488.hstgr.cloud` — `145.223.117.153` / `2a02:4780:41:8328::1`, Ubuntu 22.04, hPanel VPS id **1159488**, paid until 2027-11-28. Access: `ssh kvm4` (key `~/.ssh/hostinger-kvm4`).
   `31.97.152.43` is **not** this server: never deploy there.
-- **Everything is in Docker.** The website is a Coolify service of 6 containers (`app`, `worker`, `scheduler`, `mariadb`, `redis`, `clamav`), named `<name>-<service id>`:
+- **Everything is in Docker.** The website is a Coolify service of 8 containers (`app`, `worker`, `video-worker`, `scheduler`, `mariadb`, `redis`, `meilisearch`, `clamav`), named `<name>-<service id>`:
   production `hrqivekvguedt1qcbt9ykqey`, staging `drtqdwmqqdam7nuregtbkpny`. Coolify v4 + Traefik; dashboard only through an SSH tunnel.
 - **Mail server**: one `mailserver` container (docker-mailserver), plain `docker compose` in `/root/mailserver` (not Coolify). Notes: `/root/mailserver/README.md`.
 - **DNS**: Cloudflare (owner's account), zone `thenaijamirror.com`, all records "DNS only". `cf` CLI on the owner's PC refreshes its own login. Registrar: GoDaddy.
@@ -29,7 +29,7 @@ Last updated: **2026-12-01, Stage 2 release**. Read this first in a new session,
 
 | Task | How |
 |---|---|
-| Release | Merge to `main` → wait for "Laravel checks" and "Production image" on GitHub → `ssh kvm4 /root/bin/naija-mirror-deploy staging sha-<12>` → check → same with `production` (owner's OK). The script backs up first and aborts if that fails, waits for 6/6 healthy, migrates, smoke-tests |
+| Release | Merge to `main` → wait for "Laravel checks" and "Production image" on GitHub → `ssh kvm4 /root/bin/naija-mirror-deploy staging sha-<12>` → check → same with `production` (owner's OK). The script backs up first and aborts if that fails, waits for 6 healthy containers (`meilisearch` has no health check), migrates, smoke-tests. **Compose changes** (new services or settings) are not part of the script: edit the server copy `/root/naija-mirror-<env>-compose.yml` (keep a dated backup; staging has its password label, production its www redirect), then send it base64-encoded as `docker_compose_raw` with `/root/bin/coolify-api PATCH /services/<uuid>`, before running the script |
 | Roll back | Run the release script with the previous tag (see `/var/log/naija-mirror-deploy.log`) |
 | Change a setting in production | No `tinker` in the image. Write a small PHP bootstrap script, `docker cp` it into `app-hrqivekvguedt1qcbt9ykqey`, run it with `php`, delete it (`docker exec -u root … rm`). Record an audit entry (`AuditLogger`) as the owner, and `ContentCache::bump()` when pages show the value |
 | Backup / restore check | Nightly 02:15 UTC (`/root/bin/naija-mirror-backup`); drill: `/root/bin/naija-mirror-restore-drill` |
@@ -115,6 +115,17 @@ The owner asked to turn the site into an enterprise news platform following `Mas
 - **Complaints** (public `/complaints`, newsroom `/admin/complaints`), one appeal decided by a different editor, **legal register** (`/admin/legal`) and **retention schedule** (`/admin/retention`). `complaints:prune` at 03:30.
 - **Public API v1** (`/api/v1/...`, `/developers`): summaries only, 60/min per address. **Notifications** (top bar, `/admin/notifications`), queued, email copies opt-in per person.
 - Not yet used for real: a newsletter issue through the VPS mail server, a paid campaign. Owner decisions still open (roadmap): payments/memberships, AdSense + consent banner, AI provider, offsite backups, languages, phone push.
+
+## 5e. Enterprise Stage 3 (released 2026-12-01, `sha-dd125820138a`)
+
+- **Investigations** (`/admin/investigations`; opening one: editors and section editors). Only the team and the owner see an investigation; evidence files (15 MB, type checked, ClamAV) and source references are encrypted; notes are append-only; every view, download and reveal is in the audit log.
+- **Data** (`/admin/datasets`; analysts prepare, editors publish): CSV datasets with source, licence and method; bar, line and table charts drawn on the server; a line containing only `[chart:N]` puts a chart in a story. Public `/data` pages with CSV download (not in the sitemap: owner's decision).
+- **Video** (`/admin/videos`; `media.upload` uploads, `media.approve` approves): MP4/MOV/WebM up to 300 MB and 60 minutes, converted by FFmpeg (in the image: Debian 7.1.5) on the `video-worker` service (queue connection `redis-video`) to 720p MP4 without metadata, with a poster; captions (.vtt/.srt); `[video:N]` in a story once converted, captioned (or "no speech") and approved. A conversion interrupted by a release keeps the original: "Try converting again". Videos are on the server disk (`storage-app` volume), so backups grow with them.
+- **Passkeys** (My account → Passkeys; needs password + authenticator code): "Sign in with a passkey" on the sign-in page, or "Use my passkey" instead of the code. Removing one signs out other sessions; the owner's two-step reset removes them. Library `web-auth/webauthn-lib`.
+- **Search**: production `SEARCH_DRIVER=meilisearch` (set 2026-12-01 after `search:rebuild`; verified live: a misspelt word finds the story). The `meilisearch` service (`getmeili/meilisearch:v1.59.0`, private network, analytics off, volume `meili-data`) only ranks; the database decides what is shown and answers when Meilisearch is down (skipped for a minute after a failure). The editorial workflow keeps the index current; `search:rebuild` runs nightly at 04:10. Staging keeps `SEARCH_DRIVER=database` (no stories). Each site has its own `MEILI_MASTER_KEY` in Coolify (generated on the server, never shown). Hardening still open: a Meilisearch API key limited to the `articles*` indexes in place of the master key.
+- **Release record**: staging, then production, each with a fresh backup; 4 migrations; on both, inside the app container: FFmpeg conversion, metadata removal, poster and the crafted-file refusal, real Meilisearch rebuild and search (production: 2 stories, typo tolerance), all new screens 200 as the owner.
+- **Rolling back to Stage 2** (`sha-eefbf9ba1012`): the new tables stay (harmless); set `SEARCH_DRIVER=database` first; stories containing `[chart:N]` or `[video:N]` would show those lines as text. The compose additions can stay (the old image ignores them); previous server copies: `/root/naija-mirror-*-compose.yml.bak-20261201-stage3`.
+- Not yet tried for real: sign-in with a passkey on a phone or security key; a video uploaded through the browser; a real dataset and chart in a story.
 
 ## 6. Working rules for this project
 
