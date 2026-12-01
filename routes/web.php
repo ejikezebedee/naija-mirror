@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Public\AccountabilityController;
 use App\Http\Controllers\Public\ArticleController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
@@ -21,6 +22,19 @@ require __DIR__.'/politics.php';
 Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->name('politics.topic');
 Route::get('/sections/{slug}', [SectionController::class, 'section'])->name('section');
 Route::get('/podcast', [PodcastController::class, 'index'])->name('podcast');
+// Government Accountability Centre
+Route::prefix('accountability')->name('accountability')->group(function () {
+    Route::get('/', [AccountabilityController::class, 'hub']);
+    Route::get('/projects', [AccountabilityController::class, 'projects'])->name('.projects');
+    Route::get('/projects/{slug}', [AccountabilityController::class, 'project'])->name('.project');
+    Route::get('/promises', [AccountabilityController::class, 'promises'])->name('.promises');
+    Route::get('/promises/{slug}', [AccountabilityController::class, 'promise'])->name('.promise');
+    Route::get('/budgets', [AccountabilityController::class, 'budgets'])->name('.budgets');
+    Route::get('/evidence', [AccountabilityController::class, 'evidence'])->name('.evidence');
+    Route::get('/report', [AccountabilityController::class, 'reportForm'])->name('.report');
+    Route::post('/report', [AccountabilityController::class, 'storeReport'])->middleware('throttle:public-forms')->name('.report.store');
+});
+Route::permanentRedirect('/sections/accountability', '/accountability');
 Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podcast.feed');
 Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');

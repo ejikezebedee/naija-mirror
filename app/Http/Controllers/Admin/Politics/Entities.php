@@ -9,6 +9,10 @@ use App\Models\PoliticalFigure;
 use App\Models\PoliticalInstitution;
 use App\Models\PoliticalOffice;
 use App\Models\PoliticalParty;
+use App\Models\PublicCommitment;
+use App\Models\PublicProject;
+use App\Models\BudgetLine;
+use App\Support\Accountability;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
@@ -22,7 +26,12 @@ use Illuminate\Validation\Rule;
  */
 final class Entities
 {
-    public const TYPES = ['countries', 'parties', 'people', 'institutions', 'offices', 'legislation', 'elections'];
+    public const TYPES = ['countries', 'parties', 'people', 'institutions', 'offices', 'legislation', 'elections', 'projects', 'promises', 'budgets'];
+
+    /** Types that belong to the Government Accountability Centre (same verification rules, own public pages). */
+    public const ACCOUNTABILITY = ['projects', 'promises', 'budgets'];
+
+    private const MONEY_RULES = ['nullable', 'integer', 'min:0', 'max:999999999999999'];
 
     private const URL_RULES = ['nullable', 'url:https,http', 'max:2048'];
 
@@ -117,6 +126,61 @@ final class Entities
                     ['name' => 'official_url', 'label' => 'Official results page', 'kind' => 'url', 'rules' => self::URL_RULES],
                 ],
             ],
+            'projects' => [
+                'model' => PublicProject::class, 'singular' => 'public project', 'label' => 'Public project', 'plural' => 'Public projects',
+                'title' => 'title', 'editorial' => true,
+                'fields' => [
+                    ['name' => 'title', 'label' => 'Project (for example "Dualisation of the Kano–Maiduguri road, section II")', 'kind' => 'text', 'rules' => ['required', 'string', 'max:250']],
+                    ['name' => 'sector', 'label' => 'Sector', 'kind' => 'select', 'options' => Accountability::SECTORS, 'rules' => ['required', Rule::in(array_keys(Accountability::SECTORS))]],
+                    ['name' => 'state', 'label' => 'State (or Federal)', 'kind' => 'select', 'options' => Accountability::STATES, 'rules' => ['required', Rule::in(array_keys(Accountability::STATES))]],
+                    ['name' => 'lga', 'label' => 'Local government area / place', 'kind' => 'text', 'rules' => ['nullable', 'string', 'max:120']],
+                    ['name' => 'agency', 'label' => 'Ministry or agency responsible', 'kind' => 'text', 'rules' => ['nullable', 'string', 'max:200']],
+                    ['name' => 'contractor', 'label' => 'Contractor (as named in official records)', 'kind' => 'text', 'rules' => ['nullable', 'string', 'max:200']],
+                    ['name' => 'figure_id', 'label' => 'Official responsible (from the political database)', 'kind' => 'figure', 'optional' => true, 'rules' => ['nullable', 'exists:political_figures,id']],
+                    ['name' => 'project_status', 'label' => 'Where the project stands', 'kind' => 'select', 'options' => Accountability::PROJECT_STATUSES, 'rules' => ['required', Rule::in(array_keys(Accountability::PROJECT_STATUSES))]],
+                    ['name' => 'budget_ngn', 'label' => 'Approved budget or contract sum (naira, whole number)', 'kind' => 'number', 'rules' => self::MONEY_RULES],
+                    ['name' => 'released_ngn', 'label' => 'Money released so far (naira, documented)', 'kind' => 'number', 'rules' => self::MONEY_RULES],
+                    ['name' => 'spent_ngn', 'label' => 'Money spent so far (naira, documented)', 'kind' => 'number', 'rules' => self::MONEY_RULES],
+                    ['name' => 'announced_on', 'label' => 'Announced or awarded on', 'kind' => 'date', 'rules' => ['nullable', 'date']],
+                    ['name' => 'expected_completion_on', 'label' => 'Promised completion date', 'kind' => 'date', 'rules' => ['nullable', 'date']],
+                    ['name' => 'completed_on', 'label' => 'Completed on', 'kind' => 'date', 'rules' => ['nullable', 'date']],
+                    ['name' => 'summary', 'label' => 'What we found (summary by The Naija Mirror)', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:8000']],
+                    ['name' => 'official_url', 'label' => 'Official source (budget, contract award, government page)', 'kind' => 'url', 'rules' => self::URL_RULES],
+                ],
+            ],
+            'promises' => [
+                'model' => PublicCommitment::class, 'singular' => 'promise', 'label' => 'Promise', 'plural' => 'Promises',
+                'title' => 'title', 'editorial' => true,
+                'fields' => [
+                    ['name' => 'title', 'label' => 'The promise in one line (for example "Free maternal care in all general hospitals by 2026")', 'kind' => 'text', 'rules' => ['required', 'string', 'max:250']],
+                    ['name' => 'figure_id', 'label' => 'Who made it (from the political database)', 'kind' => 'figure', 'optional' => true, 'rules' => ['nullable', 'exists:political_figures,id']],
+                    ['name' => 'made_by', 'label' => '…or name it here if not in the database', 'kind' => 'text', 'rules' => ['nullable', 'required_without:figure_id', 'string', 'max:200']],
+                    ['name' => 'made_on', 'label' => 'Made on', 'kind' => 'date', 'rules' => ['nullable', 'date']],
+                    ['name' => 'deadline_on', 'label' => 'Deadline given', 'kind' => 'date', 'rules' => ['nullable', 'date']],
+                    ['name' => 'sector', 'label' => 'Sector', 'kind' => 'select', 'options' => Accountability::SECTORS, 'rules' => ['required', Rule::in(array_keys(Accountability::SECTORS))]],
+                    ['name' => 'state', 'label' => 'State (or Federal)', 'kind' => 'select', 'options' => Accountability::STATES, 'rules' => ['required', Rule::in(array_keys(Accountability::STATES))]],
+                    ['name' => 'commitment_status', 'label' => 'Our assessment', 'kind' => 'select', 'options' => Accountability::COMMITMENT_STATUSES, 'rules' => ['required', Rule::in(array_keys(Accountability::COMMITMENT_STATUSES))]],
+                    ['name' => 'quote', 'label' => 'Exact words of the promise (quote the source)', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:3000']],
+                    ['name' => 'summary', 'label' => 'Why we reached this assessment', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:8000']],
+                    ['name' => 'official_url', 'label' => 'Where the promise was made (video, speech, manifesto, official page)', 'kind' => 'url', 'rules' => self::URL_RULES],
+                ],
+            ],
+            'budgets' => [
+                'model' => BudgetLine::class, 'singular' => 'budget line', 'label' => 'Budget line', 'plural' => 'Budget lines',
+                'title' => 'title', 'editorial' => true,
+                'fields' => [
+                    ['name' => 'title', 'label' => 'Budget line as written in the budget', 'kind' => 'text', 'rules' => ['required', 'string', 'max:250']],
+                    ['name' => 'fiscal_year', 'label' => 'Budget year', 'kind' => 'number', 'rules' => ['required', 'integer', 'min:1999', 'max:2100']],
+                    ['name' => 'state', 'label' => 'Government (Federal or State)', 'kind' => 'select', 'options' => Accountability::STATES, 'rules' => ['required', Rule::in(array_keys(Accountability::STATES))]],
+                    ['name' => 'sector', 'label' => 'Sector', 'kind' => 'select', 'options' => Accountability::SECTORS, 'rules' => ['required', Rule::in(array_keys(Accountability::SECTORS))]],
+                    ['name' => 'agency', 'label' => 'Ministry, department or agency', 'kind' => 'text', 'rules' => ['nullable', 'string', 'max:200']],
+                    ['name' => 'approved_ngn', 'label' => 'Approved allocation (naira)', 'kind' => 'number', 'rules' => self::MONEY_RULES],
+                    ['name' => 'released_ngn', 'label' => 'Released (naira, documented)', 'kind' => 'number', 'rules' => self::MONEY_RULES],
+                    ['name' => 'spent_ngn', 'label' => 'Spent (naira, documented)', 'kind' => 'number', 'rules' => self::MONEY_RULES],
+                    ['name' => 'summary', 'label' => 'Note by The Naija Mirror', 'kind' => 'textarea', 'rules' => ['nullable', 'string', 'max:5000']],
+                    ['name' => 'official_url', 'label' => 'Official budget document or implementation report', 'kind' => 'url', 'rules' => self::URL_RULES],
+                ],
+            ],
             default => abort(404),
         };
     }
@@ -125,6 +189,16 @@ final class Entities
     public static function find(string $type, int $id, bool $lock = false): Model
     {
         return self::get($type)['model']::query()->when($lock, fn ($q) => $q->lockForUpdate())->findOrFail($id);
+    }
+
+    /** An accountability record (project, promise or budget line); 404 for any other type. */
+    public static function findAccountability(string $type, int $id, bool $lock = false): PublicProject|PublicCommitment|BudgetLine
+    {
+        abort_unless(in_array($type, self::ACCOUNTABILITY, true), 404);
+        $record = self::find($type, $id, $lock);
+        abort_unless($record instanceof PublicProject || $record instanceof PublicCommitment || $record instanceof BudgetLine, 404);
+
+        return $record;
     }
 
     /** Upper-case fields (ISO codes) are normalised before validation so uniqueness is case-insensitive. */

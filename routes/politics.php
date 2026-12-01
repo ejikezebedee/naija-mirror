@@ -46,6 +46,9 @@ Route::prefix('admin/politics')->name('admin.politics.')->middleware(['auth', 'e
         Route::delete('/{type}/{id}/articles/{article}', [Newsroom\CoverageController::class, 'detach'])->whereNumber('article')->name('entity.articles.detach');
     });
 
+    Route::post('/{type}/{id}/updates', [Newsroom\AccountabilityUpdateController::class, 'store'])
+        ->where(['type' => implode('|', Newsroom\Entities::ACCOUNTABILITY), 'id' => '[0-9]+'])->name('entity.updates.store');
+
     Route::post('/legislation/{id}/events', [Newsroom\LegislationEventController::class, 'store'])->whereNumber('id')->name('events.store');
 
     Route::post('/elections/{id}/results', [Newsroom\ElectionResultController::class, 'store'])->whereNumber('id')->name('results.store');

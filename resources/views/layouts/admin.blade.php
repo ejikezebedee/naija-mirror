@@ -36,6 +36,11 @@
                 <a href="{{ route('admin.breaking') }}" @if(request()->routeIs('admin.breaking')) aria-current="page" @endif>Breaking news @if($breakingOn)<span class="pill">on</span>@endif</a>
             @endcan
             @if($u->canAccessAnywhere('newsroom.manage'))<a href="{{ route('admin.desks') }}" @if(request()->routeIs('admin.desks*')) aria-current="page" @endif>Desks</a>@endif
+            @if($u->canAccess('politics.manage') || $u->canAccess('politics.verify'))<a href="{{ route('admin.politics.entity.index', 'projects') }}" @if(request()->is('admin/politics/projects*', 'admin/politics/promises*', 'admin/politics/budgets*')) aria-current="page" @endif>Accountability trackers</a>@endif
+            @can('community.reports')
+                @php($newReports = \App\Models\CommunityReport::query()->where('status', 'new')->count())
+                <a href="{{ route('admin.community-reports') }}" @if(request()->routeIs('admin.community-reports*')) aria-current="page" @endif>Community reports @if($newReports)<span class="pill">{{ $newReports }} new</span>@endif</a>
+            @endcan
             @can('media.upload')<a href="{{ route('admin.media') }}" @if(request()->routeIs('admin.media*')) aria-current="page" @endif>Media library</a>@endcan
             @can('taxonomy.manage')<a href="{{ route('admin.taxonomy') }}" @if(request()->routeIs('admin.taxonomy')) aria-current="page" @endif>Sections &amp; tags</a>@endcan
             @if(Route::has('admin.politics.index') && ($u->canAccess('politics.manage') || $u->canAccess('politics.verify')))
