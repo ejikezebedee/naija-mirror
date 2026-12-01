@@ -31,7 +31,8 @@ class NewsroomNotice extends Notification implements ShouldQueue
     /** @return list<string> */
     public function via(User $notifiable): array
     {
-        return $notifiable->notify_by_email && filled($notifiable->email) ? ['database', 'mail'] : ['database'];
+        // Security notices always go by email as well: that is where someone else's sign-in changes get noticed.
+        return ($notifiable->notify_by_email || $this->kind === 'security') && filled($notifiable->email) ? ['database', 'mail'] : ['database'];
     }
 
     /** @return array{kind: string, title: string, url: string} */

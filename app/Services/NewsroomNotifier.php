@@ -44,6 +44,12 @@ class NewsroomNotifier
         $this->send($this->staff()->filter(fn (User $u) => $u->canAccess($ability)), new NewsroomNotice($kind, $title, $url));
     }
 
+    /** Something changed on the person's own sign-in (a passkey added): always by email too. */
+    public function security(User $user, string $title): void
+    {
+        $this->send(collect([$user]), new NewsroomNotice('security', $title, route('admin.account')));
+    }
+
     /** @return Collection<int, User> */
     private function staff(): Collection
     {
