@@ -158,6 +158,13 @@ Artisan::command('accountability:prune-reports', function () {
     return 0;
 })->purpose('Apply the retention rules to readers\' community reports');
 
+Artisan::command('complaints:prune', function () {
+    $count = \App\Models\Complaint::prune();
+    $this->info("Removed name and email from {$count} closed complaint(s) past the retention period.");
+
+    return 0;
+})->purpose('Remove complainants\' contact details two years after closure');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
@@ -166,6 +173,7 @@ Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('analytics:sync')->dailyAt('06:15');
 Schedule::command('analytics:prune')->everyTenMinutes();
 Schedule::command('accountability:prune-reports')->dailyAt('03:25');
+Schedule::command('complaints:prune')->dailyAt('03:30');
 // DB-IP publishes a new free country database each month; also fetch it at once if it is missing.
 Schedule::command('analytics:geoip-update')->monthlyOn(3, '04:40');
 Schedule::command('analytics:geoip-update')->dailyAt('04:45')->when(fn () => ! is_file(\App\Services\Analytics\GeoIp::path()));

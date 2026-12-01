@@ -81,6 +81,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/ads/invoices/{invoice}', [Admin\AdController::class, 'invoice'])->name('ads.invoice');
     Route::post('/ads/invoices/{invoice}/{action}', [Admin\AdController::class, 'invoiceStatus'])->whereIn('action', ['issue', 'paid', 'void'])->name('ads.invoices.status');
 
+    // Standards: complaints, legal register, retention schedule
+    Route::get('/complaints', [Admin\ComplianceController::class, 'complaints'])->name('complaints');
+    Route::get('/complaints/{complaint}', [Admin\ComplianceController::class, 'complaint'])->name('complaints.show');
+    Route::put('/complaints/{complaint}', [Admin\ComplianceController::class, 'updateComplaint'])->name('complaints.update');
+    Route::get('/legal', [Admin\ComplianceController::class, 'legal'])->name('legal');
+    Route::post('/legal', [Admin\ComplianceController::class, 'storeLegal'])->name('legal.store');
+    Route::put('/legal/{matter}', [Admin\ComplianceController::class, 'updateLegal'])->name('legal.update');
+    Route::get('/retention', [Admin\ComplianceController::class, 'retention'])->name('retention');
+
     // Front page and breaking news
     Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
     Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');

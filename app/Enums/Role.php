@@ -72,6 +72,10 @@ enum Role: string
         'executive.view' => ['owner', 'administrator', 'editor_in_chief', 'managing_editor'],
         // Readers' accountability reports (moderation queue).
         'community.reports' => [...self::EDITORS, 'fact_checker', 'moderator'],
+        // Formal reader complaints and appeals.
+        'complaints.manage' => [...self::EDITORS, 'legal_reviewer'],
+        // Restricted legal register and the retention schedule.
+        'legal.register' => ['owner', 'administrator', 'editor_in_chief', 'legal_reviewer'],
         // Legal sign-off on assignments of type "legal review".
         'legal.review' => ['owner', 'administrator', 'editor_in_chief', 'legal_reviewer'],
     ];
