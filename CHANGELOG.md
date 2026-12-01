@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased — 2026-12-01 (branch `feature/executive-dashboard`, enterprise Stage 1 part D, on top of part C)
+## Released 2026-12-01 11:35 UTC — `sha-730dce7e7d03` (PRs #18–#21, enterprise Stage 1)
+
+- Merged in order #18 → #19 → #20 → #21. Released to staging first (three migrations; all public Accountability pages answered; ten newsroom screens rendered without errors on staging's MariaDB 10.11), then to production after a backup (migrations in 0.8 s). Live checks: home, Accountability hub and trackers, evidence, report form, podcast, sitemap and feed answer 200; `/sections/accountability` and old `/article/…` links answer 301; newsroom pages still require sign-in; eight new newsroom screens render on production. Rollback: `sha-c11a6cf2194c` (the new tables are additive; roll forward if possible).
+
+### Part D: executive dashboard (PR #21)
 
 - **Executive dashboard** (`/admin/executive`; new permission `executive.view`: owner, administrator, Editor-in-Chief, managing editor): 7/28/90-day view of visitors, page views, read-to-the-end and newsletter subscribers with change against the previous period; visitors per day; top stories, sections and sources; stories and podcast episodes published (by section and by writer); newsroom workload (review queue, drafts, scheduled, open/overdue/done assignments, breaking news); accountability (verified records, awaiting verification, community reports); readers waiting (comments, enquiries). Revenue is shown as "not connected yet" rather than a number.
 - **Independent review of Stage 1** (read-only agent): no high-severity findings; desk scoping, assignment access, community-report privacy and escaping held up. Fixed: closed assignments (and signed-off review outcomes) can only be reopened by editors; desk-scoped editors cannot move a colleague's story to a section outside their desks; expired breaking alerts disappear on time even from the cached bar; the report form links only verified projects; the evidence list fetches sources of live records only; a mistaken accountability update can be removed (re-verification required); an unused redirect removed. Kept by design: section editors and multimedia producers approve staged images site-wide (images are not tied to sections and covers need it); editors no longer manage ad placements (commercial manager, administrator, owner).
 - Tests: `ExecutiveDashboardTest` (2). Full suite 266 on SQLite (1 skipped, as before) and 266 on MariaDB; Larastan clean.
 
-## Unreleased — 2026-12-01 (branch `feature/accountability-centre`, enterprise Stage 1 part C, on top of part B)
+### Part C: Government Accountability Centre (PR #20)
 
 - **Government Accountability Centre** (`/accountability`), built on the political database's engine, so every record follows the same rules: draft → official source → verified by a colleague who did not enter or edit it → published; any later edit or new update clears verification.
   - **Public project tracker** (`/accountability/projects`): sector, state/Federal, LGA, agency, contractor, official responsible (linked to the political database), status (announced … completed, stalled, abandoned), budget vs released vs spent (whole naira, shown as ₦12.5bn with bars and percentages), dates, "past the promised date" flag, timeline of dated updates with sources, related coverage, sources and verification. **Road infrastructure / Education / Healthcare trackers** are the project tracker filtered by sector.
@@ -19,7 +23,7 @@
 - Reader analytics counts the Accountability pages.
 - Tests: `AccountabilityCentreTest` (6). Full suite 264 on SQLite (1 skipped, as before); Larastan clean; browser check on the local site with a clearly marked sample record (removed afterwards). No real accountability data has been entered: every record must come from an official source.
 
-## Unreleased — 2026-12-01 (branch `feature/homepage-breaking`, enterprise Stage 1 part B, on top of part A)
+### Part B: homepage builder and breaking news (PR #19)
 
 - **Homepage builder** (`/admin/front-page`, editors): choose the lead story, number up to 5 top stories for "Latest news" (drag rows to reorder; number boxes work without JavaScript), order and show/hide the section blocks. Choices are stored as publisher settings (with revisions) and audited (`homepage.updated`); a chosen story that stops being public falls back to the automatic choice. "What readers see now" preview on the page.
 - **Breaking news** (`/admin/breaking`, editors): a short line with an optional link to a published story or a web address, label Breaking / Developing / Alert, shown for 1–24 hours in a red bar at the top of every public page; "End now"; earlier alerts listed; audited (`breaking.published`, `breaking.ended`). Sidebar shows "on" while an alert runs.
@@ -27,7 +31,7 @@
 - Sidebar count badges are readable on the dark sidebar (also fixes the existing "Reader enquiries" badge).
 - Tests: `FrontPageBuilderTest` (6). Full suite 258 on SQLite (1 skipped, as before); Larastan clean; browser check on the local site (bar and builder).
 
-## Unreleased — 2026-12-01 (branch `feature/newsroom-roles-desks`, enterprise Stage 1 part A)
+### Part A: newsroom roles, desks and assignments (PR #18)
 
 - **Newsroom roles from the owner's role matrix** (`App\Enums\Role`): Platform owner, Administrator, Editor-in-Chief, Managing editor, Editor, Section editor, Journalist (stored value `author`, unchanged), Correspondent, Contributor, Fact-checker, Legal reviewer, Multimedia producer, Commercial manager, Finance manager, Moderator, Analyst, Technical administrator. Stored values of existing roles are unchanged. Staff page: "What each role can do".
 - **Desk-scoped rights** (`Role::DESK_SCOPED`, `User::canAccessFor()`): section editors and multimedia producers edit, approve and publish only stories in the sections (and sub-sections) of their desks; applied in `ArticlePolicy` and `ArticleWorkflow` (moving a story to another section and publishing it is refused with a plain message).
@@ -36,11 +40,15 @@
 - Migration `2026_12_06_000100_newsroom_desks_assignments`: `desks`, `category_desk`, `desk_user`, `assignments`.
 - Tests: `NewsroomManagementTest` (12). Full suite 252 on SQLite (1 skipped, as before) and 252 on MariaDB; Larastan clean.
 
-## Unreleased — 2026-12-01 (branch `fix/analytics-trusted-host`)
+## Released 2026-12-01 10:20 UTC — `sha-c11a6cf2194c` (PRs #15 + #16)
+
+- Released to staging (where the counting bug below was found) and then production after a backup; migration ran in 0.2 s; two live stories got short addresses and their old links answer 301. Country file installed on both. Live check: a real browser visit was stored (source, device, browser, country). Rollback: `sha-b79ea26d7a91` (see HANDOVER 5b first).
+
+### Fix (PR #16, branch `fix/analytics-trusted-host`)
 
 - **Fix: reader counts were silently dropped in production setups.** Found on staging before the production release of `sha-0ae781aec153`: `Tracker::resolve()` matched routes with a request for `localhost`; with cached routes (production) the matcher reads the host, and TrustHosts only allows the site's own host, so every beacon raised `SuspiciousOperationException` (not logged by Laravel) and nothing was stored. The check now uses `APP_URL`'s host. Regression test uses compiled routes and trusted hosts like production (fails without the fix).
 
-## Unreleased — 2026-12-01 (branch `feature/analytics-short-urls`)
+### Reader analytics and short addresses (PR #15, branch `feature/analytics-short-urls`)
 
 - **Short article addresses.** Stories now live at `/news/<short-slug>`: the first meaningful words of the headline, at most 60 characters (small words such as "the", "of" and "to" left out), `-2`, `-3` … on a clash. Editors may type their own on the article form ("Web address"); a published story's address can only be changed by someone with `articles.publish`. Every earlier slug is kept in `article_slug_history`, so `/article/<old>` and `/news/<old>` answer **301** to the current address, and an old slug can never be given to a different story. Changes go through `ArticleWorkflow` and are audited (`article.slug_changed`). The migration shortens existing slugs (history kept; `down()` restores the original). Comment form posts to `/news/<slug>/comments` (the old path still accepted). SEO audit understands both paths and forwarded links.
 - **Reader analytics (first-party, no cookies).** A small script in `assets/site.js` (signed-out readers only) sends page views, referrer/`utm_source`, clicks by page area (`data-area`), outbound hosts, share buttons, podcast plays, newsletter submissions and "read to the end" (end of story text on screen after ≥ 15 s) to `POST /hit` (no session/cookies/CSRF; same-origin check; 120/min per IP; always 204). `App\Services\Analytics\Tracker` keeps **daily totals only**: site, pages, sources, devices, browsers, systems, countries, events. Visitors are counted once a day with an HMAC of IP + browser using a random salt of the day; salts and marks are deleted after two days (`analytics:prune`, every 10 minutes), IPs and user agents are never stored. Declared bots are counted separately and excluded.
