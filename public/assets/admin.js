@@ -337,3 +337,39 @@
     });
   });
 })();
+
+/*
+ * Drag-and-drop ordering for the front-page builder (progressive: the number boxes work without JavaScript).
+ * Dragging a row renumbers the position boxes in the new order; rows with an empty box stay unnumbered
+ * unless the table always numbers every row (data-sort-always).
+ */
+(function () {
+  document.querySelectorAll('[data-sortable]').forEach(function (table) {
+    var body = table.tBodies[0];
+    var dragged = null;
+    function renumber() {
+      var n = 0;
+      body.querySelectorAll('[data-sort-row]').forEach(function (row) {
+        var box = row.querySelector('[data-sort-position]');
+        if (!box) return;
+        if (box.hasAttribute('data-sort-always') || box.value !== '') { n += 1; box.value = n; }
+      });
+    }
+    body.querySelectorAll('[data-sort-row]').forEach(function (row) {
+      row.addEventListener('dragstart', function (e) { dragged = row; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+      row.addEventListener('dragend', function () { row.classList.remove('dragging'); dragged = null; renumber(); });
+      row.addEventListener('dragover', function (e) {
+        if (!dragged || dragged === row) return;
+        e.preventDefault();
+        var box = row.getBoundingClientRect();
+        body.insertBefore(dragged, (e.clientY - box.top) > box.height / 2 ? row.nextSibling : row);
+      });
+      // Dropping an unnumbered story among numbered ones adds it to the top stories.
+      row.addEventListener('drop', function (e) {
+        e.preventDefault();
+        var box = dragged && dragged.querySelector('[data-sort-position]');
+        if (box && box.value === '' && row.querySelector('[data-sort-position]') && row.querySelector('[data-sort-position]').value !== '') box.value = '99';
+      });
+    });
+  });
+})();

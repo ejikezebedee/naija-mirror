@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 */
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/executive', [Admin\ExecutiveController::class, 'index'])->name('executive');
 
     // Own account and MFA
     Route::get('/account', [Admin\AccountController::class, 'edit'])->name('account');
@@ -46,6 +47,28 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/articles/{article}/live/end', [Admin\ArticleExtrasController::class, 'endLive'])->name('live.end');
 
     Route::get('/calendar', [Admin\CalendarController::class, 'index'])->name('calendar');
+
+    // Newsroom: desks and assignments
+    Route::get('/assignments', [Admin\NewsroomController::class, 'assignments'])->name('assignments');
+    Route::post('/assignments', [Admin\NewsroomController::class, 'storeAssignment'])->name('assignments.store');
+    Route::put('/assignments/{assignment}', [Admin\NewsroomController::class, 'updateAssignment'])->name('assignments.update');
+    Route::post('/assignments/{assignment}/status', [Admin\NewsroomController::class, 'status'])->name('assignments.status');
+    Route::get('/desks', [Admin\NewsroomController::class, 'desks'])->name('desks');
+    Route::post('/desks', [Admin\NewsroomController::class, 'storeDesk'])->name('desks.store');
+    Route::put('/desks/{desk}', [Admin\NewsroomController::class, 'updateDesk'])->name('desks.update');
+    Route::delete('/desks/{desk}', [Admin\NewsroomController::class, 'destroyDesk'])->name('desks.destroy');
+
+    // Accountability: readers' community reports (the trackers live in the political database screens)
+    Route::get('/community-reports', [Admin\CommunityReportController::class, 'index'])->name('community-reports');
+    Route::get('/community-reports/{report}', [Admin\CommunityReportController::class, 'show'])->name('community-reports.show');
+    Route::put('/community-reports/{report}', [Admin\CommunityReportController::class, 'update'])->name('community-reports.update');
+
+    // Front page and breaking news
+    Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
+    Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');
+    Route::get('/breaking', [Admin\FrontPageController::class, 'breaking'])->name('breaking');
+    Route::post('/breaking', [Admin\FrontPageController::class, 'storeBreaking'])->name('breaking.store');
+    Route::post('/breaking/{alert}/end', [Admin\FrontPageController::class, 'endBreaking'])->name('breaking.end');
 
     // Media library
     Route::get('/media', [Admin\MediaController::class, 'index'])->name('media');

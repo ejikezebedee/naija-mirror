@@ -63,6 +63,40 @@
             </section>
         @endif
 
+        @if($record && in_array($type, \App\Http\Controllers\Admin\Politics\Entities::ACCOUNTABILITY, true))
+            <section class="panel" aria-labelledby="acc-updates">
+                <h2 id="acc-updates">Updates</h2>
+                <p class="muted">Dated developments with their source: site visits, fund releases, official statements, completion. Readers see them as a timeline.</p>
+                <div class="table-scroll"><table>
+                    <caption class="sr">Updates</caption>
+                    <thead><tr><th scope="col">Date</th><th scope="col">What happened</th><th scope="col">Source</th><th scope="col">Added by</th>@if($canManage)<th scope="col"><span class="sr">Remove</span></th>@endif</tr></thead>
+                    <tbody>
+                        @forelse($updates as $update)
+                            <tr><th scope="row">{{ $update->happened_on->format('Y-m-d') }}</th><td><strong>{{ $update->title }}</strong>@if($update->note)<br><span class="preserve">{{ $update->note }}</span>@endif</td>
+                                <td>@if($update->source_url)<a href="{{ $update->source_url }}" rel="noopener" target="_blank">source</a>@else — @endif</td><td>{{ $update->author?->name ?? '—' }}</td>
+                                @if($canManage)<td><form method="post" action="{{ route('admin.politics.entity.updates.destroy', [$type, $record->id, $update->id]) }}">@csrf @method('delete')<button>Remove</button></form></td>@endif</tr>
+                        @empty
+                            <tr><td colspan="5">No updates yet.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table></div>
+                @if($canManage)
+                    <form method="post" action="{{ route('admin.politics.entity.updates.store', [$type, $record->id]) }}">
+                        @csrf
+                        <h3>Add an update</h3>
+                        <div class="pol-form-grid">
+                            <label>Date<input type="date" name="happened_on" value="{{ old('happened_on') }}" max="{{ now()->toDateString() }}" required></label>
+                            <label>What happened (one line)<input name="title" value="{{ old('title') }}" maxlength="250" required placeholder="e.g. Reporters found work stopped at the site"></label>
+                            <label>Source link<input type="url" name="source_url" value="{{ old('source_url') }}" maxlength="2048"></label>
+                            <label class="pol-wide">Details<textarea name="note" rows="3" maxlength="3000">{{ old('note') }}</textarea></label>
+                        </div>
+                        <button class="primary">Add update</button>
+                        <p class="muted">Adding an update clears verification.</p>
+                    </form>
+                @endif
+            </section>
+        @endif
+
         @if($record && $type === 'elections')
             <section class="panel" aria-labelledby="pol-results">
                 <h2 id="pol-results">Results</h2>

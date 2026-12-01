@@ -1,5 +1,45 @@
 # Changelog
 
+## Released 2026-12-01 11:35 UTC — `sha-730dce7e7d03` (PRs #18–#21, enterprise Stage 1)
+
+- Merged in order #18 → #19 → #20 → #21. Released to staging first (three migrations; all public Accountability pages answered; ten newsroom screens rendered without errors on staging's MariaDB 10.11), then to production after a backup (migrations in 0.8 s). Live checks: home, Accountability hub and trackers, evidence, report form, podcast, sitemap and feed answer 200; `/sections/accountability` and old `/article/…` links answer 301; newsroom pages still require sign-in; eight new newsroom screens render on production. Rollback: `sha-c11a6cf2194c` (the new tables are additive; roll forward if possible).
+
+### Part D: executive dashboard (PR #21)
+
+- **Executive dashboard** (`/admin/executive`; new permission `executive.view`: owner, administrator, Editor-in-Chief, managing editor): 7/28/90-day view of visitors, page views, read-to-the-end and newsletter subscribers with change against the previous period; visitors per day; top stories, sections and sources; stories and podcast episodes published (by section and by writer); newsroom workload (review queue, drafts, scheduled, open/overdue/done assignments, breaking news); accountability (verified records, awaiting verification, community reports); readers waiting (comments, enquiries). Revenue is shown as "not connected yet" rather than a number.
+- **Independent review of Stage 1** (read-only agent): no high-severity findings; desk scoping, assignment access, community-report privacy and escaping held up. Fixed: closed assignments (and signed-off review outcomes) can only be reopened by editors; desk-scoped editors cannot move a colleague's story to a section outside their desks; expired breaking alerts disappear on time even from the cached bar; the report form links only verified projects; the evidence list fetches sources of live records only; a mistaken accountability update can be removed (re-verification required); an unused redirect removed. Kept by design: section editors and multimedia producers approve staged images site-wide (images are not tied to sections and covers need it); editors no longer manage ad placements (commercial manager, administrator, owner).
+- Tests: `ExecutiveDashboardTest` (2). Full suite 266 on SQLite (1 skipped, as before) and 266 on MariaDB; Larastan clean.
+
+### Part C: Government Accountability Centre (PR #20)
+
+- **Government Accountability Centre** (`/accountability`), built on the political database's engine, so every record follows the same rules: draft → official source → verified by a colleague who did not enter or edit it → published; any later edit or new update clears verification.
+  - **Public project tracker** (`/accountability/projects`): sector, state/Federal, LGA, agency, contractor, official responsible (linked to the political database), status (announced … completed, stalled, abandoned), budget vs released vs spent (whole naira, shown as ₦12.5bn with bars and percentages), dates, "past the promised date" flag, timeline of dated updates with sources, related coverage, sources and verification. **Road infrastructure / Education / Healthcare trackers** are the project tracker filtered by sector.
+  - **Promise tracker** (`/accountability/promises`): who promised what and when (quoted, with where it was said), deadline, assessment (not started, in progress, kept, partly kept, broken, cannot be verified yet) with reasons; tally by assessment.
+  - **Budget tracker** (`/accountability/budgets`): approved allocation vs released vs spent per budget line, by year and government, summed by sector, each line linked to its official document.
+  - **Evidence centre** (`/accountability/evidence`): every official source behind published records. **Public officials directory** links to the political database. **Accountability reports**: a new "Accountability" section (created by the migration; its section page is the hub).
+  - **Community reports** (`/accountability/report`): readers report a project or service problem (state, LGA, place, optional project, description, optional name and contact, explicit acknowledgement; honeypot; rate-limited). Never published as submitted. Newsroom queue `/admin/community-reports` (new permission `community.reports`: editors, fact-checkers, moderators): status (new, being checked, verified, not confirmed, duplicate), newsroom note, linked project, "delete contact details now"; views and changes audited. Contact details are encrypted at rest and removed after 90 days; unconfirmed/duplicate reports deleted after 180 days (`accountability:prune-reports`, daily).
+- Newsroom: "Accountability trackers" and "Community reports" in the sidebar; projects, promises and budget lines appear in the political database overview with their verification queues; "Updates" timeline on each record.
+- Migration `2026_12_06_000300_accountability_centre`: `public_projects`, `public_commitments`, `budget_lines`, `accountability_updates`, `community_reports`, section "Accountability".
+- Reader analytics counts the Accountability pages.
+- Tests: `AccountabilityCentreTest` (6). Full suite 264 on SQLite (1 skipped, as before); Larastan clean; browser check on the local site with a clearly marked sample record (removed afterwards). No real accountability data has been entered: every record must come from an official source.
+
+### Part B: homepage builder and breaking news (PR #19)
+
+- **Homepage builder** (`/admin/front-page`, editors): choose the lead story, number up to 5 top stories for "Latest news" (drag rows to reorder; number boxes work without JavaScript), order and show/hide the section blocks. Choices are stored as publisher settings (with revisions) and audited (`homepage.updated`); a chosen story that stops being public falls back to the automatic choice. "What readers see now" preview on the page.
+- **Breaking news** (`/admin/breaking`, editors): a short line with an optional link to a published story or a web address, label Breaking / Developing / Alert, shown for 1–24 hours in a red bar at the top of every public page; "End now"; earlier alerts listed; audited (`breaking.published`, `breaking.ended`). Sidebar shows "on" while an alert runs.
+- Migration `2026_12_06_000200_breaking_alerts`.
+- Sidebar count badges are readable on the dark sidebar (also fixes the existing "Reader enquiries" badge).
+- Tests: `FrontPageBuilderTest` (6). Full suite 258 on SQLite (1 skipped, as before); Larastan clean; browser check on the local site (bar and builder).
+
+### Part A: newsroom roles, desks and assignments (PR #18)
+
+- **Newsroom roles from the owner's role matrix** (`App\Enums\Role`): Platform owner, Administrator, Editor-in-Chief, Managing editor, Editor, Section editor, Journalist (stored value `author`, unchanged), Correspondent, Contributor, Fact-checker, Legal reviewer, Multimedia producer, Commercial manager, Finance manager, Moderator, Analyst, Technical administrator. Stored values of existing roles are unchanged. Staff page: "What each role can do".
+- **Desk-scoped rights** (`Role::DESK_SCOPED`, `User::canAccessFor()`): section editors and multimedia producers edit, approve and publish only stories in the sections (and sub-sections) of their desks; applied in `ArticlePolicy` and `ArticleWorkflow` (moving a story to another section and publishing it is refused with a plain message).
+- **Separate permissions**: comments → `comments.moderate` (editors + moderator); ad placements → `ads.manage` (owner, administrator, commercial manager — editors no longer edit ad placements, keeping editorial and commercial decisions apart); enquiries also for moderators.
+- **Desks** (`/admin/desks`): name, sections covered, members and leads. **Assignments** (`/admin/assignments`): story, follow-up, photos, video, podcast, fact check, legal review, edit, research; assignee, desk, deadline (UTC), priority; statuses open → in progress → filed → done / cancelled; the assignee is emailed (title, deadline, link only). Journalists see their own work; section editors manage their desks' work; legal reviews can only be signed off by a legal reviewer, and legal reviews and fact checks need a written outcome. Deadlines appear on the editorial calendar (now open to all staff; non-library roles see only their own stories) and "My assignments" on the overview. All changes audited.
+- Migration `2026_12_06_000100_newsroom_desks_assignments`: `desks`, `category_desk`, `desk_user`, `assignments`.
+- Tests: `NewsroomManagementTest` (12). Full suite 252 on SQLite (1 skipped, as before) and 252 on MariaDB; Larastan clean.
+
 ## Released 2026-12-01 10:20 UTC — `sha-c11a6cf2194c` (PRs #15 + #16)
 
 - Released to staging (where the counting bug below was found) and then production after a backup; migration ran in 0.2 s; two live stories got short addresses and their old links answer 301. Country file installed on both. Live check: a real browser visit was stored (source, device, browser, country). Rollback: `sha-b79ea26d7a91` (see HANDOVER 5b first).

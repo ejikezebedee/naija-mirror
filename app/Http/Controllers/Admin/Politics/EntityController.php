@@ -70,6 +70,7 @@ class EntityController extends PoliticsController
         $extra = match ($type) {
             'legislation' => ['events' => $record->events()->get()],
             'elections' => ['results' => $record->results()->with('party')->orderBy('constituency')->orderBy('id')->get()],
+            'projects', 'promises', 'budgets' => ['updates' => Entities::findAccountability($type, $id)->updates()->with('author')->get()],
             default => [],
         };
 

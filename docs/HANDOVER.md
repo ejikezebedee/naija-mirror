@@ -1,15 +1,15 @@
 # Handover — start here
 
-Last updated: **2026-12-01, 10:30 UTC**. Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-01, 11:40 UTC**. Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-c11a6cf2194c`** (released 2026-12-01 10:20 UTC: reader analytics + short `/news/` addresses, PRs #15 + #16). Rollback: `sha-b79ea26d7a91` (podcast), before that `sha-d339c66adb94` — read 5b before rolling back |
+| Live site | https://thenaijamirror.com, image **`sha-730dce7e7d03`** (released 2026-12-01 11:35 UTC: enterprise Stage 1, PRs #18–#21). Rollback: `sha-c11a6cf2194c`, before that `sha-b79ea26d7a91` — read 5b before rolling back further |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`), same image |
-| Code | `main` = `c11a6cf` (PR #16). Everything up to PR #16 merged and released. Nothing waiting to deploy |
+| Code | `main` = `730dce7` (PR #21). Everything up to PR #21 merged and released. Docs PR #17 (this file) waits for the owner |
 | Content | Two stories published by the owner (now at `/news/apcs-campaign-strategies-may-be-unintentionally` and `/news/2027-elections-nigerian-opposition-parties-agree-hold-joint`; old `/article/...` links forward). No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
@@ -96,6 +96,17 @@ If something goes wrong the page says what to do in plain words (wrong file type
 - **Addresses**: stories are at `/news/<slug>`; earlier slugs in `article_slug_history`; `/article/<old>` and `/news/<old>` → 301 (published stories only, query string kept). Editors can type a "Web address" on the article form.
 - **Rollback caution**: images before `sha-0ae781aec153` know only `/article/<slug>`. Rolling back would break every `/news/` link (shared links, sitemap, Google). Roll forward instead; if a rollback is unavoidable, first run `php artisan migrate:rollback --step=1` on the current image (restores the original slugs) and accept that `/news/` links 404 until the next release.
 - **Next**: the owner asked (2026-12-01) to turn the site into an enterprise news platform following `Master.pdf`. Plan and owner decisions: `docs/ENTERPRISE-ROADMAP.md`. Stage 1 = newsroom roles/desks/assignments, homepage builder, breaking news, Government Accountability Centre, executive dashboard.
+
+## 5c. Enterprise Stage 1 (released 2026-12-01, `sha-730dce7e7d03`)
+
+The owner asked to turn the site into an enterprise news platform following `Master.pdf`; plan in `docs/ENTERPRISE-ROADMAP.md`. Stage 1 is live:
+- **Roles** (`App\Enums\Role`): the plan's role matrix. Section editors and multimedia producers are limited to their desks' sections (`Role::DESK_SCOPED`, `User::canAccessFor()`, enforced in `ArticlePolicy` and `ArticleWorkflow`). Editors no longer edit ad placements (`ads.manage`); comments use `comments.moderate`.
+- **Desks and assignments** (`/admin/desks`, `/admin/assignments`): deadlines on the calendar, email to the assignee, legal-review sign-off by a legal reviewer only.
+- **Front page** (`/admin/front-page`) and **Breaking news** (`/admin/breaking`): choices stored as settings with revisions; the breaking bar is cached but filtered by expiry at render time.
+- **Government Accountability Centre** (`/accountability`): projects, promises and budget lines are political-database entity types (`Entities::ACCOUNTABILITY`) with the same source + independent verification rule. It is **empty**: records must be entered from official documents. Community reports (`/admin/community-reports`) are never auto-published; contacts encrypted, removed after 90 days (`accountability:prune-reports`, 03:25).
+- **Executive dashboard** (`/admin/executive`): owner, administrator, Editor-in-Chief, managing editor. Revenue shows "not connected".
+- Verified: 269 tests on SQLite and MariaDB 13; new screens rendered on staging and production (MariaDB 10.11); independent review, fixes applied. Not done: photo uploads in community reports, accountability pages in the sitemap.
+- **Next**: Stage 2 (advertising manager, newsletter campaigns, complaints and appeals, notifications, public API). Owner decisions still open: company registration and payments, AdSense + consent banner, AI provider and budget, offsite backups, languages.
 
 ## 6. Working rules for this project
 

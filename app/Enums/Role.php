@@ -3,61 +3,141 @@
 namespace App\Enums;
 
 /**
- * Newsroom roles. Permissions are declared once here and enforced through Gate
- * abilities (see AppServiceProvider) and model policies. 'reader' has no access.
+ * Newsroom roles (the owner's role matrix, Master plan § 10). Permissions are declared once here and
+ * enforced through Gate abilities (see AppServiceProvider) and model policies. 'reader' has no access.
+ *
+ * Stored values of the original roles are unchanged ('author' is shown as "Journalist").
  */
 enum Role: string
 {
     case Owner = 'owner';
     case Administrator = 'administrator';
+    case EditorInChief = 'editor_in_chief';
+    case ManagingEditor = 'managing_editor';
     case Editor = 'editor';
+    case SectionEditor = 'section_editor';
     case Author = 'author';
+    case Correspondent = 'correspondent';
+    case Contributor = 'contributor';
     case FactChecker = 'fact_checker';
+    case LegalReviewer = 'legal_reviewer';
+    case MultimediaProducer = 'multimedia_producer';
+    case CommercialManager = 'commercial_manager';
+    case FinanceManager = 'finance_manager';
+    case Moderator = 'moderator';
     case Analyst = 'analyst';
+    case TechnicalAdmin = 'technical_admin';
     case Reader = 'reader';
+
+    private const EDITORS = ['owner', 'administrator', 'editor_in_chief', 'managing_editor', 'editor'];
 
     /** @var array<string, list<string>> ability => roles */
     public const PERMISSIONS = [
-        'newsroom.access' => ['owner', 'administrator', 'editor', 'author', 'fact_checker', 'analyst'],
-        'articles.library' => ['owner', 'administrator', 'editor', 'fact_checker', 'analyst'],
-        'articles.create' => ['owner', 'administrator', 'editor', 'author'],
-        'articles.edit-any' => ['owner', 'administrator', 'editor'],
-        'articles.approve' => ['owner', 'administrator', 'editor'],
-        'articles.publish' => ['owner', 'administrator', 'editor'],
-        'articles.fact-check' => ['owner', 'administrator', 'editor', 'fact_checker'],
-        'articles.verify-sources' => ['owner', 'administrator', 'editor', 'fact_checker'],
-        'articles.live' => ['owner', 'administrator', 'editor', 'author'],
-        'media.upload' => ['owner', 'administrator', 'editor', 'author'],
-        'media.approve' => ['owner', 'administrator', 'editor'],
-        'taxonomy.manage' => ['owner', 'administrator', 'editor'],
-        'politics.manage' => ['owner', 'administrator', 'editor'],
-        'politics.verify' => ['owner', 'administrator', 'editor', 'fact_checker'],
-        'analytics.view' => ['owner', 'administrator', 'editor', 'analyst'],
-        'seo.manage' => ['owner', 'administrator', 'editor'],
-        'audit.view' => ['owner', 'administrator'],
+        'newsroom.access' => ['owner', 'administrator', 'editor_in_chief', 'managing_editor', 'editor', 'section_editor', 'author',
+            'correspondent', 'contributor', 'fact_checker', 'legal_reviewer', 'multimedia_producer', 'commercial_manager',
+            'finance_manager', 'moderator', 'analyst', 'technical_admin'],
+        'articles.library' => [...self::EDITORS, 'section_editor', 'fact_checker', 'legal_reviewer', 'multimedia_producer', 'analyst'],
+        'articles.create' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'contributor', 'multimedia_producer'],
+        'articles.edit-any' => self::EDITORS,
+        'articles.approve' => self::EDITORS,
+        'articles.publish' => self::EDITORS,
+        'articles.fact-check' => [...self::EDITORS, 'fact_checker'],
+        'articles.verify-sources' => [...self::EDITORS, 'fact_checker'],
+        'articles.live' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'multimedia_producer'],
+        'media.upload' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'multimedia_producer'],
+        'media.approve' => [...self::EDITORS, 'section_editor', 'multimedia_producer'],
+        'taxonomy.manage' => self::EDITORS,
+        'politics.manage' => self::EDITORS,
+        'politics.verify' => [...self::EDITORS, 'fact_checker'],
+        'analytics.view' => [...self::EDITORS, 'section_editor', 'analyst', 'commercial_manager', 'finance_manager'],
+        'seo.manage' => [...self::EDITORS, 'technical_admin'],
+        'audit.view' => ['owner', 'administrator', 'technical_admin'],
         'staff.manage' => ['owner', 'administrator'],
         'settings.manage' => ['owner', 'administrator'],
         'integrations.manage' => ['owner'],
-        'audience.manage' => ['owner', 'administrator', 'editor'],
-        'enquiries.manage' => ['owner', 'administrator', 'editor'],
+        // Newsletter subscribers (comments and ads have their own permissions below).
+        'audience.manage' => self::EDITORS,
+        'comments.moderate' => [...self::EDITORS, 'moderator'],
+        'ads.manage' => ['owner', 'administrator', 'commercial_manager'],
+        'enquiries.manage' => [...self::EDITORS, 'moderator'],
+        // Desks, assignments for everyone, front-page choices and breaking news.
+        'newsroom.manage' => self::EDITORS,
+        // Executive dashboard: the organisation's KPIs on one page.
+        'executive.view' => ['owner', 'administrator', 'editor_in_chief', 'managing_editor'],
+        // Readers' accountability reports (moderation queue).
+        'community.reports' => [...self::EDITORS, 'fact_checker', 'moderator'],
+        // Legal sign-off on assignments of type "legal review".
+        'legal.review' => ['owner', 'administrator', 'editor_in_chief', 'legal_reviewer'],
+    ];
+
+    /**
+     * Abilities a role holds only for stories in the sections of its desks (Master plan: "Scoped").
+     * Checked through User::canAccessFor() with the story's section.
+     *
+     * @var array<string, list<string>>
+     */
+    public const DESK_SCOPED = [
+        'articles.edit-any' => ['section_editor', 'multimedia_producer'],
+        'articles.approve' => ['section_editor', 'multimedia_producer'],
+        'articles.publish' => ['section_editor', 'multimedia_producer'],
+        'newsroom.manage' => ['section_editor'],
     ];
 
     public function label(): string
     {
         return match ($this) {
-            self::Owner => 'Owner',
+            self::Owner => 'Platform owner',
             self::Administrator => 'Administrator',
+            self::EditorInChief => 'Editor-in-Chief',
+            self::ManagingEditor => 'Managing editor',
             self::Editor => 'Editor',
-            self::Author => 'Author',
+            self::SectionEditor => 'Section editor',
+            self::Author => 'Journalist',
+            self::Correspondent => 'Correspondent',
+            self::Contributor => 'Contributor',
             self::FactChecker => 'Fact-checker',
+            self::LegalReviewer => 'Legal reviewer',
+            self::MultimediaProducer => 'Multimedia producer',
+            self::CommercialManager => 'Commercial manager',
+            self::FinanceManager => 'Finance manager',
+            self::Moderator => 'Moderator',
             self::Analyst => 'Analyst',
+            self::TechnicalAdmin => 'Technical administrator',
             self::Reader => 'No newsroom access',
+        };
+    }
+
+    /** One line for the staff screen: what the role may do. */
+    public function summary(): string
+    {
+        return match ($this) {
+            self::Owner => 'Everything, including integrations and money.',
+            self::Administrator => 'Everything editorial plus staff and settings.',
+            self::EditorInChief, self::ManagingEditor, self::Editor => 'Writes, reviews and publishes everything; runs desks, front page and breaking news.',
+            self::SectionEditor => 'Writes; reviews and publishes stories in the sections of their desks; assigns work on those desks.',
+            self::Author, self::Correspondent => 'Writes and submits stories for review; uploads images.',
+            self::Contributor => 'Writes drafts and submits them for review.',
+            self::FactChecker => 'Checks claims and sources; signs off fact checks.',
+            self::LegalReviewer => 'Reads all stories and signs off legal reviews.',
+            self::MultimediaProducer => 'Podcasts, video and images; publishes in the sections of their desks.',
+            self::CommercialManager => 'Advertising placements and audience figures.',
+            self::FinanceManager => 'Audience figures (finance tools come with payments).',
+            self::Moderator => 'Reader comments and enquiries.',
+            self::Analyst => 'Reads stories and audience figures.',
+            self::TechnicalAdmin => 'SEO, redirects and the audit log.',
+            self::Reader => 'No access to the newsroom.',
         };
     }
 
     public function can(string $ability): bool
     {
         return in_array($this->value, self::PERMISSIONS[$ability] ?? [], true);
+    }
+
+    /** True when the role holds the ability only for its desks' sections. */
+    public function canOnDesk(string $ability): bool
+    {
+        return in_array($this->value, self::DESK_SCOPED[$ability] ?? [], true);
     }
 
     public function isStaff(): bool
@@ -69,8 +149,8 @@ enum Role: string
     public static function assignableBy(self $actor): array
     {
         return match ($actor) {
-            self::Owner => [self::Owner, self::Administrator, self::Editor, self::Author, self::FactChecker, self::Analyst, self::Reader],
-            self::Administrator => [self::Editor, self::Author, self::FactChecker, self::Analyst, self::Reader],
+            self::Owner => self::cases(),
+            self::Administrator => array_values(array_filter(self::cases(), fn (self $r) => ! in_array($r, [self::Owner, self::Administrator], true))),
             default => [],
         };
     }

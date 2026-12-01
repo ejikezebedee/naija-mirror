@@ -225,7 +225,7 @@ class Tracker
             return null;
         }
         $name = (string) $route->getName();
-        if (! in_array($name, self::PAGES, true) && ! str_starts_with($name, 'politics.')) {
+        if (! in_array($name, self::PAGES, true) && ! str_starts_with($name, 'politics.') && ! str_starts_with($name, 'accountability')) {
             return null;
         }
         if ($name !== 'article') {
@@ -253,7 +253,7 @@ class Tracker
     private function pagePath(string $path, RoutingRoute $route): string
     {
         $name = (string) $route->getName();
-        if (str_starts_with($name, 'politics.') && $name !== 'politics.topic' && $route->parameterNames() !== []) {
+        if ((str_starts_with($name, 'politics.') && $name !== 'politics.topic' || str_starts_with($name, 'accountability.')) && $route->parameterNames() !== []) {
             return '/'.ltrim($route->uri(), '/');
         }
 
