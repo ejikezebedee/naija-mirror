@@ -34,11 +34,22 @@ final class VisitorId
         return substr(hash_hmac('sha256', 'ip|'.self::network((string) $request->ip()), (string) Cache::get('analytics:salt:'.$day)), 0, 40);
     }
 
-    /** An IPv6 address counts as its /64 network (one home or phone gets a whole /64); IPv4 as itself. */
+    /**
+     * An IPv6 address counts as its /64 network (one home or phone gets a whole /64); IPv4 as itself, including
+     * IPv4 written in IPv6 form (::ffff:a.b.c.d, ::a.b.c.d) and carriers' NAT64 addresses (64:ff9b::a.b.c.d),
+     * which must not all fall into one shared /64.
+     */
     public static function network(string $ip): string
     {
         $packed = str_contains($ip, ':') ? @inet_pton($ip) : false;
+        if ($packed === false || strlen($packed) !== 16) {
+            return $ip;
+        }
+        $prefix = substr($packed, 0, 12);
+        if ($prefix === str_repeat("\x00", 10)."\xff\xff" || $prefix === str_repeat("\x00", 12) || $prefix === "\x00\x64\xff\x9b".str_repeat("\x00", 8)) {
+            return (string) inet_ntop(substr($packed, 12));
+        }
 
-        return $packed !== false ? bin2hex(substr($packed, 0, 8)).'::/64' : $ip;
+        return bin2hex(substr($packed, 0, 8)).'::/64';
     }
 }
