@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\User;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -11,16 +12,21 @@ use Illuminate\Notifications\Notification;
  * One newsroom notification: a short line and a link into the newsroom. Always shown in the notification centre;
  * also emailed when the person chose "email me newsroom notifications". Never carries reader personal data.
  */
-class NewsroomNotice extends Notification
+class NewsroomNotice extends Notification implements ShouldQueue
 {
     use Queueable;
+
 
     public const KINDS = [
         'assignment' => 'Assignment', 'review_requested' => 'Review requested', 'review_decided' => 'Review decision',
         'complaint' => 'Complaint', 'community_report' => 'Community report',
     ];
 
-    public function __construct(public string $kind, public string $title, public string $url) {}
+    public function __construct(public string $kind, public string $title, public string $url)
+    {
+        // Sent by the queue worker, and only once the change that caused it has been saved.
+        $this->afterCommit();
+    }
 
     /** @return list<string> */
     public function via(User $notifiable): array

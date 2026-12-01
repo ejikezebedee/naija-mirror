@@ -53,13 +53,13 @@ class NewsroomNotifier
     /** @param Collection<int, User> $users */
     private function send(Collection $users, NewsroomNotice $notice): void
     {
-        if ($users->isEmpty()) {
-            return;
-        }
-        try {
-            Notification::send($users, $notice);
-        } catch (Throwable $e) {
-            report($e);
+        // One person at a time: a failure for one (a mail problem) never stops the others' notices.
+        foreach ($users as $user) {
+            try {
+                Notification::send($user, clone $notice);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
     }
 }
