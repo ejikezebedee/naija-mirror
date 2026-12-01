@@ -45,7 +45,11 @@ class ResponseHeaders
         if ($request->isSecure()) {
             $csp[] = 'upgrade-insecure-requests';
         }
-        $headers->set('Content-Security-Policy', implode('; ', $csp));
+        // The newsletter preview renders an email (inline styles, no scripts at all): its controller sets a
+        // stricter policy of its own, which is kept for that one route only.
+        if (! ($request->routeIs('admin.newsletter.preview') && $headers->has('Content-Security-Policy'))) {
+            $headers->set('Content-Security-Policy', implode('; ', $csp));
+        }
 
         if ($request->isSecure() && config('site.hsts')) {
             $headers->set('Strict-Transport-Security', 'max-age='.(int) config('site.hsts_max_age').'; includeSubDomains');

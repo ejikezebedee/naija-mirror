@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `feature/newsletter-campaigns`, enterprise Stage 2 part B, on top of part A)
+
+- **Newsletter issues** (`/admin/newsletter/issues`; new permission `newsletter.send`: editors): compose a subject, inbox preview text, introduction, up to 10 published stories in a chosen order (drag rows), and an optional sponsor slot labelled "Sponsored · name" (https link, `rel=sponsored`); preview in the browser (the email's own strict security policy: no scripts); "Send a test to me"; send to all confirmed subscribers after an explicit confirmation; stop a send in progress.
+- **Delivery**: `SendNewsletterCampaign` creates one delivery row per confirmed subscriber (unique per issue and subscriber, insert-ignore), then `SendNewsletterDelivery` jobs, 30 a minute through the site's own mail server; each row is claimed atomically before mailing, so nobody receives an issue twice (double clicks and re-runs included); people who unsubscribe meanwhile are skipped; failures are counted without logging the address. Issues are locked once sending starts.
+- **Email**: HTML and plain-text parts, every value escaped, links tagged `utm_source=newsletter` (shown as source "Newsletter" in Audience analytics), no tracking pixels, footer with why the reader gets it, one-click unsubscribe link, privacy notice and the publisher's address. RFC 8058 headers `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click`; the signed unsubscribe address now accepts mail clients' one-click POST without a CSRF token (the signature authorises it).
+- Migration `2026_12_07_000200_newsletter_campaigns`.
+- Tests: `NewsletterCampaignTest` (5). Full suite 281 on SQLite (1 skipped, as before) and 281 on MariaDB; Larastan clean.
+
 ## Unreleased — 2026-12-01 (branch `feature/ad-manager`, enterprise Stage 2 part A)
 
 - **Advertising manager** (`/admin/ads`; `ads.manage` and `ads.approve`: owner, administrator, commercial manager): advertisers (business contacts, billing address); campaigns with start/end (UTC), places on the site, contextual targeting by section and topic only (never by person), total and daily impression caps, per-reader daily frequency cap, share of voice (weight), pricing CPM / CPC / flat with rate and optional budget (delivery stops when it is spent); statuses draft → waiting for approval → approved (scheduled / running / ended) / paused / rejected; changing an approved campaign's dates or targeting sends it back for approval. **Adverts** in the plan's standard sizes (728×90, 970×250, 300×250, 300×600, 320×50, 336×280) from approved media-library images whose shape must match, linking to an https address, each approved separately (by another colleague when independent approval is on).

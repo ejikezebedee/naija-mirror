@@ -90,7 +90,8 @@ Route::middleware('throttle:public-forms')->group(function () {
 });
 Route::get('/newsletter/confirm/{token}', [AudienceController::class, 'confirm'])->where('token', '[A-Za-z0-9]{40,80}')->name('newsletter.confirm');
 Route::get('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribeForm'])->middleware('signed')->name('newsletter.unsubscribe');
-Route::post('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribe'])->middleware('signed')->name('newsletter.unsubscribe.confirm');
+Route::post('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribe'])->middleware('signed')->name('newsletter.unsubscribe.confirm')
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]); // RFC 8058 one-click: mail clients send no CSRF token; the signature authorises it
 
 /*
 | Staff authentication
