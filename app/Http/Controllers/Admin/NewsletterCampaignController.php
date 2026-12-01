@@ -8,9 +8,11 @@ use App\Models\Article;
 use App\Models\NewsletterCampaign;
 use App\Models\NewsletterSubscriber;
 use App\Services\AuditLogger;
+use App\Support\EditorTrail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -43,7 +45,7 @@ class NewsletterCampaignController
     {
         Gate::authorize('newsletter.send');
         $campaign = NewsletterCampaign::create($this->validated($request) + ['created_by' => $request->user()->id]);
-        $campaign->forceFill(['updated_by' => $request->user()->id])->save();
+        EditorTrail::add($campaign, (int) $request->user()->id);
         $this->audit->record('newsletter.campaign_created', $campaign, [], $request->user());
 
         return redirect()->route('admin.newsletter.campaign', $campaign)->with('message', 'Draft saved. Preview it, send yourself a test, then send it.');
@@ -59,12 +61,17 @@ class NewsletterCampaignController
     public function update(Request $request, NewsletterCampaign $campaign): RedirectResponse
     {
         Gate::authorize('newsletter.send');
-        abort_unless($campaign->status === 'draft', 409);
-        $campaign->fill($this->validated($request));
-        if ($campaign->isDirty()) {
-            $campaign->updated_by = $request->user()->id;
-        }
-        $campaign->save();
+        $data = $this->validated($request);
+        // Under a row lock, so an edit and a send cannot interleave.
+        DB::transaction(function () use ($campaign, $data, $request) {
+            $locked = NewsletterCampaign::query()->lockForUpdate()->findOrFail($campaign->id);
+            abort_unless($locked->status === 'draft', 409);
+            $locked->fill($data);
+            if ($locked->isDirty()) {
+                $locked->save();
+                EditorTrail::add($locked, (int) $request->user()->id);
+            }
+        });
         $this->audit->record('newsletter.campaign_updated', $campaign, [], $request->user());
 
         return back()->with('message', 'Draft saved.');
@@ -101,18 +108,22 @@ class NewsletterCampaignController
         if ($campaign->status !== 'draft') {
             throw ValidationException::withMessages(['send' => 'This issue has already been sent or is sending.']);
         }
-        // Mailing every subscriber cannot be undone: with independent approval on, another editor sends it.
-        if (config('newsroom.independent_approval') && in_array((int) $request->user()->id, [(int) $campaign->created_by, (int) $campaign->updated_by], true)) {
-            throw ValidationException::withMessages(['send' => 'Another editor must send an issue you wrote or last changed.']);
-        }
         if ($campaign->stories()->isEmpty() && blank($campaign->intro)) {
             throw ValidationException::withMessages(['send' => 'Add an introduction or at least one story before sending.']);
         }
-        // Claim the draft atomically so a double click cannot start two sends.
-        if (NewsletterCampaign::query()->whereKey($campaign->id)->where('status', 'draft')
-            ->update(['status' => 'sending', 'started_at' => now(), 'sent_by' => $request->user()->id]) !== 1) {
-            throw ValidationException::withMessages(['send' => 'This issue has already been sent or is sending.']);
-        }
+        // Check and claim under one row lock: a double click cannot start two sends, and an edit cannot slip in
+        // between the check and the claim. Mailing every subscriber cannot be undone, so with independent
+        // approval on, nobody who wrote or edited the issue (EditorTrail keeps every editor) may send it.
+        DB::transaction(function () use ($campaign, $request) {
+            $locked = NewsletterCampaign::query()->lockForUpdate()->findOrFail($campaign->id);
+            if ($locked->status !== 'draft') {
+                throw ValidationException::withMessages(['send' => 'This issue has already been sent or is sending.']);
+            }
+            if (config('newsroom.independent_approval') && EditorTrail::isIneligibleVerifier($locked, (int) $request->user()->id)) {
+                throw ValidationException::withMessages(['send' => 'Another editor must send an issue you wrote or edited.']);
+            }
+            $locked->forceFill(['status' => 'sending', 'started_at' => now(), 'sent_by' => $request->user()->id])->save();
+        });
         $this->audit->record('newsletter.campaign_sent', $campaign, ['subscribers' => NewsletterSubscriber::query()->where('status', 'confirmed')->count()], $request->user());
         SendNewsletterCampaign::dispatch($campaign->id);
 

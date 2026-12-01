@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
  * @property int|null $created_by
- * @property int|null $updated_by
+ * @property int|null $last_edited_by
  * @property int|null $sent_by
  * @property Carbon $created_at
  * @property-read User|null $sender
