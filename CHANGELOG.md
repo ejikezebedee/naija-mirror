@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `fix/publishing-cover-choice`)
+
+- **Fix: the owner could not publish.** Production evidence: one `POST /admin/articles` at 23:51:45 UTC (302 back to the form, no article, no new media), then `POST /admin/media/1/approve`. Media #1 was staged with complete details, but the editor's cover list only offered approved images, so the same file was attached again and refused as "already in the library (media #1)"; nothing was saved.
+- Cover list now offers every image the form accepts (approved, plus staged images the user may use). Attaching a file that is already in the library reuses that image (missing details completed, never overwritten; approved when the user may approve). Authors still cannot use someone else's staged image.
+- **One-page publishing** (single-editor mode): "Publish now" and "Save draft" buttons on the article form; "Publish now" publishes a brand-new article on the first submit (approval recorded through `ArticleWorkflow`). Cover details never block there: empty alt text uses the headline, credit and licence default to "The Naija Mirror" / "Own photo" (prefilled, editable). With independent approval on, the details stay required.
+- Plain-English validation messages; after a failed save the stored cover stays selected, or the form says the file must be chosen again. Confirmation messages say where the article stands (published, draft, ...).
+- Tests: `PublishWithCoverTest` (replays the incident), `OnePagePublishingTest`.
+
 ## Unreleased — 2026-11-30 (branch `docs/handover-2026-11-30`, docs only)
 
 - `docs/HANDOVER.md`: where things stand, how to release and roll back, what was done on 2026-11-30, open items. `CLAUDE.md` status points to it. Runbook: health watch now alerts after two failing runs in a row.
