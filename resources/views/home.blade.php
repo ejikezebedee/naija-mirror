@@ -54,7 +54,7 @@
             @endif
         </aside>
     </div>
-    @include('partials.placement')
+    @include('partials.placement', ['slot' => 'home-leaderboard'])
 
     @if($featured->isNotEmpty())
         <div class="section-heading"><h2>Featured</h2><span>Chosen by our editors</span></div>
@@ -72,7 +72,7 @@
             </span>
         </div>
         <div class="story-grid four" data-area="Home: {{ $block['category']->name }}">@foreach($block['articles'] as $item)@include('partials.card')@endforeach</div>
-        @if($i === 1)@include('partials.placement', ['placement' => $midPlacement])@endif
+        @if($i === 1)@include('partials.placement', ['placement' => $midPlacement, 'slot' => 'home-mid'])@endif
     @endforeach
 
     @if($more->isNotEmpty())

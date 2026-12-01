@@ -188,6 +188,27 @@
     form.addEventListener('submit', function () { send({ t: 'signup' }); });
   });
 
+  // Advert impressions: counted once per advert per page when at least half of it has been on screen for a second.
+  if (window.IntersectionObserver) {
+    document.querySelectorAll('[data-ad]').forEach(function (box) {
+      var timer = null;
+      var done = false;
+      var watch = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (done) return;
+          if (entry.intersectionRatio >= 0.5) {
+            timer = timer || setTimeout(function () {
+              done = true;
+              watch.disconnect();
+              send({ t: 'ad', c: box.getAttribute('data-ad'), s: box.getAttribute('data-ad-slot'), k: box.getAttribute('data-ad-token') });
+            }, 1000);
+          } else if (timer) { clearTimeout(timer); timer = null; }
+        });
+      }, { threshold: [0, 0.5] });
+      watch.observe(box);
+    });
+  }
+
   // Read to the end: the end of the story text came into view after at least 15 seconds on the page.
   var body = document.querySelector('[data-article-body]');
   if (body && window.IntersectionObserver) {
