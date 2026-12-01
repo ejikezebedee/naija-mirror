@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — enterprise Stage 3
+
+### Part A: investigation centre (PR pending)
+
+- **Investigations** (`/admin/investigations`, plan module 06; new permission `investigations.create`: editors and section editors). Need to know: an investigation, its evidence and its log are visible only to active newsroom members on its team, and to the platform owner. Everyone else, administrators and the Editor-in-Chief included, gets "not found". The lead (or the owner) sets the status (open, reporting, with legal, ready to publish, published, closed), the lead, the team and the resulting story; only active newsroom members can be lead or members, existing members keep their "added" date, and the story list holds only stories the person may see.
+- **Evidence**: document, interview, data, photo, recording, source, public record or other, with description, public link and optional file. Files up to 15 MB (inside the production PHP upload limits), type detected from content (PDF, Word, Excel, CSV, text, JPEG/PNG/WebP, MP3/M4A, MP4), malware-scanned, stored encrypted with the application key on the private disk with a SHA-256 fingerprint, downloaded only as an attachment by team members.
+- **Confidential sources**: an optional source reference per piece of evidence, encrypted in the database and never shown on the page; a team member reveals it with a deliberate form post (not a link), and the reveal is audited.
+- **Log**: append-only notes (no edit or delete route).
+- **Audit**: list viewed, investigation created, viewed and updated (status, lead and story changes, members added and removed), evidence added and downloaded, source revealed, note added.
+- Migration `2026_12_08_000100_investigations` (`investigations`, `investigation_user`, `investigation_evidence`, `investigation_notes`).
+- **Independent review** (read-only security agent): no critical or high findings. Fixed: story list and story link limited to stories the member may see; lead and members must be active newsroom members (rejected, not silently dropped); upload limit set to 15 MB to fit production PHP limits; existing members' added date kept; source reveal is a POST with CSRF; files encrypted without an extra base64 layer (less memory); download filename header built with an ASCII fallback; lead and story changes and the list view audited; a stored file is removed if its record cannot be saved.
+- Tests: `InvestigationsTest` (6). Full suite 300 on SQLite (1 skipped, as before) and 300 on MariaDB; Larastan clean.
+
 ## Released 2026-12-01 — `sha-eefbf9ba1012` (PRs #22–#25, enterprise Stage 2)
 
 - Merged in order #22 → #23 → #24 → #25. Staging first (four migrations; public pages, API and robots.txt answered; ten new newsroom screens rendered on staging's MariaDB 10.11; `newsletter:recover` and `complaints:prune` scheduled), then production after a backup (migrations in 0.7 s). Live checks: home, complaints, developers, API (2 stories, summaries only, no body; `Access-Control-Allow-Origin: *`; `X-RateLimit-Limit: 60`), accountability, podcast, a story, sitemap; `/admin/ads` requires sign-in; `Disallow: /ad/` in robots.txt; ten new newsroom screens render on production. Rollback: `sha-730dce7e7d03` (Stage 2 tables would be dropped only by a migration rollback; keep the release backup).

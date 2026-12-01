@@ -93,6 +93,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/legal/{matter}', [Admin\ComplianceController::class, 'updateLegal'])->name('legal.update');
     Route::get('/retention', [Admin\ComplianceController::class, 'retention'])->name('retention');
 
+    // Investigations (need to know: team and owner only; checked in the controller)
+    Route::get('/investigations', [Admin\InvestigationController::class, 'index'])->name('investigations');
+    Route::post('/investigations', [Admin\InvestigationController::class, 'store'])->name('investigations.store');
+    Route::get('/investigations/{investigation}', [Admin\InvestigationController::class, 'show'])->name('investigations.show');
+    Route::put('/investigations/{investigation}', [Admin\InvestigationController::class, 'update'])->name('investigations.update');
+    Route::post('/investigations/{investigation}/evidence', [Admin\InvestigationController::class, 'storeEvidence'])->middleware('throttle:30,1')->name('investigations.evidence');
+    Route::get('/investigations/{investigation}/evidence/{evidence}/download', [Admin\InvestigationController::class, 'download'])->name('investigations.download');
+    Route::post('/investigations/{investigation}/evidence/{evidence}/source', [Admin\InvestigationController::class, 'reveal'])->name('investigations.reveal');
+    Route::post('/investigations/{investigation}/notes', [Admin\InvestigationController::class, 'storeNote'])->name('investigations.note');
+
     // Front page and breaking news
     Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
     Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');
