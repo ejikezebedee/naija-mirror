@@ -46,4 +46,28 @@ class AccountabilityUpdateController extends PoliticsController
 
         return $this->toEdit($type, $record, 'Update added.'.($cleared ? ' The record must be verified again before it is public.' : ''));
     }
+
+    /** Remove an update entered by mistake. Like adding one, this changes the record: it must be verified again. */
+    public function destroy(Request $request, string $type, int $id, int $update): RedirectResponse
+    {
+        Gate::authorize('politics.manage');
+        $def = Entities::get($type);
+
+        [$record, $title] = DB::transaction(function () use ($type, $id, $update, $request) {
+            $record = Entities::findAccountability($type, $id, lock: true);
+            $row = $record->updates()->whereKey($update)->firstOrFail();
+            $title = $row->title;
+            $row->delete();
+            if ($record->verified_at !== null) {
+                $record->clearVerification();
+                $record->save();
+            }
+            EditorTrail::add($record, (int) $request->user()->id);
+
+            return [$record, $title];
+        });
+        $this->audit("politics.{$def['singular']}.update_removed", $record, ['title' => mb_substr($title, 0, 120)]);
+
+        return $this->toEdit($type, $record, 'Update removed. The record must be verified again before it is public.');
+    }
 }

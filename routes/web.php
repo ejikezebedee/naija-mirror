@@ -34,7 +34,6 @@ Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/report', [AccountabilityController::class, 'reportForm'])->name('.report');
     Route::post('/report', [AccountabilityController::class, 'storeReport'])->middleware('throttle:public-forms')->name('.report.store');
 });
-Route::permanentRedirect('/sections/accountability', '/accountability');
 Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podcast.feed');
 Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');

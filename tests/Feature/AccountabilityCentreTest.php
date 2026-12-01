@@ -83,6 +83,13 @@ class AccountabilityCentreTest extends TestCase
 
         $this->signIn($editor)->post("/admin/politics/projects/{$project->id}/updates", ['happened_on' => now()->addDay()->toDateString(), 'title' => 'Future'])
             ->assertSessionHasErrors('happened_on');
+
+        // An update entered by mistake can be removed; the record then needs verifying again.
+        $update = $project->updates()->firstOrFail();
+        $this->signIn($editor)->delete("/admin/politics/projects/{$project->id}/updates/{$update->id}")->assertSessionHasNoErrors();
+        $this->assertSame(0, $project->updates()->count());
+        $this->assertNull($project->fresh()->verified_at);
+        $this->signIn($this->staff(Role::Author))->delete("/admin/politics/projects/{$project->id}/updates/999")->assertForbidden();
     }
 
     public function test_hub_trackers_and_filters_show_only_live_records(): void
@@ -130,6 +137,10 @@ class AccountabilityCentreTest extends TestCase
         $this->get('/accountability/projects/'.$project->slug)->assertOk()->assertDontSee('No workers on site since March');
 
         $this->post('/accountability/report', ['title' => 'x', 'state' => 'Akwa Ibom', 'description' => 'short'])->assertSessionHasErrorsIn('report', ['description', 'understood']);
+        $unverified = $this->record(PublicProject::class, $this->projectInput(['title' => 'Published but unverified']), 'unverified', live: false);
+        $unverified->forceFill(['status' => 'published'])->save();
+        $this->post('/accountability/report', ['title' => 'About it', 'state' => 'Lagos', 'description' => 'Linking a project that is not verified yet.', 'project_id' => $unverified->id, 'understood' => 1])
+            ->assertSessionHasErrorsIn('report', ['project_id']);
         $this->post('/accountability/report', ['title' => 'Bot', 'state' => 'Lagos', 'description' => str_repeat('spam ', 10), 'understood' => 1, 'website' => 'http://spam'])->assertRedirect();
         $this->assertSame(1, CommunityReport::query()->count());
     }
