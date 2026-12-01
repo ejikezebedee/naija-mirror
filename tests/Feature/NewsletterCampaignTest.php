@@ -91,6 +91,13 @@ class NewsletterCampaignTest extends TestCase
         $this->subscriber('one@example.org');
 
         $this->signIn($writer)->post("/admin/newsletter/issues/{$campaign->id}/send", ['confirm' => 1])->assertSessionHasErrors('send');
+
+        // Anyone who edited it at any point is excluded, not just the last editor.
+        $reviser = $this->staff(Role::Editor);
+        $this->signIn($reviser)->put("/admin/newsletter/issues/{$campaign->id}", ['subject' => 'Revised briefing', 'intro' => 'Hello readers.'])->assertSessionHasNoErrors();
+        $this->signIn($writer)->put("/admin/newsletter/issues/{$campaign->id}", ['subject' => 'Revised briefing again', 'intro' => 'Hello readers.'])->assertSessionHasNoErrors();
+        $this->signIn($reviser)->post("/admin/newsletter/issues/{$campaign->id}/send", ['confirm' => 1])->assertSessionHasErrors('send');
+
         $this->signIn($this->staff(Role::EditorInChief))->post("/admin/newsletter/issues/{$campaign->id}/send", ['confirm' => 1])->assertSessionHasNoErrors();
         Mail::assertSent(NewsletterIssue::class, 1);
 
