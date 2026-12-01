@@ -8,10 +8,12 @@ use App\Models\Article;
 use App\Models\ArticleRevision;
 use App\Models\Category;
 use App\Models\Media;
+use App\Models\PodcastAudio;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Content\ContentRenderer;
+use App\Services\Media\AudioIngestor;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
@@ -39,12 +41,16 @@ class ArticleController
     /** The cover image stored during the current save, kept selected if the save then fails. */
     private ?Media $storedCover = null;
 
+    /** The podcast audio stored during the current save, kept selected if the save then fails. */
+    private ?PodcastAudio $storedAudio = null;
+
     public function __construct(
         private readonly ArticleWorkflow $workflow,
         private readonly ContentRenderer $renderer,
         private readonly AuditLogger $audit,
         private readonly MediaIngestor $ingestor,
         private readonly MediaPublisher $publisher,
+        private readonly AudioIngestor $audioIngestor,
     ) {}
 
     public function index(Request $request): View
@@ -80,9 +86,12 @@ class ArticleController
     public function create(Request $request): View
     {
         Gate::authorize('create', Article::class);
+        $podcast = $request->query('kind') === ArticleKind::Podcast->value;
 
+        // "New podcast episode" opens the same one-page form with the type and the Podcast section chosen.
         return $this->editor($request, new Article([
-            'kind' => ArticleKind::Analysis, 'status' => ArticleStatus::Draft, 'indexable' => true, 'body_format' => 'markdown',
+            'kind' => $podcast ? ArticleKind::Podcast : ArticleKind::Analysis, 'status' => ArticleStatus::Draft, 'indexable' => true,
+            'body_format' => 'markdown', 'category_id' => $podcast ? Category::query()->where('slug', 'podcast')->value('id') : null,
         ]));
     }
 
@@ -158,14 +167,23 @@ class ArticleController
         try {
             return $save();
         } catch (ValidationException $e) {
-            if (! $request->hasFile('cover_file')) {
+            if (! $request->hasFile('cover_file') && ! $request->hasFile('audio_file')) {
                 throw $e;
             }
             $errors = $e->errors();
-            if ($this->storedCover !== null) {
-                $errors['cover_kept'] = ['Your cover image is saved in the media library (#'.$this->storedCover->id.') and is still selected. You do not need to upload it again.'];
-            } elseif (! array_key_exists('file', $errors) && ! array_key_exists('cover_file', $errors)) {
-                $errors['cover_file'] = ['Your cover image was not saved because of the problem above. After fixing it, choose the image file again, then save.'];
+            if ($request->hasFile('cover_file')) {
+                if ($this->storedCover !== null) {
+                    $errors['cover_kept'] = ['Your cover image is saved in the media library (#'.$this->storedCover->id.') and is still selected. You do not need to upload it again.'];
+                } elseif (! array_key_exists('file', $errors) && ! array_key_exists('cover_file', $errors)) {
+                    $errors['cover_file'] = ['Your cover image was not saved because of the problem above. After fixing it, choose the image file again, then save.'];
+                }
+            }
+            if ($request->hasFile('audio_file')) {
+                if ($this->storedAudio !== null) {
+                    $errors['audio_kept'] = ['Your audio file is saved and still selected under “Episode audio”. You do not need to upload it again.'];
+                } elseif (! array_key_exists('audio_file', $errors)) {
+                    $errors['audio_file'] = ['Your audio file was not saved because of the problem above. After fixing it, choose the audio file again, then save.'];
+                }
             }
 
             throw ValidationException::withMessages($errors);
@@ -300,7 +318,7 @@ class ArticleController
     private function editor(Request $request, Article $article): View
     {
         $user = $request->user();
-        $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'liveUpdates.author', 'author', 'leadMedia']);
+        $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'liveUpdates.author', 'author', 'leadMedia', 'audio']);
 
         $statuses = $user->canAccess('articles.edit-any')
             ? ArticleStatus::cases()
@@ -327,12 +345,16 @@ class ArticleController
                 && ((! config('newsroom.independent_approval') && $user->canAccess('articles.approve'))
                     || ($article->exists && $this->workflow->validApprovalFor($article, $article->currentContentHash()) !== null)),
             'tagList' => $article->exists ? $article->tags->pluck('name')->implode(', ') : '',
+            // Audio files the form accepts for an episode (see validated()), newest first.
+            'audioChoices' => PodcastAudio::query()->where(fn ($q) => self::constrainToAudioChoices($q, $user))->latest('id')->limit(40)->get()
+                ->when($article->audio !== null, fn ($list) => $list->reject(fn (PodcastAudio $a) => $a->id === $article->audio->id)->prepend($article->audio)),
+            'audioChunkUrl' => route('admin.podcast-audio.chunk'),
         ]);
     }
 
     private function previewView(Article $article, string $banner): View
     {
-        $article->load(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia']);
+        $article->load(['category.parent', 'author', 'tags', 'corrections', 'sourceRecords', 'liveUpdates.author', 'factCheck', 'leadMedia', 'audio']);
 
         return view('article', [
             'article' => $article,
@@ -348,6 +370,7 @@ class ArticleController
     private function validated(Request $request, ?Article $article): array
     {
         $this->storedCover = null;
+        $this->storedAudio = null;
         $defaults = self::coverDefaults($request->user(), $request->input('title'));
         if ($defaults !== null && $request->hasFile('cover_file')) {
             $request->merge(array_filter([
@@ -384,6 +407,18 @@ class ArticleController
             'cover_license' => ['nullable', 'required_with:cover_file', 'string', 'max:200'],
             'tags' => ['nullable', 'string', 'max:500'],
             'version' => [$article ? 'required' : 'nullable', 'integer', 'min:1'],
+            // Podcast episodes. Large files arrive in parts (PodcastAudioController) and the form sends only
+            // their audio_id; audio_file is the plain upload used when JavaScript is off.
+            // Like covers: any file for editors who may approve media, otherwise own uploads (or the one already attached).
+            'audio_id' => ['nullable', 'integer', Rule::exists('podcast_audios', 'id')->where(function ($q) use ($request, $article) {
+                if (! $request->user()->canAccess('media.approve')) {
+                    $q->where(fn ($own) => $own->where('uploaded_by', $request->user()->id)->orWhere('id', (int) $article?->audio_id));
+                }
+            })],
+            'audio_file' => ['nullable', 'file', 'max:'.config('media.max_audio_kb')],
+            'episode_number' => ['nullable', 'integer', 'min:1', 'max:99999'],
+            'season_number' => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'explicit' => ['nullable', 'boolean'],
         ], [
             'title.required' => 'Write a headline.',
             'excerpt.required' => 'Write a short summary (the standfirst under the headline).',
@@ -401,11 +436,27 @@ class ArticleController
             'cover_alt.required_with' => 'Describe the cover image in a few words (alt text).',
             'cover_credit.required_with' => 'Say who took or owns the cover image (credit).',
             'cover_license.required_with' => 'Say what rights you have to use the cover image (licence).',
+            'audio_id.exists' => 'That audio file cannot be used. Choose another one or upload the file again.',
+            'audio_file.file' => 'The audio file did not arrive. Choose the file again.',
+            'audio_file.uploaded' => 'The audio file did not upload. If it is large, keep JavaScript switched on in your browser (the page then sends it in small parts), or choose a smaller file.',
+            'audio_file.max' => 'The audio file is too large: the limit is '.AudioIngestor::maxLabel().'. Export it at a lower quality (for example MP3 at 128 kbps) and try again.',
+            'episode_number.integer' => 'The episode number must be a whole number.',
+            'season_number.integer' => 'The season number must be a whole number.',
         ]);
 
         // Disclosure data: a sponsor name only makes sense on sponsored content.
         $data['sponsor'] = ($data['kind'] ?? null) === 'sponsored' ? trim((string) ($data['sponsor'] ?? '')) : null;
         $data['affiliate_links'] = $request->boolean('affiliate_links');
+        // Podcast details only make sense on a podcast episode.
+        if (($data['kind'] ?? null) === ArticleKind::Podcast->value) {
+            $data['explicit'] = $request->boolean('explicit');
+            $data['audio_id'] = filled($data['audio_id'] ?? null) ? (int) $data['audio_id'] : null;
+            $data['episode_number'] = filled($data['episode_number'] ?? null) ? (int) $data['episode_number'] : null;
+            $data['season_number'] = filled($data['season_number'] ?? null) ? (int) $data['season_number'] : null;
+        } else {
+            $data['explicit'] = false;
+            $data['audio_id'] = $data['episode_number'] = $data['season_number'] = null;
+        }
         foreach (['publish_at', 'embargo_until'] as $field) {
             $data[$field] = filled($data[$field] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $data[$field], 'UTC') : null;
         }
@@ -468,6 +519,16 @@ class ArticleController
             }
         }
 
+        // Episode audio uploaded with the form itself (no JavaScript): same pipeline as the parts upload.
+        if ($request->hasFile('audio_file') && $data['kind'] === ArticleKind::Podcast->value) {
+            abort_unless($request->user()->canAccess('media.upload'), 403);
+            $file = $request->file('audio_file');
+            $audio = $this->audioIngestor->ingest((string) $file->getRealPath(), $file->getClientOriginalName(), $request->user());
+            $data['audio_id'] = $audio->id;
+            $this->storedAudio = $audio;
+            $request->merge(['audio_id' => (string) $audio->id]);
+        }
+
         $public = in_array($data['status'], ['published', 'scheduled'], true);
         if ($public && filled($data['lead_media_id'] ?? null)
             && ! Media::query()->whereKey($data['lead_media_id'])->where('status', Media::APPROVED)->exists()) {
@@ -484,7 +545,7 @@ class ArticleController
             }
         }
 
-        unset($data['tags'], $data['version'], $data['cover_file'], $data['cover_alt'], $data['cover_caption'], $data['cover_credit'], $data['cover_license']);
+        unset($data['tags'], $data['version'], $data['cover_file'], $data['cover_alt'], $data['cover_caption'], $data['cover_credit'], $data['cover_license'], $data['audio_file']);
 
         return $data;
     }
@@ -503,6 +564,19 @@ class ArticleController
                 $staged->where('uploaded_by', $user->id);
             }
         });
+    }
+
+    /**
+     * Audio files a user may attach to an episode: their own uploads, or any upload for editors who may approve
+     * media (single editor: the owner sees every file).
+     *
+     * @param  QueryBuilder|EloquentBuilder<PodcastAudio>  $query
+     */
+    private static function constrainToAudioChoices(QueryBuilder|EloquentBuilder $query, User $user): void
+    {
+        if (! $user->canAccess('media.approve')) {
+            $query->where('uploaded_by', $user->id);
+        }
     }
 
     private function mayUseAsCover(Media $media, User $user): bool

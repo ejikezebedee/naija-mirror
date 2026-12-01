@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 
 /** Pages checked for WCAG 2.2 A/AA rules that axe can detect automatically (not a full audit). */
-const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page'];
+const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page', '/podcast'];
 
 for (const path of pages) {
   test(`axe WCAG A/AA: ${path}`, async ({ page }) => {
@@ -46,7 +46,7 @@ test('skip link is the first focusable element and moves focus to main', async (
 });
 
 test('no horizontal overflow on any key page', async ({ page }) => {
-  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login']) {
+  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(0);
@@ -121,4 +121,13 @@ test('logo switches with the colour theme and icons are linked', async ({ page }
   for (const href of await page.locator('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').evaluateAll((els) => els.map((l) => l.getAttribute('href')))) {
     expect((await page.request.get(href)).status(), href).toBe(200);
   }
+});
+
+test('podcast hub links its feed and the feed is RSS', async ({ page, request }) => {
+  await page.goto('/podcast');
+  await expect(page.locator('link[rel="alternate"][href$="/podcast/feed.xml"]')).toHaveCount(1);
+  const feed = await request.get('/podcast/feed.xml');
+  expect(feed.status()).toBe(200);
+  expect(feed.headers()['content-type']).toContain('application/rss+xml');
+  expect(await feed.text()).toContain('xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"');
 });

@@ -42,6 +42,10 @@ class SettingsController
         'features.comments' => ['nullable', 'boolean'],
         'home.sections' => ['nullable', 'string', 'max:1000'],
         'commercial.ads_txt' => ['nullable', 'string', 'max:5000'],
+        'podcast.title' => ['nullable', 'string', 'max:150'],
+        'podcast.description' => ['nullable', 'string', 'max:3500'],
+        'podcast.artwork_media_id' => ['nullable', 'integer'],
+        'podcast.owner_email' => ['nullable', 'email', 'max:255'],
     ];
 
     public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache) {}
@@ -66,6 +70,8 @@ class SettingsController
             'values' => $values,
             'changes' => $changes,
             'logos' => Media::query()->where('status', Media::APPROVED)->latest()->limit(40)->get(),
+            // Podcast artwork must be square and large enough for Apple Podcasts (see App\Support\Podcast).
+            'artworks' => Media::query()->where('status', Media::APPROVED)->whereColumn('width', 'height')->where('width', '>=', 1600)->latest()->limit(40)->get(),
         ]);
     }
 
@@ -91,6 +97,9 @@ class SettingsController
             $rules[str_replace('.', '__', $key)] = $rule;
         }
         $rules['publisher__logo_media_id'][] = Rule::exists('media', 'id')->where('status', Media::APPROVED);
+        $rules['podcast__artwork_media_id'][] = Rule::exists('media', 'id')->where('status', Media::APPROVED)->where(
+            fn ($q) => $q->whereColumn('width', 'height')->where('width', '>=', 1600)
+        );
         // Front-page blocks: every line must be an existing top-level section.
         $rules['home__sections'][] = function (string $attribute, mixed $value, \Closure $fail) {
             $slugs = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $value) ?: [])));
@@ -99,7 +108,9 @@ class SettingsController
                 $fail('Unknown section(s) for the front page: '.implode(', ', $unknown).'.');
             }
         };
-        $data = $request->validate($rules);
+        $data = $request->validate($rules, [
+            'podcast__artwork_media_id.exists' => 'Podcast artwork must be an approved, square image of at least 1600 × 1600 pixels.',
+        ]);
 
         $changed = [];
         foreach (array_keys(self::FIELDS) as $key) {

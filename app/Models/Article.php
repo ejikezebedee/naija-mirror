@@ -31,6 +31,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read Category $category
  * @property-read User $author
  * @property-read Media|null $leadMedia
+ * @property-read PodcastAudio|null $audio
+ * @property int|null $audio_id
+ * @property int|null $episode_number
+ * @property int|null $season_number
+ * @property bool $explicit
  * @property-read FactCheck|null $factCheck
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Tag> $tags
  * @property-read \Illuminate\Database\Eloquent\Collection<int, LiveUpdate> $liveUpdates
@@ -41,10 +46,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit'];
+
+    /**
+     * Podcast fields are hashed only when set, so adding them did not change the content hash (and so did not
+     * invalidate approvals) of articles that have none.
+     */
+    public const PODCAST_FIELDS = ['audio_id', 'episode_number', 'season_number', 'explicit'];
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
-    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links'];
+    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit'];
 
     public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
 
@@ -53,6 +64,7 @@ class Article extends Model
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
+        'audio_id', 'episode_number', 'season_number', 'explicit',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -68,6 +80,10 @@ class Article extends Model
             'indexable' => 'boolean',
             'comments_enabled' => 'boolean',
             'affiliate_links' => 'boolean',
+            'explicit' => 'boolean',
+            'audio_id' => 'integer',
+            'episode_number' => 'integer',
+            'season_number' => 'integer',
             'publish_at' => 'datetime',
             'content_updated_at' => 'datetime',
             'embargo_until' => 'datetime',
@@ -90,6 +106,16 @@ class Article extends Model
     public function leadMedia(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'lead_media_id');
+    }
+
+    public function audio(): BelongsTo
+    {
+        return $this->belongsTo(PodcastAudio::class, 'audio_id');
+    }
+
+    public function isPodcast(): bool
+    {
+        return $this->kind === ArticleKind::Podcast;
     }
 
     public function tags(): BelongsToMany
@@ -193,13 +219,17 @@ class Article extends Model
             }
             // Boolean content flags arrive as true/false from forms but as 0/1 or "0"/"1" from the
             // database: compare them as booleans, with "off" hashed like an empty field.
-            if ($field === 'affiliate_links') {
+            if ($field === 'affiliate_links' || $field === 'explicit') {
                 $value = $value ? '1' : null;
             }
             if (is_string($value)) {
                 $value = str_replace("\r\n", "\n", trim($value));
             }
-            $normalised[$field] = ($value === null || $value === '') ? null : (string) $value;
+            $value = ($value === null || $value === '') ? null : (string) $value;
+            if ($value === null && in_array($field, self::PODCAST_FIELDS, true)) {
+                continue;
+            }
+            $normalised[$field] = $value;
         }
 
         return hash('sha256', json_encode($normalised, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));

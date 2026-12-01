@@ -19,9 +19,12 @@ class ClamAvScanner implements MalwareScanner
         if ($socket === false) {
             return ['status' => 'error', 'detail' => 'Scanner unreachable'];
         }
+        // Large files (podcast audio, up to hundreds of MB) take longer to stream and scan: allow at least
+        // one second per 2 MB on top of the configured timeout.
+        $timeout = (int) $config['timeout'] + (int) ceil(((int) @filesize($absolutePath)) / 2_000_000);
 
         try {
-            stream_set_timeout($socket, $config['timeout']);
+            stream_set_timeout($socket, $timeout);
             fwrite($socket, "zINSTREAM\0");
             $handle = fopen($absolutePath, 'rb');
             while (! feof($handle)) {

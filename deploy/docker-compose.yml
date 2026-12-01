@@ -153,6 +153,12 @@ services:
   clamav:
     image: clamav/clamav:stable
     restart: unless-stopped
+    # Podcast audio (up to MEDIA_MAX_AUDIO_KB, 300 MB) is scanned as one stream. clamd's defaults (100 MB) would
+    # refuse larger episodes, and the app then refuses the upload. The image writes CLAMD_CONF_* into clamd.conf.
+    environment:
+      CLAMD_CONF_StreamMaxLength: 310M
+      CLAMD_CONF_MaxFileSize: 310M
+      CLAMD_CONF_MaxScanSize: 400M
     volumes:
       - clamav-db:/var/lib/clamav
     deploy:

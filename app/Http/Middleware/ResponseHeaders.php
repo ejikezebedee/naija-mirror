@@ -31,6 +31,8 @@ class ResponseHeaders
             "script-src 'self'",
             "style-src 'self'",
             "img-src 'self' data:",
+            // Podcast audio is served from this site only (public disk, see App\Models\PodcastAudio).
+            "media-src 'self'",
             "font-src 'self'",
             "connect-src 'self'",
             // Only the privacy-enhanced YouTube player, inserted after the reader presses Play (App\Support\YouTube).

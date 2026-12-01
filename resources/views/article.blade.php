@@ -16,7 +16,16 @@
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
     @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
+    @if($article->isPodcast() && $article->audio)
+        <meta property="og:audio" content="{{ $article->audio->url() }}">
+        <meta property="og:audio:type" content="{{ $article->audio->mime }}">
+    @endif
 @endsection
+@if($article->isPodcast())
+@push('head')
+    <link rel="alternate" type="application/rss+xml" title="{{ \App\Support\Podcast::title() }}" href="{{ route('podcast.feed') }}">
+@endpush
+@endif
 @section('schema')@if($schema)<script type="application/ld+json">{!! json_encode($schema, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>@endif @endsection
 @section('content')
 @if($preview)<div class="notice notice-strong" role="note">{{ $preview }}</div>@endif
@@ -46,7 +55,7 @@
         @if($article->content_updated_at && $published && $article->content_updated_at->gt($published->copy()->addMinutes(10)))
             · Updated <time datetime="{{ $article->content_updated_at->toAtomString() }}">{{ $article->content_updated_at->setTimezone($tz)->format('j F Y, H:i') }} {{ $tzLabel }}</time>
         @endif
-        · {{ $article->readingMinutes() }} min read
+        · {{ $article->isPodcast() && $article->audio ? $article->audio->durationLabel().' listen' : $article->readingMinutes().' min read' }}
     </div>
     <p class="kind-note">{{ $article->kind->readerNote() }}</p>
     @if($article->kind === \App\Enums\ArticleKind::Sponsored)
@@ -78,6 +87,25 @@
         </section>
     @endif
 
+    @if($article->isPodcast())
+        @if($article->audio)
+            <section class="podcast-player" aria-labelledby="listen-title">
+                @include('partials.episode-meta', ['episode' => $article])
+                <h2 id="listen-title">Listen to this episode</h2>
+                <audio controls preload="metadata">
+                    <source src="{{ $article->audio->url() }}" type="{{ $article->audio->mime }}">
+                    <a href="{{ $article->audio->url() }}">Download the episode</a>
+                </audio>
+                <p class="muted">Length {{ $article->audio->durationLabel() }}@if($article->explicit) · <span class="pill">Explicit</span>@endif
+                    · <a href="{{ $article->audio->url() }}" download>Download ({{ $article->audio->formatLabel() }}, {{ $article->audio->sizeLabel() }})</a>
+                    · <a href="{{ route('podcast') }}">All episodes</a>
+                    · <a href="{{ route('podcast.feed') }}">Podcast feed (RSS)</a></p>
+            </section>
+        @elseif($preview)
+            <p class="notice notice-strong" role="note">No audio file is attached to this episode yet. It cannot be published without one.</p>
+        @endif
+        <h2 class="show-notes-title">Show notes</h2>
+    @endif
     <div class="article-body">{!! $bodyHtml !!}</div>
     @include('partials.share')
 

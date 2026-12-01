@@ -6,6 +6,7 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Setting;
+use App\Support\Podcast;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,8 @@ class HomePage
     public const SECTION_SIZE = 4;
 
     public const TRENDING_DAYS = 7;
+
+    public const PODCAST_STRIP_SIZE = 4;
 
     /** @var list<int> */
     private array $shown = [];
@@ -61,7 +64,10 @@ class HomePage
 
         $more = $this->take($this->articles()->whereNotIn('id', $this->shown)->limit(6)->get());
 
-        return compact('live', 'lead', 'briefing', 'featured', 'trending', 'sections', 'more');
+        // Podcast episodes get their own strip instead of crowding the news blocks above.
+        $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
+
+        return compact('live', 'lead', 'briefing', 'featured', 'trending', 'sections', 'more', 'podcasts');
     }
 
     /** @return list<string> */
@@ -111,6 +117,7 @@ class HomePage
     /** @return Builder<Article> */
     private function articles(): Builder
     {
-        return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia'])->orderByDesc('publish_at')->orderByDesc('id');
+        return Article::query()->visible()->where('kind', '!=', ArticleKind::Podcast->value)
+            ->with(['category.parent', 'author', 'leadMedia'])->orderByDesc('publish_at')->orderByDesc('id');
     }
 }

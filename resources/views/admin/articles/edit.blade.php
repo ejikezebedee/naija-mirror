@@ -1,10 +1,11 @@
 @extends('layouts.admin')
-@section('title', $article->exists ? 'Edit: '.$article->title : 'New article')
+@php($isPodcast = old('kind', $article->kind?->value) === 'podcast')
+@section('title', $article->exists ? 'Edit: '.$article->title : ($isPodcast ? 'New podcast episode' : 'New article'))
 @section('content')
 <div class="admin-heading">
     <div>
         <div class="kicker">Editorial / Composer</div>
-        <h1>{{ $article->exists ? 'Edit article' : 'New article' }}</h1>
+        <h1>{{ $article->exists ? ($isPodcast ? 'Edit podcast episode' : 'Edit article') : ($isPodcast ? 'New podcast episode' : 'New article') }}</h1>
         @if($article->exists)<p>@include('admin.partials.status', ['article' => $article]) · Revision {{ $article->revision }} · by {{ $article->author->name }}</p>@endif
     </div>
     @if($article->exists)
@@ -26,7 +27,7 @@
         <p class="pill pill-ok">Approved by {{ $approval->user->name }} on {{ $approval->created_at->format('Y-m-d H:i') }} UTC for this exact version.</p>
         @if($canPublish && ! $article->status->isPublicState())<p class="muted">An editor can now set the status to Published or Scheduled without changing the content.</p>@endif
     @else
-        <p>This version has <strong>not</strong> been approved. {{ config('newsroom.independent_approval') ? 'Approval must come from an editor who did not write or change this version.' : '' }} Any change to the headline, standfirst, body, type, section, SEO title or description, tags, source records, illustration or lead image needs a fresh approval before first publication.</p>
+        <p>This version has <strong>not</strong> been approved. {{ config('newsroom.independent_approval') ? 'Approval must come from an editor who did not write or change this version.' : '' }} Any change to the headline, standfirst, body, type, section, SEO title or description, tags, source records, illustration, lead image or episode audio needs a fresh approval before first publication.</p>
     @endif
     @if($canApprove)
         <form method="post" action="{{ route('admin.review', $article) }}" class="review-form">
@@ -61,9 +62,38 @@
     <fieldset @disabled(! $canEdit) class="bare">
     <div class="editor-grid">
         <div class="panel">
-            <h2>Article content</h2>
-            <label>Headline<input name="title" required maxlength="200" value="{{ old('title', $article->title) }}" data-count="200"></label>
-            <label>Standfirst / summary<textarea name="excerpt" required maxlength="500" rows="3" data-count="500">{{ old('excerpt', $article->excerpt) }}</textarea></label>
+            <h2>{{ $isPodcast ? 'Episode' : 'Article content' }}</h2>
+            <label>{{ $isPodcast ? 'Episode title' : 'Headline' }}<input name="title" required maxlength="200" value="{{ old('title', $article->title) }}" data-count="200"></label>
+            <label>{{ $isPodcast ? 'Short summary (shown in podcast apps and on the site)' : 'Standfirst / summary' }}<textarea name="excerpt" required maxlength="500" rows="3" data-count="500">{{ old('excerpt', $article->excerpt) }}</textarea></label>
+            <fieldset class="podcast-fields" id="podcast" data-podcast-fields @unless($isPodcast) hidden @endunless>
+                <legend>Episode audio</legend>
+                @if($article->audio)
+                    <figure class="audio-current">
+                        <audio controls preload="metadata" src="{{ $article->audio->url() }}"></audio>
+                        <figcaption>Attached: {{ $article->audio->original_name }} · {{ $article->audio->formatLabel() }} · {{ $article->audio->durationLabel() }} · {{ $article->audio->sizeLabel() }}</figcaption>
+                    </figure>
+                @endif
+                @can('media.upload')
+                    <label>{{ $article->audio ? 'Replace with another audio file' : 'Audio file' }} (MP3 or M4A, up to {{ \App\Services\Media\AudioIngestor::maxLabel() }})
+                        <input type="file" name="audio_file" accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a" aria-describedby="audio-help"
+                            data-audio-file data-chunk-url="{{ $audioChunkUrl }}" data-chunk-bytes="{{ (int) config('media.audio_chunk_kb') * 1024 }}" data-max-bytes="{{ \App\Services\Media\AudioIngestor::maxBytes() }}">
+                    </label>
+                    <p class="muted" id="audio-help">Choose the finished episode. It uploads when you press “Publish now” or “Save draft”: large files take a few minutes, so keep this page open until the confirmation appears. The file is checked for viruses. If you uploaded the same file before, that copy is used.</p>
+                @endcan
+                @if($audioChoices->isNotEmpty())
+                    <label>Or use an audio file that is already uploaded<select name="audio_id" data-audio-id><option value="">No audio file</option>
+                        @foreach($audioChoices as $a)<option value="{{ $a->id }}" @selected((string) old('audio_id', $article->audio_id) === (string) $a->id)>#{{ $a->id }} · {{ \Illuminate\Support\Str::limit($a->original_name, 50) }} · {{ $a->durationLabel() }} · {{ $a->created_at->format('Y-m-d') }}</option>@endforeach
+                    </select></label>
+                @else
+                    <input type="hidden" name="audio_id" value="{{ old('audio_id', $article->audio_id) }}" data-audio-id>
+                @endif
+                <div class="field-pair">
+                    <label>Episode number (optional)<input type="number" name="episode_number" min="1" max="99999" inputmode="numeric" value="{{ old('episode_number', $article->episode_number) }}"></label>
+                    <label>Season (optional)<input type="number" name="season_number" min="1" max="9999" inputmode="numeric" value="{{ old('season_number', $article->season_number) }}"></label>
+                </div>
+                <label class="check"><input type="checkbox" name="explicit" value="1" @checked(old('explicit', $article->explicit))> Explicit (strong language or adult themes; podcast apps show a label)</label>
+                <div class="upload-progress" data-upload-progress hidden><progress max="100" value="0" aria-label="Audio upload progress"></progress></div>
+            </fieldset>
             @php($format = old('body_format', $article->body_format ?? 'markdown'))
             @if($format === 'text')
                 <label>Body format
@@ -86,7 +116,7 @@
                     <button type="button" data-insert="rule">Divider</button>
                     <button type="button" data-toggle-preview aria-pressed="false">Preview</button>
                 </div>
-                <label>Article body
+                <label>{{ $isPodcast ? 'Show notes (what the episode is about, guests, links)' : 'Article body' }}
                     <textarea name="body" required maxlength="100000" rows="22" data-body>{{ old('body', $article->body) }}</textarea>
                 </label>
                 <div class="composer-preview article-body" data-preview hidden aria-live="polite"></div>
@@ -107,6 +137,7 @@
                     @endif
                 @endif
             </div>
+            <p class="notice" role="status" aria-live="polite" data-submit-status hidden></p>
             <p class="muted">
                 @if($isPublic)
                     The article is public; saving updates it.
@@ -123,7 +154,7 @@
                 <label>Section<select name="category_id" required>
                     @foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) old('category_id', $article->category_id) === (string) $c->id)>{{ $c->parent ? $c->parent->name.' / ' : '' }}{{ $c->name }}</option>@endforeach
                 </select></label>
-                <label>Content type<select name="kind">
+                <label>Content type<select name="kind" data-kind-select>
                     @foreach(\App\Enums\ArticleKind::cases() as $k)<option value="{{ $k->value }}" @selected(old('kind', $article->kind?->value) === $k->value)>{{ $k->label() }}</option>@endforeach
                 </select></label>
                 <label>Sponsor (required for Sponsored content; shown to readers)<input name="sponsor" maxlength="120" value="{{ old('sponsor', $article->sponsor) }}"></label>
