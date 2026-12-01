@@ -31,6 +31,14 @@ final class VisitorId
         $day ??= now()->toDateString();
         Cache::add('analytics:salt:'.$day, bin2hex(random_bytes(32)), now()->addDays(2));
 
-        return substr(hash_hmac('sha256', 'ip|'.$request->ip(), (string) Cache::get('analytics:salt:'.$day)), 0, 40);
+        return substr(hash_hmac('sha256', 'ip|'.self::network((string) $request->ip()), (string) Cache::get('analytics:salt:'.$day)), 0, 40);
+    }
+
+    /** An IPv6 address counts as its /64 network (one home or phone gets a whole /64); IPv4 as itself. */
+    public static function network(string $ip): string
+    {
+        $packed = str_contains($ip, ':') ? @inet_pton($ip) : false;
+
+        return $packed !== false ? bin2hex(substr($packed, 0, 8)).'::/64' : $ip;
     }
 }
