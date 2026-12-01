@@ -8,6 +8,7 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -217,8 +218,10 @@ class Tracker
         }
 
         try {
-            $route = Route::getRoutes()->match(Request::create($path, 'GET'));
-        } catch (HttpExceptionInterface) {
+            // Built on the site's own address: in production only that host is trusted, and a request for
+            // "localhost" would be refused (SuspiciousOperationException, which Laravel does not log).
+            $route = Route::getRoutes()->match(Request::create(rtrim((string) config('app.url'), '/').$path, 'GET'));
+        } catch (HttpExceptionInterface|SuspiciousOperationException) {
             return null;
         }
         $name = (string) $route->getName();
