@@ -83,7 +83,9 @@
     </aside>
     <main id="main" class="admin-main">
         <div class="admin-top">
-            <span><a href="{{ route('admin.account') }}">{{ $u->name }}</a> · {{ $u->role->label() }}</span>
+            <span><a href="{{ route('admin.account') }}">{{ $u->name }}</a> · {{ $u->role->label() }}
+                @php($unread = $u->unreadNotifications()->count())
+                · <a href="{{ route('admin.notifications') }}" class="bell" aria-label="Notifications{{ $unread ? ': '.$unread.' new' : '' }}">Notifications @if($unread)<span class="pill">{{ $unread }}</span>@endif</a></span>
             <button type="button" data-theme-toggle aria-live="polite">Theme: system</button>
         </div>
         @if(session('message'))<div role="status" class="notice">{{ session('message') }}</div>@endif

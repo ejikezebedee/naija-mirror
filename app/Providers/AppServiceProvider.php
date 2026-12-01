@@ -67,6 +67,8 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(300)->by('hit:'.$key)->response(fn () => response()->noContent());
         });
+        // Public read-only API: 60 requests a minute per address.
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by('api:'.$request->ip()));
         RateLimiter::for('search', fn (Request $request) => Limit::perMinute(30)->by('search:'.$request->ip()));
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by('login:'.$request->ip()));
     }

@@ -29,6 +29,7 @@ class AccountController
             'links' => ['nullable', 'array', 'max:5'],
             'links.*.label' => ['nullable', 'string', 'max:40'],
             'links.*.url' => ['nullable', 'url:https', 'max:300'],
+            'notify_by_email' => ['nullable', 'boolean'],
         ]);
 
         $links = collect($data['links'] ?? [])
@@ -43,7 +44,9 @@ class AccountController
             'bio' => $data['bio'] ?? null,
             'public_email' => $data['public_email'] ?? null,
             'profile_links' => $links,
-        ])->save();
+        ]);
+        $user->notify_by_email = $request->boolean('notify_by_email');
+        $user->save();
         $this->audit->record('account.profile_updated', $user);
 
         return back()->with('message', 'Profile saved.');

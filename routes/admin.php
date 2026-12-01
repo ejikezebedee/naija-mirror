@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
     Route::get('/executive', [Admin\ExecutiveController::class, 'index'])->name('executive');
+    Route::get('/notifications', [Admin\NotificationController::class, 'index'])->name('notifications');
+    Route::get('/notifications/{id}', [Admin\NotificationController::class, 'open'])->whereUuid('id')->name('notifications.open');
+    Route::post('/notifications/read', [Admin\NotificationController::class, 'readAll'])->name('notifications.read');
 
     // Own account and MFA
     Route::get('/account', [Admin\AccountController::class, 'edit'])->name('account');

@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Desk;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\NewsroomNotifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -299,7 +300,12 @@ class NewsroomController
     private function notifyAssignee(Assignment $assignment, User $by): void
     {
         $assignee = $assignment->assignee()->first();
-        if ($assignee === null || (int) $assignee->id === (int) $by->id || blank($assignee->email)) {
+        if ($assignee === null || (int) $assignee->id === (int) $by->id) {
+            return;
+        }
+        if (blank($assignee->email)) {
+            app(NewsroomNotifier::class)->assignment($assignee, $assignment->title, route('admin.assignments', ['open' => $assignment->id]));
+
             return;
         }
         try {
@@ -307,5 +313,6 @@ class NewsroomController
         } catch (Throwable $e) {
             report($e);
         }
+        app(NewsroomNotifier::class)->assignment($assignee, $assignment->title, route('admin.assignments', ['open' => $assignment->id]).'#assignment-'.$assignment->id);
     }
 }

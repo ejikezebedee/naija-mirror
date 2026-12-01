@@ -182,6 +182,9 @@ class AccountabilityController
             'fingerprint' => hash_hmac('sha256', $request->ip().'|'.now()->toDateString(), (string) config('app.key')),
         ]);
 
+        app(\App\Services\NewsroomNotifier::class)->toAbility('community.reports', 'community_report',
+            'New community report '.$report->reference.' ('.$report->state.')', route('admin.community-reports.show', $report));
+
         return redirect()->route('accountability.report')->with('report', 'Thank you. Your report '.$report->reference.' has reached our newsroom. Reporters check every report before anything is published.');
     }
 
