@@ -23,6 +23,7 @@
         <nav aria-label="Newsroom navigation">
             <span class="nav-group">Publishing</span>
             <a href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>Overview</a>
+            @can('executive.view')<a href="{{ route('admin.executive') }}" @if(request()->routeIs('admin.executive')) aria-current="page" @endif>Executive dashboard</a>@endcan
             @if($u->canAccess('articles.library') || $u->canAccess('articles.create'))
                 <a href="{{ route('admin.articles') }}" @if(request()->routeIs('admin.articles', 'admin.edit', 'admin.revisions')) aria-current="page" @endif>Articles &amp; workflow</a>
             @endif

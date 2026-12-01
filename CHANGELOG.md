@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `feature/executive-dashboard`, enterprise Stage 1 part D, on top of part C)
+
+- **Executive dashboard** (`/admin/executive`; new permission `executive.view`: owner, administrator, Editor-in-Chief, managing editor): 7/28/90-day view of visitors, page views, read-to-the-end and newsletter subscribers with change against the previous period; visitors per day; top stories, sections and sources; stories and podcast episodes published (by section and by writer); newsroom workload (review queue, drafts, scheduled, open/overdue/done assignments, breaking news); accountability (verified records, awaiting verification, community reports); readers waiting (comments, enquiries). Revenue is shown as "not connected yet" rather than a number.
+- Tests: `ExecutiveDashboardTest` (2). Full suite 266 on SQLite (1 skipped, as before) and 266 on MariaDB; Larastan clean.
+
 ## Unreleased — 2026-12-01 (branch `feature/accountability-centre`, enterprise Stage 1 part C, on top of part B)
 
 - **Government Accountability Centre** (`/accountability`), built on the political database's engine, so every record follows the same rules: draft → official source → verified by a colleague who did not enter or edit it → published; any later edit or new update clears verification.

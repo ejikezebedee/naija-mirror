@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 */
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/executive', [Admin\ExecutiveController::class, 'index'])->name('executive');
 
     // Own account and MFA
     Route::get('/account', [Admin\AccountController::class, 'edit'])->name('account');
