@@ -74,12 +74,21 @@ class BreakingAlert extends Model
     /**
      * Active alerts for the public bar, as plain arrays (safe to cache).
      *
-     * @return list<array{headline: string, level: string, label: string, url: ?string}>
+     * Each carries its expiry time so the page can drop it the moment it expires, even from a cached list.
+     *
+     * @return list<array{headline: string, level: string, label: string, url: ?string, expires: int}>
      */
     public static function forBar(): array
     {
         return static::query()->active()->with('article')->latest('starts_at')->limit(self::MAX_SHOWN)->get()
-            ->map(fn (self $a) => ['headline' => $a->headline, 'level' => $a->level, 'label' => self::LEVELS[$a->level] ?? 'Breaking', 'url' => $a->link()])
+            ->map(fn (self $a) => ['headline' => $a->headline, 'level' => $a->level, 'label' => self::LEVELS[$a->level] ?? 'Breaking',
+                'url' => $a->link(), 'expires' => $a->expires_at->getTimestamp()])
             ->all();
+    }
+
+    /** The cached bar list without anything that has expired since it was cached. */
+    public static function stillShowing(array $bar): array
+    {
+        return array_values(array_filter($bar, fn (array $alert) => ($alert['expires'] ?? 0) > time()));
     }
 }
