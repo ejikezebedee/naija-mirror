@@ -184,6 +184,15 @@ class AdvertisingManagerTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => '41.58.2.2'])->get('/news/budget-passes')->assertDontSee('Advertisement · Example Bank');
     }
 
+    public function test_an_ipv6_network_counts_as_one_address(): void
+    {
+        $a = \Illuminate\Http\Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:1:2::1']);
+        $b = \Illuminate\Http\Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:1:2:ffff::9']);
+        $c = \Illuminate\Http\Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:1:3::1']);
+        $this->assertSame(\App\Services\Analytics\VisitorId::forAddress($a), \App\Services\Analytics\VisitorId::forAddress($b));
+        $this->assertNotSame(\App\Services\Analytics\VisitorId::forAddress($a), \App\Services\Analytics\VisitorId::forAddress($c));
+    }
+
     public function test_invoices_are_numbered_issued_and_paid_with_a_reference(): void
     {
         $finance = $this->staff(Role::FinanceManager);
