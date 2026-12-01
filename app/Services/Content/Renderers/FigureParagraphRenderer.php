@@ -18,17 +18,27 @@ use League\CommonMark\Util\HtmlElement;
 
 /**
  * A paragraph containing only a library image becomes a <figure> with a caption
- * (from the image title or the media record) and a visible credit line.
+ * (from the image title or the media record) and a visible credit line. A paragraph
+ * containing only "[chart:ID]" becomes that chart (pre-rendered, published datasets only).
  */
 final class FigureParagraphRenderer implements NodeRendererInterface
 {
-    /** @param Collection<int, Media> $media */
-    public function __construct(private readonly Collection $media) {}
+    /**
+     * @param  Collection<int, Media>  $media
+     * @param  array<int, string>  $charts  chart id => rendered HTML
+     */
+    public function __construct(private readonly Collection $media, private readonly array $charts = []) {}
 
     public function render(Node $node, ChildNodeRendererInterface $childRenderer): string|HtmlElement|\Stringable|null
     {
         Paragraph::assertInstanceOf($node);
         assert($node instanceof Paragraph);
+
+        $chartId = self::soleChart($node);
+        if ($chartId !== null) {
+            // A chart that is missing or whose dataset is not published renders nothing.
+            return $this->charts[$chartId] ?? '';
+        }
 
         $videoId = $this->soleYouTubeLink($node);
         if ($videoId !== null) {
@@ -81,6 +91,21 @@ final class FigureParagraphRenderer implements NodeRendererInterface
         $text = trim($text);
 
         return preg_match('#^https?://\S+$#i', $text) ? YouTube::id($text) : null;
+    }
+
+    /** A paragraph consisting only of "[chart:ID]" → the chart id. */
+    private static function soleChart(Paragraph $paragraph): ?int
+    {
+        $text = '';
+        foreach ($paragraph->children() as $child) {
+            if ($child instanceof Text) {
+                $text .= $child->getLiteral();
+            } elseif (! $child instanceof Newline) {
+                return null;
+            }
+        }
+
+        return preg_match('/^\[chart:(\d{1,9})\]$/', trim($text), $m) ? (int) $m[1] : null;
     }
 
     private function soleImage(Paragraph $paragraph): ?Image

@@ -103,6 +103,17 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/investigations/{investigation}/evidence/{evidence}/source', [Admin\InvestigationController::class, 'reveal'])->name('investigations.reveal');
     Route::post('/investigations/{investigation}/notes', [Admin\InvestigationController::class, 'storeNote'])->name('investigations.note');
 
+    // Data journalism (permissions checked in the controller)
+    Route::get('/datasets', [Admin\DatasetController::class, 'index'])->name('datasets');
+    Route::post('/datasets', [Admin\DatasetController::class, 'store'])->middleware('throttle:30,1')->name('datasets.store');
+    Route::get('/datasets/{dataset}', [Admin\DatasetController::class, 'edit'])->name('datasets.edit');
+    Route::put('/datasets/{dataset}', [Admin\DatasetController::class, 'update'])->middleware('throttle:30,1')->name('datasets.update');
+    Route::post('/datasets/{dataset}/publish', [Admin\DatasetController::class, 'publish'])->name('datasets.publish');
+    Route::post('/datasets/{dataset}/unpublish', [Admin\DatasetController::class, 'unpublish'])->name('datasets.unpublish');
+    Route::post('/datasets/{dataset}/charts', [Admin\DatasetController::class, 'storeChart'])->name('datasets.charts.store');
+    Route::put('/datasets/{dataset}/charts/{chart}', [Admin\DatasetController::class, 'updateChart'])->name('datasets.charts.update');
+    Route::delete('/datasets/{dataset}/charts/{chart}', [Admin\DatasetController::class, 'destroyChart'])->name('datasets.charts.destroy');
+
     // Front page and breaking news
     Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
     Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');
