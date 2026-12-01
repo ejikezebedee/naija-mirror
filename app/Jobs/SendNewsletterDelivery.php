@@ -48,10 +48,42 @@ class SendNewsletterDelivery implements ShouldQueue
             NewsletterCampaign::query()->whereKey($campaign->id)->increment('sent_count');
         } catch (Throwable $e) {
             // The address is not logged with the error (privacy); the delivery row says which subscriber.
-            $delivery->forceFill(['status' => 'failed', 'error' => mb_substr(class_basename($e).': '.$e->getMessage(), 0, 300)])->save();
+            $message = (string) preg_replace('/[^\s<>"\'@]+@[^\s<>"\']+/u', '[address]', $e->getMessage());
+            $delivery->forceFill(['status' => 'failed', 'error' => mb_substr(class_basename($e).': '.$message, 0, 300)])->save();
             NewsletterCampaign::query()->whereKey($campaign->id)->increment('failed_count');
         }
         self::finishIfDone($campaign->id);
+    }
+
+    /**
+     * Recovery after a crashed worker: deliveries stuck in "sending" for 15 minutes are marked failed (they may or
+     * may not have gone out; never resent), and queued deliveries of a sending issue that nobody picked up for
+     * 30 minutes get a new job (the atomic claim prevents doubles). Run every ten minutes by the scheduler.
+     *
+     * @return array{stuck: int, requeued: int}
+     */
+    public static function recover(): array
+    {
+        $stuck = DB::table('newsletter_deliveries')->where('status', 'sending')->where('updated_at', '<', now()->subMinutes(15))
+            ->update(['status' => 'failed', 'error' => 'Interrupted while sending (not retried, to avoid a duplicate).', 'updated_at' => now()]);
+        $requeued = 0;
+        $sending = DB::table('newsletter_campaigns')->where('status', 'sending')->pluck('id');
+        foreach (DB::table('newsletter_deliveries')->whereIn('campaign_id', $sending)->where('status', 'queued')
+            ->where('updated_at', '<', now()->subMinutes(30))->orderBy('id')->limit(500)->pluck('id') as $i => $id) {
+            DB::table('newsletter_deliveries')->where('id', $id)->update(['updated_at' => now()]);
+            self::dispatch((int) $id)->delay(now()->addSeconds(intdiv($i, NewsletterCampaign::PER_MINUTE) * 60));
+            $requeued++;
+        }
+        foreach ($sending as $campaignId) {
+            self::finishIfDone((int) $campaignId);
+        }
+        if ($stuck > 0) {
+            NewsletterCampaign::query()->whereIn('id', $sending)->each(fn (NewsletterCampaign $c) => $c->forceFill([
+                'failed_count' => DB::table('newsletter_deliveries')->where('campaign_id', $c->id)->where('status', 'failed')->count(),
+            ])->save());
+        }
+
+        return ['stuck' => $stuck, 'requeued' => $requeued];
     }
 
     /** Marks the campaign sent when nothing is left to deliver. */
