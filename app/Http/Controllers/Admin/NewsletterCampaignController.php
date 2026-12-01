@@ -43,6 +43,7 @@ class NewsletterCampaignController
     {
         Gate::authorize('newsletter.send');
         $campaign = NewsletterCampaign::create($this->validated($request) + ['created_by' => $request->user()->id]);
+        $campaign->forceFill(['updated_by' => $request->user()->id])->save();
         $this->audit->record('newsletter.campaign_created', $campaign, [], $request->user());
 
         return redirect()->route('admin.newsletter.campaign', $campaign)->with('message', 'Draft saved. Preview it, send yourself a test, then send it.');
@@ -59,7 +60,11 @@ class NewsletterCampaignController
     {
         Gate::authorize('newsletter.send');
         abort_unless($campaign->status === 'draft', 409);
-        $campaign->update($this->validated($request));
+        $campaign->fill($this->validated($request));
+        if ($campaign->isDirty()) {
+            $campaign->updated_by = $request->user()->id;
+        }
+        $campaign->save();
         $this->audit->record('newsletter.campaign_updated', $campaign, [], $request->user());
 
         return back()->with('message', 'Draft saved.');
@@ -95,6 +100,10 @@ class NewsletterCampaignController
         $request->validate(['confirm' => ['accepted']], ['confirm.accepted' => 'Tick the box to confirm you want to send this to every subscriber.']);
         if ($campaign->status !== 'draft') {
             throw ValidationException::withMessages(['send' => 'This issue has already been sent or is sending.']);
+        }
+        // Mailing every subscriber cannot be undone: with independent approval on, another editor sends it.
+        if (config('newsroom.independent_approval') && in_array((int) $request->user()->id, [(int) $campaign->created_by, (int) $campaign->updated_by], true)) {
+            throw ValidationException::withMessages(['send' => 'Another editor must send an issue you wrote or last changed.']);
         }
         if ($campaign->stories()->isEmpty() && blank($campaign->intro)) {
             throw ValidationException::withMessages(['send' => 'Add an introduction or at least one story before sending.']);
