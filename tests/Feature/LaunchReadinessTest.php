@@ -125,11 +125,11 @@ class LaunchReadinessTest extends TestCase
         ]);
         $this->published($editor, null, ['slug' => 'gadget-review', 'affiliate_links' => true, 'body_format' => 'markdown', 'body' => 'Buy it [here](https://shop.example/item).']);
 
-        $paid = $this->get('/article/paid-feature')->assertOk()->assertSee('paid for by')->assertSee('Example Bank')->getContent();
+        $paid = $this->get('/news/paid-feature')->assertOk()->assertSee('paid for by')->assertSee('Example Bank')->getContent();
         $this->assertMatchesRegularExpression('~<a rel="[^"]*nofollow[^"]*" href="https://partner\.example/offer"~', $paid);
         $this->assertStringContainsString('AdvertiserContentArticle', $paid);
 
-        $review = $this->get('/article/gadget-review')->assertOk()->assertSee('contains affiliate links')->getContent();
+        $review = $this->get('/news/gadget-review')->assertOk()->assertSee('contains affiliate links')->getContent();
         $this->assertMatchesRegularExpression('~<a rel="[^"]*nofollow[^"]*" href="https://shop\.example/item"~', $review);
 
         $this->get('/news-sitemap.xml')->assertOk()->assertDontSee('paid-feature')->assertSee('gadget-review');
@@ -159,7 +159,7 @@ class LaunchReadinessTest extends TestCase
     {
         $article = $this->published($this->staff(), null, ['title' => 'Budget & you', 'slug' => 'budget-and-you']);
 
-        $html = $this->get('/article/budget-and-you')->assertOk()->getContent();
+        $html = $this->get('/news/budget-and-you')->assertOk()->getContent();
         $url = rawurlencode($article->url());
         $this->assertStringContainsString('https://wa.me/?text='.rawurlencode('Budget & you').'%20'.$url, $html);
         $this->assertStringContainsString('https://www.facebook.com/sharer/sharer.php?u='.$url, $html);

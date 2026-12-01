@@ -14,7 +14,7 @@ class SeoAndPublicTest extends TestCase
 
     public function test_security_headers_are_present_on_error_responses(): void
     {
-        foreach (['/article/missing', '/authors/nobody', '/definitely/not/here'] as $path) {
+        foreach (['/article/missing', '/news/missing', '/authors/nobody', '/definitely/not/here'] as $path) {
             $response = $this->get($path)->assertNotFound();
             $response->assertHeader('X-Content-Type-Options', 'nosniff');
             $this->assertStringContainsString("default-src 'self'", $response->headers->get('Content-Security-Policy'));
@@ -68,8 +68,8 @@ class SeoAndPublicTest extends TestCase
 
         $news = $this->get('/news-sitemap.xml')->assertOk()->getContent();
         $this->assertNotFalse(simplexml_load_string($news));
-        $this->assertStringContainsString('/article/fresh', $news);
-        $this->assertStringNotContainsString('/article/old', $news);
+        $this->assertStringContainsString('/news/fresh', $news);
+        $this->assertStringNotContainsString('/news/old', $news);
 
         $rss = $this->get('/feed.xml')->assertOk()->assertHeader('Content-Type', 'application/rss+xml; charset=UTF-8')->getContent();
         $xml = simplexml_load_string($rss);

@@ -133,3 +133,80 @@
     });
   });
 })();
+
+/*
+ * Reader analytics (first-party, see App\Services\Analytics\Tracker). Sends small anonymous notes to this
+ * site only: the page seen, where the visit came from, clicks on links and share buttons, podcast plays and
+ * whether a story was read to the end. No cookies, nothing stored on the device, no third parties.
+ * Staff who are signed in are not counted (the page then has no nm-analytics tag).
+ */
+(function () {
+  var tag = document.querySelector('meta[name="nm-analytics"]');
+  if (!tag || !window.JSON) return;
+  var endpoint = tag.getAttribute('content') || '/hit';
+  var page = location.pathname;
+
+  function send(data) {
+    data.p = page;
+    var body = JSON.stringify(data);
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(endpoint, new Blob([body], { type: 'application/json' }))) return;
+    } catch (e) { /* fall back to fetch */ }
+    if (window.fetch) {
+      fetch(endpoint, { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' }, keepalive: true, credentials: 'omit' }).catch(function () {});
+    }
+  }
+
+  var utm = (location.search.match(/[?&]utm_source=([^&#]{1,40})/) || [])[1];
+  send({ t: 'view', r: document.referrer || '', u: utm ? decodeURIComponent(utm.replace(/\+/g, ' ')) : '' });
+
+  function area(el) {
+    var marked = el.closest('[data-area]');
+    if (marked) return marked.getAttribute('data-area');
+    if (el.closest('header, .site-header, nav')) return 'Menu';
+    if (el.closest('footer')) return 'Footer';
+    if (el.closest('[data-article-body]')) return 'Link in story text';
+    return 'Page';
+  }
+
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest && event.target.closest('a[href], [data-share], [data-copy-link]');
+    if (!link) return;
+    var network = link.getAttribute('data-share-network') || (link.hasAttribute('data-share') ? 'native' : link.hasAttribute('data-copy-link') ? 'copy' : '');
+    if (network) { send({ t: 'share', l: network }); return; }
+    var href = link.href || '';
+    if (!/^https?:/i.test(href)) return;
+    if (link.host === location.host) send({ t: 'link', l: area(link), h: link.pathname });
+    else send({ t: 'outbound', h: href });
+  }, true);
+
+  document.addEventListener('play', function (event) {
+    if (event.target && event.target.tagName === 'AUDIO') send({ t: 'play' });
+  }, true);
+
+  document.querySelectorAll('form[action$="/newsletter"]').forEach(function (form) {
+    form.addEventListener('submit', function () { send({ t: 'signup' }); });
+  });
+
+  // Read to the end: the end of the story text came into view after at least 15 seconds on the page.
+  var body = document.querySelector('[data-article-body]');
+  if (body && window.IntersectionObserver) {
+    var end = document.createElement('span');
+    end.setAttribute('aria-hidden', 'true');
+    body.appendChild(end);
+    var started = Date.now();
+    var sent = false;
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting || sent) return;
+        var wait = 15000 - (Date.now() - started);
+        var fire = function () { if (!sent) { sent = true; observer.disconnect(); send({ t: 'read' }); } };
+        if (wait <= 0) fire(); else setTimeout(function () {
+          var box = end.getBoundingClientRect();
+          if (box.top < window.innerHeight) fire();
+        }, wait);
+      });
+    });
+    observer.observe(end);
+  }
+})();

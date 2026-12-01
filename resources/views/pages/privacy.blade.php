@@ -19,6 +19,7 @@
             @if($controller['email'])<a href="mailto:{{ $controller['email'] }}">{{ $controller['email'] }}</a>, or @endif
             our <a href="{{ route('contact', ['category' => 'privacy']) }}">contact form</a> (choose “Privacy request”).</p>
     </section>
+    @include('pages.partials.visitor-stats')
     @if($html)
         <div class="article-body">{!! $html !!}</div>
     @else

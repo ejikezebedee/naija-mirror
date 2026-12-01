@@ -7,12 +7,15 @@
 <form class="filter panel" method="get">
     <label>From<input type="date" name="from" value="{{ $from->toDateString() }}"></label>
     <label>To<input type="date" name="to" value="{{ $to->toDateString() }}"></label>
+    @if($story)<input type="hidden" name="article" value="{{ $story->id }}">@endif
     <button>Apply</button>
-    <span class="muted">Quick: <a href="?from={{ now()->subDays(6)->toDateString() }}">7 days</a> · <a href="?from={{ now()->subDays(27)->toDateString() }}">28 days</a> · <a href="?from={{ now()->subDays(89)->toDateString() }}">90 days</a></span>
+    <span class="muted">Quick: <a href="?from={{ now()->toDateString() }}{{ $story ? '&article='.$story->id : '' }}">Today</a> · <a href="?from={{ now()->subDay()->toDateString() }}&to={{ now()->subDay()->toDateString() }}{{ $story ? '&article='.$story->id : '' }}">Yesterday</a> · <a href="?from={{ now()->subDays(6)->toDateString() }}">7 days</a> · <a href="?from={{ now()->subDays(27)->toDateString() }}">28 days</a> · <a href="?from={{ now()->subDays(89)->toDateString() }}">90 days</a></span>
 </form>
 
+@include('admin.partials.readers')
+
 <section class="panel" aria-labelledby="internal-title">
-    <div class="admin-heading"><h2 id="internal-title">1 · First-party article requests</h2><a href="{{ route('admin.analytics.export', ['source' => 'internal', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a></div>
+    <div class="admin-heading"><h2 id="internal-title">2 · Server request counts (raw)</h2><a href="{{ route('admin.analytics.export', ['source' => 'internal', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a></div>
     <p class="muted">Definition: server-side count of article page requests, updated live. Includes repeat visits. “Automated” is a user-agent heuristic that catches declared crawlers and tools but not bots disguised as browsers. No cookies or visitor identifiers are used.</p>
     @if($internalDaily->isEmpty())
         <p>No article requests recorded in this range.</p>
@@ -33,7 +36,7 @@
 </section>
 
 <section class="panel" aria-labelledby="sc-title">
-    <div class="admin-heading"><h2 id="sc-title">2 · Google Search Console</h2>@if($scTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'search_console', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
+    <div class="admin-heading"><h2 id="sc-title">3 · Google Search Console</h2>@if($scTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'search_console', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
     <p class="muted">Definition: Google Search clicks and impressions for web results, by page; finalised data only, so the latest 2–3 days are not yet available. Average position is impression-weighted.
         Source freshness: @if($searchConsole->last_synced_at) last imported {{ $searchConsole->last_synced_at->format('Y-m-d H:i') }} UTC, data through {{ $searchConsole->data_through?->format('Y-m-d') }}. @else never imported. @endif</p>
     @if(! $googleConnected && ! $scTotals->row_count)
@@ -50,7 +53,7 @@
 </section>
 
 <section class="panel" aria-labelledby="ga-title">
-    <div class="admin-heading"><h2 id="ga-title">3 · Google Analytics 4</h2>@if($gaTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'ga4', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
+    <div class="admin-heading"><h2 id="ga-title">4 · Google Analytics 4</h2>@if($gaTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'ga4', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
     <p class="muted">Definition: GA4 views, sessions and engaged sessions by page path, as reported by the GA4 Data API. GA4 only measures visitors who accepted analytics cookies, so it undercounts relative to first-party requests.
         Source freshness: @if($ga4->last_synced_at) last imported {{ $ga4->last_synced_at->format('Y-m-d H:i') }} UTC, data through {{ $ga4->data_through?->format('Y-m-d') }}. @else never imported. @endif</p>
     @if(! $gaTotals->row_count)

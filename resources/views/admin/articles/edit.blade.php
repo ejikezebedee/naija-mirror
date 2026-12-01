@@ -212,8 +212,12 @@
                 <h2>Search appearance</h2>
                 <label>SEO title (optional)<input name="seo_title" maxlength="70" value="{{ old('seo_title', $article->seo_title) }}" data-count="60"></label>
                 <label>Meta description (optional)<textarea name="seo_description" maxlength="170" rows="3" data-count="160">{{ old('seo_description', $article->seo_description) }}</textarea></label>
-                <p class="muted">Falls back to the headline and standfirst. The URL slug is fixed once created.</p>
-                @if($article->exists)<p class="muted">URL: {{ $article->url() }}</p>@endif
+                <p class="muted">Falls back to the headline and standfirst.</p>
+                <label>Web address (optional)
+                    <span class="slug-field"><span class="muted">{{ preg_replace('#^https?://#', '', rtrim(config('app.url'), '/')) }}/news/</span><input name="slug" maxlength="120" value="{{ old('slug', $article->slug) }}" placeholder="made from the headline if left empty" pattern="[A-Za-z0-9 \-]*" autocomplete="off" spellcheck="false"></span>
+                </label>
+                <p class="muted">A few words is enough, for example <em>opposition-joint-rallies</em>. Leave it empty and a short address is made from the headline. If you change it later, the old address keeps working and forwards readers to the new one.</p>
+                @if($article->exists)<p class="muted">Current address: <a href="{{ $article->url() }}" target="_blank" rel="noopener">{{ $article->url() }}</a></p>@endif
             </div>
         </div>
     </div>

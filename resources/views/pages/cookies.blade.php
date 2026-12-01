@@ -18,9 +18,11 @@
             </div>
             <noscript><p class="notice">Optional analytics can only run with JavaScript, so with JavaScript switched off nothing optional is loaded.</p></noscript>
         @else
-            <p class="notice" role="note">This website does not currently use any optional cookies or similar technologies, such as analytics or advertising, so there is nothing to switch on or off. If we introduce any, they will be listed here, switched off until you choose.</p>
+            <p class="notice" role="note">This website does not currently use any optional cookies or similar technologies, such as advertising or third-party analytics, so there is nothing to switch on or off. If we introduce any, they will be listed here, switched off until you choose.</p>
         @endif
     </section>
+
+    @include('pages.partials.visitor-stats')
 
     <section aria-labelledby="inventory-title">
         <h2 id="inventory-title" class="serif">What this website uses</h2>

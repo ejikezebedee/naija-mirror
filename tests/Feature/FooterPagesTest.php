@@ -333,7 +333,7 @@ class FooterPagesTest extends TestCase
         $article = $this->published($this->staff(), null, ['slug' => 'retracted-story']);
         Correction::query()->create(['article_id' => $article->id, 'user_id' => $article->user_id, 'type' => 'retraction', 'note' => 'The documents were forged.', 'published_at' => now()]);
 
-        $html = $this->get('/article/retracted-story')->assertOk()->assertSee('Retracted')->assertSee('The documents were forged.')->getContent();
+        $html = $this->get('/news/retracted-story')->assertOk()->assertSee('Retracted')->assertSee('The documents were forged.')->getContent();
         $this->assertLessThan(strpos($html, '<h1>'), strpos($html, 'Retracted'));
     }
 }

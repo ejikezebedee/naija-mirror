@@ -67,8 +67,8 @@ class AudienceAndAuditTest extends TestCase
         $editor = $this->staff(Role::Editor);
         $a = $this->published($editor, null, ['comments_enabled' => true]);
 
-        $this->post('/article/'.$a->slug.'/comments', ['display_name' => 'Reader', 'body' => 'See https://spam.example', 'guidelines' => 1])->assertSessionHasErrors(['body'], null, 'comment');
-        $this->post('/article/'.$a->slug.'/comments', ['display_name' => 'Reader', 'body' => 'A thoughtful point.', 'guidelines' => 1])->assertSessionHas('comment');
+        $this->post('/news/'.$a->slug.'/comments', ['display_name' => 'Reader', 'body' => 'See https://spam.example', 'guidelines' => 1])->assertSessionHasErrors(['body'], null, 'comment');
+        $this->post('/news/'.$a->slug.'/comments', ['display_name' => 'Reader', 'body' => 'A thoughtful point.', 'guidelines' => 1])->assertSessionHas('comment');
 
         $comment = Comment::firstOrFail();
         $this->assertSame('pending', $comment->status);

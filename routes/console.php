@@ -131,10 +131,34 @@ Artisan::command('analytics:sync', function () {
     return 0;
 })->purpose('Queue incremental Search Console and GA4 imports');
 
+Artisan::command('analytics:prune', function () {
+    \App\Services\Analytics\Tracker::prune();
+    $this->info('Deleted expired visitor salts, daily marks and old "on the site now" rows.');
+
+    return 0;
+})->purpose('Delete the short-lived data reader analytics needs for one day');
+
+Artisan::command('analytics:geoip-update', function () {
+    try {
+        $url = \App\Services\Analytics\GeoIp::update();
+    } catch (\Throwable $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info('Country database updated from '.$url);
+
+    return 0;
+})->purpose('Download the free DB-IP country database used for visitor country totals');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');
 Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('analytics:sync')->dailyAt('06:15');
+Schedule::command('analytics:prune')->everyTenMinutes();
+// DB-IP publishes a new free country database each month; also fetch it at once if it is missing.
+Schedule::command('analytics:geoip-update')->monthlyOn(3, '04:40');
+Schedule::command('analytics:geoip-update')->dailyAt('04:45')->when(fn () => ! is_file(\App\Services\Analytics\GeoIp::path()));
 Schedule::command('queue:prune-failed --hours=720')->daily();

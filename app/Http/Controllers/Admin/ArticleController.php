@@ -393,6 +393,7 @@ class ArticleController
             'embargo_until' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'seo_title' => ['nullable', 'string', 'max:70'],
             'seo_description' => ['nullable', 'string', 'max:170'],
+            'slug' => ['nullable', 'string', 'max:120'],
             'illustration' => ['nullable', Rule::in(Article::ILLUSTRATIONS)],
             // A cover may still be awaiting approval while the article is a draft (checked again before publication).
             // Unapproved covers: only the uploader's own, unless the user may approve media.

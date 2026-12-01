@@ -12,8 +12,10 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
+use App\Support\ArticleSlug;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -55,14 +57,14 @@ class ArticleWorkflow
 
         $attributes = $this->only($input) + [
             'user_id' => $actor->id,
-            'slug' => Str::limit(Str::slug($candidate->title) ?: 'article', 185, '').'-'.Str::lower(Str::random(8)),
+            'slug' => $this->slugFor($input['slug'] ?? null, $candidate->title, null),
             'revision' => 1,
             'content_updated_at' => now(),
             'word_count' => $this->wordCount($candidate),
         ];
         $attributes = array_merge($attributes, $this->scheduleFields(null, $candidate, $status));
 
-        $article = DB::transaction(function () use ($actor, $attributes, $tagIds) {
+        $save = fn (array $attributes) => DB::transaction(function () use ($actor, $attributes, $tagIds) {
             $article = Article::create($attributes);
             if ($tagIds !== null) {
                 $article->tags()->sync($tagIds);
@@ -73,6 +75,17 @@ class ArticleWorkflow
 
             return $article;
         });
+
+        try {
+            $article = $save($attributes);
+        } catch (UniqueConstraintViolationException $e) {
+            // Another story took the same address at the same moment.
+            if (filled($input['slug'] ?? null)) {
+                throw ValidationException::withMessages(['slug' => 'That web address was just taken by another story. Choose a different one.']);
+            }
+            $attributes['slug'] = ArticleSlug::fromTitle($candidate->title).'-'.Str::lower(Str::random(4));
+            $article = $save($attributes);
+        }
 
         if ($article->status->isPublicState()) {
             $this->cache->bump();
@@ -97,16 +110,30 @@ class ArticleWorkflow
             $changes[$field] = $candidate->getAttributes()[$field] ?? $value;
         }
         $changes = array_merge($changes, $this->scheduleFields($article, $candidate, $candidate->status));
+        $newSlug = filled($input['slug'] ?? null) ? $this->slugFor($input['slug'], $candidate->title, $article) : $article->slug;
+        if ($newSlug !== $article->slug) {
+            if ($article->status->isPublicState() && ! $actor->canAccess('articles.publish')) {
+                throw ValidationException::withMessages(['slug' => 'Only an editor can change the web address of a published story.']);
+            }
+            $changes['slug'] = $newSlug;
+        }
         if ($contentChanged) {
             $changes['content_updated_at'] = now();
             $changes['word_count'] = $this->wordCount($candidate);
         }
 
-        $fresh = $this->compareAndSwap($article, $expectedRevision, $changes);
+        try {
+            $fresh = $this->compareAndSwap($article, $expectedRevision, $changes);
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['slug' => 'That web address was just taken by another story. Choose a different one.']);
+        }
 
         DB::transaction(function () use ($actor, $article, $fresh, $event, $tagIds) {
             if ($tagIds !== null) {
                 $fresh->tags()->sync($tagIds);
+            }
+            if ($fresh->slug !== $article->slug) {
+                $this->rememberOldSlug($actor, $fresh, $article->slug);
             }
             $this->snapshot($actor, $fresh, $event);
             $context = ['revision' => $fresh->revision];
@@ -217,6 +244,35 @@ class ArticleWorkflow
             'note' => 'Approved and published directly (single-editor mode).',
         ]);
         $this->audit->record('article.approved', $article, ['revision' => $article->revision, 'direct' => 'single-editor mode'], $actor);
+    }
+
+    /**
+     * The article's web address: what the editor typed (normalised), or a short one made from the headline
+     * for a new article. A slug used now or earlier by another article is refused, so an old link never
+     * lands on a different story.
+     */
+    private function slugFor(?string $typed, ?string $title, ?Article $article): string
+    {
+        if (blank($typed)) {
+            return $article->slug ?? ArticleSlug::uniqueFor($title);
+        }
+        $slug = ArticleSlug::normalise($typed);
+        if ($slug === '') {
+            throw ValidationException::withMessages(['slug' => 'Use letters, numbers and dashes for the web address.']);
+        }
+        if ($slug !== $article?->slug && ! ArticleSlug::isFree($slug, $article?->id)) {
+            throw ValidationException::withMessages(['slug' => 'That web address is already used by another story. Choose a different one.']);
+        }
+
+        return $slug;
+    }
+
+    /** Keep the previous address so links to it forward (301) to the new one. */
+    private function rememberOldSlug(User $actor, Article $article, string $oldSlug): void
+    {
+        DB::table('article_slug_history')->where('article_id', $article->id)->where('slug', $article->slug)->delete();
+        DB::table('article_slug_history')->insertOrIgnore(['article_id' => $article->id, 'slug' => $oldSlug, 'created_at' => now()]);
+        $this->audit->record('article.slug_changed', $article, ['from' => $oldSlug, 'to' => $article->slug], $actor);
     }
 
     /** Current editable values, used to merge partial changes (bulk actions, restore). */
