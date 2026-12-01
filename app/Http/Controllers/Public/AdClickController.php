@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * An advert click: counted (once per reader, advert and day, while the campaign runs), then sent on to the advertiser's stored address. Only the signed (creative, slot)
+ * An advert click: counted (once per network address, advert and day, while the campaign runs), then sent on to the advertiser's stored address. Only the signed (creative, slot)
  * pairs this site rendered are accepted, and only the creative's own URL is ever used: no open redirect.
  */
 class AdClickController
@@ -23,9 +23,10 @@ class AdClickController
         $ad = AdCreative::query()->whereKey($creative)->where('status', 'approved')->first(['id', 'campaign_id', 'click_url']);
         abort_if($ad === null, 404);
 
-        // Counted while the campaign runs, once per reader, advert and day (repeated clicks are not billed).
+        // Counted while the campaign runs, once per network address, advert and day (repeated clicks are not billed;
+        // keyed on the address because a browser name is trivially changed).
         $countable = ! $bots->isBot($request->userAgent()) && AdServer::runningCampaignOf($ad->id) !== null
-            && DB::table('analytics_marks')->insertOrIgnore(['day' => now()->toDateString(), 'mark' => sha1('adclick|'.VisitorId::for($request).'|'.$ad->id)]) > 0;
+            && DB::table('analytics_marks')->insertOrIgnore(['day' => now()->toDateString(), 'mark' => sha1('adclick|'.VisitorId::forAddress($request).'|'.$ad->id)]) > 0;
         if ($countable) {
             try {
                 DB::table('ad_stats_daily')->upsert(

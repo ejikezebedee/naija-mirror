@@ -106,6 +106,9 @@ class AdvertisingManagerTest extends TestCase
         $this->signIn($owner)->put("/admin/ads/campaigns/{$campaign->id}", ['advertiser_id' => $advertiser->id, 'name' => 'C', 'pricing' => 'cpm', 'rate_naira' => 5, 'weight' => 1])->assertSessionHasNoErrors();
         $this->signIn($owner)->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasErrors('campaign');
         $this->signIn($commercial)->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasErrors('campaign');
+        // Someone else touching only the notes does not make the terms' author eligible.
+        $this->signIn($commercial)->put("/admin/ads/campaigns/{$campaign->id}", ['advertiser_id' => $advertiser->id, 'name' => 'C', 'pricing' => 'cpm', 'rate_naira' => 5, 'weight' => 1, 'notes' => 'PO 123'])->assertSessionHasNoErrors();
+        $this->signIn($owner)->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasErrors('campaign');
         $this->signIn($this->staff(Role::Administrator))->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasNoErrors();
 
         // Changing the price of an approved campaign sends it back for approval.
@@ -137,7 +140,7 @@ class AdvertisingManagerTest extends TestCase
 
         $token = AdServer::token($creative->id, 'article-inline');
         $this->withHeaders(['User-Agent' => self::PHONE])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
-        $this->withHeaders(['User-Agent' => self::PHONE])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (iPhone) Safari/604.1'])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
         $this->withHeaders(['User-Agent' => 'Googlebot/2.1'])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
         $this->get("/ad/{$creative->id}/article-inline/".str_repeat('a', 32))->assertNotFound();
         $this->assertSame(1, (int) DB::table('ad_stats_daily')->sum('clicks'), 'repeat clicks by the same reader and robots are not counted');

@@ -55,8 +55,11 @@ class AdServer
         }
     }
 
-    /** Impressions counted per reader, advert and day at most (more is not a person reading). */
+    /** Impressions billed per reader (browser), campaign and day at most (more is not a person reading). */
     public const MAX_COUNTED_VIEWS = 20;
+
+    /** Impressions billed per network address, campaign and day at most (generous: many mobile readers share one). */
+    public const MAX_COUNTED_VIEWS_PER_ADDRESS = 200;
 
     /**
      * Proof that this site rendered this creative in this slot on this day (checked for impressions and clicks).

@@ -69,7 +69,7 @@ class Tracker
             'share' => $this->share($data, $day, $articleId),
             'play' => $this->play($day, $visitor, $path, $articleId),
             'signup' => $this->event($day, $articleId ?? 0, 'signup', 'newsletter', ''),
-            'ad' => $this->adView($data, $day, $visitor),
+            'ad' => $this->adView($request, $data, $day, $visitor),
         };
     }
 
@@ -129,7 +129,7 @@ class Tracker
      * An advert was on screen (at least half of it, for a second). The signed token proves the page showed
      * this creative in this slot; the impression and the reader's daily view count (frequency cap) go up.
      */
-    private function adView(array $data, string $day, string $visitor): void
+    private function adView(Request $request, array $data, string $day, string $visitor): void
     {
         $creativeId = is_numeric($data['c'] ?? null) ? (int) $data['c'] : 0;
         $slot = is_string($data['s'] ?? null) ? $data['s'] : '';
@@ -142,9 +142,14 @@ class Tracker
         if ($campaignId === null) {
             return;
         }
-        $seen = (int) DB::table('ad_frequency')->where(['day' => $day, 'visitor' => $visitor, 'campaign_id' => $campaignId])->value('views');
-        $this->bump('ad_frequency', ['day' => $day, 'visitor' => $visitor, 'campaign_id' => $campaignId], [], ['views' => 1]);
-        if ($seen < AdServer::MAX_COUNTED_VIEWS) {
+        // Count first, then read back (so concurrent requests cannot both slip under a limit).
+        $address = VisitorId::forAddress($request, $day);
+        $views = [];
+        foreach (['browser' => $visitor, 'address' => $address] as $kind => $key) {
+            $this->bump('ad_frequency', ['day' => $day, 'visitor' => $key, 'campaign_id' => $campaignId], [], ['views' => 1]);
+            $views[$kind] = (int) DB::table('ad_frequency')->where(['day' => $day, 'visitor' => $key, 'campaign_id' => $campaignId])->value('views');
+        }
+        if ($views['browser'] <= AdServer::MAX_COUNTED_VIEWS && $views['address'] <= AdServer::MAX_COUNTED_VIEWS_PER_ADDRESS) {
             $this->bump('ad_stats_daily', ['day' => $day, 'creative_id' => $creativeId, 'slot' => $slot], ['campaign_id' => $campaignId], ['impressions' => 1]);
         }
     }

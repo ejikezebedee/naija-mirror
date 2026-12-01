@@ -21,4 +21,16 @@ final class VisitorId
 
         return substr(hash_hmac('sha256', $request->ip().'|'.mb_substr((string) $request->userAgent(), 0, 500), $salt), 0, 40);
     }
+
+    /**
+     * The same kind of code for the network address alone (the browser name is easy to change, the address is not).
+     * Used to limit advert clicks and impressions that are billed.
+     */
+    public static function forAddress(Request $request, ?string $day = null): string
+    {
+        $day ??= now()->toDateString();
+        Cache::add('analytics:salt:'.$day, bin2hex(random_bytes(32)), now()->addDays(2));
+
+        return substr(hash_hmac('sha256', 'ip|'.$request->ip(), (string) Cache::get('analytics:salt:'.$day)), 0, 40);
+    }
 }

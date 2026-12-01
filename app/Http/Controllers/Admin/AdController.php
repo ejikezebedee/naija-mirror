@@ -95,12 +95,15 @@ class AdController
     {
         Gate::authorize('ads.manage');
         $campaign->fill($this->validateCampaign($request));
-        if ($campaign->isDirty()) {
+        // The terms: where, when, to whom, at what price. Whoever last changed them may not approve them;
+        // editing only the name or notes does not change who may approve.
+        $termsChanged = $campaign->isDirty(['starts_at', 'ends_at', 'placements', 'section_ids', 'tag_ids', 'advertiser_id',
+            'pricing', 'rate_kobo', 'budget_kobo', 'impression_cap', 'daily_cap', 'frequency_cap', 'weight']);
+        if ($termsChanged) {
             $campaign->updated_by = $request->user()->id;
         }
-        // Changing an approved campaign's terms (where, when, to whom, at what price) sends it back for approval.
-        $reapprove = in_array($campaign->status, ['approved', 'paused'], true) && $campaign->isDirty(['starts_at', 'ends_at', 'placements', 'section_ids', 'tag_ids', 'advertiser_id',
-            'pricing', 'rate_kobo', 'budget_kobo', 'impression_cap', 'daily_cap', 'frequency_cap', 'weight']);
+        // Changing an approved campaign's terms sends it back for approval.
+        $reapprove = in_array($campaign->status, ['approved', 'paused'], true) && $termsChanged;
         if ($reapprove) {
             $campaign->status = 'pending';
             $campaign->approved_by = null;
