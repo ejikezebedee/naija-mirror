@@ -9,12 +9,15 @@ use App\Models\ArticleRevision;
 use App\Models\Category;
 use App\Models\Media;
 use App\Models\Tag;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Content\ContentRenderer;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
 use App\Support\YouTube;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +31,14 @@ use Illuminate\View\View;
 
 class ArticleController
 {
+    /** Cover credit and licence offered (and applied when left empty) in single-editor mode. */
+    public const COVER_DEFAULT_CREDIT = 'The Naija Mirror';
+
+    public const COVER_DEFAULT_LICENSE = 'Own photo';
+
+    /** The cover image stored during the current save, kept selected if the save then fails. */
+    private ?Media $storedCover = null;
+
     public function __construct(
         private readonly ArticleWorkflow $workflow,
         private readonly ContentRenderer $renderer,
@@ -85,19 +96,96 @@ class ArticleController
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Article::class);
-        $input = $this->validated($request, null) + ['tag_ids' => $this->resolveTagIds($request)];
-        $article = $this->workflow->create($request->user(), $input);
+        $this->applyPublishAction($request);
+        $article = $this->keepingCover($request, fn () => $this->workflow->create(
+            $request->user(), $this->validated($request, null) + ['tag_ids' => $this->resolveTagIds($request)],
+        ));
 
-        return redirect()->route('admin.edit', $article)->with('message', 'Article created.');
+        return redirect()->route('admin.edit', $article)->with('message', self::savedMessage($article));
     }
 
     public function update(Request $request, Article $article): RedirectResponse
     {
         Gate::authorize('update', $article);
-        $input = $this->validated($request, $article) + ['tag_ids' => $this->resolveTagIds($request)];
-        $fresh = $this->workflow->update($request->user(), $article, $input, (int) $request->input('version'));
+        $this->applyPublishAction($request);
+        $fresh = $this->keepingCover($request, fn () => $this->workflow->update(
+            $request->user(), $article, $this->validated($request, $article) + ['tag_ids' => $this->resolveTagIds($request)], (int) $request->input('version'),
+        ));
 
-        return redirect()->route('admin.edit', $fresh)->with('message', 'Article saved (revision '.$fresh->revision.').');
+        return redirect()->route('admin.edit', $fresh)->with('message', self::savedMessage($fresh).' (Revision '.$fresh->revision.'.)');
+    }
+
+    /**
+     * The "Publish now" and "Save draft" buttons set the status themselves, so the one-page form needs no
+     * trip to the status menu. Whether the user may publish is still decided by ArticleWorkflow.
+     */
+    private function applyPublishAction(Request $request): void
+    {
+        $status = match ($request->input('publish_action')) {
+            'publish' => ArticleStatus::Published,
+            'draft' => ArticleStatus::Draft,
+            default => null,
+        };
+        if ($status !== null) {
+            $request->merge(['status' => $status->value]);
+        }
+    }
+
+    /** Plain confirmation of where the article now stands. */
+    private static function savedMessage(Article $article): string
+    {
+        return match ($article->status) {
+            ArticleStatus::Published => 'Published. The article is live on the site now.',
+            ArticleStatus::Scheduled => 'Scheduled. The article goes live at '.$article->publish_at?->format('Y-m-d H:i').' UTC.',
+            ArticleStatus::Draft => 'Saved as a draft. It is not public yet.',
+            ArticleStatus::Review => 'Saved and sent for review. It is not public yet.',
+            default => 'Article saved.',
+        };
+    }
+
+    /**
+     * Browsers cannot put a chosen file back into the form after an error. When a save fails, either keep the
+     * cover that was already stored (it stays selected in "Choose from the library") or say plainly that the
+     * file has to be chosen again.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $save
+     * @return T
+     */
+    private function keepingCover(Request $request, \Closure $save): mixed
+    {
+        try {
+            return $save();
+        } catch (ValidationException $e) {
+            if (! $request->hasFile('cover_file')) {
+                throw $e;
+            }
+            $errors = $e->errors();
+            if ($this->storedCover !== null) {
+                $errors['cover_kept'] = ['Your cover image is saved in the media library (#'.$this->storedCover->id.') and is still selected. You do not need to upload it again.'];
+            } elseif (! array_key_exists('file', $errors) && ! array_key_exists('cover_file', $errors)) {
+                $errors['cover_file'] = ['Your cover image was not saved because of the problem above. After fixing it, choose the image file again, then save.'];
+            }
+
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * Single-editor mode: cover details never block publication. Empty alt text becomes the headline, empty
+     * credit and licence get the newsroom defaults (the form shows these prefilled, so they can be changed).
+     * With independent approval on, the details stay required.
+     *
+     * @return array{alt: string, credit: string, license: string}|null
+     */
+    private static function coverDefaults(User $user, ?string $title): ?array
+    {
+        if (! MediaPublisher::singleEditorApproves($user)) {
+            return null;
+        }
+
+        return ['alt' => Str::limit(trim((string) $title), 297), 'credit' => self::COVER_DEFAULT_CREDIT, 'license' => self::COVER_DEFAULT_LICENSE];
     }
 
     public function review(Request $request, Article $article): RedirectResponse
@@ -226,8 +314,18 @@ class ArticleController
             'canApprove' => $article->exists && $user->can('approve', $article),
             'canPublish' => $user->canAccess('articles.publish'),
             'approval' => $article->exists ? $this->workflow->validApprovalFor($article, $article->currentContentHash()) : null,
-            'leadMedia' => Media::query()->where('status', Media::APPROVED)->latest()->limit(60)->get()
-                ->when($article->leadMedia && ! $article->leadMedia->isPublic(), fn ($list) => $list->prepend($article->leadMedia)),
+            // The same images the form accepts as a cover (see validated()), so a staged image can be chosen
+            // instead of being uploaded a second time.
+            'leadMedia' => Media::query()->where(fn ($q) => self::constrainToCoverChoices($q, $user))->latest()->limit(60)->get()
+                ->when($article->leadMedia && ! $article->leadMedia->isPublic(), fn ($list) => $list
+                    ->reject(fn (Media $m) => $m->id === $article->leadMedia->id)->prepend($article->leadMedia)),
+            'approvesOnSave' => MediaPublisher::singleEditorApproves($user),
+            'coverDefaults' => self::coverDefaults($user, null),
+            // "Publish now" is offered when the save would actually publish: single-editor mode for editors who
+            // may approve, or a version that already has a valid approval. ArticleWorkflow decides either way.
+            'canPublishNow' => $user->canAccess('articles.publish') && ! $article->status->isPublicState()
+                && ((! config('newsroom.independent_approval') && $user->canAccess('articles.approve'))
+                    || ($article->exists && $this->workflow->validApprovalFor($article, $article->currentContentHash()) !== null)),
             'tagList' => $article->exists ? $article->tags->pluck('name')->implode(', ') : '',
         ]);
     }
@@ -249,6 +347,16 @@ class ArticleController
 
     private function validated(Request $request, ?Article $article): array
     {
+        $this->storedCover = null;
+        $defaults = self::coverDefaults($request->user(), $request->input('title'));
+        if ($defaults !== null && $request->hasFile('cover_file')) {
+            $request->merge(array_filter([
+                'cover_alt' => blank($request->input('cover_alt')) ? $defaults['alt'] : null,
+                'cover_credit' => blank($request->input('cover_credit')) ? $defaults['credit'] : null,
+                'cover_license' => blank($request->input('cover_license')) ? $defaults['license'] : null,
+            ], fn ($value) => $value !== null && $value !== ''));
+        }
+
         $data = $request->validate([
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'title' => ['required', 'string', 'max:200'],
@@ -265,14 +373,7 @@ class ArticleController
             'illustration' => ['nullable', Rule::in(Article::ILLUSTRATIONS)],
             // A cover may still be awaiting approval while the article is a draft (checked again before publication).
             // Unapproved covers: only the uploader's own, unless the user may approve media.
-            'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->where(function ($q) use ($request) {
-                $q->where('status', Media::APPROVED)->orWhere(function ($staged) use ($request) {
-                    $staged->where('status', Media::STAGING);
-                    if (! $request->user()->canAccess('media.approve')) {
-                        $staged->where('uploaded_by', $request->user()->id);
-                    }
-                });
-            })],
+            'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->where(fn ($q) => self::constrainToCoverChoices($q, $request->user()))],
             'video_url' => ['nullable', 'string', 'max:255'],
             'sponsor' => ['nullable', 'required_if:kind,sponsored', 'string', 'max:120'],
             'affiliate_links' => ['nullable', 'boolean'],
@@ -283,6 +384,23 @@ class ArticleController
             'cover_license' => ['nullable', 'required_with:cover_file', 'string', 'max:200'],
             'tags' => ['nullable', 'string', 'max:500'],
             'version' => [$article ? 'required' : 'nullable', 'integer', 'min:1'],
+        ], [
+            'title.required' => 'Write a headline.',
+            'excerpt.required' => 'Write a short summary (the standfirst under the headline).',
+            'body.required' => 'Write the article text.',
+            'category_id.required' => 'Choose a section.',
+            'category_id.exists' => 'Choose a section from the list.',
+            'sponsor.required_if' => 'Sponsored content needs the sponsor\'s name.',
+            'publish_at.date_format' => 'Enter the publication time as a date and time.',
+            'embargo_until.date_format' => 'Enter the embargo time as a date and time.',
+            'lead_media_id.exists' => 'That library image cannot be used as a cover. Choose another image or upload a file.',
+            'cover_file.file' => 'The cover image did not arrive. Choose the file again.',
+            'cover_file.uploaded' => 'The cover image did not upload (it may be too large: the limit is '.round(config('media.max_upload_kb') / 1024).' MB). Choose a smaller file.',
+            'cover_file.max' => 'The cover image is too large: the limit is '.round(config('media.max_upload_kb') / 1024).' MB. Choose a smaller file.',
+            'cover_file.mimetypes' => 'The cover image must be a JPEG, PNG or WebP picture.',
+            'cover_alt.required_with' => 'Describe the cover image in a few words (alt text).',
+            'cover_credit.required_with' => 'Say who took or owns the cover image (credit).',
+            'cover_license.required_with' => 'Say what rights you have to use the cover image (licence).',
         ]);
 
         // Disclosure data: a sponsor name only makes sense on sponsored content.
@@ -318,20 +436,33 @@ class ArticleController
         // they pass every check; authors' covers wait for an editor in the media library.
         if ($request->hasFile('cover_file')) {
             abort_unless($request->user()->canAccess('media.upload'), 403);
-            $media = $this->ingestor->ingest($request->file('cover_file'), $request->user(), [
+            $details = [
                 'alt' => $data['cover_alt'], 'caption' => $data['cover_caption'] ?? null,
                 'credit' => $data['cover_credit'], 'license' => $data['cover_license'],
-            ]);
+            ];
+            // The same file is already in the library: use that image rather than refusing the whole save.
+            // Anything else (including someone else's staged image an author may not use) goes through
+            // the ingestor, which still reports the duplicate.
+            $existing = $this->ingestor->existingCopy($request->file('cover_file'));
+            $media = $existing !== null && $this->mayUseAsCover($existing, $request->user())
+                ? $this->completeStagedDetails($existing, $details, $request->user())
+                : $this->ingestor->ingest($request->file('cover_file'), $request->user(), $details);
             if ($request->user()->canAccess('media.approve') && $media->canBeApproved()) {
                 $this->publisher->approve($media, $request->user());
             }
             $data['lead_media_id'] = $media->id;
+            // If anything later stops the save, the stored image stays selected in the form.
+            $this->storedCover = $media;
+            $request->merge(['lead_media_id' => (string) $media->id]);
         }
 
-        // Single-editor mode: an editor who chooses a complete, scanned library image as the cover approves
-        // it by doing so, instead of making a separate trip to the media library.
-        if (MediaPublisher::singleEditorApproves($request->user()) && filled($data['lead_media_id'] ?? null)) {
+        // Single-editor mode: an editor who chooses a scanned library image as the cover approves it by doing
+        // so, instead of making a separate trip to the media library. Missing details get the defaults.
+        if ($defaults !== null && filled($data['lead_media_id'] ?? null)) {
             $cover = Media::query()->find($data['lead_media_id']);
+            if ($cover !== null) {
+                $this->completeStagedDetails($cover, $defaults + ['caption' => null], $request->user());
+            }
             if ($cover !== null && $cover->canBeApproved()) {
                 $this->publisher->approve($cover, $request->user());
             }
@@ -356,6 +487,49 @@ class ArticleController
         unset($data['tags'], $data['version'], $data['cover_file'], $data['cover_alt'], $data['cover_caption'], $data['cover_credit'], $data['cover_license']);
 
         return $data;
+    }
+
+    /**
+     * Images a user may choose as a cover: any approved image, plus staged images (still checked again before
+     * publication). Staged images are limited to the user's own uploads unless they may approve media.
+     *
+     * @param  QueryBuilder|EloquentBuilder<Media>  $query
+     */
+    private static function constrainToCoverChoices(QueryBuilder|EloquentBuilder $query, User $user): void
+    {
+        $query->where('status', Media::APPROVED)->orWhere(function ($staged) use ($user) {
+            $staged->where('status', Media::STAGING);
+            if (! $user->canAccess('media.approve')) {
+                $staged->where('uploaded_by', $user->id);
+            }
+        });
+    }
+
+    private function mayUseAsCover(Media $media, User $user): bool
+    {
+        return $media->status === Media::APPROVED
+            || ($media->status === Media::STAGING
+                && ($user->canAccess('media.approve') || (int) $media->uploaded_by === (int) $user->id));
+    }
+
+    /**
+     * A re-uploaded staged image takes the cover fields for any details it is still missing (never overwriting
+     * what is there). Approved images are left as they are: their captions and credits are already public.
+     *
+     * @param  array{alt: string, caption: ?string, credit: string, license: string}  $details
+     */
+    private function completeStagedDetails(Media $media, array $details, User $user): Media
+    {
+        if ($media->status !== Media::STAGING) {
+            return $media;
+        }
+        $missing = array_filter($details, fn ($value, $field) => filled($value) && blank($media->{$field}), ARRAY_FILTER_USE_BOTH);
+        if ($missing !== []) {
+            $media->update($missing);
+            $this->audit->record('media.updated', $media, ['fields' => implode(',', array_keys($missing)), 'via' => 'article cover upload'], $user);
+        }
+
+        return $media;
     }
 
     /**

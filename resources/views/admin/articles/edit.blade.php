@@ -96,6 +96,26 @@
                 </details>
             </div>
             <label>Additional source notes (free text, shown under “Sources”)<textarea name="sources" maxlength="12000" rows="4">{{ old('sources', $article->sources) }}</textarea></label>
+            @php($isPublic = $article->status?->isPublicState() ?? false)
+            <div class="button-row" id="save-actions">
+                @if($isPublic)
+                    <button class="primary">Save changes</button>
+                @else
+                    <button name="publish_action" value="draft">Save draft</button>
+                    @if($canPublishNow ?? false)
+                        <button name="publish_action" value="publish" class="primary">Publish now</button>
+                    @endif
+                @endif
+            </div>
+            <p class="muted">
+                @if($isPublic)
+                    The article is public; saving updates it.
+                @elseif($canPublishNow ?? false)
+                    “Publish now” puts the article on the site straight away{{ config('newsroom.independent_approval') ? '' : ' and records your approval of this version' }}. “Save draft” keeps it private. Section, cover image and other options are on this page too.
+                @else
+                    “Save draft” keeps the article private. To submit it for review or schedule it, choose a workflow status under Publishing and use “Save with this status”.
+                @endif
+            </p>
         </div>
         <div>
             <div class="panel">
@@ -120,7 +140,7 @@
                 <label class="check"><input type="checkbox" name="featured" value="1" @checked(old('featured', $article->featured))> Lead story on the homepage</label>
                 <label class="check"><input type="checkbox" name="indexable" value="1" @checked(old('indexable', $article->indexable))> Allow search indexing</label>
                 <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
-                <button class="primary">Save article</button>
+                <button>Save with this status</button>
             </div>
             <div class="panel" id="cover">
                 <h2>Cover image</h2>
@@ -136,17 +156,18 @@
                     </figure>
                 @endif
                 <label>Choose from the library<select name="lead_media_id"><option value="">No cover image</option>
-                    @foreach($leadMedia as $m)<option value="{{ $m->id }}" @selected((string) old('lead_media_id', $article->lead_media_id) === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}{{ $m->isPublic() ? '' : ' (awaiting approval)' }}</option>@endforeach
+                    @foreach($leadMedia as $m)<option value="{{ $m->id }}" @selected((string) old('lead_media_id', $article->lead_media_id) === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}{{ $m->isPublic() ? '' : (($approvesOnSave ?? false) && $m->canBeApproved() ? ' (not yet approved: approved when you save)' : ' (awaiting approval)') }}</option>@endforeach
                 </select></label>
+                <p class="muted">Images already in the media library are listed here. Choose one rather than uploading the same file again.</p>
                 @can('media.upload')
-                    <details class="cover-upload" @if($errors->hasAny(['cover_file', 'cover_alt', 'cover_credit', 'cover_license', 'file'])) open @endif>
+                    <details class="cover-upload" @if(! $article->lead_media_id || $errors->hasAny(['cover_file', 'cover_alt', 'cover_credit', 'cover_license', 'file'])) open @endif>
                         <summary>Or upload a new cover image</summary>
                         <label>Image (JPEG, PNG or WebP, up to {{ round(config('media.max_upload_kb') / 1024) }} MB; at least 1200 px wide is best)<input type="file" name="cover_file" accept="image/jpeg,image/png,image/webp"></label>
-                        <label>Alt text (describe the image)<input name="cover_alt" maxlength="300" value="{{ old('cover_alt') }}"></label>
+                        <label>Alt text (describe the image)<input name="cover_alt" maxlength="300" value="{{ old('cover_alt') }}" @if($coverDefaults ?? null) placeholder="Leave empty to use the headline" @endif></label>
                         <label>Caption (optional)<input name="cover_caption" maxlength="500" value="{{ old('cover_caption') }}"></label>
-                        <label>Credit (photographer / agency)<input name="cover_credit" maxlength="200" value="{{ old('cover_credit') }}"></label>
-                        <label>Licence / rights<input name="cover_license" maxlength="200" value="{{ old('cover_license') }}" placeholder="e.g. Staff photo; Licensed from …"></label>
-                        <p class="muted">Saved with the article. The file is scanned and re-encoded (location and camera data removed). @can('media.approve') Approved straight away when it passes every check. @else An editor approves it before the article can be published. @endcan Only use images you have the right to publish.</p>
+                        <label>Credit (photographer / agency)<input name="cover_credit" maxlength="200" value="{{ old('cover_credit', $coverDefaults['credit'] ?? '') }}"></label>
+                        <label>Licence / rights<input name="cover_license" maxlength="200" value="{{ old('cover_license', $coverDefaults['license'] ?? '') }}" placeholder="e.g. Staff photo; Licensed from …"></label>
+                        <p class="muted">Saved with the article. The file is scanned and re-encoded (location and camera data removed). @can('media.approve') Approved straight away when it passes every check. @else An editor approves it before the article can be published. @endcan Only use images you have the right to publish. If the same file is already in the library, that image is used.</p>
                     </details>
                 @endcan
             </div>

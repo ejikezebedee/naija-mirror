@@ -45,12 +45,12 @@ class MediaIngestor
             throw ValidationException::withMessages(['file' => 'The image must be at least '.config('media.min_width').' pixels wide.']);
         }
 
-        $sha = hash_file('sha256', $path);
-        $existing = Media::query()->where('sha256', $sha)->whereIn('status', [Media::STAGING, Media::APPROVED])->first();
+        $existing = $this->existingCopy($file);
         if ($existing) {
             throw ValidationException::withMessages(['file' => 'This image is already in the library (media #'.$existing->id.').']);
         }
 
+        $sha = hash_file('sha256', $path);
         $scan = $this->scanner->scan($path);
         if ($scan['status'] === 'infected') {
             $this->audit->record('media.rejected_malware', 'Upload by user #'.$uploader->id, ['detail' => $scan['detail']]);
@@ -89,6 +89,15 @@ class MediaIngestor
         $this->audit->record('media.uploaded', $media, ['scan' => $scan['status']], $uploader);
 
         return $media;
+    }
+
+    /** The library image (staged or approved) with exactly the same bytes as this upload, if any. */
+    public function existingCopy(UploadedFile $file): ?Media
+    {
+        $sha = hash_file('sha256', (string) $file->getRealPath());
+
+        return $sha === false ? null : Media::query()->where('sha256', $sha)
+            ->whereIn('status', [Media::STAGING, Media::APPROVED])->oldest('id')->first();
     }
 
     private function decode(string $path, string $mime): GdImage
