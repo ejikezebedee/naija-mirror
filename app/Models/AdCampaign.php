@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $budget_kobo
  * @property string|null $notes
  * @property int|null $created_by
+ * @property int|null $updated_by
  * @property int|null $approved_by
  * @property Carbon|null $approved_at
  * @property string|null $rejection_reason

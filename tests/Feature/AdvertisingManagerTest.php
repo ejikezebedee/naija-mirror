@@ -98,7 +98,19 @@ class AdvertisingManagerTest extends TestCase
         $creative = AdCreative::query()->firstOrFail();
 
         $this->signIn($commercial)->post("/admin/ads/creatives/{$creative->id}/approve")->assertSessionHasErrors('creative');
-        $this->signIn($this->staff(Role::Owner))->post("/admin/ads/creatives/{$creative->id}/approve")->assertSessionHasNoErrors();
+        $owner = $this->staff(Role::Owner);
+        $this->signIn($owner)->post("/admin/ads/creatives/{$creative->id}/approve")->assertSessionHasNoErrors();
+
+        // Whoever last changed the terms cannot approve them either.
+        $this->signIn($commercial)->post("/admin/ads/campaigns/{$campaign->id}/submit")->assertSessionHasNoErrors();
+        $this->signIn($owner)->put("/admin/ads/campaigns/{$campaign->id}", ['advertiser_id' => $advertiser->id, 'name' => 'C', 'pricing' => 'cpm', 'rate_naira' => 5, 'weight' => 1])->assertSessionHasNoErrors();
+        $this->signIn($owner)->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasErrors('campaign');
+        $this->signIn($commercial)->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasErrors('campaign');
+        $this->signIn($this->staff(Role::Administrator))->post("/admin/ads/campaigns/{$campaign->id}/approve")->assertSessionHasNoErrors();
+
+        // Changing the price of an approved campaign sends it back for approval.
+        $this->signIn($commercial)->put("/admin/ads/campaigns/{$campaign->id}", ['advertiser_id' => $advertiser->id, 'name' => 'C', 'pricing' => 'cpm', 'rate_naira' => 1, 'weight' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('pending', $campaign->fresh()->status);
     }
 
     public function test_targeting_by_section_only_shows_where_booked(): void
@@ -125,9 +137,22 @@ class AdvertisingManagerTest extends TestCase
 
         $token = AdServer::token($creative->id, 'article-inline');
         $this->withHeaders(['User-Agent' => self::PHONE])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
+        $this->withHeaders(['User-Agent' => self::PHONE])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
         $this->withHeaders(['User-Agent' => 'Googlebot/2.1'])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
         $this->get("/ad/{$creative->id}/article-inline/".str_repeat('a', 32))->assertNotFound();
-        $this->assertSame(1, (int) DB::table('ad_stats_daily')->sum('clicks'), 'robots are not counted');
+        $this->assertSame(1, (int) DB::table('ad_stats_daily')->sum('clicks'), 'repeat clicks by the same reader and robots are not counted');
+
+        // Tokens expire: one from three days ago is refused.
+        $old = AdServer::token($creative->id, 'article-inline', now()->subDays(3)->toDateString());
+        $this->get("/ad/{$creative->id}/article-inline/{$old}")->assertNotFound();
+        $this->adBeacon($creative->id, 'article-inline', '/news/budget-passes', $old);
+        $this->assertSame(1, (int) DB::table('ad_stats_daily')->sum('impressions'));
+
+        // A paused campaign's views are not counted.
+        $campaign->forceFill(['status' => 'paused'])->save();
+        $this->adBeacon($creative->id, 'article-inline', '/news/budget-passes');
+        $this->assertSame(1, (int) DB::table('ad_stats_daily')->sum('impressions'));
+        $campaign->forceFill(['status' => 'approved'])->save();
 
         $admin = $this->staff(Role::Owner);
         $this->signIn($admin)->get("/admin/ads/campaigns/{$campaign->id}")->assertOk()->assertSee('Viewable impressions')->assertSee('₦2.50');

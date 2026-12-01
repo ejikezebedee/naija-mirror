@@ -5,23 +5,28 @@ namespace App\Http\Controllers\Public;
 use App\Models\AdCreative;
 use App\Services\Ads\AdServer;
 use App\Services\Analytics\BotDetector;
+use App\Services\Analytics\VisitorId;
+use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * An advert click: counted, then sent on to the advertiser's stored address. Only the signed (creative, slot)
+ * An advert click: counted (once per reader, advert and day, while the campaign runs), then sent on to the advertiser's stored address. Only the signed (creative, slot)
  * pairs this site rendered are accepted, and only the creative's own URL is ever used: no open redirect.
  */
 class AdClickController
 {
-    public function __invoke(int $creative, string $slot, string $token, BotDetector $bots): RedirectResponse
+    public function __invoke(Request $request, int $creative, string $slot, string $token, BotDetector $bots): RedirectResponse
     {
-        abort_unless(array_key_exists($slot, AdCreative::SLOT_SIZES) && hash_equals(AdServer::token($creative, $slot), $token), 404);
+        abort_unless(array_key_exists($slot, AdCreative::SLOT_SIZES) && AdServer::validToken($creative, $slot, $token), 404);
         $ad = AdCreative::query()->whereKey($creative)->where('status', 'approved')->first(['id', 'campaign_id', 'click_url']);
         abort_if($ad === null, 404);
 
-        if (! $bots->isBot(request()->userAgent())) {
+        // Counted while the campaign runs, once per reader, advert and day (repeated clicks are not billed).
+        $countable = ! $bots->isBot($request->userAgent()) && AdServer::runningCampaignOf($ad->id) !== null
+            && DB::table('analytics_marks')->insertOrIgnore(['day' => now()->toDateString(), 'mark' => sha1('adclick|'.VisitorId::for($request).'|'.$ad->id)]) > 0;
+        if ($countable) {
             try {
                 DB::table('ad_stats_daily')->upsert(
                     [['day' => now()->toDateString(), 'creative_id' => $ad->id, 'slot' => $slot, 'campaign_id' => $ad->campaign_id, 'clicks' => 1]],

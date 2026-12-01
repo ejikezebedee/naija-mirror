@@ -134,15 +134,19 @@ class Tracker
         $creativeId = is_numeric($data['c'] ?? null) ? (int) $data['c'] : 0;
         $slot = is_string($data['s'] ?? null) ? $data['s'] : '';
         $token = is_string($data['k'] ?? null) ? $data['k'] : '';
-        if ($creativeId < 1 || ! array_key_exists($slot, \App\Models\AdCreative::SLOT_SIZES) || ! hash_equals(AdServer::token($creativeId, $slot), $token)) {
+        if ($creativeId < 1 || ! array_key_exists($slot, \App\Models\AdCreative::SLOT_SIZES) || ! AdServer::validToken($creativeId, $slot, $token)) {
             return;
         }
-        $campaignId = DB::table('ad_creatives')->where('id', $creativeId)->where('status', 'approved')->value('campaign_id');
+        // Only while the campaign runs; and a reader's views beyond a daily ceiling are not billed.
+        $campaignId = AdServer::runningCampaignOf($creativeId);
         if ($campaignId === null) {
             return;
         }
-        $this->bump('ad_stats_daily', ['day' => $day, 'creative_id' => $creativeId, 'slot' => $slot], ['campaign_id' => (int) $campaignId], ['impressions' => 1]);
-        $this->bump('ad_frequency', ['day' => $day, 'visitor' => $visitor, 'campaign_id' => (int) $campaignId], [], ['views' => 1]);
+        $seen = (int) DB::table('ad_frequency')->where(['day' => $day, 'visitor' => $visitor, 'campaign_id' => $campaignId])->value('views');
+        $this->bump('ad_frequency', ['day' => $day, 'visitor' => $visitor, 'campaign_id' => $campaignId], [], ['views' => 1]);
+        if ($seen < AdServer::MAX_COUNTED_VIEWS) {
+            $this->bump('ad_stats_daily', ['day' => $day, 'creative_id' => $creativeId, 'slot' => $slot], ['campaign_id' => $campaignId], ['impressions' => 1]);
+        }
     }
 
     /** A click on a link to another page of this site: which part of the page (label) and where to. */

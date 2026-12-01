@@ -55,10 +55,32 @@ class AdServer
         }
     }
 
-    /** Proof that this site rendered this creative in this slot (checked for impressions and clicks). */
-    public static function token(int $creativeId, string $slot): string
+    /** Impressions counted per reader, advert and day at most (more is not a person reading). */
+    public const MAX_COUNTED_VIEWS = 20;
+
+    /**
+     * Proof that this site rendered this creative in this slot on this day (checked for impressions and clicks).
+     * Bound to the day, so a harvested token stops working after a day.
+     */
+    public static function token(int $creativeId, string $slot, ?string $day = null): string
     {
-        return substr(hash_hmac('sha256', 'ad|'.$creativeId.'|'.$slot, (string) config('app.key')), 0, 32);
+        return substr(hash_hmac('sha256', 'ad|'.$creativeId.'|'.$slot.'|'.($day ?? now()->toDateString()), (string) config('app.key')), 0, 32);
+    }
+
+    /** A token from today or yesterday (a page opened just before midnight). */
+    public static function validToken(int $creativeId, string $slot, string $token): bool
+    {
+        return hash_equals(self::token($creativeId, $slot), $token)
+            || hash_equals(self::token($creativeId, $slot, now()->subDay()->toDateString()), $token);
+    }
+
+    /** The creative's campaign id when the advert is approved and its campaign is running now, otherwise null. */
+    public static function runningCampaignOf(int $creativeId): ?int
+    {
+        $campaignId = \App\Models\AdCreative::query()->whereKey($creativeId)->where('status', 'approved')
+            ->whereHas('campaign', fn ($q) => $q->running())->value('campaign_id');
+
+        return $campaignId !== null ? (int) $campaignId : null;
     }
 
     /** Approved creatives of running campaigns for a slot (cached briefly; editors' changes bump the cache). */

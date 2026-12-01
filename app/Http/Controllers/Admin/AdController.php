@@ -76,6 +76,7 @@ class AdController
     {
         Gate::authorize('ads.manage');
         $campaign = new AdCampaign($this->validateCampaign($request) + ['created_by' => $request->user()->id]);
+        $campaign->updated_by = $request->user()->id;
         $campaign->status = 'draft';
         $campaign->save();
         $this->audit->record('ads.campaign_created', $campaign, [], $request->user());
@@ -94,8 +95,12 @@ class AdController
     {
         Gate::authorize('ads.manage');
         $campaign->fill($this->validateCampaign($request));
-        // Changing an approved campaign's terms sends it back for approval.
-        $reapprove = $campaign->status === 'approved' && $campaign->isDirty(['starts_at', 'ends_at', 'placements', 'section_ids', 'tag_ids', 'advertiser_id']);
+        if ($campaign->isDirty()) {
+            $campaign->updated_by = $request->user()->id;
+        }
+        // Changing an approved campaign's terms (where, when, to whom, at what price) sends it back for approval.
+        $reapprove = in_array($campaign->status, ['approved', 'paused'], true) && $campaign->isDirty(['starts_at', 'ends_at', 'placements', 'section_ids', 'tag_ids', 'advertiser_id',
+            'pricing', 'rate_kobo', 'budget_kobo', 'impression_cap', 'daily_cap', 'frequency_cap', 'weight']);
         if ($reapprove) {
             $campaign->status = 'pending';
             $campaign->approved_by = null;
@@ -128,8 +133,8 @@ class AdController
             throw ValidationException::withMessages(['campaign' => 'Add at least one advert before sending the campaign for approval.']);
         }
         if ($action === 'approve') {
-            if (config('newsroom.independent_approval') && (int) $campaign->created_by === (int) $user->id) {
-                throw ValidationException::withMessages(['campaign' => 'Another colleague must approve a campaign you created.']);
+            if (config('newsroom.independent_approval') && in_array((int) $user->id, [(int) $campaign->created_by, (int) $campaign->updated_by], true)) {
+                throw ValidationException::withMessages(['campaign' => 'Another colleague must approve a campaign you created or last changed.']);
             }
             if (! $campaign->creatives()->where('status', 'approved')->exists()) {
                 throw ValidationException::withMessages(['campaign' => 'Approve at least one of its adverts first.']);
