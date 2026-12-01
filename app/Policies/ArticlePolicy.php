@@ -21,7 +21,7 @@ class ArticlePolicy
     /** Authors may edit only their own drafts and submissions; editors may edit anything. */
     public function update(User $user, Article $article): bool
     {
-        if ($user->canAccess('articles.edit-any')) {
+        if ($user->canAccessFor('articles.edit-any', $article->category_id)) {
             return true;
         }
 
@@ -33,7 +33,7 @@ class ArticlePolicy
     /** Approval must come from someone other than the author when independent approval is on. */
     public function approve(User $user, Article $article): bool
     {
-        if (! $user->canAccess('articles.approve')) {
+        if (! $user->canAccessFor('articles.approve', $article->category_id)) {
             return false;
         }
 
@@ -42,7 +42,7 @@ class ArticlePolicy
 
     public function publish(User $user, Article $article): bool
     {
-        return $user->canAccess('articles.publish');
+        return $user->canAccessFor('articles.publish', $article->category_id);
     }
 
     public function factCheck(User $user, Article $article): bool
@@ -56,7 +56,7 @@ class ArticlePolicy
      */
     public function postLiveUpdate(User $user, Article $article): bool
     {
-        if ($user->canAccess('articles.edit-any')) {
+        if ($user->canAccessFor('articles.edit-any', $article->category_id)) {
             return true;
         }
 
@@ -65,12 +65,12 @@ class ArticlePolicy
 
     public function endLive(User $user, Article $article): bool
     {
-        return $user->canAccess('articles.edit-any');
+        return $user->canAccessFor('articles.edit-any', $article->category_id);
     }
 
     public function manageCorrections(User $user, Article $article): bool
     {
-        return $user->canAccess('articles.edit-any');
+        return $user->canAccessFor('articles.edit-any', $article->category_id);
     }
 
     public function manageSources(User $user, Article $article): bool

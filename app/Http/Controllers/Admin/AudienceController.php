@@ -48,7 +48,7 @@ class AudienceController
 
     public function comments(Request $request): View
     {
-        Gate::authorize('audience.manage');
+        Gate::authorize('comments.moderate');
         $status = $request->validate(['status' => ['nullable', 'in:pending,approved,rejected']])['status'] ?? 'pending';
 
         return view('admin.audience.comments', [
@@ -59,7 +59,7 @@ class AudienceController
 
     public function moderate(Request $request, Comment $comment): RedirectResponse
     {
-        Gate::authorize('audience.manage');
+        Gate::authorize('comments.moderate');
         $data = $request->validate(['decision' => ['required', 'in:approved,rejected']]);
         $comment->update(['status' => $data['decision'], 'moderated_by' => $request->user()->id, 'moderated_at' => now()]);
         $this->audit->record('comment.'.$data['decision'], $comment);
@@ -70,7 +70,7 @@ class AudienceController
 
     public function placements(): View
     {
-        Gate::authorize('audience.manage');
+        Gate::authorize('ads.manage');
         $existing = AdPlacement::query()->get()->keyBy('key');
 
         return view('admin.audience.placements', [
@@ -81,7 +81,7 @@ class AudienceController
 
     public function updatePlacement(Request $request, string $key): RedirectResponse
     {
-        Gate::authorize('audience.manage');
+        Gate::authorize('ads.manage');
         $data = $request->validate([
             'enabled' => ['required', 'boolean'],
             'media_id' => ['nullable', 'required_if:enabled,1', 'integer', Rule::exists('media', 'id')->where('status', Media::APPROVED)],

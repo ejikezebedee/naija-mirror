@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\Role;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -66,6 +68,48 @@ class User extends Authenticatable
     public function canAccess(string $ability): bool
     {
         return $this->is_active && $this->role->can($ability);
+    }
+
+    /**
+     * The ability for one section: held everywhere (canAccess), or held on desks (Role::DESK_SCOPED) and the
+     * section belongs to one of this person's desks (sub-sections of a desk's section count too).
+     */
+    public function canAccessFor(string $ability, ?int $categoryId): bool
+    {
+        if ($this->canAccess($ability)) {
+            return true;
+        }
+
+        return $this->is_active && $categoryId !== null && $this->role->canOnDesk($ability)
+            && in_array($categoryId, $this->deskCategoryIds(), true);
+    }
+
+    /** True when the person holds the ability everywhere or on at least one desk. */
+    public function canAccessAnywhere(string $ability): bool
+    {
+        return $this->canAccess($ability) || ($this->is_active && $this->role->canOnDesk($ability) && $this->deskCategoryIds() !== []);
+    }
+
+    /** @var list<int>|null */
+    private ?array $deskCategoryCache = null;
+
+    /** @return list<int> sections (and their sub-sections) covered by this person's desks */
+    public function deskCategoryIds(): array
+    {
+        if ($this->deskCategoryCache === null) {
+            $ids = DB::table('desk_user')->join('category_desk', 'category_desk.desk_id', '=', 'desk_user.desk_id')
+                ->where('desk_user.user_id', $this->id)->pluck('category_desk.category_id')->map(fn ($id) => (int) $id)->all();
+            $children = $ids === [] ? [] : DB::table('categories')->whereIn('parent_id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $this->deskCategoryCache = array_values(array_unique([...$ids, ...$children]));
+        }
+
+        return $this->deskCategoryCache;
+    }
+
+    /** @return BelongsToMany<Desk, $this> */
+    public function desks(): BelongsToMany
+    {
+        return $this->belongsToMany(Desk::class)->withPivot('is_lead');
     }
 
     /** Kept for backwards compatibility with the original foundation. */

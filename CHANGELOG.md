@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `feature/newsroom-roles-desks`, enterprise Stage 1 part A)
+
+- **Newsroom roles from the owner's role matrix** (`App\Enums\Role`): Platform owner, Administrator, Editor-in-Chief, Managing editor, Editor, Section editor, Journalist (stored value `author`, unchanged), Correspondent, Contributor, Fact-checker, Legal reviewer, Multimedia producer, Commercial manager, Finance manager, Moderator, Analyst, Technical administrator. Stored values of existing roles are unchanged. Staff page: "What each role can do".
+- **Desk-scoped rights** (`Role::DESK_SCOPED`, `User::canAccessFor()`): section editors and multimedia producers edit, approve and publish only stories in the sections (and sub-sections) of their desks; applied in `ArticlePolicy` and `ArticleWorkflow` (moving a story to another section and publishing it is refused with a plain message).
+- **Separate permissions**: comments → `comments.moderate` (editors + moderator); ad placements → `ads.manage` (owner, administrator, commercial manager — editors no longer edit ad placements, keeping editorial and commercial decisions apart); enquiries also for moderators.
+- **Desks** (`/admin/desks`): name, sections covered, members and leads. **Assignments** (`/admin/assignments`): story, follow-up, photos, video, podcast, fact check, legal review, edit, research; assignee, desk, deadline (UTC), priority; statuses open → in progress → filed → done / cancelled; the assignee is emailed (title, deadline, link only). Journalists see their own work; section editors manage their desks' work; legal reviews can only be signed off by a legal reviewer, and legal reviews and fact checks need a written outcome. Deadlines appear on the editorial calendar (now open to all staff; non-library roles see only their own stories) and "My assignments" on the overview. All changes audited.
+- Migration `2026_12_06_000100_newsroom_desks_assignments`: `desks`, `category_desk`, `desk_user`, `assignments`.
+- Tests: `NewsroomManagementTest` (12). Full suite 252 on SQLite (1 skipped, as before) and 252 on MariaDB; Larastan clean.
+
 ## Unreleased — 2026-12-01 (branch `fix/analytics-trusted-host`)
 
 - **Fix: reader counts were silently dropped in production setups.** Found on staging before the production release of `sha-0ae781aec153`: `Tracker::resolve()` matched routes with a request for `localhost`; with cached routes (production) the matcher reads the host, and TrustHosts only allows the site's own host, so every beacon raised `SuspiciousOperationException` (not logged by Laravel) and nothing was stored. The check now uses `APP_URL`'s host. Regression test uses compiled routes and trusted hosts like production (fails without the fix).

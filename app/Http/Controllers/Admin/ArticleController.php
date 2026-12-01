@@ -79,7 +79,7 @@ class ArticleController
             'articles' => $articles,
             'filters' => $filters,
             'categories' => Category::query()->orderBy('position')->get(),
-            'canBulk' => $user->canAccess('articles.edit-any'),
+            'canBulk' => $user->canAccessAnywhere('articles.edit-any'),
         ]);
     }
 
@@ -273,7 +273,7 @@ class ArticleController
 
     public function renderPreview(Request $request): JsonResponse
     {
-        abort_unless($request->user()->canAccess('articles.create') || $request->user()->canAccess('articles.edit-any'), 403);
+        abort_unless($request->user()->canAccess('articles.create') || $request->user()->canAccessAnywhere('articles.edit-any'), 403);
         $data = $request->validate(['body' => ['nullable', 'string', 'max:100000']]);
 
         return response()->json(['html' => $this->renderer->render((string) ($data['body'] ?? ''))]);
@@ -281,7 +281,8 @@ class ArticleController
 
     public function bulk(Request $request): RedirectResponse
     {
-        Gate::authorize('articles.edit-any');
+        // Section editors may run bulk actions too; ArticleWorkflow checks each story's section.
+        abort_unless($request->user()->canAccessAnywhere('articles.edit-any'), 403);
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['integer'],
@@ -320,7 +321,12 @@ class ArticleController
         $user = $request->user();
         $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'liveUpdates.author', 'author', 'leadMedia', 'audio']);
 
-        $statuses = $user->canAccess('articles.edit-any')
+        // Section editors get the full set for stories in (or new stories for) their desks' sections.
+        $section = $article->category_id ? (int) $article->category_id : null;
+        $editsAny = $article->exists ? $user->canAccessFor('articles.edit-any', $section) : $user->canAccessAnywhere('articles.edit-any');
+        $publishes = $article->exists ? $user->canAccessFor('articles.publish', $section) : $user->canAccessAnywhere('articles.publish');
+        $approves = $article->exists ? $user->canAccessFor('articles.approve', $section) : $user->canAccessAnywhere('articles.approve');
+        $statuses = $editsAny
             ? ArticleStatus::cases()
             : [ArticleStatus::Draft, ArticleStatus::Review];
 
@@ -330,7 +336,7 @@ class ArticleController
             'statuses' => $statuses,
             'canEdit' => $article->exists ? $user->can('update', $article) : true,
             'canApprove' => $article->exists && $user->can('approve', $article),
-            'canPublish' => $user->canAccess('articles.publish'),
+            'canPublish' => $publishes,
             'approval' => $article->exists ? $this->workflow->validApprovalFor($article, $article->currentContentHash()) : null,
             // The same images the form accepts as a cover (see validated()), so a staged image can be chosen
             // instead of being uploaded a second time.
@@ -341,8 +347,8 @@ class ArticleController
             'coverDefaults' => self::coverDefaults($user, null),
             // "Publish now" is offered when the save would actually publish: single-editor mode for editors who
             // may approve, or a version that already has a valid approval. ArticleWorkflow decides either way.
-            'canPublishNow' => $user->canAccess('articles.publish') && ! $article->status->isPublicState()
-                && ((! config('newsroom.independent_approval') && $user->canAccess('articles.approve'))
+            'canPublishNow' => $publishes && ! $article->status->isPublicState()
+                && ((! config('newsroom.independent_approval') && $approves)
                     || ($article->exists && $this->workflow->validApprovalFor($article, $article->currentContentHash()) !== null)),
             'tagList' => $article->exists ? $article->tags->pluck('name')->implode(', ') : '',
             // Audio files the form accepts for an episode (see validated()), newest first.
@@ -462,7 +468,7 @@ class ArticleController
             $data[$field] = filled($data[$field] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $data[$field], 'UTC') : null;
         }
         // Placement and distribution flags are editorial decisions: authors cannot change them.
-        if ($request->user()->canAccess('articles.edit-any')) {
+        if ($request->user()->canAccessFor('articles.edit-any', (int) ($data['category_id'] ?? $article?->category_id) ?: null)) {
             $data['featured'] = $request->boolean('featured');
             $data['indexable'] = $request->boolean('indexable');
             $data['comments_enabled'] = $request->boolean('comments_enabled');
