@@ -61,6 +61,11 @@
             @can('ads.manage')<a href="{{ route('admin.ads') }}" @if(request()->routeIs('admin.ads*') && ! request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Advertising</a>@endcan
             @can('ads.invoices')<a href="{{ route('admin.ads.invoices') }}" @if(request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Invoices</a>@endcan
             @can('ads.manage')<a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>House ads</a>@endcan
+            @can('complaints.manage')
+                @php($openComplaints = \App\Models\Complaint::query()->whereIn('status', ['received', 'investigating'])->count() + \App\Models\Complaint::query()->where('appeal_status', 'pending')->count())
+                <a href="{{ route('admin.complaints') }}" @if(request()->routeIs('admin.complaints*')) aria-current="page" @endif>Complaints @if($openComplaints)<span class="pill">{{ $openComplaints }}</span>@endif</a>
+            @endcan
+            @can('legal.register')<a href="{{ route('admin.legal') }}" @if(request()->routeIs('admin.legal', 'admin.retention')) aria-current="page" @endif>Legal register</a>@endcan
             @can('enquiries.manage')
                 @php($openEnquiries = \App\Models\Enquiry::query()->where('status', 'new')->count())
                 <a href="{{ route('admin.enquiries') }}" @if(request()->routeIs('admin.enquiries*')) aria-current="page" @endif>Reader enquiries @if($openEnquiries)<span class="pill">{{ $openEnquiries }} new</span>@endif</a>

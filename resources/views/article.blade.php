@@ -158,7 +158,7 @@
             </ol>
         </section>
     @endif
-    <p class="muted">Spotted an error? See our <a href="{{ route('corrections') }}">corrections policy</a> or <a href="{{ route('contact', ['category' => 'corrections']) }}">report it to the newsroom</a>.</p>
+    <p class="muted">Spotted an error? See our <a href="{{ route('corrections') }}">corrections policy</a> or <a href="{{ route('contact', ['category' => 'corrections']) }}">report it to the newsroom</a>. For a formal complaint, <a href="{{ route('complaints', ['article' => $article->url()]) }}">use our complaints process</a>.</p>
 </article>
 
 @include('partials.placement', ['placement' => $placement ?? null, 'slot' => 'article-inline'])

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2026-12-01 (branch `feature/complaints-legal`, enterprise Stage 2 part C, on top of part B)
+
+- **Complaints** (public `/complaints`, linked from every story and the corrections page): formal complaints about accuracy, fairness/right of reply, privacy, harassment, copyright, moderation decisions or other standards matters; the story is recognised from its address (old addresses too); reference NC-XXXXXX emailed at once (the acknowledgement contains nothing the visitor typed, not even the name, and one address receives at most three a day, so the form cannot be used to message strangers); name and email required, encrypted at rest. Newsroom queue `/admin/complaints` (new permission `complaints.manage`: editors and legal reviewers): start investigating, decide (upheld, partly upheld, not upheld) with an explanation emailed to the complainant and an optional linked correction on the same article, withdraw, internal notes; overdue flag after 14 days; views and changes audited.
+- **Appeals**: the decision email carries a signed link valid for 28 days; one appeal per complaint (claimed atomically); the appeal must be decided by a different editor from the original decider; the outcome is emailed and is final.
+- **Legal register** (`/admin/legal`; new permission `legal.register`: owner, administrator, Editor-in-Chief, legal reviewer): defamation and takedown notices, copyright claims, court orders, regulator letters, data-protection requests; counterparty, related article, received date, deadline (flagged when passed), responsible person, summary, outcome, https link to the document in the owner's own store; open / waiting / closed; viewing and changes audited.
+- **Data retention schedule** (`/admin/retention`): every personal-data rule the scheduled jobs enforce, in one table. New job `complaints:prune` (daily 03:30) removes complainants' name and email two years after closure; the complaint record stays.
+- Migration `2026_12_07_000300_complaints_legal_register`.
+- Tests: `ComplaintsAndLegalTest` (4). Full suite 285 on SQLite (1 skipped, as before) and 285 on MariaDB; Larastan clean.
+
 ## Unreleased — 2026-12-01 (branch `feature/newsletter-campaigns`, enterprise Stage 2 part B, on top of part A)
 
 - **Newsletter issues** (`/admin/newsletter/issues`; new permission `newsletter.send`: editors): compose a subject, inbox preview text, introduction, up to 10 published stories in a chosen order (drag rows), and an optional sponsor slot labelled "Sponsored · name" (https link, `rel=sponsored`); preview in the browser (the email's own strict security policy: no scripts); "Send a test to me"; send to all confirmed subscribers after an explicit confirmation; stop a send in progress.

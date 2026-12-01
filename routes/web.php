@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Public\AccountabilityController;
 use App\Http\Controllers\Public\AdClickController;
 use App\Http\Controllers\Public\ArticleController;
+use App\Http\Controllers\Public\ComplaintController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
 use App\Http\Controllers\Public\FeedController;
@@ -71,6 +72,11 @@ Route::get('/contact', [PageController::class, 'contact'])->name('contact');
 Route::get('/corrections', [PageController::class, 'corrections'])->name('corrections');
 Route::get('/cookies', [PageController::class, 'cookies'])->name('cookies');
 Route::post('/contact', [EnquiryController::class, 'store'])->middleware('throttle:contact')->name('contact.send');
+// Formal complaints about published content, and the complainant's appeal (signed, expiring link from the decision email).
+Route::get('/complaints', [ComplaintController::class, 'form'])->name('complaints');
+Route::post('/complaints', [ComplaintController::class, 'store'])->middleware('throttle:contact')->name('complaints.store');
+Route::get('/complaints/{complaint}/appeal', [ComplaintController::class, 'appealForm'])->where('complaint', 'NC-[A-Z0-9]{6}')->middleware('signed')->name('complaints.appeal');
+Route::post('/complaints/{complaint}/appeal', [ComplaintController::class, 'appeal'])->where('complaint', 'NC-[A-Z0-9]{6}')->middleware(['signed', 'throttle:contact'])->name('complaints.appeal.store');
 // Alternative addresses readers or other sites may use; the established URLs stay canonical.
 Route::permanentRedirect('/rss.xml', '/feed.xml');
 Route::permanentRedirect('/political-database', '/politics/data');
