@@ -110,9 +110,16 @@ class ArticleWorkflow
             $changes[$field] = $candidate->getAttributes()[$field] ?? $value;
         }
         $changes = array_merge($changes, $this->scheduleFields($article, $candidate, $candidate->status));
+        // Someone who edits other people's stories only on their desks may not move such a story to a section
+        // outside those desks (it would land on another desk without its editors deciding).
+        if ((int) $candidate->category_id !== (int) $article->category_id && (int) $article->user_id !== (int) $actor->id
+            && ! $actor->canAccess('articles.edit-any')
+            && ! $actor->canAccessFor('articles.edit-any', $candidate->category_id ? (int) $candidate->category_id : null)) {
+            throw ValidationException::withMessages(['category_id' => 'You can move a colleague\'s story only between the sections of your desks.']);
+        }
         $newSlug = filled($input['slug'] ?? null) ? $this->slugFor($input['slug'], $candidate->title, $article) : $article->slug;
         if ($newSlug !== $article->slug) {
-            if ($article->status->isPublicState() && ! $actor->canAccess('articles.publish')) {
+            if ($article->status->isPublicState() && ! $actor->canAccessFor('articles.publish', $article->category_id ? (int) $article->category_id : null)) {
                 throw ValidationException::withMessages(['slug' => 'Only an editor can change the web address of a published story.']);
             }
             $changes['slug'] = $newSlug;
@@ -349,17 +356,21 @@ class ArticleWorkflow
         $from = $original?->status;
         $errors = [];
 
-        if (! $actor->canAccess('articles.edit-any') && ! in_array($to, [ArticleStatus::Draft, ArticleStatus::Review], true)) {
+        // Section editors and multimedia producers hold these rights only for their desks' sections.
+        $section = $candidate->category_id ? (int) $candidate->category_id : null;
+        if (! $actor->canAccessFor('articles.edit-any', $section) && ! in_array($to, [ArticleStatus::Draft, ArticleStatus::Review], true)) {
             $errors['status'] = 'Authors can save drafts or submit for review. An editor publishes.';
         }
 
-        if ($to === ArticleStatus::Archived && ! $actor->canAccess('articles.edit-any')) {
+        if ($to === ArticleStatus::Archived && ! $actor->canAccessFor('articles.edit-any', $section)) {
             $errors['status'] = 'Only editors can archive articles.';
         }
 
         if ($to->isPublicState()) {
-            if (! $actor->canAccess('articles.publish')) {
-                $errors['status'] = 'You do not have permission to publish.';
+            if (! $actor->canAccessFor('articles.publish', $section)) {
+                $errors['status'] = $actor->role->canOnDesk('articles.publish')
+                    ? 'You can publish only in the sections of your desks. Submit it for review, or choose one of your sections.'
+                    : 'You do not have permission to publish.';
             }
 
             $alreadyPublic = $from?->isPublicState() ?? false;
@@ -371,7 +382,7 @@ class ArticleWorkflow
                 $approved = $original !== null && $this->validApprovalFor($original, $candidateHash) !== null;
                 // Single-editor mode: an editor who may approve publishes directly; the approval is recorded
                 // for this exact version (recordDirectApproval) so the trail still shows who approved what.
-                if (! $approved && ! config('newsroom.independent_approval') && $actor->canAccess('articles.approve')) {
+                if (! $approved && ! config('newsroom.independent_approval') && $actor->canAccessFor('articles.approve', $section)) {
                     $this->directApproval = true;
                     $approved = true;
                 }

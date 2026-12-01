@@ -54,6 +54,15 @@
             <label>Role<select name="role">@foreach($assignable as $role)@if($role->value !== 'reader')<option value="{{ $role->value }}">{{ $role->label() }}</option>@endif @endforeach</select></label>
             <button class="primary">Create invitation</button>
         </form>
+        <details class="panel">
+            <summary><strong>What each role can do</strong></summary>
+            <dl class="role-guide">
+                @foreach(\App\Enums\Role::cases() as $role)
+                    @if($role->value !== 'reader')<dt>{{ $role->label() }}</dt><dd>{{ $role->summary() }}</dd>@endif
+                @endforeach
+            </dl>
+            <p class="muted">Section editors and multimedia producers are tied to sections through <a href="{{ route('admin.desks') }}">Desks</a>.</p>
+        </details>
         <div class="panel">
             <h2>Pending invitations</h2>
             <ul class="plain-list">

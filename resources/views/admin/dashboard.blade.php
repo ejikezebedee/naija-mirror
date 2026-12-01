@@ -10,6 +10,18 @@
         <div class="panel metric"><small>{{ $label }}</small><strong>{{ number_format($value) }}</strong></div>
     @endforeach
 </div>
+@if($myAssignments->isNotEmpty())
+<div class="panel">
+    <div class="admin-heading"><h2>My assignments</h2><a href="{{ route('admin.assignments') }}">All my work →</a></div>
+    <ul class="plain-list">
+        @foreach($myAssignments as $job)
+            <li><a href="{{ route('admin.assignments', ['open' => $job->id]) }}#assignment-{{ $job->id }}">{{ $job->title }}</a>
+                <span class="muted">· {{ \App\Models\Assignment::TYPES[$job->type] ?? $job->type }}@if($job->desk) · {{ $job->desk->name }}@endif @if($job->due_at)· due {{ $job->due_at->format('D j M, H:i') }}@endif</span>
+                @if($job->isOverdue())<span class="pill">Overdue</span>@endif</li>
+        @endforeach
+    </ul>
+</div>
+@endif
 <div class="editor-grid">
     <div>
         <div class="panel">

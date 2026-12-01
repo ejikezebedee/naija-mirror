@@ -47,6 +47,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     Route::get('/calendar', [Admin\CalendarController::class, 'index'])->name('calendar');
 
+    // Newsroom: desks and assignments
+    Route::get('/assignments', [Admin\NewsroomController::class, 'assignments'])->name('assignments');
+    Route::post('/assignments', [Admin\NewsroomController::class, 'storeAssignment'])->name('assignments.store');
+    Route::put('/assignments/{assignment}', [Admin\NewsroomController::class, 'updateAssignment'])->name('assignments.update');
+    Route::post('/assignments/{assignment}/status', [Admin\NewsroomController::class, 'status'])->name('assignments.status');
+    Route::get('/desks', [Admin\NewsroomController::class, 'desks'])->name('desks');
+    Route::post('/desks', [Admin\NewsroomController::class, 'storeDesk'])->name('desks.store');
+    Route::put('/desks/{desk}', [Admin\NewsroomController::class, 'updateDesk'])->name('desks.update');
+    Route::delete('/desks/{desk}', [Admin\NewsroomController::class, 'destroyDesk'])->name('desks.destroy');
+
     // Media library
     Route::get('/media', [Admin\MediaController::class, 'index'])->name('media');
     Route::post('/media', [Admin\MediaController::class, 'store'])->middleware('throttle:30,1')->name('media.store');
