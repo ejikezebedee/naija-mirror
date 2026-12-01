@@ -63,6 +63,24 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/community-reports/{report}', [Admin\CommunityReportController::class, 'show'])->name('community-reports.show');
     Route::put('/community-reports/{report}', [Admin\CommunityReportController::class, 'update'])->name('community-reports.update');
 
+    // Advertising manager
+    Route::get('/ads', [Admin\AdController::class, 'index'])->name('ads');
+    Route::get('/ads/campaigns/create', [Admin\AdController::class, 'create'])->name('ads.create');
+    Route::post('/ads/campaigns', [Admin\AdController::class, 'store'])->name('ads.store');
+    Route::get('/ads/campaigns/{campaign}', [Admin\AdController::class, 'edit'])->name('ads.campaign');
+    Route::put('/ads/campaigns/{campaign}', [Admin\AdController::class, 'update'])->name('ads.update');
+    Route::post('/ads/campaigns/{campaign}/{action}', [Admin\AdController::class, 'transition'])
+        ->whereIn('action', ['submit', 'approve', 'reject', 'pause', 'resume', 'end'])->name('ads.transition');
+    Route::get('/ads/campaigns/{campaign}/report.csv', [Admin\AdController::class, 'export'])->name('ads.export');
+    Route::post('/ads/campaigns/{campaign}/creatives', [Admin\AdController::class, 'storeCreative'])->name('ads.creatives.store');
+    Route::post('/ads/creatives/{creative}/{decision}', [Admin\AdController::class, 'decideCreative'])->whereIn('decision', ['approve', 'reject'])->name('ads.creatives.decide');
+    Route::post('/ads/advertisers', [Admin\AdController::class, 'storeAdvertiser'])->name('ads.advertisers.store');
+    Route::put('/ads/advertisers/{advertiser}', [Admin\AdController::class, 'updateAdvertiser'])->name('ads.advertisers.update');
+    Route::get('/ads/invoices', [Admin\AdController::class, 'invoices'])->name('ads.invoices');
+    Route::post('/ads/invoices', [Admin\AdController::class, 'storeInvoice'])->name('ads.invoices.store');
+    Route::get('/ads/invoices/{invoice}', [Admin\AdController::class, 'invoice'])->name('ads.invoice');
+    Route::post('/ads/invoices/{invoice}/{action}', [Admin\AdController::class, 'invoiceStatus'])->whereIn('action', ['issue', 'paid', 'void'])->name('ads.invoices.status');
+
     // Front page and breaking news
     Route::get('/front-page', [Admin\FrontPageController::class, 'edit'])->name('frontpage');
     Route::put('/front-page', [Admin\FrontPageController::class, 'update'])->name('frontpage.update');

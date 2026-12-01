@@ -14,7 +14,7 @@ class FeedController
     public function robots(): Response
     {
         $body = config('site.indexable')
-            ? "User-agent: *\nDisallow: /admin\nDisallow: /login\nDisallow: /search\nDisallow: /preview/\nDisallow: /invitations/\nDisallow: /newsletter/\n\nSitemap: ".route('sitemap')."\nSitemap: ".route('sitemap.news')."\n"
+            ? "User-agent: *\nDisallow: /admin\nDisallow: /login\nDisallow: /search\nDisallow: /preview/\nDisallow: /invitations/\nDisallow: /newsletter/\nDisallow: /ad/\n\nSitemap: ".route('sitemap')."\nSitemap: ".route('sitemap.news')."\n"
             : "User-agent: *\nDisallow: /\n";
 
         return response($body, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);

@@ -3,9 +3,9 @@
 namespace App\Services\Analytics;
 
 use App\Models\Article;
+use App\Services\Ads\AdServer;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RoutingRoute;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -22,7 +22,7 @@ use Throwable;
  */
 class Tracker
 {
-    public const KINDS = ['view', 'read', 'link', 'outbound', 'share', 'play', 'signup'];
+    public const KINDS = ['view', 'read', 'link', 'outbound', 'share', 'play', 'signup', 'ad'];
 
     public const NETWORKS = ['whatsapp', 'facebook', 'x', 'linkedin', 'telegram', 'email', 'copy', 'native'];
 
@@ -33,8 +33,6 @@ class Tracker
     /** New values per kind and day beyond this are counted as "Other", so forged requests cannot grow the tables. */
     public const MAX_VALUES_PER_DAY = 300;
 
-    /** @var array<string, string> */
-    private array $salts = [];
 
     public function __construct(private readonly BotDetector $bots, private readonly GeoIp $geo) {}
 
@@ -71,6 +69,7 @@ class Tracker
             'share' => $this->share($data, $day, $articleId),
             'play' => $this->play($day, $visitor, $path, $articleId),
             'signup' => $this->event($day, $articleId ?? 0, 'signup', 'newsletter', ''),
+            'ad' => $this->adView($data, $day, $visitor),
         };
     }
 
@@ -124,6 +123,26 @@ class Tracker
         }
         $this->bump('analytics_pages_daily', ['day' => $day, 'path_hash' => sha1($path)], ['path' => $path, 'article_id' => $articleId], ['completions' => 1]);
         $this->bump('analytics_site_daily', ['day' => $day], [], ['completions' => 1]);
+    }
+
+    /**
+     * An advert was on screen (at least half of it, for a second). The signed token proves the page showed
+     * this creative in this slot; the impression and the reader's daily view count (frequency cap) go up.
+     */
+    private function adView(array $data, string $day, string $visitor): void
+    {
+        $creativeId = is_numeric($data['c'] ?? null) ? (int) $data['c'] : 0;
+        $slot = is_string($data['s'] ?? null) ? $data['s'] : '';
+        $token = is_string($data['k'] ?? null) ? $data['k'] : '';
+        if ($creativeId < 1 || ! array_key_exists($slot, \App\Models\AdCreative::SLOT_SIZES) || ! hash_equals(AdServer::token($creativeId, $slot), $token)) {
+            return;
+        }
+        $campaignId = DB::table('ad_creatives')->where('id', $creativeId)->where('status', 'approved')->value('campaign_id');
+        if ($campaignId === null) {
+            return;
+        }
+        $this->bump('ad_stats_daily', ['day' => $day, 'creative_id' => $creativeId, 'slot' => $slot], ['campaign_id' => (int) $campaignId], ['impressions' => 1]);
+        $this->bump('ad_frequency', ['day' => $day, 'visitor' => $visitor, 'campaign_id' => (int) $campaignId], [], ['views' => 1]);
     }
 
     /** A click on a link to another page of this site: which part of the page (label) and where to. */
@@ -266,12 +285,7 @@ class Tracker
      */
     private function visitor(Request $request, string $day, string $ua): string
     {
-        if (! isset($this->salts[$day])) {
-            Cache::add('analytics:salt:'.$day, bin2hex(random_bytes(32)), now()->addDays(2));
-            $this->salts[$day] = (string) Cache::get('analytics:salt:'.$day);
-        }
-
-        return substr(hash_hmac('sha256', $request->ip().'|'.$ua, $this->salts[$day]), 0, 40);
+        return VisitorId::for($request, $day);
     }
 
     /** True the first time this mark is set today. */
@@ -301,6 +315,7 @@ class Tracker
     {
         $keepFrom = now()->subDay()->toDateString();
         DB::table('analytics_marks')->where('day', '<', $keepFrom)->delete();
+        DB::table('ad_frequency')->where('day', '<', $keepFrom)->delete();
         DB::table('analytics_live')->where('seen_at', '<', now()->subHour())->delete();
     }
 

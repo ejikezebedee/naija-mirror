@@ -47,7 +47,7 @@
             @if(Route::has('admin.politics.index') && ($u->canAccess('politics.manage') || $u->canAccess('politics.verify')))
                 <a href="{{ route('admin.politics.index') }}" @if(request()->routeIs('admin.politics.*')) aria-current="page" @endif>Political database</a>
             @endif
-            @if($u->canAccess('analytics.view') || $u->canAccess('seo.manage') || $u->canAccess('audience.manage') || $u->canAccess('comments.moderate') || $u->canAccess('ads.manage') || $u->canAccess('enquiries.manage'))
+            @if($u->canAccess('analytics.view') || $u->canAccess('seo.manage') || $u->canAccess('audience.manage') || $u->canAccess('comments.moderate') || $u->canAccess('ads.manage') || $u->canAccess('ads.invoices') || $u->canAccess('enquiries.manage'))
                 <span class="nav-group">Audience &amp; search</span>
             @endif
             @can('analytics.view')<a href="{{ route('admin.analytics') }}" @if(request()->routeIs('admin.analytics')) aria-current="page" @endif>Audience analytics</a>@endcan
@@ -57,7 +57,9 @@
             @endcan
             @can('audience.manage')<a href="{{ route('admin.newsletter') }}" @if(request()->routeIs('admin.newsletter')) aria-current="page" @endif>Newsletter</a>@endcan
             @can('comments.moderate')<a href="{{ route('admin.comments') }}" @if(request()->routeIs('admin.comments')) aria-current="page" @endif>Reader comments</a>@endcan
-            @can('ads.manage')<a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>Ad placements</a>@endcan
+            @can('ads.manage')<a href="{{ route('admin.ads') }}" @if(request()->routeIs('admin.ads*') && ! request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Advertising</a>@endcan
+            @can('ads.invoices')<a href="{{ route('admin.ads.invoices') }}" @if(request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Invoices</a>@endcan
+            @can('ads.manage')<a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>House ads</a>@endcan
             @can('enquiries.manage')
                 @php($openEnquiries = \App\Models\Enquiry::query()->where('status', 'new')->count())
                 <a href="{{ route('admin.enquiries') }}" @if(request()->routeIs('admin.enquiries*')) aria-current="page" @endif>Reader enquiries @if($openEnquiries)<span class="pill">{{ $openEnquiries }} new</span>@endif</a>

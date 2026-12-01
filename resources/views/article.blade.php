@@ -161,7 +161,7 @@
     <p class="muted">Spotted an error? See our <a href="{{ route('corrections') }}">corrections policy</a> or <a href="{{ route('contact', ['category' => 'corrections']) }}">report it to the newsroom</a>.</p>
 </article>
 
-@include('partials.placement', ['placement' => $placement ?? null])
+@include('partials.placement', ['placement' => $placement ?? null, 'slot' => 'article-inline'])
 
 @if($commentsOpen)
     <section class="comments wrap-narrow" aria-labelledby="comments-title">

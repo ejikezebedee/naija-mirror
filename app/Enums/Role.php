@@ -59,6 +59,10 @@ enum Role: string
         'audience.manage' => self::EDITORS,
         'comments.moderate' => [...self::EDITORS, 'moderator'],
         'ads.manage' => ['owner', 'administrator', 'commercial_manager'],
+        // Approving campaigns and adverts (another colleague when independent approval is on).
+        'ads.approve' => ['owner', 'administrator', 'commercial_manager'],
+        // Advertising invoice records.
+        'ads.invoices' => ['owner', 'administrator', 'commercial_manager', 'finance_manager'],
         'enquiries.manage' => [...self::EDITORS, 'moderator'],
         // Desks, assignments for everyone, front-page choices and breaking news.
         'newsroom.manage' => self::EDITORS,

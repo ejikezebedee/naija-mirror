@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Public\AccountabilityController;
+use App\Http\Controllers\Public\AdClickController;
 use App\Http\Controllers\Public\ArticleController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
@@ -51,6 +52,16 @@ Route::post('/hit', HitController::class)->middleware('throttle:analytics')->nam
     \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
     \App\Http\Middleware\EnsureSessionIsCurrent::class,
 ]);
+// Advert clicks: counted, then forwarded to the advertiser's stored address (signed; no session or cookies).
+Route::get('/ad/{creative}/{slot}/{token}', AdClickController::class)->whereNumber('creative')
+    ->where(['slot' => '[a-z-]{3,40}', 'token' => '[a-f0-9]{32}'])->middleware('throttle:analytics')->name('ad.click')->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+        \App\Http\Middleware\EnsureSessionIsCurrent::class,
+    ]);
 Route::get('/preview/{article}', [ArticleController::class, 'sharedPreview'])->middleware('signed')->name('preview.shared');
 
 Route::get('/about', [PageController::class, 'about'])->name('about');

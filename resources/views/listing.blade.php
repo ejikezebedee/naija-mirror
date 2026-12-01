@@ -39,5 +39,5 @@
     @endforelse
 </div>
 {{ $articles->links() }}
-@include('partials.placement')
+@include('partials.placement', ['slot' => 'listing-inline'])
 @endsection
