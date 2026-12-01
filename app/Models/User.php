@@ -123,6 +123,12 @@ class User extends Authenticatable
         return $this->canAccess('newsroom.access');
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<Passkey, $this> */
+    public function passkeys(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Passkey::class)->orderBy('id');
+    }
+
     public function hasMfa(): bool
     {
         return $this->mfa_confirmed_at !== null && filled($this->mfa_secret);

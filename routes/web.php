@@ -117,6 +117,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
     Route::get('/login/verify', [LoginController::class, 'challengeForm'])->name('login.mfa');
     Route::post('/login/verify', [LoginController::class, 'challenge'])->middleware('throttle:login');
+    Route::post('/login/passkey/options', [LoginController::class, 'passkeyOptions'])->middleware('throttle:login')->name('login.passkey.options');
+    Route::post('/login/passkey', [LoginController::class, 'passkeyLogin'])->middleware('throttle:login')->name('login.passkey');
+    Route::post('/login/verify/passkey/options', [LoginController::class, 'mfaPasskeyOptions'])->middleware('throttle:login')->name('login.mfa.passkey.options');
+    Route::post('/login/verify/passkey', [LoginController::class, 'mfaPasskey'])->middleware('throttle:login')->name('login.mfa.passkey');
     Route::get('/invitations/{token}', [InvitationController::class, 'show'])->where('token', '[A-Za-z0-9]{40,80}')->name('invitations.show');
     Route::post('/invitations/{token}', [InvitationController::class, 'accept'])->where('token', '[A-Za-z0-9]{40,80}')->middleware('throttle:login');
 });

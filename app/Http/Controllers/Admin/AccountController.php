@@ -73,7 +73,8 @@ class AccountController
     {
         $user = $request->user();
         $user->forceFill(['session_epoch' => $user->session_epoch + 1])->save();
-        $this->audit->record('staff.sessions_revoked', $user, ['by' => 'self']);
+        $removed = $request->boolean('remove_passkeys') ? $user->passkeys()->delete() : 0;
+        $this->audit->record('staff.sessions_revoked', $user, ['by' => 'self', 'passkeys_removed' => $removed]);
 
         Auth::guard('web')->logout();
         $request->session()->invalidate();

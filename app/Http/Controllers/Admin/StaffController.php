@@ -139,9 +139,11 @@ class StaffController
             'mfa_secret' => null, 'mfa_confirmed_at' => null, 'mfa_last_used_step' => null, 'mfa_recovery_codes' => null,
             'session_epoch' => $user->session_epoch + 1,
         ])->save();
-        $this->audit->record('mfa.reset', $user);
+        // A reset is for a lost or stolen device: their passkeys go too.
+        $removed = $user->passkeys()->delete();
+        $this->audit->record('mfa.reset', $user, ['passkeys_removed' => $removed]);
 
-        return back()->with('message', 'Two-step verification reset for '.$user->name.'. They must enrol again at next sign-in.');
+        return back()->with('message', 'Two-step verification reset for '.$user->name.($removed ? ' and '.$removed.' passkey(s) removed' : '').'. They must enrol again at next sign-in.');
     }
 
     /** Actors may only act on accounts whose role they could assign (never owners for administrators), and not on themselves. */

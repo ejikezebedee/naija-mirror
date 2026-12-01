@@ -20,6 +20,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/account', [Admin\AccountController::class, 'update'])->name('account.update');
     Route::post('/account/password', [Admin\AccountController::class, 'password'])->name('account.password');
     Route::post('/account/sign-out-everywhere', [Admin\AccountController::class, 'revokeSessions'])->name('account.revoke');
+    Route::post('/account/passkeys/options', [Admin\PasskeyController::class, 'options'])->middleware('throttle:20,1')->name('passkeys.options');
+    Route::post('/account/passkeys', [Admin\PasskeyController::class, 'store'])->middleware('throttle:20,1')->name('passkeys.store');
+    Route::delete('/account/passkeys/{passkey}', [Admin\PasskeyController::class, 'destroy'])->name('passkeys.destroy');
     Route::get('/account/mfa', [Admin\MfaController::class, 'setup'])->name('mfa.setup');
     Route::post('/account/mfa', [Admin\MfaController::class, 'confirm'])->name('mfa.confirm');
     Route::post('/account/mfa/recovery-codes', [Admin\MfaController::class, 'regenerate'])->name('mfa.recovery');

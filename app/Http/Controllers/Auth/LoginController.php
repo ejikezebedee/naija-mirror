@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Security\Passkeys;
 use App\Services\Security\Totp;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,13 +17,15 @@ use Illuminate\View\View;
 
 /**
  * Two-step staff sign-in. The session is only authenticated after the password
- * AND (for enrolled staff) a TOTP or recovery code have been verified.
+ * AND (for enrolled staff) a TOTP code, a recovery code or one of their passkeys have been verified;
+ * or, without the password, after one of their passkeys with user verification (fingerprint, face or
+ * device PIN), which is itself two factors.
  */
 class LoginController
 {
     private const PENDING_KEY = 'login.pending';
 
-    public function __construct(private readonly AuditLogger $audit, private readonly Totp $totp) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly Totp $totp, private readonly Passkeys $passkeys) {}
 
     public function form(): View
     {
@@ -76,7 +80,9 @@ class LoginController
 
     public function challengeForm(Request $request): View|RedirectResponse
     {
-        return $this->pendingUser($request) ? view('auth.mfa') : redirect()->route('login');
+        $user = $this->pendingUser($request);
+
+        return $user ? view('auth.mfa', ['hasPasskeys' => $user->passkeys()->exists()]) : redirect()->route('login');
     }
 
     public function challenge(Request $request): RedirectResponse
@@ -123,6 +129,72 @@ class LoginController
         $request->session()->forget(self::PENDING_KEY);
 
         return $this->complete($request, $user, $method);
+    }
+
+    /** Sign in with a passkey (no password): options for the browser. */
+    public function passkeyOptions(Request $request): JsonResponse
+    {
+        return response()->json(json_decode($this->passkeys->requestOptions(null, $request->session(), 'login'), true));
+    }
+
+    public function passkeyLogin(Request $request): JsonResponse
+    {
+        $data = $request->validate(['credential' => ['required', 'string', 'max:65536']]);
+        $throttleKey = 'passkey-login:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 10)) {
+            throw ValidationException::withMessages(['passkey' => 'Too many sign-in attempts. Try again later.']);
+        }
+        try {
+            $user = $this->passkeys->verify($data['credential'], $request->session(), 'login')->user;
+            if (! $user->canAccess('newsroom.access')) {
+                throw ValidationException::withMessages(['passkey' => 'This account has no newsroom access.']);
+            }
+        } catch (ValidationException $e) {
+            RateLimiter::hit($throttleKey, 900);
+            $this->audit->record('auth.failed', 'Passkey sign-in', ['reason' => 'passkey']);
+            throw $e;
+        }
+        RateLimiter::clear($throttleKey);
+
+        return response()->json(['redirect' => $this->complete($request, $user, 'passkey')->getTargetUrl()]);
+    }
+
+    /** The second step with one of the user's passkeys instead of a code. */
+    public function mfaPasskeyOptions(Request $request): JsonResponse
+    {
+        $user = $this->pendingUser($request);
+        abort_if($user === null, 419, 'Your sign-in attempt expired. Please start again.');
+
+        return response()->json(json_decode($this->passkeys->requestOptions($user, $request->session(), 'mfa'), true));
+    }
+
+    public function mfaPasskey(Request $request): JsonResponse
+    {
+        $user = $this->pendingUser($request);
+        if ($user === null) {
+            throw ValidationException::withMessages(['passkey' => 'Your sign-in attempt expired. Please start again.']);
+        }
+        $data = $request->validate(['credential' => ['required', 'string', 'max:65536']]);
+        $throttleKey = 'mfa:'.$user->id.'|'.$request->ip();
+        $accountKey = 'mfa-account:'.$user->id;
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($accountKey, 20)) {
+            $request->session()->forget(self::PENDING_KEY);
+            $this->audit->record('auth.locked', $user, ['stage' => 'mfa', 'method' => 'passkey']);
+            throw ValidationException::withMessages(['passkey' => 'Too many verification attempts. Try again later.']);
+        }
+        try {
+            $this->passkeys->verify($data['credential'], $request->session(), 'mfa', $user);
+        } catch (ValidationException $e) {
+            RateLimiter::hit($throttleKey, 900);
+            RateLimiter::hit($accountKey, 3600);
+            $this->audit->record('auth.mfa_failed', $user, ['method' => 'passkey'], $user);
+            throw $e;
+        }
+        RateLimiter::clear($throttleKey);
+        RateLimiter::clear($accountKey);
+        $request->session()->forget(self::PENDING_KEY);
+
+        return response()->json(['redirect' => $this->complete($request, $user, 'passkey_second_step')->getTargetUrl()]);
     }
 
     public function logout(Request $request): RedirectResponse
