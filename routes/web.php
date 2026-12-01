@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Public\AccountabilityController;
 use App\Http\Controllers\Public\AdClickController;
 use App\Http\Controllers\Public\ArticleController;
+use App\Http\Controllers\Public\DataController;
 use App\Http\Controllers\Public\ComplaintController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\EnquiryController;
@@ -36,6 +37,10 @@ Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/report', [AccountabilityController::class, 'reportForm'])->name('.report');
     Route::post('/report', [AccountabilityController::class, 'storeReport'])->middleware('throttle:public-forms')->name('.report.store');
 });
+// Data journalism: published datasets
+Route::get('/data', [DataController::class, 'index'])->name('data');
+Route::get('/data/{slug}', [DataController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('data.show');
+Route::get('/data/{slug}/download.csv', [DataController::class, 'csv'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('data.csv');
 Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podcast.feed');
 Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');

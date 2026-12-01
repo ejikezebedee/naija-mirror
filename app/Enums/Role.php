@@ -72,6 +72,9 @@ enum Role: string
         'executive.view' => ['owner', 'administrator', 'editor_in_chief', 'managing_editor'],
         // Readers' accountability reports (moderation queue).
         'community.reports' => [...self::EDITORS, 'fact_checker', 'moderator'],
+        // Data journalism: preparing datasets and charts, and publishing them.
+        'datasets.manage' => [...self::EDITORS, 'section_editor', 'analyst', 'multimedia_producer'],
+        'datasets.publish' => self::EDITORS,
         // Opening an investigation (seeing one needs membership of its team; the owner sees all).
         'investigations.create' => [...self::EDITORS, 'section_editor'],
         // Formal reader complaints and appeals.

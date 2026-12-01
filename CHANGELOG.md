@@ -2,7 +2,19 @@
 
 ## Unreleased — enterprise Stage 3
 
-### Part A: investigation centre (PR pending)
+### Part B: data journalism (PR pending)
+
+- **Datasets** (`/admin/datasets`; new permissions `datasets.manage`: editors, section editors, analysts, multimedia producers; `datasets.publish`: editors): upload a CSV (up to 2 MB, 5,000 rows, 30 columns; comma, semicolon or tab separated; UTF-8 or Windows-1252) with its source, source link, licence and how it was compiled. Files that would lose data (extra values beyond the header, values over 500 characters) are refused with the row number. Semicolon files are read with decimal commas (33,3 = 33.3); editors can switch this per dataset.
+- **Charts**: bar (one value per row), line (up to four series, each with its own colour and dash pattern) or table, drawn on the server as SVG (no JavaScript; colours follow light and dark mode), with a text description for screen readers, a "Show the numbers" table and the source under every chart. Non-numbers are gaps, never zero.
+- **In stories**: a paragraph (or quote or list item) containing only `[chart:N]` shows that chart, only while its dataset is published; publishing, unpublishing and every change refresh cached story pages.
+- **Public pages**: `/data` (published datasets), `/data/{slug}` (charts, source, licence, method, the first 200 rows) and `/data/{slug}/download.csv` (all rows; spreadsheet formulas neutralised). Not added to the sitemap (indexing changes wait for the owner).
+- **Separation of duties**: with independent approval on, the creator and everyone who edited a dataset since it was last published cannot publish it, and a change to a published dataset takes it off the website until someone else republishes it (production runs single-editor mode, where changes apply in place). Only editors who can publish may change a published dataset (checked again under the row lock).
+- **Audit**: dataset created, updated, published, unpublished; chart created, updated, deleted.
+- Migration `2026_12_08_000200_datasets_and_charts`. Stylesheet version 2026.12.6.
+- **Independent review** (read-only security agent): no critical or high findings; no XSS, leaks of unpublished data or IDOR found. Fixed: decimal-comma numbers read ten times too large; division by zero and infinite values in line charts; a race letting a non-publisher change a just-published dataset; the admin list loading every dataset's rows; charts in quotes or lists not resolved; silent truncation or dropping of CSV values; a header named "0" renamed.
+- Tests: `DataJournalismTest` (7). Full suite 307 on SQLite (1 skipped, as before) and 307 on MariaDB; Larastan clean.
+
+### Part A: investigation centre (PR #27)
 
 - **Investigations** (`/admin/investigations`, plan module 06; new permission `investigations.create`: editors and section editors). Need to know: an investigation, its evidence and its log are visible only to active newsroom members on its team, and to the platform owner. Everyone else, administrators and the Editor-in-Chief included, gets "not found". The lead (or the owner) sets the status (open, reporting, with legal, ready to publish, published, closed), the lead, the team and the resulting story; only active newsroom members can be lead or members, existing members keep their "added" date, and the story list holds only stories the person may see.
 - **Evidence**: document, interview, data, photo, recording, source, public record or other, with description, public link and optional file. Files up to 15 MB (inside the production PHP upload limits), type detected from content (PDF, Word, Excel, CSV, text, JPEG/PNG/WebP, MP3/M4A, MP4), malware-scanned, stored encrypted with the application key on the private disk with a SHA-256 fingerprint, downloaded only as an attachment by team members.

@@ -40,7 +40,7 @@ return [
     'display_timezone_label' => env('SITE_DISPLAY_TIMEZONE_LABEL', 'WAT'),
 
     // Cache-busting suffix for /assets files. Set to the release id on deploy.
-    'asset_version' => env('ASSET_VERSION', '2026.12.5'),
+    'asset_version' => env('ASSET_VERSION', '2026.12.6'),
 
     // Sitemap shard size (Google's per-file limit is 50,000 URLs / 50MB uncompressed).
     'sitemap_shard_size' => (int) env('SITEMAP_SHARD_SIZE', 10000),
