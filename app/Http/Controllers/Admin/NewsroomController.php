@@ -121,6 +121,10 @@ class NewsroomController
         if (in_array($data['status'], ['cancelled', 'open'], true) && ! $manages) {
             throw ValidationException::withMessages(['status' => 'Only an editor can cancel or reopen an assignment.']);
         }
+        // A closed assignment (and a signed-off review outcome) can only be reopened by an editor.
+        if (in_array($assignment->status, ['done', 'cancelled'], true) && ! $manages) {
+            throw ValidationException::withMessages(['status' => 'This assignment is closed. Ask an editor to reopen it.']);
+        }
         if ($data['status'] === 'done') {
             if ($assignment->type === 'legal_review' && ! $user->canAccess('legal.review')) {
                 throw ValidationException::withMessages(['status' => 'A legal review can only be signed off by a legal reviewer.']);

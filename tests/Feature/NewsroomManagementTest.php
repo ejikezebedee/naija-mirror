@@ -196,6 +196,35 @@ class NewsroomManagementTest extends TestCase
         $this->assertNotNull($job->fresh()->completed_at);
     }
 
+    public function test_closed_assignments_are_reopened_only_by_editors(): void
+    {
+        $editor = $this->staff(Role::Editor);
+        $reporter = $this->staff(Role::Author);
+        $job = Assignment::create(['title' => 'Job', 'type' => 'story', 'priority' => 'normal', 'assignee_id' => $reporter->id, 'assigned_by' => $editor->id, 'status' => 'done', 'outcome' => 'Signed off']);
+
+        $this->signIn($reporter)->post("/admin/assignments/{$job->id}/status", ['status' => 'in_progress', 'outcome' => 'Rewritten'])->assertSessionHasErrors('status');
+        $this->assertSame('Signed off', $job->fresh()->outcome);
+        $this->signIn($editor)->post("/admin/assignments/{$job->id}/status", ['status' => 'in_progress'])->assertSessionHasNoErrors();
+    }
+
+    public function test_section_editor_cannot_move_a_colleagues_story_out_of_their_sections(): void
+    {
+        $sectionEditor = $this->staff(Role::SectionEditor);
+        $this->deskFor($sectionEditor, 'politics');
+        $author = $this->staff(Role::Author);
+        $story = $this->article($author, $this->category('politics'), ['status' => 'review', 'title' => 'Senate story']);
+
+        $this->signIn($sectionEditor)->put("/admin/articles/{$story->id}", $this->form($story, ['status' => 'review', 'category_id' => $this->category('business')->id]))
+            ->assertSessionHasErrors('category_id');
+        $this->assertSame($this->category('politics')->id, (int) $story->fresh()->category_id);
+
+        // Their own story, or a move within their desks, is fine.
+        $elections = $this->category('elections');
+        \App\Models\Desk::query()->firstOrFail()->categories()->attach($elections->id);
+        $sectionEditor = $sectionEditor->fresh(); // a new request loads the user (and their desks) again
+        $this->signIn($sectionEditor)->put("/admin/articles/{$story->id}", $this->form($story, ['status' => 'review', 'category_id' => $elections->id]))->assertSessionHasNoErrors();
+    }
+
     public function test_legal_review_needs_a_legal_reviewer_and_an_outcome(): void
     {
         $editor = $this->staff(Role::Editor);
