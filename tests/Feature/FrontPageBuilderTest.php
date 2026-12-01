@@ -101,6 +101,9 @@ class FrontPageBuilderTest extends TestCase
 
         $this->travel(61)->minutes();
         $this->get('/')->assertOk()->assertDontSee('Short-lived alert');
+        // Even a list cached before expiry is filtered at render time.
+        $cached = [['headline' => 'Cached alert', 'level' => 'alert', 'label' => 'Alert', 'url' => null, 'expires' => now()->subSecond()->getTimestamp()]];
+        $this->assertSame([], \App\Models\BreakingAlert::stillShowing($cached));
     }
 
     public function test_expired_alerts_are_not_shown_and_draft_links_are_refused(): void

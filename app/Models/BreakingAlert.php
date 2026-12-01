@@ -89,6 +89,6 @@ class BreakingAlert extends Model
     /** The cached bar list without anything that has expired since it was cached. */
     public static function stillShowing(array $bar): array
     {
-        return array_values(array_filter($bar, fn (array $alert) => ($alert['expires'] ?? 0) > time()));
+        return array_values(array_filter($bar, fn (array $alert) => ($alert['expires'] ?? 0) > now()->getTimestamp()));
     }
 }
