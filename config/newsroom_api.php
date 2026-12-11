@@ -83,8 +83,10 @@ return [
         // piece, need the full neutrality checklist, every item true.
         'neutrality_sections' => ['politics', 'accountability'],
         'neutrality_checklist' => ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'],
-        // Duplicate detection window and title similarity (Jaccard of word sets).
+        // Duplicates (title similarity is the Jaccard index of word sets): published or scheduled stories from the last duplicate_days days, and packages still in the
+        // pipeline (submitted, verified, held, review) from the last duplicate_package_hours hours.
         'duplicate_days' => 14,
+        'duplicate_package_hours' => 48,
         'title_similarity' => 0.6,
     ],
 

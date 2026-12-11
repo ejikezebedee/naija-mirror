@@ -5,6 +5,7 @@ namespace Tests\Feature\Newsroom;
 use App\Models\ArticleSource;
 use App\Models\Category;
 use App\Models\Media;
+use App\Models\NewsroomPackage;
 use App\Services\Newsroom\EditorialGates;
 use App\Services\Newsroom\LicencePolicy;
 use App\Services\Newsroom\RegistrableDomain;
@@ -430,6 +431,51 @@ class EditorialGatesTest extends TestCase
         // Stories older than the window do not count.
         $this->travel(15)->days();
         $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+    }
+
+    public function test_duplicates_count_only_recent_public_stories_and_open_packages(): void
+    {
+        $title = 'Central Bank of Nigeria raises benchmark rate to 27.5 per cent';
+        // Drafts, stories in review and archived stories do not block a package; a published or scheduled one does.
+        foreach (['draft', 'review', 'archived'] as $status) {
+            $this->published($this->staff(), null, ['title' => $title, 'slug' => 'cbn-'.$status, 'status' => $status]);
+        }
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+        $scheduled = $this->published($this->staff(), null, ['title' => $title, 'slug' => 'cbn-scheduled', 'status' => 'scheduled', 'publish_at' => now()->addDay()]);
+        $this->assertStringContainsString('story #'.$scheduled->id, $this->gates->duplicates($this->validPackage())->reasons[0]);
+        $scheduled->forceFill(['status' => 'draft'])->save();
+
+        // A story counts by its publication time, not when its record was created.
+        $old = $this->published($this->staff(), null, ['title' => $title, 'slug' => 'cbn-old', 'publish_at' => now()->subDays(15)]);
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+        $old->forceFill(['publish_at' => now()->subDays(13)])->save();
+        $this->assertFalse($this->gates->duplicates($this->validPackage())->pass);
+        $old->forceFill(['publish_at' => now()->subDays(15)])->save();
+
+        // Packages: refused and published ones never count; open ones (review included) for 48 hours.
+        $package = NewsroomPackage::query()->create(['newsroom_token_id' => $this->researchToken->id, 'status' => NewsroomPackage::REFUSED,
+            'content_hash' => str_repeat('a', 64), 'payload' => $this->validPackage(), 'gate_report' => []]);
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+        foreach ([NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD, NewsroomPackage::REVIEW] as $status) {
+            $package->forceFill(['status' => $status])->save();
+            $this->assertStringContainsString('package #'.$package->id, implode(' ', $this->gates->duplicates($this->validPackage())->reasons), $status);
+        }
+        $package->forceFill(['status' => NewsroomPackage::PUBLISHED])->save();
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+        $package->forceFill(['status' => NewsroomPackage::SUBMITTED, 'created_at' => now()->subHours(49)])->save();
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+    }
+
+    public function test_source_addresses_are_compared_without_tracking_parameters(): void
+    {
+        $base = 'https://premiumtimesng.com/business/cbn-rate.html';
+        foreach (['https://WWW.PremiumTimesNG.com/business/cbn-rate.html/', 'https://premiumtimesng.com/business/cbn-rate.html#comments',
+            'https://premiumtimesng.com/business/cbn-rate.html?utm_source=x&UTM_Medium=y&fbclid=1&gclid=2&mc_cid=3&mc_eid=4&ref=home&ref_src=twsrc&amp=1',
+            'https://premiumtimesng.com/business/cbn-rate.html?outputType=amp'] as $variant) {
+            $this->assertSame(EditorialGates::normaliseUrl($base), EditorialGates::normaliseUrl($variant), $variant);
+        }
+        $this->assertNotSame(EditorialGates::normaliseUrl($base), EditorialGates::normaliseUrl($base.'?page=2'));
+        $this->assertNotSame(EditorialGates::normaliseUrl($base), EditorialGates::normaliseUrl($base.'?outputType=json'));
     }
 
     public function test_neutrality_checklist_is_required_for_politics(): void

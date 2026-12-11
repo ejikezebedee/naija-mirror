@@ -2,6 +2,7 @@
 
 namespace App\Services\Newsroom;
 
+use App\Enums\ArticleStatus;
 use App\Models\Article;
 use App\Models\ArticleSource;
 use App\Models\Category;
@@ -510,21 +511,26 @@ class EditorialGates
     }
 
     /**
-     * Duplicate detection against the last `duplicate_days` days: a story or an open package with a similar headline
-     * (Jaccard similarity of words >= `title_similarity`), or sharing two source addresses (one when the package has
-     * a single source).
+     * Duplicate detection: a similar headline (Jaccard similarity of words >= `title_similarity`) or two shared source
+     * addresses (one when the package has a single source; addresses compared with normaliseUrl) with
+     *  - a story that is published or scheduled, with its publication time in the last `duplicate_days` days (drafts,
+     *    stories in review and archived stories do not count), or
+     *  - another package still in the pipeline (submitted, verified, held or review) created in the last
+     *    `duplicate_package_hours` hours (refused and published packages do not count).
      *
      * @param  array<string, mixed>  $p
      */
     public function duplicates(array $p, ?int $packageId = null): GateResult
     {
         $since = now()->subDays((int) config('newsroom_api.gates.duplicate_days'));
+        $packagesSince = now()->subHours((int) config('newsroom_api.gates.duplicate_package_hours'));
         $headline = (string) ($p['headline'] ?? '');
         $urls = array_values(array_unique(array_map(fn (array $s) => self::normaliseUrl($s['url']), $this->sources($p))));
         $needed = min(2, max(1, count($urls)));
         $reasons = [];
 
-        $articles = Article::query()->where('created_at', '>=', $since)->get(['id', 'title', 'slug']);
+        $articles = Article::query()->whereIn('status', [ArticleStatus::Published->value, ArticleStatus::Scheduled->value])
+            ->whereNotNull('publish_at')->where('publish_at', '>=', $since)->get(['id', 'title', 'slug']);
         $articleUrls = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])
             ->groupBy('article_id');
         foreach ($articles as $article) {
@@ -534,8 +540,8 @@ class EditorialGates
             }
         }
 
-        $packages = NewsroomPackage::query()->where('created_at', '>=', $since)
-            ->whereNotIn('status', [NewsroomPackage::REFUSED, NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+        $packages = NewsroomPackage::query()->where('created_at', '>=', $packagesSince)
+            ->whereIn('status', [NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD, NewsroomPackage::REVIEW])
             ->when($packageId, fn ($q) => $q->where('id', '!=', $packageId))->get();
         foreach ($packages as $package) {
             $otherUrls = array_map(fn ($s) => self::normaliseUrl((string) ($s['url'] ?? '')), (array) ($package->payload['sources'] ?? []));
@@ -585,7 +591,14 @@ class EditorialGates
         return in_array($category->slug, $sections, true) || in_array($parent, $sections, true);
     }
 
-    /** Lower-case scheme and host, no "www.", no fragment, no utm_* parameters, no trailing slash. */
+    /** Query parameters that only track a visit or pick a page format, dropped by normaliseUrl (utm_* as well). */
+    private const TRACKING_PARAMETERS = ['fbclid', 'gclid', 'mc_cid', 'mc_eid', 'ref', 'ref_src', 'amp'];
+
+    /**
+     * An address in a comparable form: lower-case scheme and host, no "www.", no fragment, no trailing slash, no
+     * tracking parameters (utm_*, fbclid, gclid, mc_cid, mc_eid, ref, ref_src, amp, and outputType=amp), the
+     * remaining parameters sorted.
+     */
     public static function normaliseUrl(string $url): string
     {
         $parts = parse_url(trim($url));
@@ -597,7 +610,9 @@ class EditorialGates
         $query = '';
         if (isset($parts['query'])) {
             parse_str($parts['query'], $params);
-            $params = array_filter($params, fn ($key) => ! str_starts_with((string) $key, 'utm_'), ARRAY_FILTER_USE_KEY);
+            $params = array_filter($params, fn ($value, $key) => ! str_starts_with(strtolower((string) $key), 'utm_')
+                && ! in_array(strtolower((string) $key), self::TRACKING_PARAMETERS, true)
+                && ! (strtolower((string) $key) === 'outputtype' && is_string($value) && strtolower($value) === 'amp'), ARRAY_FILTER_USE_BOTH);
             ksort($params);
             $query = $params === [] ? '' : '?'.http_build_query($params);
         }
