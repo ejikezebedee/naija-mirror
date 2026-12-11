@@ -298,8 +298,10 @@ class EditorialGates
     {
         $byId = $this->sourcesById($p);
         $reasons = [];
+        // Global coverage: in some sections (Autonomist Movements) every claim needs two independent websites.
+        $everyClaim = DeskSections::allClaimsCorroborated($p);
         foreach ($this->claims($p) as $claim) {
-            if (! $claim['consequential']) {
+            if (! $claim['consequential'] && ! $everyClaim) {
                 continue;
             }
             $domains = [];
@@ -310,7 +312,7 @@ class EditorialGates
             }
             unset($domains['']);
             if (count($domains) < 2) {
-                $reasons[] = 'claim '.$claim['id'].' is consequential but is backed by '.count($domains).' independent website(s); two are needed';
+                $reasons[] = 'claim '.$claim['id'].' is '.($claim['consequential'] ? 'consequential' : 'in a section where every claim needs corroboration').' but is backed by '.count($domains).' independent website(s); two are needed';
             }
         }
 
@@ -606,6 +608,8 @@ class EditorialGates
         if (! Category::query()->where('slug', (string) ($p['section'] ?? ''))->exists()) {
             $reasons[] = 'section "'.mb_substr((string) ($p['section'] ?? ''), 0, 60).'" does not exist';
         }
+        // Global coverage: allowed sections, sections the owner has not switched on, no editorials (DeskSections).
+        array_push($reasons, ...DeskSections::problems($p));
         if (! in_array($p['kind'] ?? null, (array) config('newsroom_api.kinds'), true)) {
             $reasons[] = 'kind must be one of: '.implode(', ', (array) config('newsroom_api.kinds'));
         }

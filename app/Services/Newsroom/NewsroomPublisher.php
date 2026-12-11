@@ -11,6 +11,7 @@ use App\Models\NewsroomToken;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Support\CountryTags;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -77,7 +78,7 @@ class NewsroomPublisher
                 ? Media::query()->whereKey((int) $p['image_media_id'])->where('status', Media::APPROVED)->value('id') : null;
 
             DB::transaction(function () use ($package, $token, $desk, $status, $p, $category, $cover, $gateReport) {
-                $article = $this->workflow->create($desk, [
+                $article = $this->workflow->create($desk, CountryTags::forPackage($p) + [
                     'category_id' => $category->id,
                     'title' => trim((string) $p['headline']),
                     'excerpt' => trim((string) $p['summary']),

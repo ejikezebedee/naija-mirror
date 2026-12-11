@@ -97,7 +97,7 @@ return [
         'outlet_max_words' => 10,
         // G7 (submission) and G6 (publication): sections (slug, and their sub-sections) whose stories, and every opinion
         // piece, need the full neutrality checklist, every item true.
-        'neutrality_sections' => ['politics', 'accountability'],
+        'neutrality_sections' => ['politics', 'accountability', 'autonomist-movements'],
         'neutrality_checklist' => ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'],
         // Duplicates (title similarity is the Jaccard index of word sets): published or scheduled stories from the last duplicate_days days, and packages still in the
         // pipeline (submitted, verified, held, review) from the last duplicate_package_hours hours.
@@ -105,6 +105,29 @@ return [
         'duplicate_package_hours' => 48,
         'title_similarity' => 0.6,
     ],
+
+    // Where the desk may file (App\Services\Newsroom\DeskSections; global coverage, owner's request of 2026-12-11).
+    'sections' => [
+        // Sections the desk may use, and their sub-sections (asia and americas are sub-sections of world).
+        'allowed' => [
+            'politics', 'business', 'technology', 'africa', 'world', 'asia', 'americas', 'education', 'science', 'health',
+            'culture', 'entertainment', 'sports', 'opinion', 'accountability', 'autonomist-movements',
+        ],
+        // Sections closed to the desk until the owner switches them on. Autonomist Movements: the owner decides after
+        // reading docs/newsroom/COVERAGE-DECISIONS.md (banned and designated groups, legal risks).
+        'owner_switched' => [
+            'autonomist-movements' => (bool) env('NEWSROOM_MOVEMENTS_DESK', false),
+        ],
+        // Every claim (not only consequential ones) needs two independent websites (G3): a movement's own statement
+        // is never published on its word alone.
+        'all_claims_corroborated' => ['autonomist-movements'],
+        // No house editorials here.
+        'no_opinion' => ['autonomist-movements'],
+    ],
+
+    // A package may tag at most this many places (`countries`, slugs of config/coverage.php); each becomes a topic
+    // and the story appears on that country's page.
+    'max_countries' => 3,
 
     'media' => [
         // Photos wider than this are taken as Commons' scaled copy of this width (the original may exceed media.max_pixels).
