@@ -9,7 +9,8 @@
 //    before it is canonicalised; it is then canonicalised (realpathSync.native expands Windows 8.3
 //    short names such as SSH~1) and compared again.
 //  * Grep searches only inside run/ or the plugin, and no Grep or Glob pattern may name a secret file
-//    (review R2-23).
+//    (review R2-23). An absolute pattern is allowed only when its fixed folder part is readable like a path
+//    (so an agent can search the plugin by its full path), and its wildcard part follows the pattern rules.
 //  * WebFetch / WebSearch: no private hosts, no credentials in URLs, short query strings, no long
 //    token-like strings, never the newsroom API. This is a heuristic against accidental or careless
 //    leaks, NOT an exfiltration barrier: data split into short pieces still passes. The barrier is that
@@ -115,6 +116,25 @@ function badPattern(pattern) {
   return null;
 }
 
+// A Glob pattern or Grep glob. An absolute one (for example C:/.../newsroom-plugin/skills/**/SKILL.md, as an agent
+// writes it when it searches the plugin) is split into its fixed folder part, checked like a Read path (inside an
+// allowed root, no secret or short name), and its wildcard part, checked like a relative pattern. The secret-name
+// words are looked for only in the wildcard part, because the fixed part is the real folder: the plugin's own path
+// may contain "naija-mirror" (found in the local end-to-end trial, where a search of the plugin was refused).
+const GLOB_CHARS = /[*?[\]{}]/;
+function patternCheck(pattern, roots, cwd) {
+  const s = String(pattern || '');
+  if (!(path.isAbsolute(s) || /^[a-z]:/i.test(s))) return badPattern(s);
+  if (remotePath(s) || /(^|[\\/])\.\.([\\/]|$)/.test(s) || s.includes('~') || !/^([a-z]:)?[\\/]/i.test(s)) return 'file patterns must stay inside the folder';
+  const parts = s.split(/[\\/]+/);
+  const first = parts.findIndex((x) => GLOB_CHARS.test(x));
+  const fixed = first < 0 ? parts : parts.slice(0, first);
+  if (fixed.filter(Boolean).length < 2) return 'file patterns must stay inside the folder';
+  const bad = checkPath(fixed.join('/'), roots, cwd, false);
+  if (bad) return bad;
+  return first < 0 ? null : badPattern(parts.slice(first).join('/'));
+}
+
 // Grep reads file contents, so it may search a folder only inside run/ (written by the runner and the stages) or the
 // plugin, never the desk root or anything that could hold a stray secret file (review R2-23). One named file is
 // checked like a Read.
@@ -165,11 +185,15 @@ export function check(event, roots = rootsFromEnv()) {
       if (bad) return bad;
     }
     if (tool === 'Glob' || tool === 'Grep') {
-      const p = input.path === undefined || input.path === null || input.path === '' ? cwd : input.path;
-      const bad = checkPath(p, roots, cwd, false);
+      const noPath = input.path === undefined || input.path === null || input.path === '';
+      const p = noPath ? cwd : input.path;
+      // A Glob whose pattern is absolute searches where the pattern says, not in the current folder; patternCheck()
+      // then checks the pattern's own folder instead (so a stage with a read list can search the plugin by full path).
+      const absoluteGlob = tool === 'Glob' && noPath && (path.isAbsolute(String(input.pattern || '')) || /^[a-z]:/i.test(String(input.pattern || '')));
+      const bad = absoluteGlob ? null : checkPath(p, roots, cwd, false);
       if (bad) return bad;
-      if (tool === 'Glob') return badPattern(input.pattern);
-      return (input.glob ? badPattern(input.glob) : null) || grepScope(p, roots, cwd);
+      if (tool === 'Glob') return patternCheck(input.pattern, roots, cwd);
+      return (input.glob ? patternCheck(input.glob, roots, cwd) : null) || grepScope(p, roots, cwd);
     }
     return null;
   }

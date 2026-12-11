@@ -12,6 +12,8 @@
 #  * Verification runs as ONE Claude process per package: it can read only that package's frozen copy (and photo
 #    facts) and the plugin, and write only run\<date>\verify\<id>\ (review R2-71). Each proposed correction is
 #    checked the same way by its own process before the runner files it (review R2-22).
+#  * A story refused by the verifier gets one post-verify revision round per run; its new package is verified by a
+#    new process that can write only run\<date>\verify-r2\<id>\.
 param(
   [string]$Desk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom"),
   [string]$Plugin = (Join-Path $PSScriptRoot ".."),
@@ -93,6 +95,10 @@ function Invoke-Stage([string]$command, [string]$writeFolder, [string]$arguments
 }
 
 Write-Log "==== newsroom v2 run for $Date started"
+$runStart = Get-Date
+# The post-verify round starts only while this much of the run's time is left (the task stops after 23 hours, and
+# withdraw and the owner's log must still run).
+$RoundLatestHour = 18
 $exit = 0
 try {
   $pre = Invoke-Runner "preflight" @("research")
@@ -110,6 +116,25 @@ try {
     Invoke-Stage "verify" "verify\$id" "$Date $id" @((Join-Path $submitted "pkg-$id.json"), (Join-Path $submitted "img-$id.json")) | Out-Null
   }
   Invoke-Runner "publish" @("verify", "publish") | Out-Null
+  # Post-verify revision round, at most once per story per run: a story whose package the verifier refused is revised
+  # once (the verdict's problems become its check reasons), checked, submitted as a NEW package and verified by a NEW
+  # process that writes verify-r2\<id> (a fresh folder the runner empties first, so the first verdict is never reused).
+  # When no story needs it, post-verify-prepare makes no API call and the list is empty: the round is skipped.
+  $elapsed = ((Get-Date) - $runStart).TotalHours
+  if ($elapsed -ge $RoundLatestHour) {
+    Write-Log ("post-verify revision round skipped: the run has already taken {0:N1} hours" -f $elapsed)
+  } else {
+    Invoke-Runner "post-verify-prepare" @("research") | Out-Null
+  }
+  if ($elapsed -lt $RoundLatestHour -and @(Get-RunnerList "post-verify-pending").Count -gt 0) {
+    Invoke-Stage "revise" "work" "$Date post-verify" | Out-Null
+    Invoke-Runner "prepare-revised" @("research") | Out-Null
+    Invoke-Runner "submit-revised" @("research") | Out-Null
+    foreach ($id in (Get-RunnerList "to-verify-revised")) {
+      Invoke-Stage "verify" "verify-r2\$id" "$Date $id verify-r2" @((Join-Path $submitted "pkg-$id.json"), (Join-Path $submitted "img-$id.json")) | Out-Null
+    }
+    Invoke-Runner "publish" @("verify", "publish") | Out-Null
+  }
   Invoke-Stage "corrections" "corrections" | Out-Null
   # Independent check of each proposed correction (its own Claude process) before the runner files it.
   foreach ($pair in (Get-RunnerList "corrections-to-check")) {

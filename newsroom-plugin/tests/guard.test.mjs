@@ -219,3 +219,53 @@ test('R2-50: an empty path, or a second path field, does not skip the read list 
   // Without a read list the desk may be listed as before.
   assert.equal(run('Glob', { pattern: 'run/**/*.json', path: '' }), null);
 });
+
+test('trial finding: every stage can read and search the plugin\'s own files, also by full path, while everything else stays refused', () => {
+  // The real plugin lives under ...\Naija Mirror\naija-mirror-newsroom\newsroom-plugin: its own path contains
+  // "naija-mirror", one of the words a pattern may not name. Before the fix, an absolute Glob pattern into the plugin
+  // (as the research orchestrator wrote it in the local end-to-end trial) was refused.
+  const realLike = path.join(base, 'Naija Mirror', 'naija-mirror-newsroom', 'newsroom-plugin');
+  const skill = path.join(realLike, 'skills', 'newsroom-package', 'SKILL.md');
+  fs.mkdirSync(path.dirname(skill), { recursive: true });
+  fs.writeFileSync(skill, '# rules');
+  fs.writeFileSync(path.join(realLike, '.env'), 'SECRET=1');
+  const runDir = path.join(desk, 'run', '2026-12-11');
+  const stages = {
+    research: { desk, plugin: realLike, write: work },
+    revise: { desk, plugin: realLike, write: work },
+    corrections: { desk, plugin: realLike, write: path.join(runDir, 'corrections') },
+    verify: { desk, plugin: realLike, write: path.join(runDir, 'verify', 'c1'), read: [path.join(runDir, 'submitted', 'pkg-c1.json')] },
+    'verify (post-verify round)': { desk, plugin: realLike, write: path.join(runDir, 'verify-r2', 'c1'), read: [path.join(runDir, 'submitted', 'pkg-c1.json')] },
+    'check-correction': { desk, plugin: realLike, write: path.join(runDir, 'corrections-check', '41-abc'), read: [path.join(runDir, 'runner', 'corrections', 'corr-41.json')] },
+  };
+  const fwd = realLike.replace(/\\/g, '/');
+  for (const [stage, r] of Object.entries(stages)) {
+    for (const [tool, input] of [
+      ['Read', { file_path: skill }],
+      ['Read', { file_path: `${fwd}/skills/newsroom-package/SKILL.md` }],
+      ['Glob', { pattern: '**/SKILL.md', path: realLike }],
+      ['Glob', { pattern: `${fwd}/skills/**/SKILL.md` }],
+      ['Glob', { pattern: `${realLike}\\skills\\*\\SKILL.md` }],
+      ['Grep', { pattern: 'excerpt', path: realLike }],
+      ['Grep', { pattern: 'excerpt', path: path.join(realLike, 'skills'), glob: '**/*.md' }],
+      ['Grep', { pattern: 'excerpt', path: realLike, glob: `${fwd}/skills/**/*.md` }],
+    ]) assert.equal(run(tool, input, r), null, `${stage}: ${tool} ${JSON.stringify(input)}`);
+    for (const [tool, input] of [
+      ['Read', { file_path: path.join(realLike, '.env') }],
+      ['Glob', { pattern: `${fwd}/**/.env` }],
+      ['Glob', { pattern: `${fwd}/../**/*` }],
+      ['Glob', { pattern: `${path.dirname(path.dirname(realLike)).replace(/\\/g, '/')}/**/*.php` }],
+      ['Glob', { pattern: `${os.homedir().replace(/\\/g, '/')}/.ssh/*` }],
+      ['Glob', { pattern: 'C:/*' }],
+      ['Glob', { pattern: 'C:Windows/*' }],
+      ['Glob', { pattern: `${fwd}/~1/*` }],
+      ['Read', { file_path: path.join(os.homedir(), '.claude', 'plugins', 'cache', 'x', 'SKILL.md') }],
+      ['Grep', { pattern: 'x', path: path.dirname(realLike) }],
+      ['Grep', { pattern: 'x', path: realLike, glob: `${os.homedir().replace(/\\/g, '/')}/**` }],
+      ['Write', { file_path: skill }],
+    ]) assert.ok(run(tool, input, r), `${stage}: ${tool} ${JSON.stringify(input)} must stay refused`);
+  }
+  // The desk itself: a stage with a read list may not list it with an absolute pattern either.
+  assert.ok(run('Glob', { pattern: `${desk.replace(/\\/g, '/')}/**/*.json` }, stages.verify));
+  assert.equal(run('Glob', { pattern: `${desk.replace(/\\/g, '/')}/run/**/*.json` }, stages.research), null, 'the research stage may list the desk, as with a relative pattern');
+});

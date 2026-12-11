@@ -4,7 +4,8 @@
 // moves those files through the API with deterministic rules (review findings #0, #4, #21, #22, #26, #36 and round 2).
 //
 //   node nm-run.mjs <command> --desk <folder> --date YYYY-MM-DD
-//   commands: preflight | prepare | submit | to-verify | publish | corrections-to-check | corrections | withdraw | report
+//   commands: preflight | prepare | submit | to-verify | publish | post-verify-prepare | post-verify-pending |
+//             prepare-revised | submit-revised | to-verify-revised | corrections-to-check | corrections | withdraw | report
 //
 // Run folder run/<date>/:
 //   runner/              written only by this program (state, API answers, frozen copies); agents may read parts of it
@@ -12,6 +13,10 @@
 //   checks/              this program writes the server's check report per package, for the revise stage
 //   submitted/           frozen copy of each submitted package (pkg-<id>.json) and its cover photo facts (img-<id>.json)
 //   verify/<id>/         ONE verification process per package writes ver-<id>.json here, and nowhere else
+//   verify-r2/<id>/      the same for the second package of a story revised after a verifier's refusal (post-verify
+//                        round): always a fresh folder, so the first verdict can never be read as the second
+//   runner/superseded/<id>/round-1/   the first package's frozen copy (and any stale verify-r2 file), moved aside by the
+//                        runner before the post-verify round
 //   corrections/         the corrections stage writes corr-<story id>.json here
 //   corrections-check/<story id>-<hash>/   one independent check process per frozen correction writes cchk-<story id>.json
 //   runner/earlier/run-<n>/   on a second run of the same day, the earlier run's work, checks, submitted, verify and
@@ -34,7 +39,14 @@ export const LIMITS = {
   maxTotalGapWaitSeconds: 16 * 3600, // ... and longer ones up to the owner's gap, within this budget per publish step
 };
 export const NEUTRALITY_KEYS = ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'];
-const SUBDIRS = ['runner', 'work', 'checks', 'submitted', 'verify', 'corrections', 'corrections-check'];
+const SUBDIRS = ['runner', 'work', 'checks', 'submitted', 'verify', 'verify-r2', 'corrections', 'corrections-check'];
+// The verdict folder of each verification round: the first package of a story is verified in verify/<id>/, the package
+// written after a verifier's refusal (post-verify round, at most once per story per run) in verify-r2/<id>/.
+const roundOf = (e) => (isObj(e) && e.verify_dir === 'verify-r2' ? 'verify-r2' : 'verify');
+// A story whose first package the verifier refused and that the runner reset for the post-verify revision round.
+const isRevised = (e) => isObj(e) && isObj(e.post_verify) && roundOf(e) === 'verify-r2';
+// The earlier package of this story (history) that was submitted with exactly this body, if any.
+const refusedBefore = (e, body) => (Array.isArray(e?.history) ? e.history.find((h) => isObj(h) && h.submitted_sha256 && h.submitted_sha256 === sha256(body)) : null) ?? null;
 // The keys the server's PackageRules keeps; everything else is dropped before the check, the submission and the
 // frozen copy, so the verifier reads exactly what the server stores (review R2-50).
 const PACKAGE_KEYS = ['headline', 'summary', 'body', 'section', 'kind', 'event_date', 'slug', 'sources', 'claims', 'quotes', 'neutrality'];
@@ -190,6 +202,7 @@ export async function preflight({ d, api, now }) {
   // A new run on a desk that is on again: an earlier run's stop no longer applies (review R2-54).
   const state = loadState(d);
   if (state.stopped) { state.previous_stop = state.stopped; state.stopped = null; }
+  state.gap_waited_seconds = 0; // the minimum-gap waiting budget is per run (all publish steps of the run together)
   archiveEarlierRun(d, state);
   saveState(d, state);
   return { code: 0, message: `desk on; ${desk.remaining_today} of ${desk.daily_limit} stories left today` };
@@ -200,19 +213,20 @@ export async function preflight({ d, api, now }) {
 // runner/earlier/run-<n>/ and state.earlier (review R2-54). Otherwise a new pkg-c1.json would be taken for the
 // earlier, already submitted c1 and silently skipped, and an earlier verdict or drop could be applied to a new story.
 // The correction files and limits, the photo count and the run date's folder stay as they are.
-const PER_PACKAGE = ['work', 'checks', 'submitted', 'verify'];
+const PER_PACKAGE = ['work', 'checks', 'submitted', 'verify', 'verify-r2'];
 function archiveEarlierRun(d, state) {
   const prepared = path.join(d.runner, 'prepared');
+  const superseded = path.join(d.runner, 'superseded');
   const used = (dir) => { try { return fs.readdirSync(dir).length > 0; } catch { return false; } };
   const run = Number.isInteger(state.run_number) && state.run_number > 0 ? state.run_number : 1;
-  if (Object.keys(state.packages).length === 0 && !PER_PACKAGE.some((s) => used(d[s])) && !used(prepared)) {
+  if (Object.keys(state.packages).length === 0 && !PER_PACKAGE.some((s) => used(d[s])) && !used(prepared) && !used(superseded)) {
     state.run_number = run;
     return;
   }
   let target = path.join(d.runner, 'earlier', `run-${run}`);
   if (fs.existsSync(target)) target += `-${Date.now()}`;
   fs.mkdirSync(target, { recursive: true });
-  for (const [name, dir] of [...PER_PACKAGE.map((s) => [s, d[s]]), ['prepared', prepared]]) {
+  for (const [name, dir] of [...PER_PACKAGE.map((s) => [s, d[s]]), ['prepared', prepared], ['superseded', superseded]]) {
     if (!fs.existsSync(dir)) continue;
     try { fs.renameSync(dir, path.join(target, name)); } catch {
       // A folder held open (for example by an Explorer window) cannot be renamed: copy it, then empty it.
@@ -234,7 +248,7 @@ function archiveEarlierRun(d, state) {
 // what it checked: runner/prepared/pkg-<id>.json (+ img-<id>.json, the photo facts). A photo is attached only when
 // POST /media answers that the site approved it (hand-off HO-9, R2-44); otherwise the story goes without a cover and
 // the log and checks/check-<id>.json say why.
-export async function prepare({ d, api }) {
+export async function prepare({ d, api, revisedOnly = false }) {
   const state = loadState(d);
   const preparedDir = path.join(d.runner, 'prepared');
   fs.mkdirSync(preparedDir, { recursive: true });
@@ -242,7 +256,8 @@ export async function prepare({ d, api }) {
   state.media_imports = Number.isInteger(state.media_imports) ? state.media_imports : 0;
   const out = [];
   let n = 0;
-  for (const id of packageIds(d)) {
+  // In the post-verify round (revisedOnly) only the stories revised after a verifier's refusal are prepared again.
+  for (const id of packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))) {
     const entry = entryFor(state, id);
     if (entry.package_id || entry.submit_unknown) continue; // already submitted (or the outcome of the submission is unknown)
     const writeCheck = () => writeJson(path.join(d.checks, `check-${id}.json`), { id, ...entry.check, image: entry.image ?? null });
@@ -308,6 +323,15 @@ export async function prepare({ d, api }) {
 
     const body = JSON.stringify(pkg);
     fs.writeFileSync(path.join(preparedDir, `pkg-${id}.json`), body);
+    // A revision that is byte for byte the package the verifier refused fixes nothing, and sending it again would
+    // repeat the first submission's Idempotency-Key (the site would answer with the refused package). Not checked.
+    const same = refusedBefore(entry, body);
+    if (same) {
+      entry.check = { ok: false, reasons: [`not changed since package ${oneLine(same.package_id, 20)} was refused by the verifier; the revision round did not fix the listed problems`] };
+      entry.prepared_sha256 = sha256(body);
+      entry.work_sha256 = workSha;
+      writeCheck(); out.push([id, 'unchanged after the verifier\'s refusal: not checked']); continue;
+    }
     const check = await api({ role: 'research', method: 'POST', path: '/packages/check', body });
     entry.check = check.status === 200 || check.status === 422
       ? { ok: Boolean(check.body?.ok), reasons: Array.isArray(check.body?.reasons) ? check.body.reasons.map(String) : [], gates: check.body?.gates ?? null }
@@ -332,7 +356,7 @@ export async function prepare({ d, api }) {
 // A package about the same story as one this run already submitted is not sent (review R2-76, see sameStory()). A
 // package the site recorded with another content hash than the one its check gave is not verified or published: the
 // cover's text changed between the check and the submission (review R2-37); it is withdrawn at the end of the run.
-export async function submit({ d, api }) {
+export async function submit({ d, api, revisedOnly = false }) {
   const state = loadState(d);
   const pending = Object.values(state.packages).filter((p) => isObj(p) && p.package_id && !p.final).length;
   let room = Number(deskStatus(d).remaining_today ?? 0) - pending;
@@ -341,12 +365,13 @@ export async function submit({ d, api }) {
   // This run's packages the site holds, or may hold, as open packages.
   const open = Object.entries(state.packages).filter(([, e]) => isObj(e) && (e.package_id || e.submit_unknown) && !e.withdrawn)
     .map(([id]) => [id, prepared(id)]).filter(([, p]) => p);
-  for (const id of packageIds(d)) {
+  for (const id of packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))) {
     const entry = state.packages[id];
     if (!isObj(entry) || entry.package_id || entry.submit_unknown || !entry.check?.ok) continue;
     if (room <= 0) { entry.outcome = 'not submitted: daily limit reached'; out.push([id, entry.outcome]); continue; }
     const body = readText(path.join(d.runner, 'prepared', `pkg-${id}.json`));
     if (body === null || sha256(body) !== entry.prepared_sha256) { entry.outcome = 'not submitted: prepared copy changed'; out.push([id, entry.outcome]); continue; }
+    if (refusedBefore(entry, body)) { entry.outcome = 'not submitted: the same package the verifier refused earlier in this run'; out.push([id, entry.outcome]); continue; }
     let parsed = null;
     try { parsed = JSON.parse(body); } catch { parsed = null; }
     const twin = open.find(([, other]) => sameStory(parsed, other));
@@ -405,11 +430,13 @@ export async function submit({ d, api }) {
 
 // Packages that still need their own verification process: the PowerShell runner starts one Claude process per id,
 // which can write only run/<date>/verify/<id>/ (review R2-71).
-export function toVerify({ d }) {
+// round 'verify' lists first packages, round 'verify-r2' the packages written in the post-verify round; each round's
+// processes write only their own folder (verify/<id>/ or verify-r2/<id>/).
+export function toVerify({ d, round = 'verify' }) {
   const state = loadState(d);
   return packageIds(d).filter((id) => {
     const e = state.packages[id];
-    return isObj(e) && e.package_id && !e.final && !e.verified && !state.stopped && isFile(path.join(d.submitted, `pkg-${id}.json`));
+    return isObj(e) && roundOf(e) === round && e.package_id && !e.final && !e.verified && !state.stopped && isFile(path.join(d.submitted, `pkg-${id}.json`));
   });
 }
 
@@ -448,7 +475,8 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
   const state = loadState(d);
   const minGap = Math.max(0, Number(deskStatus(d).min_gap_seconds) || 0);
   const perWaitCap = Math.max(LIMITS.maxGapWaitSeconds, minGap + 60); // never longer than the owner's own gap
-  let waited = 0;
+  // The waiting budget covers every publish step of the run (the post-verify round publishes a second time).
+  let waited = Math.max(0, Number(state.gap_waited_seconds) || 0);
   const out = [];
   for (const id of packageIds(d)) {
     const entry = state.packages[id];
@@ -465,7 +493,8 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
       let pkg = null; let image = null;
       try { pkg = JSON.parse(frozenText); } catch { pkg = null; }
       try { image = imageText ? JSON.parse(imageText) : null; } catch { image = null; }
-      const verdict = readVerdict(path.join(d.verify, id, `ver-${id}.json`), { pkg, image });
+      // Only this round's own folder: the first package's verdict (verify/<id>/) is never read for a revised package.
+      const verdict = readVerdict(path.join(d[roundOf(entry)], id, `ver-${id}.json`), { pkg, image });
       if (!verdict) { entry.outcome = 'not published: no valid verification'; out.push([id, entry.outcome]); continue; }
       const v = await api({ role: 'verify', method: 'POST', path: `/packages/${entry.package_id}/verification`,
         body: JSON.stringify({ ...verdict, content_hash: entry.content_hash }) });
@@ -481,6 +510,8 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
       if (v.status !== 200) {
         entry.final = true;
         entry.server_refused = v.status === 422;
+        // The verdict's problems, for the post-verify revision round (the site's message names only the gate).
+        if (v.status === 422 && v.body?.error?.code === 'verification_failed') entry.verifier_problems = verdict.unsupported_statements.slice(0, 50);
         entry.outcome = `refused at verification: ${errorOf(v)}${verdict.unsupported_statements.length ? ' — ' + verdict.unsupported_statements.slice(0, 3).join(' | ') : ''}`;
         out.push([id, entry.outcome]); saveState(d, state); continue;
       }
@@ -498,7 +529,10 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
       const code = p.body?.error?.code;
       if (p.status === 429 && code === 'min_gap') {
         const wait = p.retryAfter ?? 120;
-        if (wait <= perWaitCap && waited + wait <= LIMITS.maxTotalGapWaitSeconds) { waited += wait + 2; await sleep(wait + 2); continue; }
+        if (wait <= perWaitCap && waited + wait <= LIMITS.maxTotalGapWaitSeconds) {
+          waited += wait + 2; state.gap_waited_seconds = waited; saveState(d, state);
+          await sleep(wait + 2); continue;
+        }
       }
       if (nothingDone(p)) {
         // Still busy after nm-api's retries (or no system account): certainly not published, and not a refusal. Like
@@ -528,6 +562,100 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
   }
   saveState(d, state);
   return out;
+}
+
+// The post-verify revision round (at most once per story per run). After the publish step, a story whose package the
+// site refused at verification (422 verification_failed, with the verdict's problems recorded by publish()) gets one
+// more chance: the verdict's problems become the reasons in checks/check-<id>.json (each prefixed "verifier: "), and the
+// story's state is reset so prepare and submit treat it as a fresh package. The earlier package id, hashes and problems
+// are kept in `history`; the earlier verdict is never reused: the new package is verified by a new process that writes
+// verify-r2/<id>/, a folder the runner empties first, and publish() reads only that folder for it. A story that already
+// had its round (`post_verify`) never gets another. Nothing is done (and no API call made) when no story needs it; the
+// round is skipped when publishing stopped in this run, the desk is off or paused, or there is no room left today.
+export async function postVerifyPrepare({ d, api }) {
+  const state = loadState(d);
+  const out = [];
+  const due = packageIds(d).filter((id) => {
+    const e = state.packages[id];
+    return isObj(e) && e.package_id && e.server_refused && !e.post_verify && !isObj(e.post_verify_skipped)
+      && Array.isArray(e.verifier_problems) && e.verifier_problems.some((p) => oneLine(p, 1000));
+  });
+  if (due.length === 0) return out;
+  const skip = (why) => {
+    for (const id of due) { state.packages[id].post_verify_skipped = { reason: why }; out.push([id, `no revision round: ${why}`]); }
+    saveState(d, state);
+    return out;
+  };
+  if (state.stopped) return skip(`publishing stopped in this run (${oneLine(state.stopped, 200)})`);
+  // The desk as it is now (this run may have published stories since preflight): the room and the gap come from here.
+  const status = await api({ role: 'research', method: 'GET', path: '/status' });
+  const desk = status?.ok && isObj(status.body?.desk) ? status.body.desk : null;
+  if (!desk) return skip(`the desk status could not be read (${errorOf(status)})`);
+  writeJson(path.join(d.runner, 'status.json'), status.body);
+  if (!desk.enabled || desk.paused) return skip(`the desk is ${desk.enabled ? 'paused' : 'switched off'}`);
+  // Still waiting to be published in this run; a package without a valid verdict is withdrawn at the end, so it takes
+  // no place today.
+  const pending = Object.values(state.packages).filter((p) => isObj(p) && p.package_id && !p.final
+    && p.outcome !== 'not published: no valid verification').length;
+  const room = Math.max(0, Number(desk.remaining_today) || 0) - pending;
+  if (room <= 0) return skip('no room left today');
+  const cap = room + LIMITS.extraCandidates; // as prepare(): today's room + 5
+  const round = [];
+  for (const id of due) {
+    const e = state.packages[id];
+    if (round.length >= cap) { e.post_verify_skipped = { reason: `at most ${cap} revisions (today's room + ${LIMITS.extraCandidates})` }; out.push([id, `no revision round: ${e.post_verify_skipped.reason}`]); continue; }
+    const aside = path.join(d.runner, 'superseded', id, 'round-1');
+    // A verdict folder for the new package that already exists (a crash, a hand-made file) is moved aside, or removed;
+    // if neither works the story gets no round, so a stale file can never be read as the new verdict.
+    const staleVerdicts = path.join(d['verify-r2'], id);
+    if (fs.existsSync(staleVerdicts) && !moveAside(staleVerdicts, path.join(aside, 'stale-verify-r2'))) {
+      e.post_verify_skipped = { reason: 'an old verdict folder could not be cleared' }; out.push([id, `no revision round: ${e.post_verify_skipped.reason}`]); continue;
+    }
+    for (const f of [`pkg-${id}.json`, `img-${id}.json`]) if (fs.existsSync(path.join(d.submitted, f))) moveAside(path.join(d.submitted, f), path.join(aside, f));
+    const verdictText = readText(path.join(d.verify, id, `ver-${id}.json`));
+    const problems = e.verifier_problems.map((p) => oneLine(p, 1000)).filter(Boolean).slice(0, 50);
+    const history = Array.isArray(e.history) ? e.history.filter(isObj) : [];
+    history.push({
+      round: history.length + 1, package_id: e.package_id, content_hash: e.content_hash ?? null,
+      submitted_sha256: e.submitted_sha256 ?? null, submitted_image_sha256: e.submitted_image_sha256 ?? null,
+      verdict_file: `verify/${id}/ver-${id}.json`, verdict_sha256: verdictText === null ? null : sha256(verdictText),
+      verifier_problems: problems, outcome: e.outcome ?? null,
+    });
+    for (const k of ['package_id', 'content_hash', 'submitted_sha256', 'submitted_image_sha256', 'prepared_sha256', 'final', 'verified',
+      'server_refused', 'verifier_problems', 'outcome', 'submit_unknown', 'submit_recheck', 'withdrawn', 'withdraw_final',
+      'withdraw_note', 'publish_unknown', 'server_busy', 'url', 'article_id']) delete e[k];
+    const previous = history[history.length - 1].package_id;
+    e.history = history;
+    e.work_sha256 = null; // checked again even if the reporter changed nothing (prepare then sees the unchanged body)
+    e.check = { ok: false, reasons: problems.map((p) => `verifier: ${p}`) };
+    e.verify_dir = 'verify-r2';
+    e.post_verify = { used: true, previous_package_id: previous, problems: problems.length };
+    writeJson(path.join(d.checks, `check-${id}.json`), { id, ok: false, stage: 'verification', previous_package_id: previous, reasons: e.check.reasons, image: e.image ?? null });
+    round.push(id);
+    out.push([id, `revision round prepared: package ${previous} was refused by the verifier (${problems.length} problem(s))`]);
+  }
+  // The revise stage handles exactly these stories in its post-verify mode.
+  writeJson(path.join(d.checks, 'post-verify-round.json'), { ids: round });
+  saveState(d, state);
+  return out;
+}
+
+// Stories of the post-verify round still waiting for their second package (none: newsroom.ps1 skips the round).
+export function postVerifyPending({ d }) {
+  const state = loadState(d);
+  return packageIds(d).filter((id) => { const e = state.packages[id]; return isRevised(e) && !e.package_id && !e.submit_unknown; });
+}
+
+// Move a file or folder to `target` (rename, or copy then delete when it is held open). Returns false only when the
+// source is still there afterwards.
+function moveAside(source, target) {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const dest = fs.existsSync(target) ? `${target}-${Date.now()}` : target;
+  try { fs.renameSync(source, dest); } catch {
+    try { fs.cpSync(source, dest, { recursive: true }); } catch { /* the copy is evidence only */ }
+    try { fs.rmSync(source, { recursive: true, force: true }); } catch { /* checked below */ }
+  }
+  return !fs.existsSync(source);
 }
 
 // At the end of every run: take back each package of this run that was not published (or sent to review), so it no
@@ -695,7 +823,7 @@ function injectionNotes(d) {
       for (const m of text.matchAll(/"injection_seen"\s*:\s*"(https?:\/\/[^"\s]{1,300})"/g)) seen.add(oneLine(m[1], 300));
     }
   };
-  for (const dir of [d.work, d.verify, d.corrections, d['corrections-check']]) scan(dir, 1);
+  for (const dir of [d.work, d.verify, d['verify-r2'], d.corrections, d['corrections-check']]) scan(dir, 1);
   return [...seen];
 }
 
@@ -704,6 +832,7 @@ export function report({ d, desk, date }) {
   const lines = [`\n## ${date} (automated newsroom v2)\n`];
   const counts = { published: 0, other: 0 };
   const ids = [...new Set([...packageIds(d), ...Object.keys(state.packages).filter((id) => ID.test(id))])];
+  const dropped = new Set(listFiles(d.work).map((f) => /^dropped-(.+)\.json$/.exec(f)?.[1]).filter(Boolean));
   for (const id of ids) {
     try {
       const e = isObj(state.packages[id]) ? state.packages[id] : {};
@@ -712,12 +841,23 @@ export function report({ d, desk, date }) {
       let tag; let detail;
       if (e.outcome === 'published') { tag = 'PUBLISHED'; detail = e.url ?? ''; counts.published++; }
       else if (e.withdrawn) { tag = 'WITHDRAWN'; detail = `${e.outcome ?? 'not finished'}; taken back so the story can be researched again`; counts.other++; }
-      else if (e.outcome) { tag = e.outcome.startsWith('held') ? 'HELD' : 'NOT PUBLISHED'; detail = e.outcome + (e.withdraw_note ? `; ${e.withdraw_note}` : ''); counts.other++; }
-      else if (e.check && !e.check.ok) { tag = 'REFUSED BY CHECK'; detail = (Array.isArray(e.check.reasons) ? e.check.reasons : []).slice(0, 3).join('; '); counts.other++; }
+      else if (e.outcome) {
+        tag = e.outcome.startsWith('held') ? 'HELD' : 'NOT PUBLISHED';
+        detail = oneLine(e.outcome, 380) + (e.withdraw_note ? `; ${oneLine(e.withdraw_note, 160)}` : '') + (isObj(e.post_verify_skipped) ? `; no revision round: ${oneLine(e.post_verify_skipped.reason, 200)}` : '');
+        counts.other++;
+      }
+      else if (isRevised(e) && dropped.has(id)) { tag = 'NOT PUBLISHED'; detail = 'dropped in the revision round after the verifier refused it'; counts.other++; }
+      else if (e.check && !e.check.ok) { tag = 'REFUSED BY CHECK'; detail = oneLine((Array.isArray(e.check.reasons) ? e.check.reasons : []).slice(0, 3).join('; '), 380); counts.other++; }
       else { tag = 'PENDING'; detail = 'not finished in this run'; counts.other++; }
+      // The earlier package of a story revised after a verifier's refusal (post-verify round). Each part above is capped
+      // on its own, so this note is never cut off the line by a long outcome.
+      for (const h of (Array.isArray(e.history) ? e.history : []).filter(isObj)) {
+        const listed = (Array.isArray(h.verifier_problems) ? h.verifier_problems : []).slice(0, 2).map((p) => oneLine(p, 150)).join(' | ');
+        detail += `; revised once after the verifier refused package ${oneLine(h.package_id, 20)}${listed ? ` (${listed})` : ''}`;
+      }
       const sources = (Array.isArray(pkg.sources) ? pkg.sources : []).map((s) => (isObj(s) ? oneLine(s.outlet, 80) : '')).filter(Boolean).join(', ');
       const photo = isObj(e.image) ? (e.image.ok ? 'photo attached' : `no photo (${oneLine(e.image.reason, 120)})`) : 'no photo';
-      lines.push(`- [${tag}] **${headline}** — ${oneLine(pkg.section ?? '?', 40)} — ${oneLine(detail, 600)} — ${photo} — sources: ${sources}`);
+      lines.push(`- [${tag}] **${headline}** — ${oneLine(pkg.section ?? '?', 40)} — ${oneLine(detail, 1000)} — ${photo} — sources: ${sources}`);
     } catch (err) {
       lines.push(`- [UNREADABLE] ${id}: ${oneLine(err?.message, 200)}`);
     }
@@ -746,7 +886,8 @@ function parseArgs(argv) {
   return { command, desk: opts.desk, date: opts.date };
 }
 
-const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'corrections-to-check', 'corrections', 'withdraw', 'report'];
+const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'post-verify-prepare', 'post-verify-pending', 'prepare-revised',
+  'submit-revised', 'to-verify-revised', 'corrections-to-check', 'corrections', 'withdraw', 'report'];
 
 async function main() {
   const { command, desk, date } = parseArgs(process.argv.slice(2));
@@ -763,6 +904,12 @@ async function main() {
   // Lists for the PowerShell runner, one item per line: "<id>" and "<story id> <check folder>".
   if (command === 'to-verify') toVerify({ d }).forEach((id) => process.stdout.write(`${id}\n`));
   if (command === 'publish') print(await publish({ d, api }));
+  // The post-verify revision round (see postVerifyPrepare).
+  if (command === 'post-verify-prepare') print(await postVerifyPrepare({ d, api }));
+  if (command === 'post-verify-pending') postVerifyPending({ d }).forEach((id) => process.stdout.write(`${id}\n`));
+  if (command === 'prepare-revised') print(await prepare({ d, api, revisedOnly: true }));
+  if (command === 'submit-revised') print(await submit({ d, api, revisedOnly: true }));
+  if (command === 'to-verify-revised') toVerify({ d, round: 'verify-r2' }).forEach((id) => process.stdout.write(`${id}\n`));
   if (command === 'corrections-to-check') correctionsToCheck({ d }).forEach((x) => process.stdout.write(`${x.story_id} ${x.folder}\n`));
   if (command === 'corrections') print(await corrections({ d, api }));
   if (command === 'withdraw') print(await withdraw({ d, api, date }));
