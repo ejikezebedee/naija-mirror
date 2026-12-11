@@ -13,6 +13,7 @@ use App\Services\Newsroom\NewsroomDesk;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
 
@@ -224,5 +225,54 @@ class SystemAccountTest extends TestCase
         // And it can no longer sign in.
         $this->post(route('login'), ['email' => $converted->email, 'password' => 'a-long-test-password'])->assertSessionHasErrors('email');
         $this->assertGuest();
+    }
+    public function test_before_rollback_gives_a_converted_editor_its_role_back_and_the_conversion_can_be_redone(): void
+    {
+        $this->desk->delete();
+        $editor = $this->staff(Role::Editor, ['name' => 'The Naija Mirror Newsroom']);
+        $story = $this->published($editor, null, ['slug' => 'old-story']);
+        $this->artisan('newsroom:account', ['--convert' => $editor->id, '--confirm' => true])->assertSuccessful();
+        $converted = AuditLog::query()->where('event', 'newsroom.account_converted')->sole();
+        $this->assertNull($converted->user_id, 'the owner\'s console action, not the account\'s own');
+        $this->assertSame('console', $converted->context['by']);
+
+        // A legacy story never went through the gates: readers are not told it was "checked automatically". (R2-70)
+        $page = $this->get(route('article', $story->fresh()->slug))->assertOk()->getContent();
+        $this->assertStringContainsString('This story was written with the help of AI', $page);
+        $this->assertStringNotContainsString('checked automatically', $page);
+
+        // Report only, then release: no users row keeps the role an older image cannot read.
+        $this->artisan('newsroom:before-rollback')->expectsOutputToContain('ai_desk -> editor')->assertSuccessful();
+        $this->assertSame('ai_desk', DB::table('users')->where('id', $editor->id)->value('role'));
+        $this->artisan('newsroom:before-rollback', ['--confirm' => true])->assertSuccessful();
+        $this->assertSame(0, DB::table('users')->where('role', 'ai_desk')->count());
+        $this->assertSame('editor', DB::table('users')->where('id', $editor->id)->value('role'));
+        $this->assertFalse((bool) DB::table('users')->where('id', $editor->id)->value('is_system'));
+        $this->assertNull(AuditLog::query()->where('event', 'newsroom.account_released')->sole()->user_id);
+        // The API stops: no system account.
+        $this->api('GET', '/status', [], $this->researchSecret)->assertStatus(503)->assertJsonPath('error.code', 'no_account');
+
+        // Not rolled back after all: convert again.
+        $this->artisan('newsroom:account', ['--convert' => $editor->id, '--confirm' => true])->assertSuccessful();
+        $this->assertSame(Role::AiDesk, $editor->fresh()->role);
+        $this->api('GET', '/status', [], $this->researchSecret)->assertOk();
+    }
+
+    public function test_before_rollback_switches_a_created_account_off_and_newsroom_account_takes_it_back(): void
+    {
+        $this->artisan('newsroom:before-rollback', ['--confirm' => true])->expectsOutputToContain('ai_desk -> reader')->assertSuccessful();
+        $row = DB::table('users')->where('id', $this->desk->id)->first();
+        $this->assertSame('reader', $row->role);
+        $this->assertFalse((bool) $row->is_active);
+        $this->assertTrue((bool) $row->is_system, 'still a system account: it can never sign in');
+        $this->assertSame(0, DB::table('users')->where('role', 'ai_desk')->count());
+        $this->artisan('newsroom:before-rollback', ['--confirm' => true])->expectsOutputToContain('No account has the role ai_desk')->assertSuccessful();
+
+        $this->artisan('newsroom:account')->assertSuccessful();
+        $back = User::query()->findOrFail($this->desk->id);
+        $this->assertSame(Role::AiDesk, $back->role);
+        $this->assertTrue($back->is_active);
+        $this->assertSame(1, User::query()->where('email', 'newsroom@system.invalid')->count());
+        $this->api('GET', '/status', [], $this->researchSecret)->assertOk();
     }
 }

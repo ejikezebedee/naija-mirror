@@ -76,6 +76,9 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Older code cannot read a users row with the role "ai_desk": give a converted account its former role back
+        // and switch a created one off as a reader (the same as `php artisan newsroom:before-rollback --confirm`).
+        \App\Services\Newsroom\NewsroomAccount::releaseForRollback();
         Schema::dropIfExists('newsroom_verifications');
         Schema::dropIfExists('newsroom_packages');
         Schema::dropIfExists('newsroom_idempotency_keys');

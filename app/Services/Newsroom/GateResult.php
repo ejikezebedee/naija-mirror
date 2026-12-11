@@ -4,8 +4,9 @@ namespace App\Services\Newsroom;
 
 /**
  * The outcome of one server gate: pass or fail, with short reasons that are safe to return and store. G1 also carries
- * its per-source grounding result (source id => found | excerpt_not_found | unreachable | deadline_exceeded |
- * not_checked), recorded at submission and shown again at publication.
+ * its per-source grounding result (source id => found | excerpt_not_found | title_not_found | outlet_not_found |
+ * redirected_elsewhere | unreachable | deadline_exceeded | not_checked), recorded at submission and shown again at
+ * publication. "found" means the excerpt, the title and the outlet were all found.
  */
 final readonly class GateResult
 {

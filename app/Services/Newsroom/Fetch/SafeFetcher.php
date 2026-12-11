@@ -8,6 +8,7 @@ use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
@@ -26,7 +27,8 @@ use Psr\Http\Message\UriInterface;
  *   its PHP-stream handler, which ignores curl options), and proxies are switched off (a proxy would resolve the
  *   host itself);
  * - redirects are not followed by the client: at most 3 are followed here, each hop re-checked with the same rules,
- *   including `$requiredHost` (same host or a subdomain of it) when given;
+ *   including `$requiredHost` (same host or a subdomain of it) when given; one time limit covers the whole call (every
+ *   hop and DNS lookup), not each request;
  * - only the media types the caller allows are accepted (default HTML and feed/XML; null = any type, used for the
  *   source reachability check); a PDF is refused with "pdf not supported" unless the caller allows it;
  * - the body is limited to `$maxBytes`: a larger declared length is refused before reading, the transfer is aborted
@@ -72,17 +74,25 @@ final class SafeFetcher
 
     /**
      * @param  list<string>|null  $types  accepted media types (lower case, no parameters); null accepts any type
-     * @param  float|null  $timeout  seconds for each request (connection included), at most TIMEOUT; null = TIMEOUT
+     * @param  float|null  $timeout  seconds for the whole call, at most TIMEOUT (null = TIMEOUT): every redirect hop and
+     *                               DNS lookup counts against it, and each request gets only the time that is left. A
+     *                               lookup cannot be interrupted (gethostbynamel), so a slow one is noticed when it
+     *                               returns: nothing more is sent and the call fails with "time limit reached".
      */
     public function get(string $url, int $maxBytes = 2_000_000, ?string $requiredHost = null, ?array $types = [...self::HTML_TYPES, ...self::FEED_TYPES], ?float $timeout = null): FetchedResource
     {
         $timeout = $timeout === null ? (float) self::TIMEOUT : max(0.5, min((float) self::TIMEOUT, $timeout));
+        $deadline = Carbon::now()->addMilliseconds((int) round($timeout * 1000));
         $requiredHost = $requiredHost === null ? null : strtolower($requiredHost);
         $uri = $this->parse($url);
 
         for ($redirects = 0; ; $redirects++) {
             $pinnedAddress = $this->check($uri, $requiredHost);
-            $response = $this->send($uri, $pinnedAddress, $maxBytes, $types, $timeout);
+            $left = Carbon::now()->diffInMilliseconds($deadline, false) / 1000;
+            if ($left <= 0) {
+                throw new FetchException('time limit reached');
+            }
+            $response = $this->send($uri, $pinnedAddress, $maxBytes, $types, $left);
             $status = $response->getStatusCode();
 
             if (in_array($status, self::REDIRECT_STATUSES, true)) {
@@ -106,8 +116,9 @@ final class SafeFetcher
             }
 
             $contentType = $this->acceptedType($response, $maxBytes, $types);
+            $charset = preg_match('/;\s*charset\s*=\s*"?\s*([a-z0-9_.:-]+)/i', $response->getHeaderLine('Content-Type'), $m) === 1 ? strtolower($m[1]) : null;
 
-            return new FetchedResource((string) $uri, $contentType, $this->read($response, $maxBytes));
+            return new FetchedResource((string) $uri, $contentType, $this->read($response, $maxBytes), $charset);
         }
     }
 

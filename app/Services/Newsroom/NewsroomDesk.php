@@ -14,40 +14,53 @@ use Illuminate\Support\Str;
  *
  * - kill switch: `newsroom.ai_enabled` (off by default);
  * - daily limit (default 30) and minimum gap between publications (default 120 s), counted from published packages;
- * - automatic pause after `refusals_to_pause` server refusals in a row (default 5), or any retraction of an AI story;
- *   only the owner (screen or `php artisan newsroom:resume`) lifts it.
+ * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5), or any retraction of an
+ *   AI story; only the owner (screen or `php artisan newsroom:resume`) lifts it. Each stage (submit, verification,
+ *   publish) keeps its own count, set back to 0 only by a success at that same stage (an accepted submission, a passing
+ *   verification, a publication). So the verification pass that comes just before each publish cannot clear the count of
+ *   publication refusals, and accepted submissions cannot clear the count of failed verifications;
+ * - these settings are read from the database on every call (Setting::uncached), never from the settings cache, so a
+ *   stale cached copy can never hide a pause or a switched-off desk.
  */
 class NewsroomDesk
 {
-    public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals'];
+    public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals_submit', 'refusals_verification', 'refusals_publish'];
+
+    /** The stages whose server refusals are counted, each on its own. */
+    public const STAGES = ['submit', 'verification', 'publish'];
 
     public function __construct(private readonly AuditLogger $audit, private readonly NewsroomNotifier $notifier) {}
 
     public function enabled(): bool
     {
-        return (bool) Setting::get('newsroom.ai_enabled', (bool) config('newsroom_api.enabled'));
+        return (bool) Setting::uncached('newsroom.ai_enabled', (bool) config('newsroom_api.enabled'));
     }
 
     public function dailyLimit(): int
     {
-        return (int) Setting::get('newsroom.ai_daily_limit', (int) config('newsroom_api.daily_limit'));
+        return (int) Setting::uncached('newsroom.ai_daily_limit', (int) config('newsroom_api.daily_limit'));
     }
 
     public function gapSeconds(): int
     {
-        return (int) Setting::get('newsroom.ai_gap_seconds', (int) config('newsroom_api.min_gap_seconds'));
+        return (int) Setting::uncached('newsroom.ai_gap_seconds', (int) config('newsroom_api.min_gap_seconds'));
     }
 
     public function pausedReason(): ?string
     {
-        $reason = Setting::get('newsroom.ai_paused_reason');
+        $reason = Setting::uncached('newsroom.ai_paused_reason');
 
         return is_string($reason) && $reason !== '' ? $reason : null;
     }
 
-    public function refusals(): int
+    /** Refusals in a row at one stage; without a stage, the highest of the stages (the one closest to a pause). */
+    public function refusals(?string $stage = null): int
     {
-        return (int) Setting::get('newsroom.ai_refusals', 0);
+        if ($stage === null) {
+            return max(array_map(fn (string $s) => $this->refusals($s), self::STAGES));
+        }
+
+        return (int) Setting::uncached('newsroom.ai_refusals_'.$this->stage($stage), 0);
     }
 
     public function put(string $name, mixed $value, ?int $userId = null): void
@@ -126,27 +139,44 @@ class NewsroomDesk
             return false;
         }
         $this->put('paused_reason', null, $userId);
-        $this->put('refusals', 0, $userId);
+        foreach (self::STAGES as $stage) {
+            if ($this->refusals($stage) !== 0) {
+                $this->put('refusals_'.$stage, 0, $userId);
+            }
+        }
         $this->audit->record('newsroom.resumed', 'Automated newsroom', ['by' => $userId === null ? 'console' : 'user #'.$userId]);
 
         return true;
     }
 
-    /** One more server refusal; pauses the desk when there have been `refusals_to_pause` in a row. */
-    public function recordRefusal(string $what): void
+    /**
+     * One more server refusal at a stage (submit, verification or publish); pauses the desk when that stage has had
+     * `refusals_to_pause` in a row. Only a success at the same stage (resetRefusals) breaks the run.
+     */
+    public function recordRefusal(string $stage, string $what): void
     {
-        $refusals = $this->refusals() + 1;
-        $this->put('refusals', $refusals);
+        $refusals = $this->refusals($stage) + 1;
+        $this->put('refusals_'.$stage, $refusals);
         $limit = (int) config('newsroom_api.refusals_to_pause');
         if ($refusals >= $limit) {
-            $this->pause($limit.' server refusals in a row (last: '.$what.')');
+            $this->pause($limit.' server refusals in a row at the '.$stage.' stage (last: '.$what.')');
         }
     }
 
-    public function resetRefusals(): void
+    /** A success at a stage: that stage's count goes back to 0 (the other stages keep theirs). */
+    public function resetRefusals(string $stage): void
     {
-        if ($this->refusals() !== 0) {
-            $this->put('refusals', 0);
+        if ($this->refusals($stage) !== 0) {
+            $this->put('refusals_'.$stage, 0);
         }
+    }
+
+    private function stage(string $stage): string
+    {
+        if (! in_array($stage, self::STAGES, true)) {
+            throw new \InvalidArgumentException('Unknown newsroom stage "'.$stage.'".');
+        }
+
+        return $stage;
     }
 }

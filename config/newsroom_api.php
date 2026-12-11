@@ -24,6 +24,10 @@ return [
     // How long an Idempotency-Key and its stored response are kept.
     'idempotency_days' => 7,
 
+    // How long a key whose request failed with a server error (5xx) after it may have written data is kept: every
+    // request with it answers 409 idempotency_outcome_unknown, so the handler never runs twice.
+    'idempotency_unknown_hours' => 24,
+
     // The byline of the system account.
     'account' => [
         'email' => 'newsroom@system.invalid',
@@ -52,7 +56,8 @@ return [
     'gates' => [
         // G1: fetch each source (through SafeFetcher) and require its excerpt in the page's visible text. On in
         // production; tests fake the web. Fetching is sequential and bounded: at most max_sources pages per package, each
-        // at most reachability_max_bytes and fetch_timeout_seconds, all within fetch_deadline_seconds.
+        // at most reachability_max_bytes and fetch_timeout_seconds (redirects and DNS included), all within
+        // fetch_deadline_seconds. A source that redirects to another website is refused.
         'check_reachability' => (bool) env('NEWSROOM_CHECK_SOURCES', true),
         'reachability_max_bytes' => 2_000_000,
         'fetch_timeout_seconds' => 15,
@@ -61,6 +66,15 @@ return [
         'blocklist' => array_values(array_filter(array_map('trim', explode(',', (string) env('NEWSROOM_SOURCE_BLOCKLIST', ''))))) ?: [
             'example.com', 'example.org', 'example.net', 'localhost', 'bit.ly', 'tinyurl.com', 't.co', 'goo.gl',
             'pastebin.com', 'medium.com', 'blogspot.com', 'wordpress.com', 'substack.com',
+        ],
+        // G1: hosts (and their subdomains) that serve copies of other websites' pages (web archives, search caches,
+        // translation and AMP proxies). A copy is not a second independent website, so these are never sources; kept
+        // apart from the blocklist so that NEWSROOM_SOURCE_BLOCKLIST cannot drop them. Any other address that carries
+        // another address in its path or query (https://reader.example/https://punchng.com/...) is refused as well.
+        'copy_hosts' => [
+            'archive.org', 'archive.today', 'archive.ph', 'archive.is', 'archive.li', 'archive.md', 'archive.vn', 'archive.fo',
+            'ghostarchive.org', 'cachedview.nl', 'webcitation.org', 'perma.cc', 'translate.goog', 'ampproject.org', 'ampproject.net',
+            'googleusercontent.com', 'bingj.com', '12ft.io', 'r.jina.ai',
         ],
         'min_sources' => 2,
         'max_sources' => 8,
@@ -79,6 +93,8 @@ return [
         'summary' => ['min' => 70, 'max' => 200],
         'slug_max' => 60,
         'body_words' => ['min' => 150, 'max' => 2000],
+        // G7: a source's outlet is the name of a website or body ("Federal Ministry of Information and National Orientation" is 7).
+        'outlet_max_words' => 10,
         // G7 (submission) and G6 (publication): sections (slug, and their sub-sections) whose stories, and every opinion
         // piece, need the full neutrality checklist, every item true.
         'neutrality_sections' => ['politics', 'accountability'],

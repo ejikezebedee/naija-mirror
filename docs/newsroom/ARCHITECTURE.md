@@ -35,10 +35,7 @@ Today the daily run (`newsroom.ps1`, `claude -p ... --dangerously-skip-permissio
 ```
 
 * **No SSH, no docker, no PHP-in-container.** The only write path from the PC is the newsroom API. A PreToolUse hook in the plugin blocks `ssh`, `scp`, `docker`, `kvm4`, reading `.env`/token files by tools other than the publisher script, and `git push`.
-* **Two tokens, two scopes (NR-4.1, separation of duties):**
-  * `research` token: `stories:submit`, `media:submit`, `stories:read` — submits a *candidate package* (text + sources + claim map + image) but cannot publish.
-  * `verify-publish` token: `stories:verify`, `stories:publish`, `stories:correct`, `stories:unpublish` — used by the verifier/publisher after the independent verification pass.
-  The server refuses a publish unless a verification record exists from a token other than the submitting one, bound to the package's content hash.
+* **Separate tokens (NR-4.1, separation of duties):** as built there are three, one per duty (research, verify, publish; §5.1), and no agent holds any of them: a fixed runner makes every API call (§5.5). The server refuses a publish unless a verification record exists from a token other than the submitting one, bound to the package's content hash, and the publishing token is a third one. (The first design had two tokens and a "publisher" agent; both were replaced.)
 * **System identity (from feature/ai-desk):** role `ai_desk` with `is_system`, login refused, granted only `articles.create`, `media.upload` and `newsroom.ai_publish` (publish, correct, unpublish and restore **its own AI stories**) (never edit-any of human stories, never homepage, users, ads or newsletters). Articles carry `ai_generated=true` and a reader notice.
 * **Server-side gates (cannot be skipped by the PC):** see §4. The PC runs the same gates first to save effort, but the server's verdict is final.
 
@@ -55,7 +52,7 @@ Today the daily run (`newsroom.ps1`, `claude -p ... --dangerously-skip-permissio
 | G7 | SEO and metadata | Headline 30–110 chars complete sentence, summary 70–200 chars, section by subject, slug ≤ 60 | Same limits enforced; section must exist; kind valid; slug unique incl. history |
 | G8 | Publication approval | Replaced per NR-D1 | Automatic: publish only if G1–G7 pass, limits allow, desk not paused. Every decision audited |
 
-Plus: daily limit (default 30), minimum gap between publishes (default 2 min), kill switch (`newsroom.ai_enabled`), auto-pause after 5 consecutive server refusals or any retraction of an AI story, duplicate detection (title similarity + shared source URLs against the last 14 days).
+Plus: daily limit (default 30), minimum gap between publishes (default 2 min), kill switch (`newsroom.ai_enabled`), auto-pause after 5 consecutive server refusals at one stage (submission, verification or publication) or any retraction of an AI story, duplicate detection (title similarity + shared source URLs against the last 14 days).
 
 ## 5. API (`/api/newsroom/v1`), as built
 
@@ -73,7 +70,8 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 
 * **Creating tokens.** Only the owner creates them, on the server: `php artisan newsroom:token create <name> --role=research|verify|publish [--days=90] [--plain]`.
   * `--plain` prints the secret alone on standard output and nothing else.
-  * The secret is never logged. The audit records name, role, scopes and days.
+  * `--days` must be a whole number from 0 (never expires) to 3650. Anything else (`ninety`, `9O`, `90d`, `-1`) is refused, so a typo cannot make a token that never expires.
+  * The secret is never logged. The audit records name, role, scopes and days. Token creation and revocation (`newsroom.token_created`, `newsroom.token_revoked`) are the owner's console actions: they are recorded with no user as actor and `by: console`, never as actions of the system account. The same holds for `newsroom.account_created`, `newsroom.account_converted` and `newsroom.account_released`.
   * `--scopes=` is still accepted instead of `--role`, but scopes that mix duties are refused.
   * `list` shows each token's role; `revoke <name>` revokes a token.
 * **Mixed tokens are refused.** A token whose scopes combine two duties (submit, verify, publish) is refused at every request with 401 `unauthenticated`, which matters for tokens created before roles existed. The owner screen shows each token's role.
@@ -88,6 +86,9 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 * **Errors** look like `{"error": {"code": "…", "message": "…"}}`. The exception is a body that fails validation, which gets Laravel's 422 `{"message": "…", "errors": {"field": ["…"]}}`.
 * **Authentication.**
   * 401 `unauthenticated`: the token is missing, unknown, expired, revoked or mixes duties.
+    * A known token that is revoked, expired or mixes duties is audited as `newsroom.auth_refused` (token id and name, reason, address; never the secret), at most once per token every 10 minutes, so the owner learns that a withdrawn credential is still in use and from where.
+    * An unknown secret writes the security-log line `security.newsroom.auth_unknown_token` with the address only, at most once per address per minute (not the audit chain, which a flood could otherwise fill).
+    * `newsroom.auth_refused`, `newsroom.scope_refused`, `newsroom.token_created` and `newsroom.token_revoked` also go to the security log channel for alerting, like `auth.failed`.
   * 403 `forbidden`: wrong scope, audited as `newsroom.scope_refused`.
   * 503 `no_account`: the system account is missing or switched off.
 * **Rate limits.**
@@ -97,8 +98,10 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 * **Idempotency.** Every POST needs an `Idempotency-Key` header: 1–128 characters from `[A-Za-z0-9._:-]`, otherwise 400 `idempotency_key_required`. Keys are kept per token for 7 days; `newsroom:prune` runs daily at 03:35.
   * Same key, same route and same body: the stored answer is replayed with `Idempotent-Replayed: true`.
   * Same key, different body: 409 `idempotency_key_reused`.
-  * Same key while the first request is still running: 409 `idempotency_in_progress`. A key left in progress for more than 5 minutes (a crashed request) is taken over by the next request with the same route and body.
-  * Only 2xx and 422 answers are stored. Any other answer (401, 403, 404, 409, 423, 429, 5xx) releases the key, so it can be retried.
+  * Same key while the first request is still running: 409 `idempotency_in_progress`. A key left in progress for more than 5 minutes (a crashed request) is taken over by the next request with the same route and body. The runner waits about 5 s and retries the same key, at most 6 tries.
+  * Only deterministic answers are stored: every 2xx, and a 422 that is a package gate refusal (a package refused at submission, a fail verdict at verification, a refusal at publication). Other 422s (validation errors, a revision conflict in the editorial workflow) and 400, 401, 403, 404, 409, 423 and 429 release the key, so the same call can be retried and gets a fresh answer.
+  * A 5xx may come after the handler already wrote data (for example a correction saved, then the cache bump failed). The key is then kept without an answer: for 24 hours (config `idempotency_unknown_hours`) every request with it answers 409 `idempotency_outcome_unknown`, and the handler never runs twice. The runner does not retry that item in the run, logs it, and never re-sends it under another key. A 5xx answered before anything was written (`commons_unavailable`, `no_account`, `busy`) releases the key instead.
+  * `POST /packages/check` is a dry run: the header is required, but nothing is claimed or stored, so every call runs the gates again (a source that was down a minute ago is fetched again).
 
 ### 5.3 Endpoints
 
@@ -106,11 +109,12 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 |---|---|---|---|---|
 | GET | `/status` | any valid token | 200 | — |
 | GET | `/stories?since=&ai=` | `stories:read` | 200 | 422 for a bad `since` or `ai` |
-| POST | `/media` | `media:submit` | 201 new, 200 already imported | 422 `refused` or `licence`, 409 `duplicate` or `previously_rejected`, 502 `commons_unavailable` |
-| POST | `/packages/check` | `stories:submit` | 200 (`ok` true or false) | 422 `too_many_sources`, 422 validation |
+| POST | `/media` | `media:submit` | 201 new, 200 already imported | 422 `refused`, `licence` or `text_refused`, 409 `duplicate`, `previously_rejected` or `image_in_use`, 502 `commons_unavailable` |
+| POST | `/packages/check` | `stories:submit` | 200 (`ok` true or false), never stored | 422 `too_many_sources`, 422 validation |
 | POST | `/packages` | `stories:submit` | 201 `submitted` | 422 `refused` (stored), 422 `too_many_sources`, 422 validation |
-| POST | `/packages/{id}/verification` | `stories:verify` | 200 `verified` | 422 `refused`, 403 `same_token`, 409 `wrong_status`, 409 `hash_mismatch`, 404 `not_found` |
-| POST | `/packages/{id}/publish` | `stories:publish` | 200 `published`, 202 `review` | 422 refused, 423 `desk_disabled` or `desk_paused`, 429 `daily_limit` or `min_gap` (package `held`), 403 `same_token`, 409 `wrong_status`, 404, 503 `no_account` |
+| POST | `/packages/{id}/withdraw` | `stories:submit` (the submitting token only) | 200 `{"id", "status": "withdrawn"}` | 403 `not_submitter`, 409 `not_withdrawable`, 404 `not_found`, 422 validation, 503 `busy` |
+| POST | `/packages/{id}/verification` | `stories:verify` | 200 `verified` | 422 `verification_failed` (package `refused`, stored), 403 `same_token`, 409 `wrong_status`, 409 `hash_mismatch`, 404 `not_found` |
+| POST | `/packages/{id}/publish` | `stories:publish` | 200 `published`, 202 `review` | 422 refused, 423 `desk_disabled` or `desk_paused`, 429 `daily_limit` or `min_gap` (package `held`), 403 `same_token`, 409 `wrong_status`, 404, 503 `no_account` or `busy` (another publication holds the lock) |
 | POST | `/stories/{id}/corrections` | `stories:correct` | 201 | 403 `forbidden`, 404, 422 validation |
 | POST | `/stories/{id}/unpublish` | `stories:unpublish` | 200 | 403 `forbidden` or `staff_edited`, 404, 422 validation |
 | POST | `/stories/{id}/restore` | `stories:correct` | 200 | 403 `forbidden` or `staff_edited`, 404 (story or revision), 422 (validation or a revision conflict) |
@@ -133,15 +137,23 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 
 **POST /media**
 * Request: `{"file_url": "https://commons.wikimedia.org/wiki/File:…", "alt": "5–300 characters", "caption": "optional, up to 500"}`.
+* The alt text and caption are shown to readers with the photo, so they are checked first, before any network call (422 `text_refused`; the story then goes without this photo, never without its text):
+  * both are plain text: no HTML markup, no web address, no Markdown link or image;
+  * neither quotes anyone (no quotation marks around words, as G5 reads them);
+  * the caption describes the photo (who or what it shows, where, the year it was taken), so it states no figure or quantity except that year. A number from 1900 to 2100 is read as the year only where its form says so: after "in", "during", "since" or a month name, with the end of a clause or a preposition after it ("taken in 2021 at the gate", "Abuja, May 2023"); alone in parentheses ("(2018)"); or after a comma at the very end ("File photo, 2019"). Any other such number is a count and is refused ("2000 protesters", "Police killed 1999 in Lagos", "the crowd reached 2000."). The alt text may count what the photo shows ("two men").
 * The server reads the licence and author from the Commons API itself.
   * It accepts CC0, public domain, CC BY and CC BY-SA.
   * NC, ND and unknown licences: 422 `licence`, audited as `newsroom.media_refused`.
 * It downloads only from `upload.wikimedia.org`, and the image then goes through MediaIngestor (scan and re-encoding). The image is approved only when the scan allows.
 * The credit reads "Photo: <author>, <licence>, via Wikimedia Commons". Credit, licence, alt, caption and address are cut, multibyte-safe, to their column lengths (200, 200, 300, 500, 2048).
 * A file an editor rejected is refused with 409 `previously_rejected`, matched by:
-  * its Commons title, before any network call (`commons.m.`, `%20` and `_` spellings count as the same file);
+  * its Commons title, before any network call. Titles are compared as MediaWiki reads them: percent-decoded, Unicode NFC, every run of spaces, underscores, no-break and other Unicode spaces as one space, no space at either end or after `File:`, first letter upper-case (so `commons.m.`, `%20`, `__`, `File:_X` and `%C2%A0` spellings count as the same file);
+  * again with the canonical title the Commons API answers, before the download;
   * or its sha256, after the download.
 * The same bytes uploaded by a person answer 409 `duplicate`.
+* The same bytes imported earlier by the desk return that image (200, `created: false`).
+  * With other alt text or another caption, the image takes the new text while no story shows it (as cover or in its body) no open package (submitted, verified or held) has it as cover, and its text was set (imported or last changed) more than 24 hours ago, audited as `newsroom.media_retexted`. Otherwise 409 `image_in_use`. The 24-hour hold covers the stories of a run that are still being prepared: the runner imports every story's photo before it submits any, so another story of the same run must not change the text under them. the image's text is what readers see with every story that shows it, so a second story never silently gets the first story's caption, and the first story's caption is never changed under it.
+  * If it is still in staging because its malware scan did not come back clean (the scanner was down or failed), the downloaded bytes (same sha256) are scanned again, the result is recorded (`media.rescanned`), and the image is approved when the scan now allows; an `infected` result answers 422.
 * Response:
 ```json
 {"media": {"id": 7, "status": "approved", "approved": true, "licence": "CC BY-SA 4.0",
@@ -150,7 +162,7 @@ Each story passes through three tokens with separate duties. On the PC no agent 
  "created": true}
 ```
 
-**The package** (body of `POST /packages` and `POST /packages/check`). Unknown keys are refused.
+**The package** (body of `POST /packages` and `POST /packages/check`). Unknown keys inside `sources`, `claims`, `quotes` and `neutrality` are refused; unknown top-level keys are dropped (they are not stored, hashed or checked).
 ```json
 {"headline": "…", "summary": "…", "body": "markdown", "section": "business", "kind": "news",
  "event_date": "2026-12-11T09:00:00+01:00", "slug": "optional-slug",
@@ -164,7 +176,8 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 * `kind` is one of `news`, `analysis`, `explainer` or `opinion`. Fact-check, live, sponsored and podcast are refused.
 * `sources` may list at most 8 entries. A package with more is refused with 422 `too_many_sources` before validation and before any fetch; it is not stored and does not count as a refusal.
 * `neutrality` may hold only the four keys above, and every value must be a JSON boolean. Anything else gets a 422 validation error whose message lists the four keys.
-* `content_hash` is the sha256 of the canonical JSON of the validated package. The verification must quote it.
+* When `image_media_id` names an existing image, the server records that image's alt text and caption in the package as `"cover": {"alt": "…", "caption": "…" | null}` (a `cover` sent by the caller is dropped). The gates read it (G4, G5, G7), it is part of the content hash, and G5 refuses the package at publication if the image's text was changed after submission.
+* `content_hash` is the sha256 of the canonical JSON of the validated package, `cover` included. The verification must quote it.
 
 **POST /packages/check** is a dry run. It runs exactly the submission gates and answers 200:
 ```json
@@ -175,7 +188,7 @@ Each story passes through three tokens with separate duties. On the PC no agent 
  "reasons": ["G7: the headline has 9 characters; 30 to 110 are required"],
  "content_hash": "…64 hex…"}
 ```
-Nothing is stored and nothing is audited. A failing check does not count toward the refusals that pause the desk.
+Nothing is stored (not even for Idempotency-Key replay: every call runs the gates again) and nothing is audited. A failing check does not count toward the refusals that pause the desk.
 
 **POST /packages** stores the package and runs G1–G5, G7 and the duplicate check. A passing package answers 201 with status `submitted`. A failing one answers 422 with status `refused`; it is stored with its report, audited, and counted toward the refusal pause.
 ```json
@@ -186,8 +199,17 @@ Nothing is stored and nothing is audited. A failing check does not count toward 
 
 **POST /packages/{id}/verification** must come from a token other than the submitter's.
 * Request: `{"verdict": "pass|fail", "unsupported_statements": [], "neutrality_notes": "optional", "content_hash": "…"}`.
-* It answers 200 `{package}` with status `verified`, or 422 `{package}` with status `refused` when the verdict is fail or unsupported statements are listed.
+* It answers 200 `{package}` with status `verified`, or 422 `{"error": {"code": "verification_failed", "message": "…"}, "package": {…}}` with status `refused` when the verdict is fail or unsupported statements are listed. A refused package is final and no longer counts as an open duplicate, so the story can be researched again. The 422 is stored for replay and counted toward the refusal pause.
+* The package leaves `submitted` through one conditional update (`… WHERE status = 'submitted'`): of two verifications racing for the same package only one is recorded; the other answers 409 `wrong_status`. A recorded fail can never become `verified`.
 * The refusals `same_token`, `wrong_status` and `hash_mismatch` are audited as `newsroom.verification_refused`.
+
+**POST /packages/{id}/withdraw** takes back a package that is not published.
+* Request: `{"reason": "3–500 characters"}`; the Idempotency-Key is required.
+* Only the token that submitted the package may withdraw it; any other research token answers 403 `not_submitter` (tokens without `stories:submit` get 403 `forbidden`).
+* A `submitted`, `verified` or `held` package becomes `withdrawn`: 200 `{"id": 12, "status": "withdrawn"}`, audited as `newsroom.withdrawn` with the reason. It is final: it can no longer be verified or published, and it never counts as a duplicate.
+* A `published`, `review` (the story already exists and waits for editors), `refused` or already `withdrawn` package answers 409 `not_withdrawable`.
+* It takes the publish lock and changes the status conditionally, so a withdrawal and a publication of the same package cannot both succeed.
+* The runner withdraws every package it submitted in the run that is not published by the end of the run (held by the pause, the switch or the limits, refused at publication, or never reached), so the next day's research can pick the story again instead of finding "a duplicate of package #N, which is still open".
 
 **POST /packages/{id}/publish** has an empty body and must come from a token that neither submitted nor verified the package.
 * It runs every gate again, plus G6 and the G8 checks (switch, pause, daily limit, gap). G1 does not fetch again at this stage: it requires the grounding recorded at submission and repeats it in the report.
@@ -197,7 +219,7 @@ Nothing is stored and nothing is audited. A failing check does not count toward 
  "article": {"id": 42, "slug": "…", "status": "published", "revision": 3, "url": "…", "ai_generated": true, "lead_media_id": 7}}
 ```
 * Outcome `review` answers 202 (only when independent approval is switched on).
-* Outcome `held` answers 423 or 429, with the package and `{"error": {"code": "desk_paused|desk_disabled|daily_limit|min_gap", "message": "…"}}`, plus `Retry-After` for 429. A held package can be published later.
+* Outcome `held` answers 423 or 429, with the package and `{"error": {"code": "desk_paused|desk_disabled|daily_limit|min_gap", "message": "…"}}`, plus `Retry-After` for 429. A held package can be published later in the same run (for example after the minimum gap); the runner withdraws what is still unpublished at the end of its run.
 * A gate failure answers 422 `{"outcome": "refused", "package": {…}}`.
 * The 403 `same_token` and the other refusals under 500 are audited as `newsroom.publish_refused`.
 
@@ -230,33 +252,47 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 
 * **G1 sources.**
   * Every source is https, on a public host name and not blocklisted; the sources span at least 2 registrable domains.
+  * Archive, cache, translation and AMP copies of other sites' pages (config `gates.copy_hosts`: archive.org, archive.today and its mirrors, translate.goog, ampproject.org, googleusercontent.com …) are refused as sources: cite the original address.
   * At submission each page is fetched one after another through SafeFetcher (SSRF-safe), with these limits:
     * at most 2 MB per page;
-    * 15 s per request;
+    * 15 s per source, every redirect hop and DNS lookup included;
     * 45 s for all the fetches of one package (`deadline_exceeded`);
     * HTML, feeds and plain text only.
+  * A source whose address redirects to another registrable domain (a shortener, an open redirect, an archive copy), or to an address that fails the address rules above, fails with `redirected_elsewhere`: cite the final page address.
   * Each `excerpt` must appear in the page's visible text as a contiguous run of words. Before comparing, the server:
-    * removes scripts, styles, comments and the head;
-    * decodes entities and applies NFKC;
+    * removes comments and inline tags without adding a space (`<span>T</span>he` reads "The"), and other tags with a space;
+    * removes scripts, styles, templates, SVG and the `<title>`;
+    * decodes entities as HTML5 does (`&#128;`–`&#159;` as Windows-1252, so `&#146;` is ’) and applies NFKC;
+    * reads a feed's CDATA and entity-escaped HTML as the text they carry;
     * removes invisible characters;
-    * lower-cases the text and ignores punctuation.
-  * A miss is reported per source as `source S2: excerpt_not_found: …`.
-  * The result per source (`found`, `excerpt_not_found`, `unreachable`, `deadline_exceeded`) is stored as `gates.G1.grounding`.
+    * lower-cases the text and ignores punctuation, but keeps a `.` or `,` between two digits inside the number ("3.5", "3,5" and "3 5" are different).
+  * Each source's `title` must appear the same way on the page: in its visible text (the headline), its `<title>` or its `og:title` / `twitter:title`. Copy the page's own headline; the title is shown to readers in the source list as the outlet's words.
+  * Each source's `outlet` must be named by the page (its text, `<title>`, `og:site_name` or `application-name`) or by its address: the letters of the name inside the first label of the registrable domain ("Premium Times" for premiumtimesng.com, "The Punch" for punchng.com), or that label (or the label without such words at its end, "punch" for punchng.com) followed only by words outlets add to their name: news, newspaper(s), tv, television, radio, online, live, media, ng, ngr, nigeria, africa, daily, com ("Arise News" for arise.tv, "Punch Newspapers" for punchng.com). A free word after the name ("Arise Liar") is refused.
+  * A miss is reported per source as `source S2: excerpt_not_found: …` (or `title_not_found`, `outlet_not_found`).
+  * The result per source (`found`, `excerpt_not_found`, `title_not_found`, `outlet_not_found`, `redirected_elsewhere`, `unreachable`, `deadline_exceeded`) is stored as `gates.G1.grounding`. `found` means the excerpt, the title and the outlet were all found; at publication every source must have `found` recorded.
+  * With `NEWSROOM_CHECK_SOURCES=false` nothing is fetched, so excerpts, titles and outlets are not compared with the pages (G7 still checks titles and outlets as plain text).
 * **G2 dates.**
+  * `event_date` and every `published_at` are ISO 8601: `YYYY-MM-DD` is midnight UTC; a date and time needs `Z` or an offset (`2026-12-11T09:00:00+01:00`, `2026-12-11 08:00Z`; seconds and fractions optional). Anything else (relative words, `12/11/2026`, a date-time without an offset) is "not a date".
   * The event and the sources are not dated in the future.
   * News is no older than 72 h; other kinds no older than 365 days.
   * A news package needs at least one source with `published_at` within the last 72 h.
 * **G3 corroboration.** Every consequential claim cites sources on two different domains.
-* **G4 figures.** Every figure, date and vague quantity in the headline, summary and body must appear in some excerpt, with the same value and unit.
-  * Before the check, the server removes link addresses, bare URLs, the "Sources:" line and the AI disclosure line.
-  * "5-billion" reads like "5 billion".
+* **G4 figures.** Every figure, date and vague quantity in the headline, summary and body must appear in one excerpt, with the same value and unit.
+  * The body is read as rendered (the site's own Markdown renderer), as readers see it: link addresses and reference definitions are not shown, so they are not read; bare URLs are left out; only a closing `Sources:` line made of links and the exact AI disclosure sentence are left out. Any other line, a `Source:` sentence with facts in it included, is checked.
+  * Each excerpt is read on its own: a number at the end of one excerpt and a unit at the start of the next never make a figure.
+  * Scales of the Nigerian and wire press keep their value: `trn`/`tn`, `bln`/`bn`/`b`, `mln`/`mn`/`m`, `k` ("N5trn", "$3 bln").
+  * "5-billion" reads like "5 billion"; unicode hyphens and the minus sign fold to `-`.
+  * "May" and "March" count as months only when capitalised ("20 May") or after an ordinal or "of" ("20th of may"); "20 may have died" is a figure. The pronoun "one" ("no one", "one of the") and ordinals ("twenty-first") are not figures.
+  * The cover caption is held to the same rule, except a year that dates the photo ("File photo, 2019"). The alt text, which describes what the photo shows, is not read for figures.
   * Texts are compared after NFKC, removal of invisible characters (zero-width, direction marks, soft hyphen) and conversion of non-ASCII digits.
 * **G5 rights.**
   * No 12-word run is copied from any excerpt outside attributed quotations.
   * Every declared quote is under 15 words, is in its source's excerpt and names a speaker.
-  * Every quoted span in the headline, summary or body is under 15 words and is part of a declared quote or found in a source's excerpt. Quoted spans are those in `"…"`, `“…”`, `„…“`, `«…»`, or in single quotes around 3 or more words; apostrophes are not quotes.
+  * Declared quotes must match whole words of the excerpt ("willing to resign" is not in "unwilling to resign"). A contraction or possessive counts as one word ("don't", "Nigeria's").
+  * Every quoted span in the headline, summary, body, cover caption and alt text is under 15 words and is part of a declared quote or found in a source's excerpt. Quoted spans are those in every double-quote style (`"…"`, `“…”`, `”…”`, mixed pairs, `„…“`, `‟…”`, `«…»`, `»…«`, `‹…›`, `「…」`, `『…』`, `〝…〞`), entity-encoded quotes as rendered, or single quotes around 3 or more words; apostrophes are not quotes. Every Markdown block quote counts as a quotation too.
+  * The copy check exempts exactly those quoted spans when attributed (a wider list of attribution verbs: said, told, added, warned, insisted, according to, in a statement …).
   * At most one quote per source.
-  * The image (if any) is the desk's own, not rejected, freely licensed, credited and has alt text.
+  * The image (if any) is the desk's own, not rejected, freely licensed, credited and has alt text, and it still shows the alt text and caption recorded in the package at submission (`cover`), so readers get the text the verification was bound to.
 * **G7 metadata and links.**
   * Lengths, section, kind and slug are valid.
   * An `opinion` headline starts with "Editorial:".
@@ -267,10 +303,11 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
     * `https://` on this site's host, with or without `www.`;
     * a path on this site.
   * `javascript:`, `data:` and `vbscript:` addresses, empty, protocol-relative, `http:` and `mailto:` links are refused.
+  * Each source's `title` and `outlet` and the cover's caption and alt text are shown as plain text: no HTML markup, web address or Markdown link or image. An outlet has at most 10 words (config `gates.outlet_max_words`).
 * **Duplicates.**
   * A story counts when it is published or scheduled with a publication time in the last 14 days.
   * A package counts when it is submitted, verified, held or in review and was created in the last 48 h.
-  * Refused packages are ignored.
+  * Refused packages (including a fail verdict at verification) and withdrawn packages are ignored.
   * Addresses are compared with lower-case host, no `www.`, no fragment and no trailing slash. These parameters are dropped: `utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `ref_src`, `amp` and `outputType=amp`.
 * **G6 (publication only).** A passing verification from a second token, bound to the current content hash; a third token publishes; neutrality is checked as in G7.
 
@@ -280,6 +317,15 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 3. The article moves to Published. In single-editor mode this step also records the system account's approval of that exact version.
 
 **Audit chain.** Every audit record takes a row lock (`audit_chain_locks`, SELECT … FOR UPDATE) that lasts until its transaction commits. Writers therefore append one after another, and the hash chain cannot fork. This was tested with two sessions on MariaDB.
+* The head of the chain is read with a locking read (SELECT … FOR UPDATE) too. Under InnoDB's default REPEATABLE READ a plain read returns the snapshot the transaction took at its first read, which is older than the lock when the caller's transaction read anything first (ArticleWorkflow's snapshot, the slug checks); a locking read sees the latest committed row. A MariaDB test with a writer whose snapshot is older than the other writer's commit was added; it runs only with `phpunit.mariadb.xml`.
+* Release order: run `php artisan migrate --force` before the new image takes traffic when a release adds a table that running code needs. For this release only, if the new code runs before `migrate` has created `audit_chain_locks`, the row lock is skipped and the locking read of the head alone orders the writers, so audited actions (sign-in failures, story saves) keep working in that window instead of failing with 500.
+
+**Auto-pause and settings.** The pause counts server refusals in a row, separately for each stage: submission (gate refusals), verification (fail verdicts) and publication (G8 refusals). Only a success at the same stage sets that stage's count back to 0 (an accepted submission, a passing verification, a publication), so the passing verification that comes just before each publish can never clear the count of publication refusals, and the next run's accepted submissions can never clear the count of failed verifications. `refusals_in_a_row` shows the highest of the three counts; resuming the desk clears all three. The switch, pause, refusal count, daily limit and gap are read from the database on every call (`Setting::uncached`), never from the shared settings cache, so a stale cached copy written by a page request can never hide a pause.
+
+**Reader notices.**
+* A story the API published (it has a `published` or `review` package, so it passed G1–G8) shows "This story was written by AI from the sources listed below and checked automatically."
+* A story marked `ai_generated` by `newsroom:account --convert` (written by the old unattended runs, never gate-checked) shows "This story was written with the help of AI", with ", from the sources listed below" only when it has sources.
+* An AI opinion piece is a house editorial (headline starting "Editorial:"): its note reads "Editorial: the view of The Naija Mirror." instead of "Opinion: the views of the author, not those of The Naija Mirror." A person's opinion piece keeps the author note.
 
 **Owner screen.** It lives at `/admin/newsroom-desk` and needs the permission `newsroom.ai_manage`. It shows:
 * the switch, the limits and resume;
@@ -291,12 +337,28 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 1. The system role holds no `articles.publish`. A separate permission, `newsroom.ai_publish`, lets it publish only its own `ai_generated` stories.
 2. A package can end in `review` instead of `published` when `NEWSROOM_INDEPENDENT_APPROVAL` is true. Production runs false.
 3. Three tokens per story (submit, verify, publish), enforced at authentication, at each endpoint and in G6.
-4. Refused packages are stored, so the owner can read why. Checks (`/packages/check`) are not stored.
+4. Refused packages are stored, so the owner can read why. Checks (`/packages/check`) are not stored, not even for Idempotency-Key replay.
 5. `unpublish` takes `retraction`.
 6. `GET /stories` hides people's drafts.
 7. Fact-check, live, sponsored and podcast are not allowed kinds. Opinion is allowed only as a labelled house editorial.
 8. G4 also refuses vague quantities ("thousands", "most") and numbers written as words that no excerpt contains, ported from StoryChecks. This may be strict.
 9. Images in `staging` are not used as the cover, and the workflow now refuses an unapproved cover on any story going public.
+
+### 5.5 The PC side as built (plugin `newsroom-plugin/`, runner `runner/newsroom.ps1` and `bin/nm-run.mjs`)
+
+* **Who holds what.** The three tokens are DPAPI-encrypted files readable only by the Owner's Windows user. `newsroom.ps1` decrypts them and hands them only to the fixed runner program `nm-run.mjs`, through environment variables that exist while it runs. The AI stages (`claude -p`) run with no token and no shell, behind an allowlist guard (`hooks/guard.mjs`), and each writes only inside its own stage folder.
+* **Stages of one run** (`run/<date>/`):
+  1. `preflight` (runner): reads `/status`; stops the run when the desk is switched off or paused.
+  2. `research` (Claude): writes `work/pkg-<id>.json` and, when there is a free photo, `work/img-<id>.json` (file page, alt text, caption).
+  3. `prepare` (runner): imports the photo (`POST /media`; a refused photo is dropped and the story goes on without it) and runs `POST /packages/check`; at most today's remaining room + 5 packages are checked.
+  4. `revise` (Claude): one revision round for packages the check refused, then `prepare` again.
+  5. `submit` (runner): `POST /packages` for packages whose check passed, at most the day's remaining room. It freezes the submitted copy as `submitted/pkg-<id>.json` and the photo facts as `submitted/img-<id>.json`.
+  6. `verify` (Claude): **one Claude process per package**. It can read only `submitted/pkg-<id>.json`, `submitted/img-<id>.json` and the plugin, and writes only `verify/<id>/ver-<id>.json`. The verdict must carry `verdict`, `unsupported_statements`, the lists `fabricated_or_unreachable`, `date_problems` and `copy_problems`, a `neutrality` object (for politics, accountability and opinion) and `image_ok` (when there is a photo). The runner turns anything short of a clean pass into `verdict: fail` with every problem listed.
+  7. `publish` (runner): records the verification with the verify token (quoting the `content_hash` the server gave at submission) and publishes with the publish token, waiting out the minimum gap within limits.
+  8. `corrections` (Claude) proposes corrections; each proposal is frozen and checked by its own `check-correction` process (agent `correction-verifier`), which opens the story and every cited source; only a passing check is filed, at most 5 corrections and 1 retraction a day (counted on the PC; the server does not limit them).
+  9. `withdraw` (runner): every package submitted in the run that is not published or in review is withdrawn (`POST /packages/{id}/withdraw`), so held packages do not wait for another day.
+  10. `report` (runner): writes the run's report.
+* **Errors.** `idempotency_outcome_unknown` is never retried in the run (logged); `idempotency_in_progress` is retried with the same key; a 503 `busy` releases the key and is retried.
 
 ## 6. Prompt-injection defence
 
@@ -310,7 +372,11 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 * API calls retry with the same Idempotency-Key (exponential backoff, 3 tries); a 4xx gate refusal is not retried.
 * Publishing is one DB transaction (article + sources + claim map + approval record + audit); media ingest happens before, idempotently by sha256.
 * The run log (`newsroom-runs.log`) and `NEWSROOM-LOG.md` record every story, refusal and reason.
-* Rollback: unpublish (archive, 410), restore earlier revision, or the owner's kill switch. Code rollback = previous image.
+* Rollback: unpublish (archive, 410), restore earlier revision, or the owner's kill switch.
+* Code rollback = previous image, with one step first. Images before this release (for example `sha-dd125820138a`) do not know the role value `ai_desk`: their User model cannot read such a row, which breaks the staff screen, review requests and complaint and community-report notifications. So, on the server, before starting the older image:
+  1. `php artisan newsroom:before-rollback` (report only), then `php artisan newsroom:before-rollback --confirm`. An account converted with `--convert` gets its former role back (from the `newsroom.account_converted` audit record) and stops being a system account; a created system account becomes an inactive `reader` (still `is_system`, so it can never sign in). Audited as `newsroom.account_released`. From then on the API answers 503 `no_account`.
+  2. Then roll the image back as usual. `migrate:rollback` of the newsroom migration does the same release in its `down()`.
+  3. Undo, if the rollback is not done after all: `php artisan newsroom:account` (a created account is taken back into use) or `php artisan newsroom:account --convert=<id> --confirm` (a converted one).
 
 ## 8. What stays the same
 

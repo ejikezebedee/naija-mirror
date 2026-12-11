@@ -36,7 +36,8 @@ class NewsroomAccountCommand extends Command
             $existed = $account->find() !== null;
             $user = $account->ensure();
             if (! $existed) {
-                $audit->record('newsroom.account_created', $user, [], $user);
+                // The owner's console action: no actor (never the account itself), the context says where it came from.
+                $audit->record('newsroom.account_created', $user, ['by' => 'console']);
             }
             $this->info(($existed ? 'The system account exists' : 'System account created').': user #'.$user->id.' "'.$user->name.'" (role ai_desk, cannot sign in).');
 
@@ -86,7 +87,7 @@ class NewsroomAccountCommand extends Command
                     'remember_token' => null,
                     'session_epoch' => $user->session_epoch + 1,
                 ])->save();
-                $audit->record('newsroom.account_converted', $user, ['from' => $from], $user);
+                $audit->record('newsroom.account_converted', $user, ['from' => $from, 'by' => 'console']);
             });
         }
         $user->refresh();

@@ -8,6 +8,8 @@ use App\Services\Newsroom\NewsroomAccount;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,11 +23,17 @@ use Symfony\Component\HttpFoundation\Response;
  * - 60 requests a minute per token (config newsroom_api.rate_limit_per_minute); failed authentications are counted per
  *   address (20 a minute). The token is checked first: a valid token is never refused by the failure limit, and only an
  *   invalid token from an address over the limit gets 429 (so failures from a shared address cannot lock out the newsroom);
+ * - a refused known token (revoked, expired, mixed duties) is audited as `newsroom.auth_refused` (token id, reason,
+ *   address; never the secret), at most once per token every AUTH_REFUSED_AUDIT_SECONDS so the chain cannot be flooded;
+ *   an unknown secret writes a security-log line (address only), at most once per address per minute. Both reach the
+ *   security log channel (AuditLogger::SECURITY_EVENTS) for alerting;
  * - the request then acts as the newsroom system account (role ai_desk), so the editorial workflow, policies and audit
  *   log see that account,  never a person (the session guard is not touched: the API has no session). The token is available as the request attribute "newsroom_token".
  */
 class AuthenticateNewsroomToken
 {
+    public const AUTH_REFUSED_AUDIT_SECONDS = 600;
+
     public function __construct(private readonly NewsroomAccount $account, private readonly AuditLogger $audit) {}
 
     public function handle(Request $request, Closure $next, ?string $scope = null): Response
@@ -35,9 +43,15 @@ class AuthenticateNewsroomToken
         $secret = (string) $request->bearerToken();
         $token = $secret === '' ? null : NewsroomToken::findBySecret($secret);
         if ($token === null) {
+            if ($secret !== '') {
+                $this->noteUnknownSecret($request);
+            }
+
             return $this->failed($request, 'A valid newsroom token is required.');
         }
         if (($refusal = $token->refusal()) !== null) {
+            $this->auditRefusedToken($request, $token, $refusal);
+
             return $this->failed($request, 'This token cannot be used: '.$refusal.'.');
         }
 
@@ -64,6 +78,31 @@ class AuthenticateNewsroomToken
         $request->setUserResolver(fn () => $desk);
 
         return $next($request);
+    }
+
+    /**
+     * A known token presented after it was revoked or expired (or one that mixes duties): audited, so the owner learns a
+     * withdrawn credential is still in use and from which address. Throttled per token.
+     */
+    private function auditRefusedToken(Request $request, NewsroomToken $token, string $refusal): void
+    {
+        if (! Cache::add('newsroom-auth-refused:'.$token->id, 1, self::AUTH_REFUSED_AUDIT_SECONDS)) {
+            return;
+        }
+        try {
+            $this->audit->record('newsroom.auth_refused', 'Newsroom token #'.$token->id, ['token' => $token->id, 'name' => $token->name, 'reason' => $refusal]);
+        } catch (\Throwable $e) {
+            // Auditing must not turn a 401 into a 500.
+            report($e);
+        }
+    }
+
+    /** An unknown secret: a security-log line with the address only (never the secret), once per address per minute. */
+    private function noteUnknownSecret(Request $request): void
+    {
+        if (Cache::add('newsroom-auth-unknown:'.$request->ip(), 1, 60)) {
+            Log::channel(config('logging.security_channel', 'stack'))->warning('security.newsroom.auth_unknown_token', ['ip' => $request->ip()]);
+        }
     }
 
     /** A failed authentication: counted per address; 429 once the address is over the limit, otherwise 401. */

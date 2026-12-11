@@ -9,7 +9,7 @@
         <dt>Switch</dt><dd>{{ $enabled ? 'On' : 'Off' }}</dd>
         <dt>Publishing now?</dt><dd>{{ $block['message'] ?? 'Ready' }}</dd>
         <dt>Paused</dt><dd>{{ $pausedReason ?? 'No' }}</dd>
-        <dt>Refusals in a row</dt><dd>{{ $refusals }} (the newsroom pauses itself at {{ config('newsroom_api.refusals_to_pause') }})</dd>
+        <dt>Refusals in a row</dt><dd>{{ $refusals }} (highest of submission, verification and publication; the newsroom pauses itself at {{ config('newsroom_api.refusals_to_pause') }} at any one of them)</dd>
         <dt>Stories today</dt><dd>{{ $publishedToday }} of {{ $dailyLimit }}</dd>
         <dt>Byline account</dt><dd>@if($system){{ $system->name }} (user #{{ $system->id }}, cannot sign in)@else Not created yet: run <code>php artisan newsroom:account</code>@endif</dd>
         <dt>Approval mode</dt><dd>{{ $independentApproval ? 'Independent approval is on: stories go to editors for review instead of being published.' : 'Single-editor mode: stories that pass every check are published automatically.' }}</dd>

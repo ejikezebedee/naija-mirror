@@ -11,9 +11,10 @@ use Illuminate\Support\Carbon;
  * A candidate story sent by the automated newsroom (docs/newsroom/ARCHITECTURE.md §5): the text, sources, claim map,
  * quotes, image and neutrality checklist, with the server's gate report.
  *
- * Status: submitted (gates G1-G5, G7 passed; waiting for verification), refused (a gate failed; final), verified
- * (independent verification G6 passed), held (a publish attempt was held by the switch, pause or limits; may be
- * retried), review (sent to human editors because independent approval is on), published.
+ * Status: submitted (gates G1-G5, G7 passed; waiting for verification), refused (a gate failed, or the verifier's
+ * verdict was fail; final), verified (independent verification G6 passed), held (a publish attempt was held by the
+ * switch, pause or limits; may be retried), review (sent to human editors because independent approval is on),
+ * published, withdrawn (the submitting token took it back before publication; final, never a duplicate).
  *
  * @property int $id
  * @property int $newsroom_token_id
@@ -42,6 +43,11 @@ class NewsroomPackage extends Model
     public const REVIEW = 'review';
 
     public const PUBLISHED = 'published';
+
+    public const WITHDRAWN = 'withdrawn';
+
+    /** The statuses a package may be withdrawn from: not yet published, sent to review, refused or withdrawn. */
+    public const WITHDRAWABLE = [self::SUBMITTED, self::VERIFIED, self::HELD];
 
     protected $fillable = ['newsroom_token_id', 'verified_by_token_id', 'status', 'content_hash', 'payload', 'gate_report', 'reason', 'article_id', 'published_at'];
 

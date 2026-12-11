@@ -62,11 +62,17 @@ trait NewsroomApiHelpers
         Http::fake($specific + ['*' => fn () => Http::response($page, 200, ['Content-Type' => 'text/html; charset=UTF-8'])]);
     }
 
-    /** SIMULATION: a news page with these paragraphs (escaped), some page furniture, a script and a style. */
+    /**
+     * SIMULATION: a news page with these paragraphs (escaped), some page furniture, a script and a style. Like the excerpts
+     * in fakeWeb(), the valid package's source titles are on it (G1 finds each source's title on its page): the first
+     * in <title> and the second as the headline, and the outlets are named by the page or by its address.
+     */
     protected function sourcePage(string ...$paragraphs): string
     {
-        return '<!doctype html><html><head><title>Source page</title><style>p{color:red}</style><script>var a = 1;</script></head><body>'
-            .'<nav>Home | Business | Politics</nav><article><h1>Report</h1>'
+        [$first, $second] = array_column($this->validPackage()['sources'], 'title');
+
+        return '<!doctype html><html><head><title>'.e($first).' - Source page</title><style>p{color:red}</style><script>var a = 1;</script></head><body>'
+            .'<nav>Home | Business | Politics</nav><article><h1>'.e($second).'</h1>'
             .implode('', array_map(fn (string $p) => '<p>'.e($p).'</p>', $paragraphs)).'</article><footer>All rights reserved.</footer></body></html>';
     }
 
@@ -130,6 +136,7 @@ trait NewsroomApiHelpers
     {
         $sources = $this->validPackage()['sources'];
         $sources[0]['url'] = 'https://punchng.com/business/rates-story-'.$tag;
+        $sources[0]['outlet'] = 'Punch';
         $sources[1]['url'] = 'https://nbs.gov.ng/news/cpi-another-'.$tag;
 
         return $sources;

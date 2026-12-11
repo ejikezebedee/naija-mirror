@@ -9,6 +9,8 @@ use App\Models\NewsroomToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
 use Tests\TestCase;
 
 /**
@@ -161,6 +163,66 @@ class TokenAuthIdempotencyTest extends TestCase
         // A refusal prints no secret.
         Artisan::call('newsroom:token', ['action' => 'create', 'name' => 'piped-2', '--scopes' => 'stories:submit,stories:publish', '--plain' => true]);
         $this->assertDoesNotMatchRegularExpression('/nmr_/', Artisan::output());
+    }
+
+    public function test_days_must_be_a_whole_number_so_a_typo_never_makes_a_token_that_never_expires(): void
+    {
+        foreach (['ninety', '9O', '90d', '-1', '3651', '', '1.5'] as $days) {
+            $exit = Artisan::call('newsroom:token', ['action' => 'create', 'name' => 'typo-pc', '--role' => 'publish', '--days' => $days, '--plain' => true]);
+            $this->assertSame(1, $exit, '--days='.$days);
+            $this->assertDoesNotMatchRegularExpression('/nmr_/', Artisan::output());
+        }
+        $this->assertFalse(NewsroomToken::query()->where('name', 'typo-pc')->exists());
+
+        $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'forever-pc', '--role' => 'verify', '--days' => '0'])->expectsOutputToContain('never expires')->assertSuccessful();
+        $this->assertNull(NewsroomToken::query()->where('name', 'forever-pc')->firstOrFail()->expires_at);
+    }
+
+    public function test_token_events_are_the_owner_s_console_actions_never_the_system_account_s(): void
+    {
+        $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'audited-pc', '--role' => 'research'])->assertSuccessful();
+        $this->artisan('newsroom:token', ['action' => 'revoke', 'name' => 'audited-pc'])->assertSuccessful();
+        foreach (['newsroom.token_created', 'newsroom.token_revoked'] as $event) {
+            $log = AuditLog::query()->where('event', $event)->latest('id')->firstOrFail();
+            $this->assertNull($log->user_id, $event.' is not attributed to the system account (user #'.$this->desk->id.')');
+            $this->assertSame('console', $log->context['by'], $event);
+        }
+    }
+
+    public function test_a_revoked_or_expired_token_in_use_is_audited_and_alerted_without_the_secret(): void
+    {
+        // The security channel is captured in memory (a Monolog test handler) for this test.
+        config(['logging.channels.nm_security_test' => ['driver' => 'monolog', 'handler' => TestHandler::class], 'logging.security_channel' => 'nm_security_test']);
+        $this->artisan('newsroom:token', ['action' => 'revoke', 'name' => 'publish-pc'])->assertSuccessful();
+        for ($i = 0; $i < 3; $i++) {
+            $this->api('GET', '/status', [], $this->publishSecret)->assertUnauthorized();
+        }
+        // Once per token per 10 minutes, so a looping client cannot flood the chain.
+        $logs = AuditLog::query()->where('event', 'newsroom.auth_refused')->get();
+        $this->assertCount(1, $logs);
+        $this->assertSame('token revoked', $logs[0]->context['reason']);
+        $this->assertSame((string) $this->publishToken->id, (string) $logs[0]->context['token']);
+        // (The address goes to the audit row's ip column, which AuditLogger fills for web requests; PHPUnit runs in the
+        // console, so it is empty here.)
+        $this->assertNull($logs[0]->user_id);
+        $this->assertStringNotContainsString($this->publishSecret, json_encode(AuditLog::query()->get()->toArray()));
+
+        $this->travel(11)->minutes();
+        $this->api('GET', '/status', [], $this->publishSecret)->assertUnauthorized();
+        $this->assertSame(2, AuditLog::query()->where('event', 'newsroom.auth_refused')->count());
+
+        // Unknown secrets: a security-log line with the address only.
+        $this->api('GET', '/status', [], 'nmr_'.str_repeat('q', 48))->assertUnauthorized();
+        $this->api('GET', '/status', [], 'nmr_'.str_repeat('r', 48))->assertUnauthorized(); // same address, same minute: no second line
+        /** @var TestHandler $handler */
+        $handler = Log::channel('nm_security_test')->getLogger()->getHandlers()[0];
+        $messages = array_map(fn ($record) => $record->message, $handler->getRecords());
+        $this->assertSame(2, count(array_keys($messages, 'security.newsroom.auth_refused')));
+        $this->assertSame(1, count(array_keys($messages, 'security.newsroom.auth_unknown_token')));
+        $this->assertSame(1, count(array_keys($messages, 'security.newsroom.token_revoked')));
+        foreach ($handler->getRecords() as $record) {
+            $this->assertStringNotContainsString('nmr_', json_encode($record->context), 'no secret is logged');
+        }
     }
 
     public function test_every_post_needs_an_idempotency_key(): void

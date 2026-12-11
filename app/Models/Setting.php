@@ -36,6 +36,18 @@ class Setting extends Model
         return array_key_exists($key, $all) && $all[$key] !== null && $all[$key] !== '' ? $all[$key] : $default;
     }
 
+    /**
+     * The stored value read from the database, never from the cache. For values a safety decision acts on (the
+     * automated newsroom's switch, pause and limits): get() refills the shared cache from a read that can race a put()
+     * (read before the commit, written after the forget), which would leave a stale value there until the next put().
+     */
+    public static function uncached(string $key, mixed $default = null): mixed
+    {
+        $value = static::query()->find($key)?->value;
+
+        return $value !== null && $value !== '' ? $value : $default;
+    }
+
     public static function put(string $key, mixed $value, ?int $userId = null): void
     {
         DB::transaction(function () use ($key, $value, $userId) {

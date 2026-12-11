@@ -85,9 +85,15 @@ class EditorialGates
      * G1 source authenticity: every source address is https, on a public host name (no IP literal, no private or
      * reserved name), not on the blocklist; at least `min_sources` distinct registrable domains; and (when switched
      * on) each page is fetched through SafeFetcher (which also refuses hosts that resolve to private addresses) and the
-     * source's excerpt must appear in the page's visible text as a contiguous run of words (grounding). Fetching is
-     * sequential and bounded: `reachability_max_bytes` per page, `fetch_timeout_seconds` per request and
-     * `fetch_deadline_seconds` for the whole package; a source not reached in time fails with deadline_exceeded.
+     * source's excerpt must appear in the page's visible text as a contiguous run of words (grounding; feeds are read
+     * by TextChecks::feedText); the source's title must appear on the page the same way (its text, <title> or og:title,
+     * TextChecks::pageLabels) and its outlet on the page or in its address (outletNamed()), because both are shown to
+     * readers as the outlet's own words (title_not_found, outlet_not_found; "found" means all three were found). A
+     * source whose address redirects to another registrable domain, or to an address that fails the rules above, fails
+     * with redirected_elsewhere. Fetching is sequential and bounded:
+     * `reachability_max_bytes` per page, `fetch_timeout_seconds` per source (every redirect hop and DNS lookup
+     * included) and `fetch_deadline_seconds` for the whole package; a source not reached in time fails with
+     * deadline_exceeded. A host with no website of its own (archive, cache, translation proxy: `copy_hosts`) is refused.
      *
      * At publication ($checkReachability false) nothing is fetched: the grounding recorded at submission is required
      * instead ($recordedGrounding, source id => found ...), and shown again in the report.
@@ -159,12 +165,38 @@ class EditorialGates
 
                 continue;
             }
-            $text = $page->contentType === 'text/plain' ? $page->body : TextChecks::visibleText($page->body);
-            if (TextChecks::containsWords($text, $source['excerpt'])) {
-                $grounding[$id] = 'found';
-            } else {
-                $grounding[$id] = 'excerpt_not_found';
-                $reasons[] = 'source '.$id.': excerpt_not_found: the excerpt does not appear, word for word, in the text of the page';
+            // The source is the website the address leads to: a redirect to another website (a shortener, an open
+            // redirect, an archive copy) would ground the excerpt on a page the domain count and G3 never saw.
+            $landed = RegistrableDomain::ofUrl($page->url);
+            $landedProblem = $this->urlProblem($page->url);
+            if ($landed !== RegistrableDomain::ofUrl($source['url']) || $landedProblem !== null) {
+                $grounding[$id] = 'redirected_elsewhere';
+                $reasons[] = 'source '.$id.': redirected_elsewhere: the address leads to '.($landed ?? 'an address that is not a website')
+                    .($landedProblem !== null ? ' ('.$landedProblem.')' : '').'; cite the page on its own website';
+
+                continue;
+            }
+            $text = match (true) {
+                $page->contentType === 'text/plain' => $page->body,
+                in_array($page->contentType, SafeFetcher::FEED_TYPES, true) => TextChecks::feedText($page->body, $page->charset),
+                default => TextChecks::visibleText($page->body, $page->charset),
+            };
+            // The title and outlet are shown to readers in the story's source list as the outlet's own words: they must
+            // be the page's (its text, <title> or og: names), not text the desk wrote (review R2-40).
+            $named = $text."\n".(in_array($page->contentType, SafeFetcher::HTML_TYPES, true) ? TextChecks::pageLabels($page->body, $page->charset) : '');
+            $failed = [];
+            if (! TextChecks::containsWords($text, $source['excerpt'])) {
+                $failed['excerpt_not_found'] = 'the excerpt does not appear, word for word, in the text of the page';
+            }
+            if (! TextChecks::containsWords($named, $source['title'])) {
+                $failed['title_not_found'] = 'the title does not appear, word for word, on the page (its headline, <title> or og:title); copy the page\'s own headline';
+            }
+            if (! $this->outletNamed($source['outlet'], $named, $source['url'])) {
+                $failed['outlet_not_found'] = 'the outlet name appears neither on the page nor in its address; name the outlet as its own page does';
+            }
+            $grounding[$id] = $failed === [] ? 'found' : (string) array_key_first($failed);
+            foreach ($failed as $state => $why) {
+                $reasons[] = 'source '.$id.': '.$state.': '.$why;
             }
         }
 
@@ -172,9 +204,45 @@ class EditorialGates
     }
 
     /**
+     * Whether a source's outlet name is the website's own: it appears, word for word, on the page (text, <title>, og:
+     * names), or it is the name in the address ("Premium Times" for premiumtimesng.com, "The Punch" for punchng.com,
+     * "Arise News" for arise.tv: the letters of the name inside the first label of the registrable domain, or that label
+     * of 4 or more letters (or "punch" for "punchng": the label without such words at its end) followed only by words
+     * outlets add to their name, OUTLET_SUFFIXES: "Arise TV Nigeria", "Punch Newspapers"). A free word after the name ("Arise Liar", "PunchNG Liars") is not the outlet's name (review R2-40).
+     */
+    private function outletNamed(string $outlet, string $named, string $url): bool
+    {
+        if (TextChecks::containsWords($named, $outlet)) {
+            return true;
+        }
+        $letters = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(TextChecks::clean($outlet)));
+        $letters = (string) preg_replace('/^the(?=[\p{L}\p{N}]{3})/u', '', $letters);
+        $label = mb_strtolower(explode('.', (string) RegistrableDomain::ofUrl($url))[0]);
+        if (mb_strlen($letters) < 3 || $label === '') {
+            return false;
+        }
+        if (str_contains($label, $letters)) {
+            return true;
+        }
+        // The name in the address, with or without the words it ends with ("punchng" is "punch" + "ng").
+        foreach (array_unique([$label, (string) preg_replace('/(?:'.self::OUTLET_SUFFIXES.')+$/u', '', $label)]) as $name) {
+            if (mb_strlen($name) >= 4 && str_starts_with($letters, $name)
+                && preg_match('/^(?:'.self::OUTLET_SUFFIXES.')+$/u', mb_substr($letters, mb_strlen($name))) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Words an outlet adds after the name in its address (outletNamed()), as letters without spaces. */
+    private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com';
+
+    /**
      * G2 dates: the event date is not in the future (5 minutes' clock tolerance) and, for kind "news", no older than
      * `news_max_age_hours` (other kinds: `analysis_max_age_days`). No source is dated in the future. A news story also
-     * needs at least one source whose published_at is within `news_max_age_hours` of now.
+     * needs at least one source whose published_at is within `news_max_age_hours` of now. Every date is ISO 8601 (see
+     * date(): YYYY-MM-DD is midnight UTC; a date and time needs Z or an offset); any other form is "not a date".
      *
      * @param  array<string, mixed>  $p
      */
@@ -183,7 +251,7 @@ class EditorialGates
         $reasons = [];
         $event = $this->date($p['event_date'] ?? null);
         if ($event === null) {
-            $reasons[] = 'event_date is missing or not a date';
+            $reasons[] = 'event_date is missing or not a date (YYYY-MM-DD, or an ISO 8601 date and time with Z or an offset)';
         } else {
             if ($event->gt(now()->addMinutes(5))) {
                 $reasons[] = 'event_date is in the future';
@@ -203,7 +271,7 @@ class EditorialGates
             if (! empty($source['published_at'])) {
                 $published = $this->date($source['published_at']);
                 if ($published === null) {
-                    $reasons[] = 'source '.$source['id'].': published_at is not a date';
+                    $reasons[] = 'source '.$source['id'].': published_at is not a date (YYYY-MM-DD, or an ISO 8601 date and time with Z or an offset)';
                 } elseif ($published->gt(now()->addMinutes(5))) {
                     $reasons[] = 'source '.$source['id'].': published_at is in the future';
                 } elseif ($published->gte(now()->subHours($hours))) {
@@ -252,9 +320,12 @@ class EditorialGates
     /**
      * G4 evidence-to-claim traceability: at least one claim; every claim cites at least one source id that exists in
      * the package; every excerpt has 1 to `excerpt_max_words` words; every figure and date in the headline, summary
-     * and body appears in some excerpt with the same value and unit (TextChecks, ported from StoryChecks). Link
-     * addresses, bare URLs, the "Sources:" line and the AI disclosure line are left out; texts are compared after
-     * NFKC, invisible-character and digit normalisation.
+     * and body appears in one excerpt with the same value and unit (TextChecks, ported from StoryChecks). The body is
+     * read as readers see it (readerTexts()): link addresses and real reference definitions are not shown, so they are
+     * not read; bare URLs, the closing "Sources:" link list and the fixed AI disclosure sentence are left out; texts
+     * are compared after NFKC, invisible-character, hyphen and digit normalisation. The cover caption (recorded by
+     * withCover()) is held to the same rule, except a year that dates the photo (TextChecks::withoutPhotoYears); the alt
+     * text, which describes what the photo shows ("two men"), is not read for figures.
      *
      * @param  array<string, mixed>  $p
      */
@@ -294,21 +365,33 @@ class EditorialGates
             $excerpts[] = $source['excerpt'];
         }
 
-        $figure = TextChecks::unsupportedFigure(TextChecks::withoutAddresses($this->storyText($p)), implode("\n", $excerpts));
+        $figure = TextChecks::unsupportedFigure(implode("\n\n", $this->readerTexts($p)), $excerpts);
         if ($figure !== null) {
             $reasons[] = 'figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80).'"';
+        }
+        // The cover caption is shown under the photo: its figures are held to the same rule, except a year that dates
+        // the photo ("File photo, 2019"). The alt text describes what the photo shows ("two men shake hands"), so it is
+        // not read for figures; G5 and G7 read it.
+        $caption = $this->coverTexts($p)['cover caption'] ?? null;
+        if ($caption !== null && ($figure = TextChecks::unsupportedFigure(TextChecks::withoutPhotoYears($caption), $excerpts)) !== null) {
+            $reasons[] = 'the cover caption states a figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80)
+                .'" (a caption says who or what the photo shows, where, and the year it was taken)';
         }
 
         return GateResult::from($reasons);
     }
 
     /**
-     * G5 copyright and image rights: no run of `copy_run_words` words shared with any excerpt (outside attributed
-     * quotations); every declared quote is under 15 words, found in its source's excerpt and has a speaker; every quoted
-     * span in the headline, summary or body (TextChecks::quotations: straight, curly, low-9 and guillemet double quotes,
-     * single quotes around 3+ words) is under 15 words and part of a declared quote or found in a source's excerpt,
-     * where it counts as a quote of that source; at most `max_quotes_per_source` quote per source; the image (if any)
-     * belongs to this desk, is not rejected, carries an allowed licence, a credit and alt text.
+     * G5 copyright and image rights, on the texts as readers see them (readerTexts(), and the cover's caption and alt
+     * text recorded by withCover(): coverTexts()): no run of `copy_run_words`
+     * words shared with any excerpt (outside attributed quotations); every declared quote is under 15 words
+     * (TextChecks::quoteWordCount: "don't" is one word), found in its source's excerpt as whole words and has a
+     * speaker; every quoted span in the headline, summary or body (TextChecks::quotations: every double quote style,
+     * single quotes around 3+ words; the copy check exempts exactly these spans) and every Markdown block quote is
+     * under 15 words and part of a declared quote or found in a source's excerpt, where it counts as a quote of that
+     * source; at most `max_quotes_per_source` quote per source; the image (if any) belongs to this desk, is not
+     * rejected, carries an allowed licence, a credit and alt text, and still shows the alt text and caption recorded in
+     * the package at submission (so the text readers get is the text the verification was bound to).
      *
      * @param  array<string, mixed>  $p
      */
@@ -317,8 +400,9 @@ class EditorialGates
         $byId = $this->sourcesById($p);
         $reasons = [];
         $excerpts = array_map(fn (array $s) => $s['excerpt'], array_values($byId));
+        $texts = $this->readerTexts($p) + $this->coverTexts($p);
 
-        $run = TextChecks::copiedRun([(string) $p['headline'], (string) $p['summary'], (string) $p['body']], $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
+        $run = TextChecks::copiedRun(array_values($texts), $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
         if ($run !== null) {
             $reasons[] = config('newsroom_api.gates.copy_run_words').' or more consecutive words copied from a source: "'.mb_substr($run, 0, 160).'"';
         }
@@ -337,27 +421,33 @@ class EditorialGates
 
                 continue;
             }
-            if (TextChecks::wordCount($text) > $maxWords) {
-                $reasons[] = $label.' has '.TextChecks::wordCount($text).' words; quotes must be under '.($maxWords + 1).' words';
+            if (TextChecks::quoteWordCount($text) > $maxWords) {
+                $reasons[] = $label.' has '.TextChecks::quoteWordCount($text).' words; quotes must be under '.($maxWords + 1).' words';
             }
             if (trim((string) ($quote['speaker'] ?? '')) === '') {
                 $reasons[] = $label.' names no speaker';
             }
-            if (! str_contains(TextChecks::normalised($byId[$sourceId]['excerpt']), TextChecks::normalised($text))) {
+            // Whole words: "willing to resign" is not in "unwilling to resign".
+            if (TextChecks::normalised($text) === '' || ! str_contains(' '.TextChecks::normalised($byId[$sourceId]['excerpt']).' ', ' '.TextChecks::normalised($text).' ')) {
                 $reasons[] = $label.' is not in the excerpt of source '.$sourceId;
             }
         }
-        // Every quoted span in the headline, summary and body: under the word limit, and either part of a declared quote
-        // or found in a source's excerpt (then it counts as one quote of that source, once however often it appears).
+        // Every quoted span in the headline, summary and body, and every block quote: under the word limit, and either
+        // part of a declared quote or found in a source's excerpt (then it counts as one quote of that source, once
+        // however often it appears).
         $inline = [];
-        foreach (['headline', 'summary', 'body'] as $field) {
-            foreach (TextChecks::quotations((string) $p[$field]) as $quotation) {
+        foreach ($texts as $field => $text) {
+            $quoted = TextChecks::quotations($text);
+            if ($field === 'body') {
+                array_push($quoted, ...TextChecks::blockQuotes($this->readerBody((string) ($p['body'] ?? ''))['html']));
+            }
+            foreach ($quoted as $quotation) {
                 $normalised = TextChecks::normalised($quotation);
                 if ($normalised === '') {
                     continue;
                 }
-                if (TextChecks::wordCount($quotation) > $maxWords) {
-                    $reasons[] = 'the '.$field.' quotes '.TextChecks::wordCount($quotation).' words; quotes must be under '.($maxWords + 1).' words';
+                if (TextChecks::quoteWordCount($quotation) > $maxWords) {
+                    $reasons[] = 'the '.$field.' quotes '.TextChecks::quoteWordCount($quotation).' words; quotes must be under '.($maxWords + 1).' words';
                 }
                 if (array_filter($declared, fn (string $d) => $d !== '' && str_contains(' '.$d.' ', ' '.$normalised.' ')) !== []) {
                     continue;
@@ -401,10 +491,58 @@ class EditorialGates
                 if (blank($media->alt)) {
                     $reasons[] = 'the image has no alt text';
                 }
+                // The caption and alt text readers get are the ones recorded in the package (and so in its content
+                // hash, which the verification is bound to) when it was submitted (review R2-37).
+                $recorded = is_array($p['cover'] ?? null) ? $p['cover'] : [];
+                $shown = self::coverOf($media);
+                if (! array_key_exists('alt', $recorded) || $recorded['alt'] !== $shown['alt'] || ($recorded['caption'] ?? null) !== $shown['caption']) {
+                    $reasons[] = 'the image\'s alt text or caption is not the one recorded when the package was submitted; submit the package again';
+                }
             }
         }
 
         return GateResult::from($reasons);
+    }
+
+    /**
+     * The package with the cover's alt text and caption recorded in it as "cover" (removed when there is no image, or
+     * no such image): run on every package when it arrives (POST /packages and /packages/check), before the gates and
+     * the content hash. The caption and alt text are written by the desk through POST /media and shown to readers with
+     * the photo, so they are part of what the gates (G4, G5, G7) read and what the verification is bound to; G5 refuses
+     * the package later if the image's text no longer matches (review R2-37). Any "cover" the caller sent is replaced.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function withCover(array $payload): array
+    {
+        unset($payload['cover']);
+        $media = ($payload['image_media_id'] ?? null) !== null ? Media::query()->find((int) $payload['image_media_id']) : null;
+        if ($media !== null) {
+            $payload['cover'] = self::coverOf($media);
+        }
+
+        return $payload;
+    }
+
+    /** @return array{alt: string, caption: string|null} the cover text an image shows readers */
+    private static function coverOf(Media $media): array
+    {
+        return ['alt' => (string) $media->alt, 'caption' => filled($media->caption) ? (string) $media->caption : null];
+    }
+
+    /**
+     * The cover's caption and alt text as recorded in the package, by label, for G4, G5 and G7.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array<string, string>
+     */
+    private function coverTexts(array $p): array
+    {
+        $cover = is_array($p['cover'] ?? null) ? $p['cover'] : [];
+
+        return array_filter(['cover caption' => (string) ($cover['caption'] ?? ''), 'cover alt text' => (string) ($cover['alt'] ?? '')],
+            fn (string $text) => trim($text) !== '');
     }
 
     /**
@@ -449,7 +587,9 @@ class EditorialGates
      * "Editorial:"), the full neutrality checklist where needed (needsNeutrality), a free slug (current or
      * earlier addresses of any story), body length, and a body that embeds nothing (no images, charts or videos) and,
      * as rendered by the site's Markdown renderer, links only to the package's own sources or to this site; script and
-     * data addresses are named and refused.
+     * data addresses are named and refused. Each source's title and outlet and the cover's caption and alt text are
+     * plain text (TextChecks::plainTextProblem: no markup, web addresses or Markdown links) and an outlet has at most
+     * `outlet_max_words` words.
      *
      * @param  array<string, mixed>  $p
      */
@@ -504,6 +644,22 @@ class EditorialGates
                 $reasons[] = $href === ''
                     ? 'the body has a link without a usable address (unsafe addresses are emptied when the story is shown)'
                     : 'the body links to an address that is not one of the sources or this site: '.mb_substr($href, 0, 120);
+            }
+        }
+        // Texts shown to readers as plain text: each source's title and outlet (the story's source list) and the cover's
+        // caption and alt text (reviews R2-37, R2-40).
+        $plain = $this->coverTexts($p);
+        $maxOutletWords = (int) $gates['outlet_max_words'];
+        foreach ($this->sources($p) as $source) {
+            $plain['source '.$source['id'].' title'] = $source['title'];
+            $plain['source '.$source['id'].' outlet'] = $source['outlet'];
+            if (TextChecks::wordCount($source['outlet']) > $maxOutletWords) {
+                $reasons[] = 'source '.$source['id'].': the outlet name has '.TextChecks::wordCount($source['outlet']).' words; at most '.$maxOutletWords.' (the name of the website or body, nothing more)';
+            }
+        }
+        foreach ($plain as $label => $text) {
+            if (($problem = TextChecks::plainTextProblem($text)) !== null) {
+                $reasons[] = 'the '.$label.' is shown as plain text, but '.$problem;
             }
         }
 
@@ -669,6 +825,22 @@ class EditorialGates
                 return 'the website '.$blocked.' is on the blocklist';
             }
         }
+        // An archive, cache or translation-proxy copy would count one outlet's page as a second, independent website.
+        foreach ((array) config('newsroom_api.gates.copy_hosts') as $copy) {
+            if (RegistrableDomain::hostMatches($host, (string) $copy)) {
+                return 'the website '.$copy.' serves copies of other websites\' pages (archive, cache or translation); cite the original address';
+            }
+        }
+        // Any other host that carries a page's address in its own (a reader proxy such as r.jina.ai/https://..., a
+        // translation or "unpaywall" service: ?u=https%3A%2F%2F...) serves that page under its own name too. Decoded
+        // up to three times, so a doubly encoded address is found as well.
+        $carried = ($parts['path'] ?? '').'?'.($parts['query'] ?? '');
+        for ($i = 0; $i < 3 && str_contains($carried, '%'); $i++) {
+            $carried = rawurldecode($carried);
+        }
+        if (preg_match('~(?<![a-z])https?:/~i', $carried) === 1) {
+            return 'the address carries another address, so it serves a copy of another page (reader, translation or archive service); cite the original address';
+        }
 
         return null;
     }
@@ -748,22 +920,67 @@ class EditorialGates
         return array_values(array_filter(array_merge($matches[1], $matches[2], $matches[3]), fn ($link) => $link !== ''));
     }
 
+    /**
+     * An ISO 8601 date or date-time, or null: a date alone ("2026-12-10") is midnight UTC; a date and time
+     * ("2026-12-10T18:30:00+01:00", "2026-12-10 18:30Z", seconds and fractions optional) needs Z or an offset.
+     * Anything else (relative words such as "yesterday" or "2 hours ago", which would be read again against the clock
+     * at every run, "12/11/2026", which PHP reads month first, a date without a year, an impossible date) is refused.
+     */
     private function date(mixed $value): ?Carbon
     {
-        if (! is_string($value) || trim($value) === '') {
+        if (! is_string($value)) {
+            return null;
+        }
+        $value = trim($value);
+        $time = '(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d{1,6})?)?(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?))';
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})'.$time.'?$/', $value, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
             return null;
         }
         try {
-            return Carbon::parse($value);
+            return isset($m[4]) ? Carbon::parse($value) : Carbon::createFromFormat('!Y-m-d', $value, 'UTC');
         } catch (\Throwable) {
             return null;
         }
     }
 
-    /** @param array<string, mixed> $p */
-    private function storyText(array $p): string
+    /**
+     * The body as last rendered by readerBody(): [body, its HTML, its text as readers see it].
+     *
+     * @var array{0: string, 1: string, 2: string}|null
+     */
+    private ?array $readerBody = null;
+
+    /**
+     * The headline, summary and body as readers see them, for G4 and G5: the headline and summary are shown as plain
+     * text; the body is shown as rendered Markdown, so it is read from the HTML of the site's own renderer
+     * (ContentRenderer, which story pages use) without its closing lines (TextChecks::withoutClosingLines). Bare web
+     * addresses are left out of all three.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array{headline: string, summary: string, body: string}
+     */
+    private function readerTexts(array $p): array
     {
-        return (string) ($p['headline'] ?? '')."\n\n".(string) ($p['summary'] ?? '')."\n\n".(string) ($p['body'] ?? '');
+        return [
+            'headline' => TextChecks::withoutAddresses((string) ($p['headline'] ?? '')),
+            'summary' => TextChecks::withoutAddresses((string) ($p['summary'] ?? '')),
+            'body' => $this->readerBody((string) ($p['body'] ?? ''))['text'],
+        ];
+    }
+
+    /**
+     * The body's rendered HTML and its text as readers see it (one render per body: G4 and G5 both read it).
+     *
+     * @return array{html: string, text: string}
+     */
+    private function readerBody(string $body): array
+    {
+        if ($this->readerBody === null || $this->readerBody[0] !== $body) {
+            $html = $this->renderer->render(TextChecks::withoutClosingLines($body));
+            $this->readerBody = [$body, $html, TextChecks::withoutAddresses(TextChecks::renderedText($html))];
+        }
+
+        return ['html' => $this->readerBody[1], 'text' => $this->readerBody[2]];
     }
 
     /**

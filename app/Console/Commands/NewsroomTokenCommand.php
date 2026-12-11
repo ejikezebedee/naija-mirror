@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\NewsroomToken;
 use App\Services\AuditLogger;
-use App\Services\Newsroom\NewsroomAccount;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -29,17 +28,17 @@ class NewsroomTokenCommand extends Command
 
     protected $description = 'Create, list or revoke automated newsroom API tokens';
 
-    public function handle(AuditLogger $audit, NewsroomAccount $account): int
+    public function handle(AuditLogger $audit): int
     {
         return match ((string) $this->argument('action')) {
-            'create' => $this->create($audit, $account),
+            'create' => $this->create($audit),
             'list' => $this->listTokens(),
-            'revoke' => $this->revoke($audit, $account),
+            'revoke' => $this->revoke($audit),
             default => $this->failWith('Unknown action. Use create, list or revoke.'),
         };
     }
 
-    private function create(AuditLogger $audit, NewsroomAccount $account): int
+    private function create(AuditLogger $audit): int
     {
         $name = trim((string) $this->argument('name'));
         if (preg_match('/^[a-z0-9][a-z0-9._-]{1,79}$/i', $name) !== 1) {
@@ -69,14 +68,18 @@ class NewsroomTokenCommand extends Command
         if (($conflict = NewsroomToken::scopeConflict($scopes)) !== null) {
             return $this->failWith('Refused: '.$conflict.'. Create one token per role with --role=research, --role=verify and --role=publish.');
         }
-        $days = (int) $this->option('days');
-        if ($days < 0 || $days > 3650) {
-            return $this->failWith('--days must be between 0 (never expires) and 3650.');
+        // Checked as text before it becomes a number: (int) turns "ninety" into 0 (a token that never expires) and "9O"
+        // into 9, silently.
+        $daysOption = trim((string) $this->option('days'));
+        if (preg_match('/^\d{1,4}$/', $daysOption) !== 1 || (int) $daysOption > 3650) {
+            return $this->failWith('--days must be a whole number between 0 (never expires) and 3650.');
         }
+        $days = (int) $daysOption;
 
         [$token, $secret] = NewsroomToken::issue($name, $scopes, $days > 0 ? $days : null);
-        // The audit entry names the token, never its secret.
-        $audit->record('newsroom.token_created', 'Newsroom token #'.$token->id, ['name' => $name, 'role' => $token->role(), 'scopes' => implode(',', $scopes), 'days' => $days], $account->find());
+        // The audit entry names the token, never its secret. It is the owner's console action, not the newsroom's: no
+        // user is recorded as the actor (never the system account), and the context says it came from the console.
+        $audit->record('newsroom.token_created', 'Newsroom token #'.$token->id, ['name' => $name, 'role' => $token->role(), 'scopes' => implode(',', $scopes), 'days' => $days, 'by' => 'console']);
 
         if ($this->option('plain')) {
             $this->output->writeln($secret, OutputInterface::OUTPUT_RAW);
@@ -101,7 +104,7 @@ class NewsroomTokenCommand extends Command
         return self::SUCCESS;
     }
 
-    private function revoke(AuditLogger $audit, NewsroomAccount $account): int
+    private function revoke(AuditLogger $audit): int
     {
         $token = NewsroomToken::query()->where('name', (string) $this->argument('name'))->first();
         if ($token === null) {
@@ -109,7 +112,7 @@ class NewsroomTokenCommand extends Command
         }
         if ($token->revoked_at === null) {
             $token->forceFill(['revoked_at' => now()])->save();
-            $audit->record('newsroom.token_revoked', 'Newsroom token #'.$token->id, ['name' => $token->name], $account->find());
+            $audit->record('newsroom.token_revoked', 'Newsroom token #'.$token->id, ['name' => $token->name, 'by' => 'console']);
         }
         $this->info('Token "'.$token->name.'" is revoked.');
 

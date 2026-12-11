@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Newsroom;
 
 use App\Enums\ArticleStatus;
 use App\Http\Middleware\AuthenticateNewsroomToken;
+use App\Http\Middleware\NewsroomIdempotency;
 use App\Models\Article;
 use App\Models\ArticleRevision;
 use App\Models\ArticleSource;
@@ -21,6 +22,7 @@ use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -113,6 +115,11 @@ class NewsroomController
         try {
             $result = $importer->import(trim($data['file_url']), trim($data['alt']), isset($data['caption']) ? trim($data['caption']) : null, $this->user($request));
         } catch (NewsroomRefusal $e) {
+            if ($e->status >= 500) {
+                // commons_unavailable: refused before anything was stored, so the key is released for a retry.
+                NewsroomIdempotency::markNothingWritten($request);
+            }
+
             return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
         }
         $media = $result['media'];
@@ -131,7 +138,8 @@ class NewsroomController
 
     /**
      * POST /packages/check: a dry run of submission. Runs exactly the submission gates (G1-G5, G7, duplicates) on a
-     * package and answers {ok, gates, reasons, content_hash}. Nothing is stored, nothing is audited, and a failing check
+     * package and answers {ok, gates, reasons, content_hash}. Nothing is stored (not even for Idempotency-Key replay:
+     * the route's idempotency is "dry-run", so every call runs the gates again), nothing is audited, and a failing check
      * does not count toward the refusal limit that pauses the desk. Same validation and source cap as POST /packages.
      */
     public function check(Request $request): JsonResponse
@@ -140,7 +148,7 @@ class NewsroomController
         if (($tooMany = $this->tooManySources($input)) !== null) {
             return $tooMany;
         }
-        $payload = PackageRules::validate($input);
+        $payload = $this->gates->withCover(PackageRules::validate($input));
         $report = $this->gates->submissionReport($payload);
         $reasons = [];
         foreach ($report['gates'] as $name => $gate) {
@@ -165,7 +173,7 @@ class NewsroomController
         if (($tooMany = $this->tooManySources($input)) !== null) {
             return $tooMany;
         }
-        $payload = PackageRules::validate($input);
+        $payload = $this->gates->withCover(PackageRules::validate($input));
         $report = $this->gates->submissionReport($payload);
 
         $package = NewsroomPackage::query()->create([
@@ -179,9 +187,11 @@ class NewsroomController
 
         if ($report['passed']) {
             $this->audit->record('newsroom.submitted', 'Newsroom package #'.$package->id, ['token' => $token->id], $this->user($request));
+            $this->desk->resetRefusals('submit');
         } else {
             $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'submit', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
-            $this->desk->recordRefusal('package #'.$package->id);
+            $this->desk->recordRefusal('submit', 'package #'.$package->id);
+            NewsroomIdempotency::markStored($request);
         }
 
         return response()->json(['package' => $this->packageJson($package)], $report['passed'] ? 201 : 422);
@@ -220,7 +230,15 @@ class NewsroomController
 
         $unsupported = array_values(array_filter(array_map('trim', $data['unsupported_statements']), fn ($s) => $s !== ''));
         $passed = $data['verdict'] === 'pass' && $unsupported === [];
-        DB::transaction(function () use ($package, $token, $data, $unsupported, $passed) {
+        // The status check above is advisory; this conditional update is the decision. Of two verifications racing for
+        // the same package only one moves it out of "submitted", so a recorded fail can never be overwritten by a pass
+        // (nor a pass by a fail), and a withdrawn package cannot be verified.
+        $recorded = DB::transaction(function () use ($package, $token, $data, $unsupported, $passed) {
+            $claimed = NewsroomPackage::query()->whereKey($package->id)->where('status', NewsroomPackage::SUBMITTED)
+                ->update(['status' => $passed ? NewsroomPackage::VERIFIED : NewsroomPackage::REFUSED, 'updated_at' => now()]);
+            if ($claimed !== 1) {
+                return false;
+            }
             NewsroomVerification::query()->create([
                 'newsroom_package_id' => $package->id,
                 'newsroom_token_id' => $token->id,
@@ -240,16 +258,63 @@ class NewsroomController
                 'gate_report' => $report,
                 'reason' => $passed ? null : 'G6: '.$report['verification']['reasons'][0],
             ])->save();
+
+            return true;
         });
+        if (! $recorded) {
+            $package->refresh();
+
+            return $refuse(409, 'wrong_status', 'Only a submitted package can be verified; this one is '.$package->status.'.');
+        }
 
         if ($passed) {
             $this->audit->record('newsroom.verified', 'Newsroom package #'.$package->id, ['token' => $token->id], $this->user($request));
-        } else {
-            $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'verification', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
-            $this->desk->recordRefusal('verification of package #'.$package->id);
-        }
+            $this->desk->resetRefusals('verification');
 
-        return response()->json(['package' => $this->packageJson($package->fresh() ?? $package)], $passed ? 200 : 422);
+            return response()->json(['package' => $this->packageJson($package->fresh() ?? $package)]);
+        }
+        // A fail verdict refuses the package for good (status "refused"), so it no longer counts as an open duplicate.
+        $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'verification', 'code' => 'verification_failed', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
+        $this->desk->recordRefusal('verification', 'verification of package #'.$package->id);
+        NewsroomIdempotency::markStored($request);
+
+        return response()->json([
+            'error' => ['code' => 'verification_failed', 'message' => (string) $package->reason],
+            'package' => $this->packageJson($package->fresh() ?? $package),
+        ], 422);
+    }
+
+    /**
+     * POST /packages/{id}/withdraw: the submitting token takes back a package that is not yet published (submitted,
+     * verified or held). A withdrawn package is final and never counts as a duplicate, so the story may be researched
+     * again. Audited as newsroom.withdrawn.
+     */
+    public function withdraw(Request $request, int $id): JsonResponse
+    {
+        $token = $this->token($request);
+        $package = NewsroomPackage::query()->find($id);
+        if ($package === null) {
+            return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
+        }
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
+        if ((int) $package->newsroom_token_id !== (int) $token->id) {
+            return AuthenticateNewsroomToken::error(403, 'not_submitter', 'Only the token that submitted a package may withdraw it.');
+        }
+        try {
+            $withdrawn = $this->publisher->withdraw($package, trim($data['reason']));
+        } catch (LockTimeoutException) {
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'A publication is in progress; try again shortly.');
+        }
+        if (! $withdrawn) {
+            $package->refresh();
+
+            return AuthenticateNewsroomToken::error(409, 'not_withdrawable', 'Only a submitted, verified or held package can be withdrawn; this one is '.$package->status.'.');
+        }
+        $this->audit->record('newsroom.withdrawn', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => Str::limit(trim($data['reason']), 300)], $this->user($request));
+
+        return response()->json(['id' => $package->id, 'status' => NewsroomPackage::WITHDRAWN]);
     }
 
     /** POST /packages/{id}/publish: gate G8, automatic. */
@@ -278,9 +343,19 @@ class NewsroomController
         } catch (NewsroomRefusal $e) {
             if ($e->status < 500) {
                 $this->audit->record('newsroom.publish_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => $e->reason], $this->user($request));
+            } else {
+                // no_account: refused before anything was written, so the key is released for a retry.
+                NewsroomIdempotency::markNothingWritten($request);
             }
 
             return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        } catch (LockTimeoutException) {
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'Another publication is in progress; try again shortly.');
+        }
+        if ($result['outcome'] === 'refused') {
+            NewsroomIdempotency::markStored($request);
         }
         $package = $result['package'];
         $body = ['outcome' => $result['outcome'], 'package' => $this->packageJson($package)];

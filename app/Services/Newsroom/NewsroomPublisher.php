@@ -57,7 +57,7 @@ class NewsroomPublisher
             if (! $report['passed']) {
                 $package->forceFill(['status' => NewsroomPackage::REFUSED, 'gate_report' => $gateReport, 'reason' => $this->firstReason($report)])->save();
                 $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'publish', 'token' => $token->id, 'reason' => $package->reason], $desk);
-                $this->desk->recordRefusal('publish of package #'.$package->id);
+                $this->desk->recordRefusal('publish', 'publish of package #'.$package->id);
 
                 return ['outcome' => 'refused', 'package' => $package];
             }
@@ -123,10 +123,22 @@ class NewsroomPublisher
             });
 
             $this->cache->bump();
-            $this->desk->resetRefusals();
+            $this->desk->resetRefusals('publish');
 
             return ['outcome' => $status === ArticleStatus::Published ? 'published' : 'review', 'package' => $package->fresh() ?? $package];
         });
+    }
+
+    /**
+     * Withdraws a package that is not yet published (submitted, verified or held): it becomes final and never counts as
+     * a duplicate. Taken under the publish lock, so a publication and a withdrawal of the same package cannot overlap;
+     * the change is conditional on the status, so of two racing calls only one wins. False when it cannot be withdrawn.
+     */
+    public function withdraw(NewsroomPackage $package, string $reason): bool
+    {
+        return Cache::lock('newsroom-publish', 120)->block(15, fn () => NewsroomPackage::query()->whereKey($package->id)
+            ->whereIn('status', NewsroomPackage::WITHDRAWABLE)
+            ->update(['status' => NewsroomPackage::WITHDRAWN, 'reason' => Str::limit('Withdrawn by the submitter: '.$reason, 480), 'updated_at' => now()]) === 1);
     }
 
     /** @param array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>} $report */

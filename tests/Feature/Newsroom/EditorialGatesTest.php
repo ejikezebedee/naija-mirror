@@ -7,10 +7,12 @@ use App\Models\Category;
 use App\Models\Media;
 use App\Models\NewsroomPackage;
 use App\Services\Newsroom\EditorialGates;
+use App\Services\Newsroom\Fetch\SafeFetcher;
 use App\Services\Newsroom\LicencePolicy;
 use App\Services\Newsroom\RegistrableDomain;
 use App\Services\Newsroom\TextChecks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -106,7 +108,7 @@ class EditorialGatesTest extends TestCase
         $p = $this->validPackage();
         [$s1, $s2] = [$p['sources'][0]['excerpt'], $p['sources'][1]['excerpt']];
         // Http::fake keeps the first matching stub, so S2's stub is registered once and serves the current $answer.
-        $answer = [$this->sourcePage('Inflation report for November.', $s1), 'text/html; charset=UTF-8'];
+        $answer = [$this->sourcePage('Inflation report for November from the National Bureau of Statistics.', $s1), 'text/html; charset=UTF-8'];
         $this->fakeWeb(['https://nbs.gov.ng/*' => function () use (&$answer) {
             return Http::response($answer[0], 200, ['Content-Type' => $answer[1]]);
         }]);
@@ -118,7 +120,7 @@ class EditorialGatesTest extends TestCase
         $this->assertSame(['S1' => 'found', 'S2' => 'excerpt_not_found'], $result->grounding);
 
         // Markup, entities, case, punctuation, non-breaking and zero-width spaces do not matter ...
-        $answer[0] = '<html><body><div><p>HEADLINE&nbsp;inflation <b>eased</b> to 24.2&#8239;percent in&#x20;November,</p><p>the National Bureau of Statis'
+        $answer[0] = '<html><head><title>CPI and inflation report November | NBS</title></head><body><div><p>HEADLINE&nbsp;inflation <b>eased</b> to 24.2&#8239;percent in&#x20;November,</p><p>the National Bureau of Statis'
             ."\u{200B}".'tics reported on Monday.</p></div></body></html>';
         $this->assertTrue($this->gates->g1SourceAuthenticity($p)->pass);
 
@@ -130,7 +132,7 @@ class EditorialGatesTest extends TestCase
         }
 
         // A plain-text source is read as it is; a PDF cannot be checked.
-        $answer = ['Report. '.$s2, 'text/plain'];
+        $answer = ['CPI and inflation report November. '.$s2, 'text/plain'];
         $this->assertTrue($this->gates->g1SourceAuthenticity($p)->pass);
         $answer = ['%PDF-1.7', 'application/pdf'];
         $this->assertSame(['source S2 could not be reached: pdf not supported'], $this->gates->g1SourceAuthenticity($p)->reasons);
@@ -164,6 +166,179 @@ class EditorialGatesTest extends TestCase
         $this->assertCount(0, Http::recorded(fn ($request) => str_contains($request->url(), 'nbs.gov.ng')));
         $this->assertSame(45, config('newsroom_api.gates.fetch_deadline_seconds'));
         $this->assertSame(8, config('newsroom_api.gates.max_sources'));
+    }
+
+    /**
+     * R2-16: the per-source time limit covers every redirect hop, not each request. (Simulated: each fake answer moves
+     * the test clock 14 seconds.)
+     */
+    public function test_simulated_g1_time_limit_covers_every_redirect_hop(): void
+    {
+        $p = $this->validPackage();
+        $page = $this->sourcePage($p['sources'][0]['excerpt'], $p['sources'][1]['excerpt']);
+        $this->fakeWeb(['https://nbs.gov.ng/*' => function (Request $request) use ($page) {
+            $this->travel(14)->seconds();
+            $hop = preg_match('~/hop/(\d)$~', $request->url(), $m) === 1 ? (int) $m[1] : 0;
+
+            return $hop < 3 ? Http::response('', 302, ['Location' => '/hop/'.($hop + 1)]) : Http::response($page, 200, ['Content-Type' => 'text/html']);
+        }]);
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertSame(['S1' => 'found', 'S2' => 'unreachable'], $result->grounding);
+        $this->assertSame(['source S2 could not be reached: time limit reached'], $result->reasons);
+        // 15 s for the source: the first request (14 s) and the second (another 14 s) were sent, the third never was.
+        $this->assertCount(2, Http::recorded(fn ($request) => str_contains($request->url(), 'nbs.gov.ng')));
+    }
+
+    /** R2-16: a slow DNS answer counts against the same limit. (Simulated: the fake resolver moves the clock 20 seconds.) */
+    public function test_simulated_g1_time_limit_covers_dns(): void
+    {
+        $this->app->instance(SafeFetcher::class, new SafeFetcher(function (string $host) {
+            if ($host === 'nbs.gov.ng') {
+                $this->travel(20)->seconds();
+            }
+
+            return ['93.184.216.34'];
+        }));
+        $this->fakeWeb();
+        $result = app(EditorialGates::class)->g1SourceAuthenticity($this->validPackage());
+        $this->assertSame(['S1' => 'found', 'S2' => 'unreachable'], $result->grounding);
+        $this->assertSame(['source S2 could not be reached: time limit reached'], $result->reasons);
+        $this->assertCount(0, Http::recorded(fn ($request) => str_contains($request->url(), 'nbs.gov.ng')));
+    }
+
+    /**
+     * R2-5, R2-15: a source is the website its address leads to. A redirect to another website (a shortener in front of
+     * the other source's site, or of a blocklisted one) is refused; a redirect inside the source's own website is fine.
+     */
+    public function test_simulated_g1_checks_where_a_redirect_ends(): void
+    {
+        $target = 'https://www.premiumtimesng.com/business/other-story';
+        $this->fakeWeb([
+            'https://is.gd/*' => function () use (&$target) {
+                return Http::response('', 301, ['Location' => $target]);
+            },
+            'https://nbs.gov.ng/news/old-address' => fn () => Http::response('', 301, ['Location' => 'https://www.nbs.gov.ng/news/inflation-november']),
+        ]);
+        $p = $this->validPackage();
+        $p['sources'][1]['url'] = 'https://is.gd/xyz';
+
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertFalse($result->pass);
+        $this->assertSame(['S1' => 'found', 'S2' => 'redirected_elsewhere'], $result->grounding);
+        $this->assertSame(['source S2: redirected_elsewhere: the address leads to premiumtimesng.com; cite the page on its own website'], $result->reasons);
+
+        $target = 'https://pastebin.com/raw/X';
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertSame(['S1' => 'found', 'S2' => 'redirected_elsewhere'], $result->grounding);
+        $this->assertStringContainsString('leads to pastebin.com', $result->reasons[0]);
+
+        $p['sources'][1]['url'] = 'https://nbs.gov.ng/news/old-address';
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertTrue($result->pass, implode(' ', $result->reasons));
+        $this->assertSame(['S1' => 'found', 'S2' => 'found'], $result->grounding);
+    }
+
+    /** R2-63: an archive, cache or translation-proxy copy of a page is not a second independent website. */
+    public function test_g1_refuses_archive_cache_and_translation_copies_as_sources(): void
+    {
+        $this->fakeWeb();
+        $cases = [
+            'https://web.archive.org/web/2026/https://punchng.com/a' => 'archive.org',
+            'https://archive.ph/abcde' => 'archive.ph',
+            'https://punchng-com.translate.goog/a?_x_tr_sl=auto' => 'translate.goog',
+            'https://punchng-com.cdn.ampproject.org/c/s/punchng.com/a' => 'ampproject.org',
+            'https://webcache.googleusercontent.com/search?q=cache:punchng.com/a' => 'googleusercontent.com',
+        ];
+        foreach ($cases as $url => $host) {
+            $p = $this->validPackage();
+            $p['sources'][1]['url'] = $url;
+            $result = $this->gates->g1SourceAuthenticity($p);
+            $this->assertFalse($result->pass, $url);
+            $this->assertStringContainsString('source S2: the website '.$host.' serves copies of other websites\' pages', implode(' ', $result->reasons), $url);
+        }
+    }
+
+    /**
+     * Repair batch A: any host that carries another page's address in its own (a reader proxy such as
+     * r.jina.ai/https://..., a translation or "unpaywall" service) serves a copy, whether or not it is on copy_hosts;
+     * an outlet's own address is not refused for a word like "https" in its path. Simulated web (fakeWeb), no network.
+     */
+    public function test_simulated_g1_refuses_any_address_that_carries_another_address(): void
+    {
+        $this->fakeWeb();
+        foreach ([
+            'https://reader.example-proxy.ng/https://punchng.com/a',
+            'https://reader.example-proxy.ng/https:/punchng.com/a',
+            'https://reader.example-proxy.ng/HTTP://punchng.com/a',
+            'https://translate.google.com/translate?sl=auto&u=https%3A%2F%2Fpunchng.com%2Fa',
+            'https://unwall.example-proxy.ng/proxy?q=https%253A%252F%252Fpunchng.com%252Fa',
+        ] as $url) {
+            $p = $this->validPackage();
+            $p['sources'][1]['url'] = $url;
+            $result = $this->gates->g1SourceAuthenticity($p);
+            $this->assertFalse($result->pass, $url);
+            $this->assertStringContainsString('source S2: the address carries another address', implode(' ', $result->reasons), $url);
+        }
+        // r.jina.ai also reads an address without its scheme: it is a copy host.
+        foreach (['https://r.jina.ai/https://punchng.com/a', 'https://r.jina.ai/punchng.com/a'] as $url) {
+            $p = $this->validPackage();
+            $p['sources'][1]['url'] = $url;
+            $this->assertStringContainsString('source S2: the website r.jina.ai serves copies', implode(' ', $this->gates->g1SourceAuthenticity($p)->reasons), $url);
+        }
+
+        // An honest address with "https" or "http" as words in it is still accepted (fetched from the simulated web).
+        $p = $this->validPackage();
+        $p['sources'][1]['url'] = 'https://nbs.gov.ng/news/https-and-http-explained/inflation-november';
+        $this->assertSame([], $this->gates->g1SourceAuthenticity($p)->reasons);
+    }
+
+    /**
+     * Repair batch A (R2-64 follow-up): a block quote that has a quoted span inside is still read as a quotation of
+     * the speaker, so its unquoted statements are checked too, except a sentence that is an attribution ("..., the
+     * committee said"). No network: G5 reads only the package.
+     */
+    public function test_g5_unquoted_words_of_a_block_quote_with_a_quotation_inside_are_checked(): void
+    {
+        $reasons = fn (string $extra) => implode(' | ', $this->gates->g5Rights($this->validPackage(['body' => self::BODY."\n\n".$extra]))->reasons);
+        // The quoted span is S1 excerpt words; the rest of the block is invented.
+        $invented = "> We will arrest the governor before Christmas, and \"raised its benchmark interest rate\".\n>\n> — Police spokesperson Muyiwa Adejobi";
+        $this->assertStringContainsString('not a declared quote or in a source excerpt: "We will arrest the governor before Christmas', $reasons($invented));
+        $this->assertStringContainsString('"We will arrest the governor before Christmas', $reasons("> \"raised its benchmark interest rate\". We will arrest the governor before Christmas."));
+
+        // Honest block quotes: the quoted span with an attribution sentence, or with an attribution line.
+        $this->assertSame('', $reasons('> "raised its benchmark interest rate", the monetary policy committee said on Tuesday.'));
+        $this->assertSame('', $reasons("> \"raised its benchmark interest rate\"\n>\n> — the monetary policy committee"));
+        $this->assertSame('', $reasons('> According to the committee, it "raised its benchmark interest rate".'));
+    }
+
+    /** R2-42, R2-68: feeds are grounding sources; CDATA and entity-escaped HTML are read as the text they carry. */
+    public function test_simulated_g1_grounds_excerpts_in_rss_and_atom_feeds(): void
+    {
+        $p = $this->validPackage();
+        $p['sources'][1]['url'] = 'https://nbs.gov.ng/feed';
+        $s2 = $p['sources'][1]['excerpt'];
+        $answer = ['', 'application/rss+xml; charset=UTF-8'];
+        $this->fakeWeb(['https://nbs.gov.ng/*' => function () use (&$answer) {
+            return Http::response($answer[0], 200, ['Content-Type' => $answer[1]]);
+        }]);
+        $rss = fn (string $description) => '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>NBS</title><item>'
+            .'<title>CPI and inflation report November</title><link>https://nbs.gov.ng/news/cpi</link><description>'.$description.'</description></item></channel></rss>';
+        $html = '<p>Headline inflation eased to 24.2 percent in November, the <a href="https://nbs.gov.ng/cpi">National Bureau of Statistics</a> reported on Monday.</p>';
+        $grounding = fn () => $this->gates->g1SourceAuthenticity($p)->grounding;
+
+        foreach (['CDATA text' => '<![CDATA['.$s2.']]>', 'CDATA HTML' => '<![CDATA['.$html.']]>', 'escaped HTML' => e($html)] as $name => $description) {
+            $answer[0] = $rss($description);
+            $this->assertSame(['S1' => 'found', 'S2' => 'found'], $grounding(), $name);
+        }
+        $answer = ['<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>CPI and inflation report November</title><content type="html">'
+            .e($html).'</content></entry></feed>', 'application/atom+xml'];
+        $this->assertSame(['S1' => 'found', 'S2' => 'found'], $grounding());
+
+        // Text only inside an escaped script or an attribute is still not visible.
+        $answer = [$rss(e('<p>Statistics.</p><script>var t = "'.$s2.'";</script>')), 'application/rss+xml'];
+        $this->assertSame(['S1' => 'found', 'S2' => 'excerpt_not_found'], $grounding());
+        $answer = [$rss('<![CDATA[<img alt="'.$s2.'">]]>'), 'application/rss+xml'];
+        $this->assertSame(['S1' => 'found', 'S2' => 'excerpt_not_found'], $grounding());
     }
 
     public function test_g1_reachability_can_be_switched_off(): void
@@ -367,7 +542,7 @@ class EditorialGatesTest extends TestCase
         $human = $this->media(['uploaded_by' => $this->staff()->id]);
         $this->assertStringContainsString('not one this desk submitted', implode(' ', $this->gates->g5Rights($this->validPackage(['image_media_id' => $human->id]))->reasons));
         $good = $this->media([]);
-        $this->assertTrue($this->gates->g5Rights($this->validPackage(['image_media_id' => $good->id]))->pass);
+        $this->assertTrue($this->gates->g5Rights($this->gates->withCover($this->validPackage(['image_media_id' => $good->id])))->pass);
 
         foreach (['CC0', 'CC0 1.0', 'Public domain', 'CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-SA 3.0 IGO', 'CC BY 2.0', 'cc-by-sa-4.0'] as $ok) {
             $this->assertTrue(LicencePolicy::accepts($ok), $ok);
