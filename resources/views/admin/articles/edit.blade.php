@@ -171,6 +171,12 @@
                 <label class="check"><input type="checkbox" name="featured" value="1" @checked(old('featured', $article->featured))> Lead story on the homepage</label>
                 <label class="check"><input type="checkbox" name="indexable" value="1" @checked(old('indexable', $article->indexable))> Allow search indexing</label>
                 <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
+                @if($article->exists && $article->comments_enabled)
+                    @can('comments.close')
+                        @php($threadClosed = \App\Models\CommentThread::query()->where('article_id', $article->id)->whereNotNull('closed_at')->exists())
+                        <p class="muted">Discussion {{ $threadClosed ? 'closed: existing comments stay visible, no new ones' : 'open' }}. <button form="comment-thread-form" class="link-button">{{ $threadClosed ? 'Reopen comments' : 'Close comments (keep existing ones visible)' }}</button></p>
+                    @endcan
+                @endif
                 <button>Save with this status</button>
             </div>
             <div class="panel" id="cover">
@@ -223,6 +229,11 @@
     </div>
     </fieldset>
 </form>
+@if($article->exists && $article->comments_enabled)
+    @can('comments.close')
+        <form method="post" action="{{ route('admin.comments.close', $article) }}" id="comment-thread-form" hidden>@csrf @method('PUT')<input type="hidden" name="closed" value="{{ ($threadClosed ?? false) ? 0 : 1 }}"></form>
+    @endcan
+@endif
 
 @if($article->exists)
 <div class="editor-grid">

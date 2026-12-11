@@ -61,18 +61,22 @@ class AudienceAndAuditTest extends TestCase
         $this->assertDatabaseMissing('newsletter_subscribers', ['email' => 'bot@example.org']);
     }
 
-    public function test_comments_are_premoderated_link_free_and_store_no_ip(): void
+    public function test_comments_are_premoderated_and_store_no_ip(): void
     {
+        // Links are now allowed but hold a comment for moderation; the full rules are in ReaderCommentsTest.
         Setting::put('features.comments', true);
         $editor = $this->staff(Role::Editor);
         $a = $this->published($editor, null, ['comments_enabled' => true]);
+        $this->travel(-5)->seconds();
+        $token = app(\App\Services\Comments\CommentGuard::class)->issueToken($a);
+        $this->travelBack();
 
-        $this->post('/news/'.$a->slug.'/comments', ['display_name' => 'Reader', 'body' => 'See https://spam.example', 'guidelines' => 1])->assertSessionHasErrors(['body'], null, 'comment');
-        $this->post('/news/'.$a->slug.'/comments', ['display_name' => 'Reader', 'body' => 'A thoughtful point.', 'guidelines' => 1])->assertSessionHas('comment');
+        $this->post('/news/'.$a->slug.'/comments', ['display_name' => 'Reader', 'email' => 'reader@example.org', 'body' => 'A thoughtful point.', 'guidelines' => 1, 'form_token' => $token])->assertSessionHas('comment');
 
         $comment = Comment::firstOrFail();
         $this->assertSame('pending', $comment->status);
-        $this->assertNotSame('127.0.0.1', $comment->fingerprint);
+        $this->assertNotSame('127.0.0.1', $comment->ip_hash);
+        $this->assertSame(64, strlen((string) $comment->ip_hash));
         $this->get($a->url())->assertDontSee('A thoughtful point.');
 
         $this->signIn($editor)->post('/admin/comments/'.$comment->id.'/moderate', ['decision' => 'approved']);

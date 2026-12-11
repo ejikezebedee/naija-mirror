@@ -179,8 +179,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/newsletter/issues/{campaign}/test', [Admin\NewsletterCampaignController::class, 'test'])->middleware('throttle:10,1')->name('newsletter.test');
     Route::post('/newsletter/issues/{campaign}/send', [Admin\NewsletterCampaignController::class, 'send'])->name('newsletter.send');
     Route::post('/newsletter/issues/{campaign}/cancel', [Admin\NewsletterCampaignController::class, 'cancel'])->name('newsletter.cancel');
-    Route::get('/comments', [Admin\AudienceController::class, 'comments'])->name('comments');
-    Route::post('/comments/{comment}/moderate', [Admin\AudienceController::class, 'moderate'])->name('comments.moderate');
+    Route::get('/comments', [Admin\CommentModerationController::class, 'index'])->name('comments');
+    Route::post('/comments/{comment}/moderate', [Admin\CommentModerationController::class, 'moderate'])->name('comments.moderate');
+    Route::delete('/comments/{comment}', [Admin\CommentModerationController::class, 'destroy'])->name('comments.destroy');
+    Route::post('/comments/{comment}/ban', [Admin\CommentModerationController::class, 'ban'])->name('comments.ban');
+    Route::delete('/comment-bans/{ban}', [Admin\CommentModerationController::class, 'lift'])->name('comments.bans.lift');
+    Route::put('/articles/{article}/comments', [Admin\CommentModerationController::class, 'close'])->name('comments.close');
     Route::get('/placements', [Admin\AudienceController::class, 'placements'])->name('placements');
     Route::put('/placements/{key}', [Admin\AudienceController::class, 'updatePlacement'])->whereIn('key', array_keys(\App\Models\AdPlacement::KEYS))->name('placements.update');
 

@@ -26,9 +26,12 @@ class ResponseHeaders
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
         $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
 
+        // Optional Cloudflare Turnstile on the comment form (config comments.turnstile, OFF by default).
+        $turnstile = config('comments.turnstile.enabled') ? ' https://challenges.cloudflare.com' : '';
+
         $csp = [
             "default-src 'self'",
-            "script-src 'self'",
+            "script-src 'self'".$turnstile,
             "style-src 'self'",
             "img-src 'self' data:",
             // Podcast audio is served from this site only (public disk, see App\Models\PodcastAudio).
@@ -36,7 +39,7 @@ class ResponseHeaders
             "font-src 'self'",
             "connect-src 'self'",
             // Only the privacy-enhanced YouTube player, inserted after the reader presses Play (App\Support\YouTube).
-            "frame-src https://www.youtube-nocookie.com",
+            "frame-src https://www.youtube-nocookie.com".$turnstile,
             "object-src 'none'",
             "frame-ancestors 'none'",
             "base-uri 'self'",

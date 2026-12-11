@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Per-article discussion state (closed or open). Separate from the article so that closing a discussion
+ * is a moderation decision, not an article edit.
+ *
+ * @property int $id
+ * @property int $article_id
+ * @property \Illuminate\Support\Carbon|null $closed_at
+ * @property int|null $closed_by
+ */
+class CommentThread extends Model
+{
+    protected $fillable = ['article_id', 'closed_at', 'closed_by'];
+
+    protected function casts(): array
+    {
+        return ['closed_at' => 'datetime'];
+    }
+
+    /** Closed by a moderator, or older than the automatic closing age (comments.close_after_days). */
+    public static function isClosed(Article $article): bool
+    {
+        if (static::query()->where('article_id', $article->id)->whereNotNull('closed_at')->exists()) {
+            return true;
+        }
+        $days = (int) config('comments.close_after_days', 0);
+        $published = $article->first_published_at ?? $article->publish_at;
+
+        return $days > 0 && $published !== null && $published->lt(now()->subDays($days));
+    }
+
+    public function article(): BelongsTo
+    {
+        return $this->belongsTo(Article::class);
+    }
+
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+}

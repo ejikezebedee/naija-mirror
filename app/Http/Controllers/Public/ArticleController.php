@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Public;
 use App\Enums\ArticleStatus;
 use App\Models\AdPlacement;
 use App\Models\Article;
+use App\Models\Comment;
+use App\Models\CommentThread;
 use App\Models\Setting;
 use App\Services\Analytics\BotDetector;
+use App\Services\Comments\CommentGuard;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
 use App\Services\Seo\SchemaBuilder;
@@ -40,7 +43,8 @@ class ArticleController
             abort($archived ? 410 : 404);
         }
 
-        if ($request->isMethod('GET')) {
+        // Sorting, paging or replying to comments reloads the page: that is not another reading of the story.
+        if ($request->isMethod('GET') && ! $request->hasAny(['comments', 'cpage', 'reply'])) {
             $this->countRequest($article, $bots->isBot($request->userAgent()));
         }
 
@@ -54,16 +58,46 @@ class ArticleController
 
         $commentsOpen = $article->comments_enabled && Setting::get('features.comments', false);
 
-        return view('article', [
+        return view('article', $this->commentData($request, $article, $commentsOpen) + [
             'article' => $article,
             'bodyHtml' => $this->renderer->renderArticle($article),
             'related' => $related,
             'schema' => $this->schema->article($article),
             'preview' => null,
-            'commentsOpen' => $commentsOpen,
-            'comments' => $commentsOpen ? $article->comments()->where('status', 'approved')->latest()->limit(100)->get() : collect(),
             'placement' => $this->cache->remember('placement:article-inline', fn () => ['p' => AdPlacement::query()->with('media')->where('key', 'article-inline')->where('enabled', true)->first()], 300, 3600)['p'],
         ]);
+    }
+
+    /**
+     * Published comments (newest or oldest first, replies under their comment), and a fresh signed form
+     * token. Comments are read on every request and never cached, so moderation shows at once and a
+     * comment never changes the site-wide cache version.
+     *
+     * @return array<string, mixed>
+     */
+    private function commentData(Request $request, Article $article, bool $open): array
+    {
+        if (! $open) {
+            return ['commentsOpen' => false, 'comments' => collect()];
+        }
+        $order = $request->query('comments') === 'oldest' ? 'oldest' : 'newest';
+        $closed = CommentThread::isClosed($article);
+        $comments = Comment::query()->approved()->where('article_id', $article->id)->whereNull('parent_id')
+            ->with(['replies' => fn ($q) => $q->where('status', Comment::APPROVED)->oldest()])
+            ->orderBy('created_at', $order === 'oldest' ? 'asc' : 'desc')->orderBy('id', $order === 'oldest' ? 'asc' : 'desc')
+            ->paginate(max(5, (int) config('comments.per_page', 30)), ['*'], 'cpage')->withQueryString()->fragment('comments');
+        $replyTo = $closed || ! ctype_digit((string) $request->query('reply')) ? null : Comment::query()->approved()
+            ->where('article_id', $article->id)->whereNull('parent_id')->find((int) $request->query('reply'));
+
+        return [
+            'commentsOpen' => true,
+            'commentsClosed' => $closed,
+            'comments' => $comments,
+            'commentTotal' => Comment::query()->approved()->where('article_id', $article->id)->count(),
+            'commentOrder' => $order,
+            'replyTo' => $replyTo,
+            'commentToken' => $closed ? null : app(CommentGuard::class)->issueToken($article),
+        ];
     }
 
     /** Old /article/<slug> addresses: forward permanently to the story's current /news/ address. */

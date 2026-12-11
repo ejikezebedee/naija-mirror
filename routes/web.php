@@ -9,6 +9,7 @@ use App\Http\Controllers\Public\DataController;
 use App\Http\Controllers\Public\VideoCaptionController;
 use App\Http\Controllers\Public\ComplaintController;
 use App\Http\Controllers\Public\AudienceController;
+use App\Http\Controllers\Public\CommentController;
 use App\Http\Controllers\Public\EnquiryController;
 use App\Http\Controllers\Public\FeedController;
 use App\Http\Controllers\Public\HitController;
@@ -101,8 +102,10 @@ Route::get('/feed.xml', [FeedController::class, 'feed'])->name('feed');
 
 Route::middleware('throttle:public-forms')->group(function () {
     Route::post('/newsletter', [AudienceController::class, 'subscribe'])->name('newsletter.subscribe');
-    Route::post('/news/{slug}/comments', [AudienceController::class, 'comment'])->name('comments.store');
-    Route::post('/article/{slug}/comments', [AudienceController::class, 'comment']);
+    // Reader comments: further limits per network address and per email address in CommentGuard.
+    Route::post('/news/{slug}/comments', [CommentController::class, 'store'])->name('comments.store');
+    Route::post('/article/{slug}/comments', [CommentController::class, 'store']);
+    Route::post('/comments/{comment}/report', [CommentController::class, 'report'])->whereNumber('comment')->name('comments.report');
 });
 Route::get('/newsletter/confirm/{token}', [AudienceController::class, 'confirm'])->where('token', '[A-Za-z0-9]{40,80}')->name('newsletter.confirm');
 Route::get('/newsletter/unsubscribe/{subscriber}', [AudienceController::class, 'unsubscribeForm'])->middleware('signed')->name('newsletter.unsubscribe');
