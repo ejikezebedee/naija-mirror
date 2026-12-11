@@ -245,6 +245,37 @@ class EditorialGatesTest extends TestCase
         }
     }
 
+    public function test_g4_ignores_link_addresses_and_the_closing_lines_but_not_hidden_figures(): void
+    {
+        // Numbers inside link addresses, bare URLs, the "Sources:" line and the AI disclosure line are not story figures.
+        $closing = self::BODY."\n\nThe full [statement](https://www.cbn.gov.ng/mpc/2025/communique-301.pdf) is online at https://cbn.gov.ng/rates/2025-12-09/mpc-99 for readers."
+            ."\n\nSources: [Premium Times](https://www.premiumtimesng.com/business/2025/12/10/cbn-raises-rate-778.html), [NBS](https://nbs.gov.ng/news/inflation-november)"
+            ."\n\nThis report was prepared with AI assistance and checked against the sources listed.";
+        $result = $this->gates->g4Traceability($this->validPackage(['body' => $closing]));
+        $this->assertTrue($result->pass, implode(' | ', $result->reasons));
+
+        // A figure in the link text still counts.
+        $this->assertFalse($this->gates->g4Traceability($this->validPackage(['body' => self::BODY."\n\nRead the [2026 budget plan](https://nbs.gov.ng/news/inflation-november)."]))->pass);
+
+        // Hyphenated scales read like spaced ones.
+        $p = $this->validPackage(['body' => self::BODY."\n\nThe bank also set aside N4.5-billion for small lenders and a 5-billion naira fund."]);
+        $p['sources'][0]['excerpt'] = 'Rate raised to 27.5 per cent; N4.5 billion set aside for small lenders, plus a 5 billion naira fund.';
+        $this->assertTrue($this->gates->g4Traceability($p)->pass, implode(' | ', $this->gates->g4Traceability($p)->reasons));
+        $p['sources'][0]['excerpt'] = 'Rate raised to 27.5 per cent; N2 trillion set aside for small lenders.';
+        $p['body'] = self::BODY."\n\nThe bank also set aside N2-trillion for small lenders.";
+        $this->assertTrue($this->gates->g4Traceability($p)->pass);
+        $p['body'] = self::BODY."\n\nThe bank also set aside N3-trillion for small lenders.";
+        $this->assertFalse($this->gates->g4Traceability($p)->pass);
+
+        // Figures written in other digits, or broken up by invisible characters, are still checked.
+        foreach (["Officials said \u{0665}\u{0660} people were hurt.", "Officials said \u{FF15}\u{FF10} people were hurt.", "Officials said 5\u{200B}0 people were hurt.",
+            "Officials said 5\u{00AD}0 people were hurt."] as $sentence) {
+            $result = $this->gates->g4Traceability($this->validPackage(['body' => self::BODY."\n\n".$sentence]));
+            $this->assertFalse($result->pass, $sentence);
+            $this->assertStringContainsString('"50"', $result->reasons[0], $sentence);
+        }
+    }
+
     public function test_g5_copy_run_and_quotes(): void
     {
         $this->assertTrue($this->gates->g5Rights($this->validPackage())->pass);

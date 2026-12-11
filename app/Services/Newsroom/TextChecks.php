@@ -25,12 +25,13 @@ final class TextChecks
 
     /**
      * Figures in digits, on lower-cased text: currency, number, scale and unit. Any currency sign (\p{Sc}) and the
-     * letter codes ngn/usd/eur/gbp/us$ and the naira "n" prefix are read before the number; unit words after it.
+     * letter codes ngn/usd/eur/gbp/us$ and the naira "n" prefix are read before the number; unit words after it, joined
+     * by a space or a hyphen ("5 billion" and "5-billion" read the same).
      * Digits attached to letters count too ("Q4", "COVID19"); only the letter currency prefixes need a word start.
      */
     private const DIGITS = '~(?<cur>\p{Sc}|(?<![\p{L}\p{N}])(?:(?:ngn|usd|eur|gbp)\s?|us\$|n(?=\d)))?(?<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)'
-        .'(?:\s?(?<scale>trillion|billion|million|thousand|tn|bn|mn)(?![\p{L}\p{N}])|(?<short>[mk])(?![\p{L}\p{N}]))?'
-        .'(?:\s?(?<suf>%|(?:per\s?cent|'.self::UNIT_WORDS.')(?![\p{L}])))?~u';
+        .'(?:[\s-]?(?<scale>trillion|billion|million|thousand|tn|bn|mn)(?![\p{L}\p{N}])|(?<short>[mk])(?![\p{L}\p{N}]))?'
+        .'(?:[\s-]?(?<suf>%|(?:per\s?cent|'.self::UNIT_WORDS.')(?![\p{L}])))?~u';
 
     /** Unit and currency words read after a figure. */
     private const UNIT_WORDS = 'percent|naira|kobo|dollars?|euros?|pounds?|cents?|francs?|cfa|yuan|yen|rand|rupees?|cedis?|riyals?|dirhams?';
@@ -98,11 +99,14 @@ final class TextChecks
         return null;
     }
 
-    /** The first figure or vague quantity in the story that no source text supports, or null when all are supported. */
+    /**
+     * The first figure or vague quantity in the story that no source text supports, or null when all are supported.
+     * Both texts are compared after clean() (NFKC, invisible characters removed, every digit as ASCII).
+     */
     public static function unsupportedFigure(string $storyText, string $sourceText): ?string
     {
-        $story = mb_strtolower($storyText);
-        $source = mb_strtolower($sourceText);
+        $story = mb_strtolower(self::clean($storyText));
+        $source = mb_strtolower(self::clean($sourceText));
 
         foreach (self::VAGUE as $word) {
             $pattern = '/(?<![\p{L}\p{N}])'.$word.'(?![\p{L}\p{N}])/u';
@@ -126,6 +130,22 @@ final class TextChecks
         }
 
         return null;
+    }
+
+    /**
+     * Story text without web addresses and the closing lines, for the figure check (G4): Markdown link destinations
+     * ("[text](address)" keeps the text), reference definitions, autolinks and bare URLs, the "Sources:" line and the
+     * AI disclosure line ("This report was prepared with AI assistance ..."). Numbers in addresses are not facts.
+     */
+    public static function withoutAddresses(string $markdown): string
+    {
+        $text = (string) preg_replace('/^[ \t>*_]*sources?\s*:.*$/mi', ' ', $markdown);
+        $text = (string) preg_replace('/^[ \t>*_]*this (?:report|story|article) was (?:prepared|written|produced|generated)\b[^\n]*\bAI\b[^\n]*$/mi', ' ', $text);
+        $text = (string) preg_replace('/^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*\S.*$/m', ' ', $text);
+        $text = (string) preg_replace('/\]\(\s*<?[^)\s>]*>?(?:\s+"[^"\n]*")?\s*\)/', '] ', $text);
+        $text = (string) preg_replace('/<(?:https?|ftp|mailto):[^>\s]*>/i', ' ', $text);
+
+        return (string) preg_replace('/(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)[^\s<>()\[\]]+/iu', ' ', $text);
     }
 
     /**

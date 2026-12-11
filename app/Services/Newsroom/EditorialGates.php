@@ -250,7 +250,9 @@ class EditorialGates
     /**
      * G4 evidence-to-claim traceability: at least one claim; every claim cites at least one source id that exists in
      * the package; every excerpt has 1 to `excerpt_max_words` words; every figure and date in the headline, summary
-     * and body appears in some excerpt with the same value and unit (TextChecks, ported from StoryChecks).
+     * and body appears in some excerpt with the same value and unit (TextChecks, ported from StoryChecks). Link
+     * addresses, bare URLs, the "Sources:" line and the AI disclosure line are left out; texts are compared after
+     * NFKC, invisible-character and digit normalisation.
      *
      * @param  array<string, mixed>  $p
      */
@@ -290,7 +292,7 @@ class EditorialGates
             $excerpts[] = $source['excerpt'];
         }
 
-        $figure = TextChecks::unsupportedFigure($this->storyText($p), implode("\n", $excerpts));
+        $figure = TextChecks::unsupportedFigure(TextChecks::withoutAddresses($this->storyText($p)), implode("\n", $excerpts));
         if ($figure !== null) {
             $reasons[] = 'figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80).'"';
         }
