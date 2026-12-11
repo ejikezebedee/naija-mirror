@@ -36,7 +36,7 @@ class PublishFlowTest extends TestCase
     public function test_simulated_full_flow_publishes_an_ai_story_through_the_workflow(): void
     {
         $cacheBefore = app(ContentCache::class)->version();
-        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
         $submitted->assertJsonPath('package.status', 'submitted')->assertJsonPath('package.gates.submission.passed', true);
         $id = (int) $submitted->json('package.id');
 
@@ -83,7 +83,7 @@ class PublishFlowTest extends TestCase
 
     public function test_verification_needs_a_different_token_and_the_current_content_hash(): void
     {
-        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
         $verification = fn (array $p) => ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $p['package']['content_hash']];
 
@@ -137,9 +137,46 @@ class PublishFlowTest extends TestCase
         $this->assertSame(0, NewsroomPackage::query()->count());
     }
 
+    public function test_simulated_check_runs_the_submission_gates_and_stores_nothing(): void
+    {
+        $this->fakeWeb();
+        // One package for the check and the later submission: its dates are built from now(), so a second
+        // validPackage() call a second later would hash differently.
+        $package = $this->validPackage();
+        $audits = AuditLog::query()->count();
+        $check = $this->api('POST', '/packages/check', $package, $this->researchSecret)->assertOk()
+            ->assertJsonPath('ok', true)->assertJsonPath('reasons', [])
+            ->assertJsonPath('gates.G1.grounding', ['S1' => 'found', 'S2' => 'found']);
+        $this->assertSame(['G1', 'G2', 'G3', 'G4', 'G5', 'G7', 'duplicate'], array_keys($check->json('gates')));
+        $this->assertSame(0, NewsroomPackage::query()->count());
+
+        // A failing check answers 200 with ok false and every reason; it is not stored and is no refusal.
+        for ($i = 0; $i < 12; $i++) {
+            $this->api('POST', '/packages/check', $this->validPackage(['headline' => 'Too short', 'kind' => 'live']), $this->researchSecret)->assertOk()
+                ->assertJsonPath('ok', false)
+                ->assertJsonPath('reasons', ['G7: the headline has 9 characters; 30 to 110 are required', 'G7: kind must be one of: news, analysis, explainer, opinion']);
+        }
+        $this->assertSame(0, NewsroomPackage::query()->count());
+        $this->assertSame(0, app(NewsroomDesk::class)->refusals());
+        $this->assertNull(app(NewsroomDesk::class)->pausedReason());
+        $this->assertSame($audits, AuditLog::query()->count());
+
+        // The content hash is the one a real submission of the same package gets.
+        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
+        $this->assertSame($check->json('content_hash'), $submitted->json('package.content_hash'));
+
+        // Same scope, Idempotency-Key and source cap as a submission.
+        $this->api('POST', '/packages/check', $this->validPackage(), $this->verifySecret)->assertForbidden();
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->researchSecret])->postJson('/api/newsroom/v1/packages/check', $this->validPackage())
+            ->assertStatus(400)->assertJsonPath('error.code', 'idempotency_key_required');
+        $sources = array_map(fn (int $i) => ['id' => 'S'.$i, 'url' => 'https://site'.$i.'.com.ng/x', 'outlet' => 'O', 'title' => 'T', 'excerpt' => 'E.'], range(1, 9));
+        $this->api('POST', '/packages/check', $this->validPackage(['sources' => $sources]), $this->researchSecret)
+            ->assertStatus(422)->assertJsonPath('error.code', 'too_many_sources');
+    }
+
     public function test_verification_with_unsupported_statements_refuses_the_package(): void
     {
-        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
 
         $this->api('POST', '/packages/'.$id.'/verification', [
@@ -153,7 +190,7 @@ class PublishFlowTest extends TestCase
 
     public function test_unauthorized_publish_attempts_are_refused(): void
     {
-        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
 
         // Not yet verified.

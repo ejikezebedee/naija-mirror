@@ -128,6 +128,34 @@ class NewsroomController
         ], 'created' => $result['created']], $result['created'] ? 201 : 200);
     }
 
+    /**
+     * POST /packages/check: a dry run of submission. Runs exactly the submission gates (G1-G5, G7, duplicates) on a
+     * package and answers {ok, gates, reasons, content_hash}. Nothing is stored, nothing is audited, and a failing check
+     * does not count toward the refusal limit that pauses the desk. Same validation and source cap as POST /packages.
+     */
+    public function check(Request $request): JsonResponse
+    {
+        $input = (array) $request->json()->all();
+        if (($tooMany = $this->tooManySources($input)) !== null) {
+            return $tooMany;
+        }
+        $payload = PackageRules::validate($input);
+        $report = $this->gates->submissionReport($payload);
+        $reasons = [];
+        foreach ($report['gates'] as $name => $gate) {
+            foreach ($gate['reasons'] as $reason) {
+                $reasons[] = $name.': '.$reason;
+            }
+        }
+
+        return response()->json([
+            'ok' => $report['passed'],
+            'gates' => $report['gates'],
+            'reasons' => $reasons,
+            'content_hash' => NewsroomPackage::hashPayload($payload),
+        ]);
+    }
+
     /** POST /packages: store a candidate story and run gates G1-G5 and G7 and duplicate detection. */
     public function submit(Request $request): JsonResponse
     {

@@ -36,6 +36,7 @@ Route::prefix('newsroom/v1')->name('api.newsroom.')->group(function () {
     Route::get('/stories', [$api, 'stories'])->middleware($auth.':stories:read')->name('stories');
     Route::post('/media', [$api, 'media'])->middleware([$auth.':media:submit', $idempotent])->name('media');
     Route::post('/packages', [$api, 'submit'])->middleware([$auth.':stories:submit', $idempotent])->name('packages');
+    Route::post('/packages/check', [$api, 'check'])->middleware([$auth.':stories:submit', $idempotent])->name('packages.check');
     Route::post('/packages/{id}/verification', [$api, 'verify'])->whereNumber('id')->middleware([$auth.':stories:verify', $idempotent])->name('verification');
     Route::post('/packages/{id}/publish', [$api, 'publish'])->whereNumber('id')->middleware([$auth.':stories:publish', $idempotent])->name('publish');
     Route::post('/stories/{id}/corrections', [$api, 'correct'])->whereNumber('id')->middleware([$auth.':stories:correct', $idempotent])->name('corrections');
