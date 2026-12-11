@@ -35,7 +35,7 @@
             <div class="comment-flags">
                 <span class="pill">{{ ['pending' => 'Waiting', 'approved' => 'Published', 'rejected' => 'Rejected'][$comment->status] ?? $comment->status }}</span>
                 @foreach($comment->holdReasons() as $reason)<span class="pill pill-wait">{{ $reason }}</span>@endforeach
-                @if($comment->report_count > 0)<span class="pill pill-wait">{{ $comment->report_count }} open report(s): {{ $comment->reports->pluck('reason')->map(fn ($r) => \App\Models\CommentReport::REASONS[$r] ?? $r)->unique()->implode('; ') }}</span>@endif
+                @if($comment->report_count > 0)<span class="pill pill-wait">{{ $comment->report_count }} open report(s){{ ($uncounted = $comment->reports->where('counted', false)->count()) ? ' ('.$uncounted.' not counted: no browser check or too many from one network)' : '' }}: {{ $comment->reports->pluck('reason')->map(fn ($r) => \App\Models\CommentReport::REASONS[$r] ?? $r)->unique()->implode('; ') }}</span>@endif
             </div>
             <form method="post" action="{{ route('admin.comments.moderate', $comment) }}" class="button-row">@csrf
                 @if($comment->status !== 'approved')<button name="decision" value="approved" class="primary">Publish</button>@endif
@@ -50,16 +50,17 @@
                         <select name="type">
                             <option value="email" @disabled(! $comment->email_hash)>This email address</option>
                             <option value="ip" @disabled(! $comment->ip_hash)>This network address</option>
+                            <option value="network" @disabled(! $comment->net_hash)>The wider network (IPv6 /48, for address rotation)</option>
                         </select>
                     </label>
                     <label>For
                         <select name="days"><option value="1">1 day</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="365">1 year</option><option value="">Permanently</option></select>
                     </label>
                     <label>Reason (staff only)<input name="reason" maxlength="255"></label>
-                    <label class="check"><input type="checkbox" name="reject_all" value="1"> Also reject their other comments</label>
+                    <label class="check"><input type="checkbox" name="reject_all" value="1"> Also reject this commenter's other comments (same email address only)</label>
                     <button>Ban and reject</button>
                 </form>
-                <p class="muted">A network address can be shared by many readers (offices, mobile networks): prefer a short ban.</p>
+                <p class="muted">A network address can be shared by many readers (offices, mobile networks): prefer a short ban. A network ban stops new comments from that network; it never rejects other readers' comments. The audit log lists every comment a ban rejected and its earlier status.</p>
                 <form method="post" action="{{ route('admin.comments.destroy', $comment) }}" class="button-row">@csrf @method('DELETE')
                     <label class="check"><input type="checkbox" name="confirm" value="1" required> Delete{{ $comment->parent_id ? '' : ' with its replies' }} permanently (cannot be undone)</label>
                     <button>Delete permanently</button>

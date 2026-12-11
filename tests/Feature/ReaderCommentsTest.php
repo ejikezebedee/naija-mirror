@@ -21,72 +21,12 @@ class ReaderCommentsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private Article $story;
+    use CommentTestHelpers;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Setting::put('features.comments', true);
-        $this->story = $this->published($this->staff(Role::Editor), null, ['comments_enabled' => true, 'title' => 'Budget debate']);
-    }
-
-    private function guard(): CommentGuard
-    {
-        return app(CommentGuard::class);
-    }
-
-    /** A form as a real browser sends it: a signed token from a few seconds ago and a solved browser check. */
-    private function form(array $overrides = [], ?Article $article = null, bool $solve = true): array
-    {
-        $article ??= $this->story;
-        $now = now()->toImmutable();
-        $this->travelTo($now->subSeconds(5));
-        $token = $this->guard()->issueToken($article);
-        $this->travelTo($now);
-
-        return array_merge([
-            'display_name' => 'Ada',
-            'email' => 'ada@example.org',
-            'body' => 'A thoughtful point about the budget.',
-            'guidelines' => 1,
-            'form_token' => $token,
-            'pow' => $solve ? $this->solve($token) : '',
-        ], $overrides);
-    }
-
-    private function solve(string $token): string
-    {
-        for ($n = 0; ; $n++) {
-            if ($this->guard()->verifyPow($token, (string) $n)) {
-                return (string) $n;
-            }
-        }
-    }
-
-    private function wrongAnswer(string $token): string
-    {
-        for ($n = 0; ; $n++) {
-            if (! $this->guard()->verifyPow($token, (string) $n)) {
-                return (string) $n;
-            }
-        }
-    }
-
-    private function post_(array $data, ?Article $article = null, string $ip = '198.51.100.7')
-    {
-        return $this->withServerVariables(['REMOTE_ADDR' => $ip])->post('/news/'.($article ?? $this->story)->slug.'/comments', $data);
-    }
-
-    /** Make an email address trusted: one earlier approved comment. */
-    private function trust(string $email = 'ada@example.org'): void
-    {
-        Comment::create(['article_id' => $this->story->id, 'display_name' => 'Ada', 'body' => 'Earlier approved comment', 'status' => 'approved',
-            'email_hash' => $this->guard()->emailHash($email), 'created_at' => now()->subDays(3)]);
-    }
-
-    private function onlyNewComment(): Comment
-    {
-        return Comment::query()->latest('id')->firstOrFail();
+        $this->setUpCommentStory();
     }
 
     // ------------------------------------------------------------------ posting and display
@@ -229,15 +169,16 @@ class ReaderCommentsTest extends TestCase
         $this->assertSame(1, Comment::count());
     }
 
-    public function test_rate_limit_per_network_address_and_per_email(): void
+    public function test_rate_limit_per_email_and_shared_network_is_not_one_person(): void
     {
         $this->trust();
         $this->post_($this->form(['body' => 'First comment in a row.']))->assertSessionHasNoErrors();
         // Same email from another network: still too soon.
         $this->post_($this->form(['body' => 'Second comment too soon.']), null, '203.0.113.9')->assertSessionHasErrors(['body'], null, 'comment');
-        // Same network, another email: still too soon.
-        $this->post_($this->form(['body' => 'Third comment too soon.', 'email' => 'other@example.org']))->assertSessionHasErrors(['body'], null, 'comment');
         $this->assertSame(2, Comment::count()); // the trusted one + the first
+        // Same network, another email: another reader on a shared address, not refused (review finding 18).
+        $this->post_($this->form(['body' => 'Another reader on the same address.', 'email' => 'other@example.org']))->assertSessionHasNoErrors();
+        $this->assertSame(3, Comment::count());
 
         $this->travel(31)->seconds();
         $this->post_($this->form(['body' => 'Allowed after thirty seconds.']))->assertSessionHasNoErrors();
@@ -258,7 +199,7 @@ class ReaderCommentsTest extends TestCase
     {
         $this->trust();
         $this->post_($this->form(['body' => 'Exactly the same words.']))->assertSessionHasNoErrors();
-        $this->travel(40)->seconds();
+        $this->travel(3)->minutes(); // past the 2-minute double-send window
         $this->post_($this->form(['body' => 'exactly   the same WORDS!']))->assertSessionHasErrors(['body'], null, 'comment');
 
         $this->trust('bee@example.org');
@@ -329,12 +270,20 @@ class ReaderCommentsTest extends TestCase
 
     public function test_banned_email_or_network_cannot_comment(): void
     {
+        // A banned commenter is told the same as any held comment (review finding 4); nothing is stored.
         CommentBan::create(['type' => 'email', 'value_hash' => $this->guard()->emailHash('ada@example.org')]);
-        $this->post_($this->form())->assertSessionHasErrors(['body'], null, 'comment');
+        $this->post_($this->form())->assertSessionHasNoErrors()->assertSessionHas('comment', 'Thank you. Your comment will appear after a moderator has checked it.');
+        $this->assertSame(0, Comment::count());
 
         CommentBan::query()->delete();
         CommentBan::create(['type' => 'ip', 'value_hash' => $this->guard()->ipHash('198.51.100.7')]);
-        $this->post_($this->form(['email' => 'new@example.org']))->assertSessionHasErrors(['body'], null, 'comment');
+        $this->post_($this->form(['email' => 'new@example.org']))->assertSessionHasNoErrors();
+        $this->assertSame(0, Comment::count());
+
+        CommentBan::query()->delete();
+        CommentBan::create(['type' => 'network', 'value_hash' => $this->guard()->netHash('2001:db8:77:1::5')]);
+        $this->post_($this->form(['email' => 'new@example.org']), null, '2001:db8:77:ffff::9')->assertSessionHasNoErrors();
+        $this->assertSame(0, Comment::count());
 
         // An expired ban no longer applies.
         CommentBan::query()->update(['expires_at' => now()->subMinute()]);
@@ -383,7 +332,7 @@ class ReaderCommentsTest extends TestCase
         Comment::create(['article_id' => $this->story->id, 'display_name' => 'Kemi', 'body' => 'Visible before closing', 'status' => 'approved']);
         CommentThread::create(['article_id' => $this->story->id, 'closed_at' => now()]);
 
-        $this->get($this->story->url())->assertSee('Visible before closing')->assertSee('Comments on this story are closed.')->assertDontSee('name="form_token"', false);
+        $this->get($this->story->url())->assertSee('Visible before closing')->assertSee('Comments on this story are closed.')->assertDontSee('data-comment-form', false);
         $this->trust();
         $this->post_($this->form())->assertSessionHasErrors(['body'], null, 'comment');
         $this->assertSame(2, Comment::count());
@@ -416,7 +365,7 @@ class ReaderCommentsTest extends TestCase
     public function test_reports_are_one_per_reader_and_hide_the_comment_at_the_threshold(): void
     {
         $comment = Comment::create(['article_id' => $this->story->id, 'display_name' => 'Troll', 'body' => 'Rude words here', 'status' => 'approved']);
-        $report = fn (string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip])->post('/comments/'.$comment->id.'/report', ['reason' => 'abuse']);
+        $report = fn (string $ip) => $this->report($comment, $ip);
 
         $report('192.0.2.1')->assertSessionHas('comment');
         $report('192.0.2.1')->assertSessionHas('comment'); // same reader again: not counted twice
@@ -521,7 +470,8 @@ class ReaderCommentsTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('event', 'comment.banned')->exists());
 
         $this->travel(40)->seconds();
-        $this->post_($this->form(['body' => 'Trying again after the ban.']), null, '203.0.113.50')->assertSessionHasErrors(['body'], null, 'comment');
+        $this->post_($this->form(['body' => 'Trying again after the ban.']), null, '203.0.113.50')->assertSessionHasNoErrors();
+        $this->assertSame(2, Comment::count()); // not stored
 
         $this->signIn($moderator)->post('/admin/comments/'.$first->id.'/ban', ['type' => 'ip', 'days' => ''])->assertSessionHas('message');
         $this->assertNull(CommentBan::query()->where('type', 'ip')->firstOrFail()->expires_at);

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $report_count
  * @property string|null $email_hash
  * @property string|null $ip_hash
+ * @property string|null $net_hash
  * @property string|null $body_hash
  * @property \Illuminate\Support\Carbon|null $moderated_at
  * @property \Illuminate\Support\Carbon $created_at
@@ -42,6 +43,7 @@ class Comment extends Model
         'personal_data' => 'Looks like it contains an email address or phone number',
         'duplicate' => 'Same text was recently posted by someone else',
         'no_pow' => 'Browser check not completed (JavaScript off, or automated)',
+        'busy_network' => 'Many comments from the same network address this hour (often a shared mobile address)',
         'turnstile' => 'Turnstile check not passed',
         'reported' => 'Hidden after readers reported it',
         'manual' => 'Sent back to the queue by a moderator',
@@ -49,10 +51,10 @@ class Comment extends Model
 
     protected $fillable = [
         'article_id', 'parent_id', 'display_name', 'body', 'status', 'held_reason', 'report_count', 'fingerprint',
-        'email_hash', 'ip_hash', 'body_hash', 'moderated_by', 'moderated_at',
+        'email_hash', 'ip_hash', 'net_hash', 'body_hash', 'moderated_by', 'moderated_at',
     ];
 
-    protected $hidden = ['fingerprint', 'email_hash', 'ip_hash', 'body_hash'];
+    protected $hidden = ['fingerprint', 'email_hash', 'ip_hash', 'net_hash', 'body_hash'];
 
     protected function casts(): array
     {

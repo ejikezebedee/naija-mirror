@@ -22,11 +22,15 @@ class AuditLogger
         'staff.deactivated', 'staff.sessions_revoked', 'mfa.reset', 'integration.connected', 'integration.disconnected',
     ];
 
-    public function record(string $event, Model|string|null $subject = null, array $context = [], ?User $actor = null): AuditLog
+    /**
+     * @param  bool  $withIp  false for events caused by readers (for example a comment hidden by readers' reports):
+     *                        their network address must not be stored.
+     */
+    public function record(string $event, Model|string|null $subject = null, array $context = [], ?User $actor = null, bool $withIp = true): AuditLog
     {
         $actor ??= auth()->user();
         [$subjectLabel, $subjectType, $subjectId] = $this->describe($subject);
-        $request = app()->runningInConsole() ? null : request();
+        $request = app()->runningInConsole() || ! $withIp ? null : request();
 
         $context = self::normalise(array_filter($context, fn ($value) => $value !== null));
 

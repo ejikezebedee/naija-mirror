@@ -9,14 +9,15 @@
  */
 (function () {
   var form = document.querySelector('[data-comment-form]');
-  if (!form) return;
+  var powForms = Array.prototype.slice.call(document.querySelectorAll('[data-pow-form]'));
+  if (!powForms.length) return;
 
-  var status = form.querySelector('[data-comment-status]');
+  var status = form && form.querySelector('[data-comment-status]');
   var say = function (text) { if (status) status.textContent = text; };
 
   // ---------------------------------------------------------------- character count
-  var body = form.querySelector('[data-count]');
-  var counter = form.querySelector('[data-count-output]');
+  var body = form && form.querySelector('[data-count]');
+  var counter = form && form.querySelector('[data-count-output]');
   if (body && counter) {
     var max = parseInt(body.getAttribute('maxlength'), 10) || 2000;
     var update = function () {
@@ -29,9 +30,9 @@
   }
 
   // ---------------------------------------------------------------- replies in place
-  var parent = form.querySelector('[data-parent]');
-  var replying = form.querySelector('[data-replying]');
-  var replyLabel = form.querySelector('[data-reply-label]');
+  var parent = form && form.querySelector('[data-parent]');
+  var replying = form && form.querySelector('[data-replying]');
+  var replyLabel = form && form.querySelector('[data-reply-label]');
   document.querySelectorAll('[data-reply]').forEach(function (link) {
     link.addEventListener('click', function (event) {
       if (!parent || !replying) return;
@@ -43,7 +44,7 @@
       if (body) body.focus();
     });
   });
-  var cancel = form.querySelector('[data-cancel-reply]');
+  var cancel = form && form.querySelector('[data-cancel-reply]');
   if (cancel) {
     cancel.addEventListener('click', function (event) {
       if (!parent || !replying) return;
@@ -55,16 +56,20 @@
   }
 
   // ---------------------------------------------------------------- browser check (proof of work)
-  var bits = parseInt(form.getAttribute('data-pow-bits'), 10);
-  var tokenField = form.querySelector('input[name="form_token"]');
-  var powField = form.querySelector('[data-pow]');
+  // The comment form and the report forms share the page's form token, so one solution serves all of them.
+  var first = powForms[0];
+  var bits = parseInt(first.getAttribute('data-pow-bits'), 10);
+  var tokenField = first.querySelector('input[name="form_token"]');
   var subtle = window.crypto && window.crypto.subtle;
-  if (!bits || !tokenField || !powField || !subtle || !window.TextEncoder) return;
+  var canSolve = !!(bits && tokenField && tokenField.value && subtle && window.TextEncoder);
 
-  var encoder = new TextEncoder();
-  var token = tokenField.value;
+  var encoder = canSolve ? new TextEncoder() : null;
+  var token = tokenField ? tokenField.value : '';
+  var solution = '';
   var solving = null;
-  var MAX_TRIES = 4000000; // give up quietly on very slow devices: the comment then waits for a moderator
+  // Give up quietly after 16 times the expected work (the server never asks for more than 20 bits, about
+  // 16 million tries at most): the comment then simply waits for a moderator.
+  var MAX_TRIES = Math.pow(2, bits + 4);
 
   var hasZeroBits = function (bytes) {
     var full = Math.floor(bits / 8);
@@ -75,12 +80,14 @@
   var pause = function () { return new Promise(function (resolve) { setTimeout(resolve, 0); }); };
 
   var solve = function () {
+    if (!canSolve) return Promise.resolve(false);
     if (solving) return solving;
     solving = (async function () {
       for (var n = 0; n < MAX_TRIES; n++) {
         var digest = await subtle.digest('SHA-256', encoder.encode(token + ':' + n));
         if (hasZeroBits(new Uint8Array(digest))) {
-          powField.value = String(n);
+          solution = String(n);
+          document.querySelectorAll('[data-pow]').forEach(function (field) { field.value = solution; });
           return true;
         }
         if (n % 300 === 299) await pause(); // keep the page responsive
@@ -90,19 +97,25 @@
     return solving;
   };
 
-  // Start when the reader begins to write, so readers who only read pay nothing.
-  form.addEventListener('focusin', solve, { once: true });
+  powForms.forEach(function (powForm) {
+    // Start when the reader begins to write (or opens a report), so readers who only read pay nothing.
+    powForm.addEventListener('focusin', solve, { once: true });
 
-  var sending = false;
-  form.addEventListener('submit', function (event) {
-    if (powField.value || sending) return;
-    event.preventDefault();
-    if (typeof form.reportValidity === 'function' && !form.reportValidity()) return;
-    sending = true;
-    say('Checking your browser before sending…');
-    solve().then(function () {
-      say('Sending…');
-      form.submit();
+    var sending = false;
+    var submitButton = powForm.querySelector('button[type="submit"], button:not([type])');
+    powForm.addEventListener('submit', function (event) {
+      // A second click while sending, or while the check is still running, does nothing.
+      if (sending) { event.preventDefault(); return; }
+      if (typeof powForm.reportValidity === 'function' && !powForm.reportValidity()) { event.preventDefault(); return; }
+      sending = true;
+      if (submitButton) submitButton.disabled = true;
+      if (solution || !canSolve) return; // send now (without the check the server holds the comment for a moderator)
+      event.preventDefault();
+      if (powForm === form) say('Checking your browser before sending…');
+      solve().then(function () {
+        if (powForm === form) say('Sending…');
+        powForm.submit();
+      });
     });
   });
 })();

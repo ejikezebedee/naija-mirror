@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Comment;
 use App\Models\CommentBan;
 use App\Support\CommentText;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -14,8 +15,12 @@ use Illuminate\Support\Facades\RateLimiter;
  *  - keyed one-way codes of email and network addresses (the addresses themselves are never stored);
  *  - a signed form token carrying the time the form was shown (too fast, expired, forged or reused = refused);
  *  - an optional proof-of-work puzzle solved by the browser (missing = held for moderation, not refused);
- *  - rate limits per network address and per email address;
- *  - bans, duplicate detection, link limits, word/pattern lists and personal-data detection.
+ *  - rate limits reserved atomically (counted before the work is done, so parallel requests cannot all pass):
+ *    strict per email address, generous per network address (many readers share one mobile-carrier address),
+ *    where going over the soft network limit holds a comment and only far above it refuses;
+ *  - caps on held comments per wider network and a "new commenters paused" mode when the queue is full;
+ *  - bans, duplicate detection, link limits, word/pattern lists and personal-data detection, all run on a
+ *    normalised copy of the text (CommentText::forChecks).
  */
 class CommentGuard
 {
@@ -39,11 +44,25 @@ class CommentGuard
     /** IPv6 addresses are grouped by their /64 network (one home or phone), like the other public limits. */
     public function ipHash(?string $ip): string
     {
+        return hash_hmac('sha256', 'ip|'.self::network($ip, 8), $this->key());
+    }
+
+    /**
+     * Wider network: IPv6 /48 (what one customer or tunnel user can easily hold), IPv4 the address itself.
+     * Used for report counting, caps on held comments and "wider network" bans.
+     */
+    public function netHash(?string $ip): string
+    {
+        return hash_hmac('sha256', 'net|'.self::network($ip, 6), $this->key());
+    }
+
+    /** The address itself for IPv4; the first $v6Bytes bytes (hex) for IPv6. */
+    public static function network(?string $ip, int $v6Bytes = 8): string
+    {
         $ip = (string) $ip;
         $packed = str_contains($ip, ':') ? @inet_pton($ip) : false;
-        $network = $packed !== false ? bin2hex(substr($packed, 0, 8)) : $ip;
 
-        return hash_hmac('sha256', 'ip|'.$network, $this->key());
+        return $packed !== false ? bin2hex(substr($packed, 0, $v6Bytes)) : $ip;
     }
 
     private function key(): string
@@ -107,7 +126,8 @@ class CommentGuard
 
     public function powBits(): int
     {
-        return max(1, min(24, (int) config('comments.pow.bits', 14)));
+        // public/assets/comments.js gives up after 2^(bits+4) tries; keep both sides within what a phone can do.
+        return max(1, min(20, (int) config('comments.pow.bits', 14)));
     }
 
     /** SHA-256("<token>:<solution>") must start with powBits() zero bits. */
@@ -131,52 +151,112 @@ class CommentGuard
 
     // ------------------------------------------------------------------ bans and rate limits
 
-    public function isBanned(string $emailHash, string $ipHash): bool
+    /** Seconds a request waits for the counting lock, and the wait suggested to the reader when it is busy. */
+    public const LOCK_WAIT = 3;
+
+    private const BUSY_WAIT = 10;
+
+    public function isBanned(string $emailHash, string $ipHash, string $netHash): bool
     {
         return CommentBan::query()->active()->where(fn ($q) => $q
             ->where(fn ($q) => $q->where('type', 'email')->where('value_hash', $emailHash))
-            ->orWhere(fn ($q) => $q->where('type', 'ip')->where('value_hash', $ipHash)))->exists();
+            ->orWhere(fn ($q) => $q->where('type', 'ip')->where('value_hash', $ipHash))
+            ->orWhere(fn ($q) => $q->where('type', 'network')->where('value_hash', $netHash)))->exists();
     }
 
-    /** Seconds the commenter must wait, or 0 when a comment may be sent now. */
-    public function secondsUntilAllowed(string $emailHash, string $ipHash): int
+    /**
+     * Count this attempt against every limit at once (atomic increments) and say what follows: wait N seconds
+     * (refused), hold for a moderator (busy shared address), or go ahead. Counting happens before the comment is
+     * checked and stored, so requests sent in parallel cannot all pass.
+     *
+     * @return array{wait: int, hold: bool}
+     */
+    public function reserve(string $emailHash, string $ipHash): array
     {
+        return $this->counting(fn () => $this->reserveNow($emailHash, $ipHash)) ?? ['wait' => self::BUSY_WAIT, 'hold' => false];
+    }
+
+    /** @return array{wait: int, hold: bool} */
+    private function reserveNow(string $emailHash, string $ipHash): array
+    {
+        $gap = max(1, (int) config('comments.rate.min_interval_seconds', 30));
+        $perHour = max(1, (int) config('comments.rate.per_hour', 10));
+        $networkSoft = max(1, (int) config('comments.rate.network_per_hour', 30));
+        $networkHard = max($networkSoft, (int) config('comments.rate.network_max_per_hour', 120));
+
         $wait = 0;
-        foreach ($this->limits($emailHash, $ipHash) as [$key, $max]) {
-            if (RateLimiter::tooManyAttempts($key, $max)) {
+        foreach ([["comment-gap:email:$emailHash", 1, $gap], ["comment-hour:email:$emailHash", $perHour, 3600]] as [$key, $max, $decay]) {
+            if (RateLimiter::increment($key, $decay) > $max) {
                 $wait = max($wait, RateLimiter::availableIn($key));
             }
         }
-
-        return $wait;
-    }
-
-    public function recordAttempt(string $emailHash, string $ipHash): void
-    {
-        foreach ($this->limits($emailHash, $ipHash) as [$key, , $decay]) {
-            RateLimiter::hit($key, $decay);
-        }
-    }
-
-    /** @return list<array{0: string, 1: int, 2: int}> key, max attempts, decay seconds */
-    private function limits(string $emailHash, string $ipHash): array
-    {
-        $gap = max(1, (int) config('comments.rate.min_interval_seconds', 30));
-        $hour = max(1, (int) config('comments.rate.per_hour', 10));
-        $limits = [];
-        foreach (['ip' => $ipHash, 'email' => $emailHash] as $type => $hash) {
-            $limits[] = ["comment-gap:$type:$hash", 1, $gap];
-            $limits[] = ["comment-hour:$type:$hash", $hour, 3600];
+        $networkKey = "comment-hour:ip:$ipHash";
+        $networkHits = RateLimiter::increment($networkKey, 3600);
+        if ($networkHits > $networkHard) {
+            $wait = max($wait, RateLimiter::availableIn($networkKey));
         }
 
-        return $limits;
+        return ['wait' => $wait, 'hold' => $networkHits > $networkSoft];
+    }
+
+    /** False when another held comment from this wider network would go over the hourly cap. */
+    public function queueAllows(string $netHash): bool
+    {
+        return (bool) $this->counting(fn () => RateLimiter::increment("comment-queue:net:$netHash", 3600) <= max(1, (int) config('comments.queue.per_network_hour', 30)));
+    }
+
+    /** True when so many comments are waiting that comments from new commenters are paused. */
+    public function queueIsFull(): bool
+    {
+        $threshold = (int) config('comments.queue.strict_threshold', 300);
+
+        return $threshold > 0 && Comment::query()->where('status', Comment::PENDING)->count() >= $threshold;
+    }
+
+    /** False when this wider network already sent its share of reports today (the report is kept, not counted). */
+    public function reportCounts(string $netHash): bool
+    {
+        return (bool) $this->counting(fn () => RateLimiter::increment("comment-report:net:$netHash", 86400) <= max(1, (int) config('comments.report_daily_per_network', 10)));
+    }
+
+    /**
+     * Run counter updates under one short cache lock. The file cache's increment is a read-then-write, so without
+     * the lock two requests at the same moment could both read the old count. Returns null when the lock could not
+     * be had in time (the caller then refuses or does not count, never lets the request through uncounted).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T|null
+     */
+    private function counting(callable $work): mixed
+    {
+        try {
+            return Cache::lock('comments:limits', 10)->block(self::LOCK_WAIT, $work);
+        } catch (LockTimeoutException) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ content
 
     public function isBlocked(string $text): bool
     {
-        return $this->matchesAny($text, (array) config('comments.blocked_patterns', []));
+        return $this->matchesAny(CommentText::forChecks($text), (array) config('comments.blocked_patterns', []));
+    }
+
+    /**
+     * A commenter is trusted when an earlier comment with the same email address AND the same display name was
+     * published. Knowing someone's email address alone does not let a stranger skip moderation.
+     */
+    public function isTrusted(string $emailHash, string $displayName): bool
+    {
+        // Compared in PHP: SQLite's LOWER() only folds ASCII letters.
+        $name = mb_strtolower(trim($displayName));
+
+        return Comment::query()->where('email_hash', $emailHash)->where('status', Comment::APPROVED)
+            ->distinct()->limit(50)->pluck('display_name')
+            ->contains(fn ($known) => mb_strtolower(trim((string) $known)) === $name);
     }
 
     /**
@@ -186,21 +266,21 @@ class CommentGuard
      */
     public function holdReasons(string $body, string $displayName, string $emailHash, string $bodyHash, bool $powSolved): array
     {
+        $checked = CommentText::forChecks($body);
         $reasons = [];
-        $trusted = Comment::query()->where('email_hash', $emailHash)->where('status', Comment::APPROVED)->exists();
-        if (! $trusted) {
+        if (! $this->isTrusted($emailHash, $displayName)) {
             $reasons[] = 'first_comment';
         }
-        if (CommentText::linkCount($body) > (int) config('comments.max_links', 1)) {
+        if (CommentText::linkCount($checked) > (int) config('comments.max_links', 1)) {
             $reasons[] = 'links';
         }
-        if ($this->matchesAny($body.' '.$displayName, (array) config('comments.review_patterns', []))) {
+        if ($this->matchesAny($checked.' '.CommentText::forChecks($displayName), (array) config('comments.review_patterns', []))) {
             $reasons[] = 'review_words';
         }
-        if (CommentText::looksLikePersonalData($body)) {
+        if (CommentText::looksLikePersonalData($checked)) {
             $reasons[] = 'personal_data';
         }
-        $copied = Comment::query()->where('body_hash', $bodyHash)->where('email_hash', '!=', $emailHash)
+        $copied = Comment::query()->where('body_hash', $bodyHash)->where(fn ($q) => $q->where('email_hash', '!=', $emailHash)->orWhereNull('email_hash'))
             ->where('created_at', '>', now()->subHours((int) config('comments.duplicate_hours', 24)))->exists();
         if ($copied) {
             $reasons[] = 'duplicate';
@@ -212,12 +292,20 @@ class CommentGuard
         return $reasons;
     }
 
-    /** The same person already posted these words recently (on any article). */
-    public function isRepeat(string $bodyHash, string $emailHash, string $ipHash): bool
+    /**
+     * The same person (same email address) already posted these words recently, on any story. Readers who only
+     * share a network address are not "the same person": their copies are held instead (holdReasons).
+     */
+    public function recentRepeat(string $bodyHash, string $emailHash): ?Comment
     {
-        return Comment::query()->where('body_hash', $bodyHash)
-            ->where(fn ($q) => $q->where('email_hash', $emailHash)->orWhere('ip_hash', $ipHash))
-            ->where('created_at', '>', now()->subHours((int) config('comments.duplicate_hours', 24)))->exists();
+        return Comment::query()->where('body_hash', $bodyHash)->where('email_hash', $emailHash)
+            ->where('created_at', '>', now()->subHours((int) config('comments.duplicate_hours', 24)))->latest('id')->first();
+    }
+
+    /** Atomically claim these words for this email address, so that two parallel sends cannot both be stored. */
+    public function claimBody(string $emailHash, string $bodyHash): bool
+    {
+        return Cache::add("comments:body:$emailHash:$bodyHash", 1, 3600 * max(1, (int) config('comments.duplicate_hours', 24)));
     }
 
     /** @param array<int, string> $patterns */

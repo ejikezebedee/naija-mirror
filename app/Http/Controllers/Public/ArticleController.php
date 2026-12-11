@@ -86,8 +86,10 @@ class ArticleController
             ->with(['replies' => fn ($q) => $q->where('status', Comment::APPROVED)->oldest()])
             ->orderBy('created_at', $order === 'oldest' ? 'asc' : 'desc')->orderBy('id', $order === 'oldest' ? 'asc' : 'desc')
             ->paginate(max(5, (int) config('comments.per_page', 30)), ['*'], 'cpage')->withQueryString()->fragment('comments');
-        $replyTo = $closed || ! ctype_digit((string) $request->query('reply')) ? null : Comment::query()->approved()
-            ->where('article_id', $article->id)->whereNull('parent_id')->find((int) $request->query('reply'));
+        // The comment being replied to: from ?reply=ID, or kept from a reply the server sent back for correction.
+        $reply = $request->old('parent_id', $request->query('reply'));
+        $replyTo = $closed || ! is_scalar($reply) || ! ctype_digit((string) $reply) ? null : Comment::query()->approved()
+            ->where('article_id', $article->id)->whereNull('parent_id')->find((int) $reply);
 
         return [
             'commentsOpen' => true,
@@ -96,7 +98,8 @@ class ArticleController
             'commentTotal' => Comment::query()->approved()->where('article_id', $article->id)->count(),
             'commentOrder' => $order,
             'replyTo' => $replyTo,
-            'commentToken' => $closed ? null : app(CommentGuard::class)->issueToken($article),
+            // Signed form token for the comment form and the report forms (reports stay possible when closed).
+            'commentToken' => app(CommentGuard::class)->issueToken($article),
         ];
     }
 

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $comment_id
  * @property string $reason
+ * @property bool $counted
  * @property \Illuminate\Support\Carbon|null $reviewed_at
  */
 class CommentReport extends Model
@@ -21,13 +22,13 @@ class CommentReport extends Model
         'other' => 'Breaks the house rules in another way',
     ];
 
-    protected $fillable = ['comment_id', 'reason', 'reporter_hash', 'reviewed_at'];
+    protected $fillable = ['comment_id', 'reason', 'reporter_hash', 'counted', 'reviewed_at'];
 
     protected $hidden = ['reporter_hash'];
 
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        return ['reviewed_at' => 'datetime', 'counted' => 'boolean'];
     }
 
     public function comment(): BelongsTo

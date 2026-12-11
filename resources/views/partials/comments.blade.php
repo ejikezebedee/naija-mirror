@@ -1,5 +1,6 @@
 {{-- Reader comments under an article. Plain text only (escaped; web addresses become nofollow links).
      Works without JavaScript; public/assets/comments.js adds the browser check, in-place replies and a character count. --}}
+@php($powBits = app(\App\Services\Comments\CommentGuard::class)->powEnabled() ? app(\App\Services\Comments\CommentGuard::class)->powBits() : 0)
 @php($commentsClosed = $commentsClosed ?? false)
 @php($commentTotal = $commentTotal ?? $comments->count())
 @php($baseUrl = $article->url())
@@ -56,7 +57,7 @@
             <div role="alert" class="error" id="comment-errors"><ul>@foreach($errors->comment->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif
         <form method="post" action="{{ route('comments.store', $article->slug) }}" class="comment-form" id="comment-form"
-              data-comment-form @if(config('comments.pow.enabled')) data-pow-bits="{{ app(\App\Services\Comments\CommentGuard::class)->powBits() }}" @endif>
+              data-comment-form data-pow-form @if($powBits) data-pow-bits="{{ $powBits }}" @endif>
             @csrf
             <input type="hidden" name="form_token" value="{{ $commentToken }}">
             <input type="hidden" name="pow" value="" data-pow>

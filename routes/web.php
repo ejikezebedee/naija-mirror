@@ -102,7 +102,10 @@ Route::get('/feed.xml', [FeedController::class, 'feed'])->name('feed');
 
 Route::middleware('throttle:public-forms')->group(function () {
     Route::post('/newsletter', [AudienceController::class, 'subscribe'])->name('newsletter.subscribe');
-    // Reader comments: further limits per network address and per email address in CommentGuard.
+});
+// Reader comments: a generous backstop per IPv6 /64 here (many readers can share one address); the real limits,
+// per email address and per network, are in CommentGuard.
+Route::middleware('throttle:comments')->group(function () {
     Route::post('/news/{slug}/comments', [CommentController::class, 'store'])->name('comments.store');
     Route::post('/article/{slug}/comments', [CommentController::class, 'store']);
     Route::post('/comments/{comment}/report', [CommentController::class, 'report'])->whereNumber('comment')->name('comments.report');

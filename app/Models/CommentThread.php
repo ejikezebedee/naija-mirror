@@ -13,21 +13,29 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $article_id
  * @property \Illuminate\Support\Carbon|null $closed_at
  * @property int|null $closed_by
+ * @property \Illuminate\Support\Carbon|null $reopened_at
  */
 class CommentThread extends Model
 {
-    protected $fillable = ['article_id', 'closed_at', 'closed_by'];
+    protected $fillable = ['article_id', 'closed_at', 'closed_by', 'reopened_at'];
 
     protected function casts(): array
     {
-        return ['closed_at' => 'datetime'];
+        return ['closed_at' => 'datetime', 'reopened_at' => 'datetime'];
     }
 
-    /** Closed by a moderator, or older than the automatic closing age (comments.close_after_days). */
+    /**
+     * Closed by a moderator, or older than the automatic closing age (comments.close_after_days) unless a moderator
+     * reopened it.
+     */
     public static function isClosed(Article $article): bool
     {
-        if (static::query()->where('article_id', $article->id)->whereNotNull('closed_at')->exists()) {
+        $thread = static::query()->where('article_id', $article->id)->first();
+        if ($thread?->closed_at !== null) {
             return true;
+        }
+        if ($thread?->reopened_at !== null) {
+            return false;
         }
         $days = (int) config('comments.close_after_days', 0);
         $published = $article->first_published_at ?? $article->publish_at;

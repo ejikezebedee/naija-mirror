@@ -173,7 +173,7 @@
                 <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
                 @if($article->exists && $article->comments_enabled)
                     @can('comments.close')
-                        @php($threadClosed = \App\Models\CommentThread::query()->where('article_id', $article->id)->whereNotNull('closed_at')->exists())
+                        @php($threadClosed = \App\Models\CommentThread::isClosed($article))
                         <p class="muted">Discussion {{ $threadClosed ? 'closed: existing comments stay visible, no new ones' : 'open' }}. <button form="comment-thread-form" class="link-button">{{ $threadClosed ? 'Reopen comments' : 'Close comments (keep existing ones visible)' }}</button></p>
                     @endcan
                 @endif

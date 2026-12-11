@@ -46,10 +46,10 @@ The Naija Mirror respects the privacy of its readers, visitors, contributors and
 
 ### Reader comments (only on articles where comments are open)
 
-- **Information:** The display name you choose and your comment. You also give an email address, but we do not keep it: we store only a scrambled code made from it (a keyed one-way code that cannot be turned back into the address). Your network (IP) address is stored the same way, only as a scrambled code. If you report a comment, the same kind of code of your network address is kept with the report. The form's browser check runs on your device and stores nothing in your browser
-- **Purpose:** Publishing moderated discussion and preventing abuse: recognising a commenter whose earlier comment was approved, limiting how often comments can be sent, and blocking people who break the house rules
+- **Information:** The display name you choose and your comment. You also give an email address, but we do not keep it: we store only a scrambled code made from it (a keyed one-way code that cannot be turned back into the address). Your network (IP) address is stored the same way, only as scrambled codes (one for the address and one for the wider network it belongs to). If you report a comment, the same kind of code of your wider network is kept with the report. The form's browser check runs on your device and stores nothing in your browser
+- **Purpose:** Publishing moderated discussion and preventing abuse: recognising a commenter whose earlier comment was approved (same email address and display name), limiting how often comments and reports can be sent, and blocking people who break the house rules
 - **Basis:** Our legitimate interest in hosting respectful public discussion
-- **How long:** Published comments remain with the article; comments we do not publish are kept in our moderation records. Network-address codes are removed after 90 days; the email code stays with your comments, and with a ban while it lasts. You can ask us to delete yours
+- **How long:** Published comments remain with the article; comments we do not publish are kept in our moderation records. Network-address codes on comments and reports are removed after 90 days. If a moderator bans a network address, its code is kept with a ban for as long as the ban lasts (a permanent ban keeps it until the ban is lifted). The email code stays with your comments, and with a ban while it lasts. You can ask us to delete yours
 
 We do not use your information for automated decisions or profiling, and we do not sell it.
 

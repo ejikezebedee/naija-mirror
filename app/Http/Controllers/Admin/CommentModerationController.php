@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Models\Article;
 use App\Models\Comment;
 use App\Models\CommentBan;
+use App\Models\CommentReport;
 use App\Models\CommentThread;
 use App\Models\Setting;
 use App\Services\AuditLogger;
@@ -52,12 +53,14 @@ class CommentModerationController
         $history = $hashes->isEmpty() ? collect() : Comment::query()->whereIn('email_hash', $hashes)
             ->selectRaw('email_hash, status, COUNT(*) AS total')->groupBy('email_hash', 'status')->get()
             ->groupBy('email_hash')->map(fn ($rows) => $rows->pluck('total', 'status'));
-        $articleIds = $comments->getCollection()->pluck('article_id')->unique();
+        // Closed by a moderator or by age (same rule as the public page).
+        $closed = $comments->getCollection()->pluck('article')->filter()->unique('id')
+            ->filter(fn (Article $article) => CommentThread::isClosed($article))->pluck('id')->flip();
 
         return view('admin.audience.comments', $this->common($tab) + [
             'comments' => $comments,
             'history' => $history,
-            'closed' => CommentThread::query()->whereIn('article_id', $articleIds)->whereNotNull('closed_at')->pluck('article_id')->flip(),
+            'closed' => $closed,
         ]);
     }
 
@@ -105,28 +108,49 @@ class CommentModerationController
             'reason' => ['nullable', 'string', 'max:255'],
             'reject_all' => ['nullable', 'boolean'],
         ]);
-        $hash = $data['type'] === 'email' ? $comment->email_hash : $comment->ip_hash;
+        $hash = match ($data['type']) {
+            'email' => $comment->email_hash,
+            'ip' => $comment->ip_hash,
+            default => $comment->net_hash,
+        };
         if ($hash === null) {
             return back()->withErrors(['ban' => 'This comment has no '.mb_strtolower(CommentBan::TYPES[$data['type']]).' code (older comment, or removed after '.(int) config('comments.ip_retention_days').' days).']);
         }
 
-        $ban = CommentBan::query()->updateOrCreate(['type' => $data['type'], 'value_hash' => $hash], [
-            'reason' => $data['reason'] ?? null,
-            'comment_id' => $comment->id,
-            'banned_by' => $request->user()->id,
-            'expires_at' => filled($data['days'] ?? null) ? now()->addDays((int) $data['days']) : null,
-        ]);
+        $actor = $request->user()->id;
+        [$ban, $rejected] = DB::transaction(function () use ($data, $hash, $comment, $actor) {
+            $ban = CommentBan::query()->updateOrCreate(['type' => $data['type'], 'value_hash' => $hash], [
+                'reason' => $data['reason'] ?? null,
+                'comment_id' => $comment->id,
+                'banned_by' => $actor,
+                'expires_at' => filled($data['days'] ?? null) ? now()->addDays((int) $data['days']) : null,
+            ]);
 
-        $column = $data['type'] === 'email' ? 'email_hash' : 'ip_hash';
-        $rejected = Comment::query()->where($column, $hash)->where('status', '!=', Comment::REJECTED)
-            ->when(! ($data['reject_all'] ?? false), fn ($q) => $q->whereKey($comment->id))
-            ->update(['status' => Comment::REJECTED, 'held_reason' => null, 'moderated_by' => $request->user()->id, 'moderated_at' => now()]);
+            // "Reject their other comments" only ever means the same person: the same email code. A network ban
+            // blocks new comments from that network, but never rejects other readers who share the address.
+            $targets = Comment::query()->where('status', '!=', Comment::REJECTED)
+                ->where(fn ($q) => $q->whereKey($comment->id)->when(($data['reject_all'] ?? false) && $comment->email_hash !== null,
+                    fn ($q) => $q->orWhere('email_hash', $comment->email_hash)))
+                ->pluck('status', 'id')->all();
+            if ($targets !== []) {
+                Comment::query()->whereKey(array_keys($targets))->update([
+                    'status' => Comment::REJECTED, 'held_reason' => null, 'report_count' => 0, 'moderated_by' => $actor, 'moderated_at' => now(),
+                ]);
+            }
+            // The banned comment's reports are dealt with: it leaves the Reported list.
+            CommentReport::query()->whereIn('comment_id', array_merge([$comment->id], array_keys($targets)))->whereNull('reviewed_at')->update(['reviewed_at' => now()]);
+            Comment::query()->whereKey($comment->id)->update(['report_count' => 0]);
 
+            return [$ban, $targets];
+        });
+
+        // The previous status of every rejected comment, so the moderation can be checked and undone by hand.
         $this->audit->record('comment.banned', $ban, [
-            'type' => $data['type'], 'comment_id' => $comment->id, 'days' => $data['days'] ?? null, 'comments_rejected' => $rejected,
+            'type' => $data['type'], 'comment_id' => $comment->id, 'days' => $data['days'] ?? null,
+            'comments_rejected' => count($rejected), 'rejected' => $rejected,
         ]);
 
-        return back()->with('message', CommentBan::TYPES[$data['type']].' banned'.($data['days'] ?? null ? ' for '.$data['days'].' day(s)' : '').'; '.$rejected.' comment(s) rejected.');
+        return back()->with('message', CommentBan::TYPES[$data['type']].' banned'.($data['days'] ?? null ? ' for '.$data['days'].' day(s)' : '').'; '.count($rejected).' comment(s) by this commenter rejected.');
     }
 
     public function lift(CommentBan $ban): RedirectResponse
@@ -143,9 +167,11 @@ class CommentModerationController
         Gate::authorize('comments.close');
         $closing = $request->validate(['closed' => ['required', 'boolean']])['closed'];
 
+        // Reopening also overrides automatic closing by age (comments.close_after_days).
         CommentThread::query()->updateOrCreate(['article_id' => $article->id], [
             'closed_at' => $closing ? now() : null,
             'closed_by' => $closing ? $request->user()->id : null,
+            'reopened_at' => $closing ? null : now(),
         ]);
         $this->audit->record($closing ? 'comment.thread_closed' : 'comment.thread_reopened', $article);
 

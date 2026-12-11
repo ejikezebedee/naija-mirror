@@ -17,12 +17,15 @@ return new class extends Migration
             $table->foreignId('parent_id')->nullable()->after('article_id')->constrained('comments')->cascadeOnDelete();
             $table->char('email_hash', 64)->nullable()->after('body');
             $table->char('ip_hash', 64)->nullable()->after('email_hash');
-            $table->char('body_hash', 64)->nullable()->after('ip_hash');
+            // Wider network (IPv6 /48; same as ip_hash for IPv4): queue caps, report counting, wide bans.
+            $table->char('net_hash', 64)->nullable()->after('ip_hash');
+            $table->char('body_hash', 64)->nullable()->after('net_hash');
             // Why a comment waits for a moderator (first comment, links, reports ...), comma-separated.
             $table->string('held_reason', 120)->nullable()->after('status');
             $table->unsignedSmallInteger('report_count')->default(0)->after('held_reason');
             $table->index(['email_hash', 'status']);
             $table->index(['ip_hash', 'created_at']);
+            $table->index(['net_hash', 'created_at']);
             $table->index(['body_hash', 'created_at']);
         });
 
@@ -30,8 +33,11 @@ return new class extends Migration
             $table->id();
             $table->foreignId('comment_id')->constrained()->cascadeOnDelete();
             $table->string('reason', 30);
-            // Keyed code of the reporter's network address: one report per reader per comment.
+            // Keyed code of the reporter's wider network (IPv6 /48): one report per network per comment.
             $table->char('reporter_hash', 64)->nullable();
+            // False when the report does not count towards hiding the comment (no browser check, or the
+            // network sent too many reports today); moderators still see it.
+            $table->boolean('counted')->default(true);
             $table->timestamp('reviewed_at')->nullable();
             $table->timestamps();
             $table->unique(['comment_id', 'reporter_hash']);
@@ -39,7 +45,7 @@ return new class extends Migration
 
         Schema::create('comment_bans', function (Blueprint $table) {
             $table->id();
-            // email | ip
+            // email | ip | network (IPv6 /48)
             $table->string('type', 10);
             $table->char('value_hash', 64);
             $table->string('reason', 255)->nullable();
@@ -57,6 +63,8 @@ return new class extends Migration
             $table->foreignId('article_id')->unique()->constrained()->cascadeOnDelete();
             $table->timestamp('closed_at')->nullable();
             $table->foreignId('closed_by')->nullable()->constrained('users')->nullOnDelete();
+            // Set when a moderator reopens a discussion: overrides automatic closing by age.
+            $table->timestamp('reopened_at')->nullable();
             $table->timestamps();
         });
     }
@@ -70,9 +78,10 @@ return new class extends Migration
         Schema::table('comments', function (Blueprint $table) {
             $table->dropIndex(['email_hash', 'status']);
             $table->dropIndex(['ip_hash', 'created_at']);
+            $table->dropIndex(['net_hash', 'created_at']);
             $table->dropIndex(['body_hash', 'created_at']);
             $table->dropConstrainedForeignId('parent_id');
-            $table->dropColumn(['email_hash', 'ip_hash', 'body_hash', 'held_reason', 'report_count']);
+            $table->dropColumn(['email_hash', 'ip_hash', 'net_hash', 'body_hash', 'held_reason', 'report_count']);
         });
     }
 };

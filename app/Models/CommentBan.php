@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class CommentBan extends Model
 {
-    public const TYPES = ['email' => 'Email address', 'ip' => 'Network address'];
+    public const TYPES = ['email' => 'Email address', 'ip' => 'Network address', 'network' => 'Wider network (IPv6 /48)'];
 
     protected $fillable = ['type', 'value_hash', 'reason', 'comment_id', 'banned_by', 'expires_at'];
 

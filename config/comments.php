@@ -22,10 +22,24 @@ return [
     // Top-level comments shown per page under an article (replies are shown with their comment).
     'per_page' => (int) env('COMMENTS_PER_PAGE', 30),
 
-    // Rate limits, per network address AND per email address (each counted separately).
+    // Rate limits. Strict per email address (one person). Generous per network address, because many readers
+    // can share one address (mobile carriers, offices): above network_per_hour a comment is held for a moderator,
+    // and only above network_max_per_hour is it refused. Every attempt is counted before it is checked, so
+    // requests sent at the same moment cannot all get through.
     'rate' => [
         'min_interval_seconds' => (int) env('COMMENTS_MIN_INTERVAL', 30),
         'per_hour' => (int) env('COMMENTS_PER_HOUR', 10),
+        'network_per_hour' => (int) env('COMMENTS_NETWORK_PER_HOUR', 30),
+        'network_max_per_hour' => (int) env('COMMENTS_NETWORK_MAX_PER_HOUR', 120),
+    ],
+
+    // Moderation queue protection. per_network_hour: held comments accepted per hour from one wider network
+    // (IPv6 /48, or one IPv4 address), against floods that rotate addresses and email addresses.
+    // strict_threshold: when this many comments wait for a moderator, comments from new (not yet trusted)
+    // commenters are paused until the queue is worked down (0 = never).
+    'queue' => [
+        'per_network_hour' => (int) env('COMMENTS_QUEUE_PER_NETWORK_HOUR', 30),
+        'strict_threshold' => (int) env('COMMENTS_QUEUE_STRICT_THRESHOLD', 300),
     ],
 
     // Signed form token: a form sent sooner than this after the page was opened is refused (bots fill
@@ -39,23 +53,30 @@ return [
     // without a valid solution (JavaScript off, or a bot) is not refused: it goes to the moderation queue.
     'pow' => [
         'enabled' => (bool) env('COMMENTS_POW', true),
+        // 1 to 20 (higher values are lowered to 20, what the browser script is prepared to solve).
         'bits' => (int) env('COMMENTS_POW_BITS', 14),
     ],
 
     // Comments with more links than this are held for moderation.
     'max_links' => (int) env('COMMENTS_MAX_LINKS', 1),
 
-    // The same text from the same person within this many hours is refused as a duplicate; the same text
-    // from someone else in that time is held for moderation (copy-and-paste spam).
+    // The same text from the same person (same email address) within this many hours is refused as a duplicate
+    // (a second send within 2 minutes, such as a double click, is simply acknowledged); the same text from anyone
+    // else in that time, including readers on the same network address, is held for moderation.
     'duplicate_hours' => 24,
 
-    // Number of different readers' reports that hides a published comment until a moderator looks at it.
+    // Number of reports from different networks (IPv6 /48) that hides a published comment until a moderator
+    // looks at it. Only reports with the browser check count, and each network's reports count towards hiding
+    // for at most report_daily_per_network comments a day. Every report is still shown to moderators.
     'report_threshold' => (int) env('COMMENTS_REPORT_THRESHOLD', 3),
+    'report_daily_per_network' => (int) env('COMMENTS_REPORTS_PER_NETWORK_DAY', 10),
 
-    // Close comment threads automatically this many days after publication (0 = never).
+    // Close comment threads automatically this many days after publication (0 = never). A moderator can
+    // reopen such a thread; that overrides the automatic closing for that story.
     'close_after_days' => (int) env('COMMENTS_CLOSE_AFTER_DAYS', 0),
 
-    // Network-address codes on comments and reports are removed after this many days (bans keep theirs).
+    // Network-address codes on comments and reports are removed after this many days. A network ban keeps
+    // its code for as long as the ban lasts (permanent bans: until lifted).
     'ip_retention_days' => 90,
 
     /*

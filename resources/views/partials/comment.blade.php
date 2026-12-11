@@ -8,8 +8,10 @@
         @endif
         <details class="comment-report">
             <summary>Report<span class="sr"> comment by {{ $comment->display_name }}</span></summary>
-            <form method="post" action="{{ route('comments.report', $comment) }}">
+            <form method="post" action="{{ route('comments.report', $comment) }}" data-pow-form @if($powBits ?? 0) data-pow-bits="{{ $powBits }}" @endif>
                 @csrf
+                <input type="hidden" name="form_token" value="{{ $commentToken ?? '' }}">
+                <input type="hidden" name="pow" value="" data-pow>
                 <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
                 <label>Why should a moderator look at this comment?
                     <select name="reason" required>
