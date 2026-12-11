@@ -1,0 +1,16 @@
+{
+  "name": "naija-mirror-newsroom",
+  "version": "1.0.0",
+  "description": "The Naija Mirror automated newsroom: discovery, research, writing, independent verification, image rights, SEO and publishing through the scoped newsroom API. No server access.",
+  "author": { "name": "The Naija Mirror" },
+  "license": "UNLICENSED",
+  "network": {
+    "hosts": [
+      "thenaijamirror.com",
+      "staging.thenaijamirror.com",
+      "commons.wikimedia.org",
+      "upload.wikimedia.org",
+      "*"
+    ]
+  }
+}

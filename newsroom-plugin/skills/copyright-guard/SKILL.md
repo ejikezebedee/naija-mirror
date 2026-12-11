@@ -1,0 +1,21 @@
+---
+name: copyright-guard
+description: Copyright, plagiarism and image-licensing rules for The Naija Mirror — original wording, quote limits, credit, and which Wikimedia Commons licences may be used. Use when writing, verifying or choosing images.
+---
+
+# Copyright guard
+
+## Text
+* Write every article in your own words and your own structure. Reorganise, do not paraphrase sentence by sentence.
+* No run of 12 or more consecutive words may match any source (the server checks against the excerpts; the verifier checks the pages).
+* Direct quotes: at most one per source, under 15 words, in quotation marks, attributed to the speaker and the outlet that reported it.
+* Facts are free to report; expression is not. Headlines, intros and analysis from other outlets are expression: never reuse them.
+* Credit every source at the end of the body.
+
+## Images
+* Only Wikimedia Commons files with: CC0, Public domain (incl. US government works marked PD), CC BY (any version), CC BY-SA (any version). Never NC (non-commercial — the site carries ads), never ND, never "fair use", never unknown.
+* Never use photos from news sites, agencies (AFP, Reuters, AP, Getty), social media or Google Images — even with credit.
+* Credit line: "Photo: <author>, <licence>, via Wikimedia Commons". The server writes it from the file page; it must agree with what you saw.
+* Alt text describes the picture itself. A file photo of a person or place is fine and is described as such; a photo of a different event must never be presented as this event.
+* Logos and trademarks only to identify the organisation, never edited.
+* No suitable free image → `{ "none": true }`: the site's branded illustration is used.
