@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  * domain, CC BY and CC BY-SA, downloads the original through SafeFetcher (size cap), and runs the normal upload
  * pipeline (MediaIngestor: MIME sniffing, pixel budget, ClamAV, re-encoding that strips metadata). The image is
  * approved through MediaPublisher only when its licence passed and MediaIngestor's checks allow approval.
- * Idempotent by sha256: the same file again returns the existing image.
+ * Idempotent by sha256: the same file again returns the existing image. An image an editor rejected (same Commons
+ * title or same sha256) is refused with 409 previously_rejected. Stored text is cut to the column lengths.
  */
 class CommonsImporter
 {
@@ -43,14 +44,20 @@ class CommonsImporter
         if (preg_match(self::FILE_PAGE, $filePageUrl, $m) !== 1) {
             throw $this->refuse('file_url must be a Wikimedia Commons file page (https://commons.wikimedia.org/wiki/File:...).');
         }
-        $title = str_replace('_', ' ', rawurldecode($m[1]));
+        $title = self::title($m[1]);
         if (preg_match('/[\x00-\x1f\x7f|#<>\[\]{}]/', $title) === 1 || mb_strlen($title) > 250) {
             throw $this->refuse('The Commons file name is not valid.');
+        }
+        // An image an editor rejected is not offered again: by Commons title here (before any network call), by
+        // content (sha256) after the download. There is no way to delete library media, so rejection is the only
+        // editor decision to respect.
+        if ($this->rejectedTitle($title)) {
+            throw $this->previouslyRejected($title, $desk);
         }
 
         $info = $this->imageInfo($title);
         $licence = $this->plain($info['extmetadata']['LicenseShortName']['value'] ?? '');
-        $artist = Str::limit($this->plain($info['extmetadata']['Artist']['value'] ?? ''), 120, '');
+        $artist = $this->plain($info['extmetadata']['Artist']['value'] ?? '');
         if (! LicencePolicy::accepts($licence)) {
             $this->audit->record('newsroom.media_refused', 'Commons '.Str::limit($title, 120), ['reason' => 'licence', 'licence' => Str::limit($licence ?: 'unknown', 60)], $desk);
             throw $this->refuse('The image licence is not allowed ('.($licence ?: 'unknown').'). Only CC0, public domain, CC BY and CC BY-SA are accepted; NC and ND never.', 'licence');
@@ -78,6 +85,9 @@ class CommonsImporter
         }
 
         $sha = hash('sha256', $bytes);
+        if (Media::query()->where('sha256', $sha)->where('status', Media::REJECTED)->exists()) {
+            throw $this->previouslyRejected($title, $desk);
+        }
         $existing = Media::query()->where('sha256', $sha)->whereIn('status', [Media::STAGING, Media::APPROVED])->oldest('id')->first();
         if ($existing !== null) {
             if ((int) $existing->uploaded_by !== (int) $desk->id) {
@@ -94,11 +104,11 @@ class CommonsImporter
         try {
             $name = Str::limit(preg_replace('/[^\pL\pN._ -]+/u', '', mb_substr($title, 5)) ?: 'commons-image', 180, '');
             $media = $this->ingestor->ingest(new UploadedFile($path, $name, $mime, null, true), $desk, [
-                'alt' => $alt,
-                'caption' => $caption,
-                'credit' => 'Photo: '.$artist.', '.$licence.', via Wikimedia Commons',
-                'license' => $licence,
-                'source_url' => $filePageUrl,
+                'alt' => self::fit($alt, 300),
+                'caption' => $caption === null ? null : self::fit($caption, 500),
+                'credit' => self::credit($artist, $licence),
+                'license' => self::fit($licence, 200),
+                'source_url' => self::fit($filePageUrl, 2048),
             ]);
         } finally {
             @unlink($path);
@@ -142,6 +152,47 @@ class CommonsImporter
         $text = html_entity_decode(strip_tags((string) (is_scalar($value) ? $value : '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /** A Commons file title as MediaWiki reads it: percent-decoded, underscores as spaces, first letter upper-case. */
+    private static function title(string $raw): string
+    {
+        $title = trim(str_replace('_', ' ', rawurldecode($raw)));
+        if (str_starts_with($title, 'File:') && mb_strlen($title) > 5) {
+            $title = 'File:'.mb_strtoupper(mb_substr($title, 5, 1)).mb_substr($title, 6);
+        }
+
+        return $title;
+    }
+
+    /** Whether an editor rejected an image taken from this Commons file page (any spelling of its address). */
+    private function rejectedTitle(string $title): bool
+    {
+        return Media::query()->where('status', Media::REJECTED)->where('source_url', 'like', '%wikimedia.org/wiki/File:%')->pluck('source_url')
+            ->contains(fn ($url) => preg_match(self::FILE_PAGE, (string) $url, $m) === 1 && self::title($m[1]) === $title);
+    }
+
+    private function previouslyRejected(string $title, User $desk): NewsroomRefusal
+    {
+        $this->audit->record('newsroom.media_refused', 'Commons '.Str::limit($title, 120), ['reason' => 'previously_rejected'], $desk);
+
+        return $this->refuse('An editor rejected this image before; it is not offered again.', 'previously_rejected', 409);
+    }
+
+    /** "Photo: author, licence, via Wikimedia Commons", within the 200-character column: the author is shortened first. */
+    private static function credit(string $artist, string $licence): string
+    {
+        $tail = ', '.self::fit($licence, 60).', via Wikimedia Commons';
+
+        return 'Photo: '.self::fit($artist, min(120, 200 - mb_strlen('Photo: '.$tail))).$tail;
+    }
+
+    /** At most $max characters (multibyte-safe, for the column length), with an ellipsis when cut. */
+    private static function fit(string $text, int $max): string
+    {
+        $text = trim($text);
+
+        return mb_strlen($text) <= $max ? $text : rtrim(mb_substr($text, 0, $max - 1)).'…';
     }
 
     private function refuse(string $message, string $reason = 'refused', int $status = 422): NewsroomRefusal

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Newsroom;
 
+use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\Media;
 use App\Services\Media\MalwareScanner;
+use App\Services\Media\MediaPublisher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -54,6 +56,42 @@ class CommonsMediaTest extends TestCase
             ->assertOk()->assertJsonPath('created', false);
         $this->assertSame($media->id, $again->json('media.id'));
         $this->assertSame(1, Media::query()->count());
+    }
+
+    public function test_simulated_an_image_an_editor_rejected_is_not_imported_again(): void
+    {
+        $this->fakeCommons('CC BY-SA 4.0', 'Jane Example');
+        $id = $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => 'The Central Bank of Nigeria headquarters in Abuja'], $this->researchSecret)
+            ->assertCreated()->json('media.id');
+        app(MediaPublisher::class)->reject(Media::query()->findOrFail($id), $this->staff(Role::Editor), 'Not the CBN building.');
+
+        // The same Commons file, however its address is written: refused before any network call.
+        $calls = count(Http::recorded());
+        foreach ([self::FILE_PAGE, 'https://commons.m.wikimedia.org/wiki/File:CBN%20Headquarters_Abuja.jpg', 'https://commons.wikimedia.org/wiki/File:cBN_Headquarters_Abuja.jpg'] as $page) {
+            $this->api('POST', '/media', ['file_url' => $page, 'alt' => 'The Central Bank of Nigeria headquarters in Abuja'], $this->researchSecret)
+                ->assertStatus(409)->assertJsonPath('error.code', 'previously_rejected');
+        }
+        $this->assertSame($calls, count(Http::recorded()));
+
+        // The same file under another title: refused by its sha256 after the download.
+        $this->api('POST', '/media', ['file_url' => 'https://commons.wikimedia.org/wiki/File:Another_name.jpg', 'alt' => 'The Central Bank of Nigeria headquarters'], $this->researchSecret)
+            ->assertStatus(409)->assertJsonPath('error.code', 'previously_rejected');
+        $this->assertSame(1, Media::query()->count());
+        $this->assertSame(4, AuditLog::query()->where('event', 'newsroom.media_refused')->get()->filter(fn ($log) => ($log->context['reason'] ?? null) === 'previously_rejected')->count());
+    }
+
+    public function test_simulated_long_credit_and_licence_are_cut_to_the_columns(): void
+    {
+        $this->fakeCommons('PD-'.str_repeat('ü', 250), str_repeat('Ọlá ', 80));
+        $id = $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => str_repeat('é', 300)], $this->researchSecret)->assertCreated()->json('media.id');
+        $media = Media::query()->findOrFail($id);
+        foreach (['credit' => 200, 'license' => 200, 'alt' => 300] as $field => $max) {
+            $value = (string) $media->{$field};
+            $this->assertLessThanOrEqual($max, mb_strlen($value), $field);
+            $this->assertTrue(mb_check_encoding($value, 'UTF-8'), $field);
+        }
+        $this->assertStringStartsWith('Photo: Ọlá Ọlá', (string) $media->credit);
+        $this->assertStringEndsWith('via Wikimedia Commons', (string) $media->credit);
     }
 
     public function test_simulated_non_free_or_unknown_licences_are_refused(): void
