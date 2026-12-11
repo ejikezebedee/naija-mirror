@@ -3,17 +3,20 @@
 namespace App\Services\Newsroom;
 
 use App\Models\Category;
+use App\Models\Setting;
 
 /**
  * Where the automated desk may file, and the movement rules (config newsroom_api.sections and
  * autonomist_movements.watch / movement_domains; global coverage, owner's request of 2026-12-11):
  *  - `allowed`: the sections it may use, and their sub-sections;
- *  - `owner_switched`: sections the owner must switch on first (Autonomist Movements stays closed until the owner has
- *    read docs/newsroom/COVERAGE-DECISIONS.md and set NEWSROOM_MOVEMENTS_DESK=true);
+ *  - `owner_switched`: sections the owner must switch on first (Autonomist Movements: the owner's Movements desk switch,
+ *    setting `newsroom.ai_movements_desk` on the newsroom screen, movementsDeskOn(); NEWSROOM_MOVEMENTS_DESK is only its
+ *    default while no setting exists);
  *  - movement stories (isMovementStory: filed in the movements section or a sub-section, marked `movement: true`, or
  *    naming a watched movement): refused while the movements switch is off, whatever the section; when it is on, they
- *    must be marked, need every claim and quotation on two different websites (G3), the neutrality checklist, no
- *    opinion, and go to Review for a person to approve (NewsroomPublisher);
+ *    must be marked, need every claim on two different websites not run by a movement unless the claim is attributed
+ *    to a movement and rests on its own statement (G3, owner decision of 2026-12-12), the neutrality checklist, no
+ *    opinion, and go to Review for a person to approve only while movement_human_review is on (NewsroomPublisher);
  *  - `all_claims_corroborated`, `no_opinion`: further sections with those rules.
  * Gate G7 refuses a package filed against these rules; GET /status lists them so the PC can plan.
  */
@@ -39,7 +42,25 @@ final class DeskSections
     /** @return list<string> sections the owner has not switched on (only a real true opens one) */
     public static function closed(): array
     {
-        return array_keys(array_filter((array) config('newsroom_api.sections.owner_switched', []), fn ($on) => $on !== true));
+        $switches = (array) config('newsroom_api.sections.owner_switched', []);
+        $movements = (string) config('newsroom_api.sections.movements_section');
+        if (array_key_exists($movements, $switches)) {
+            $switches[$movements] = self::movementsDeskOn();
+        }
+
+        return array_keys(array_filter($switches, fn ($on) => $on !== true));
+    }
+
+    /**
+     * The owner's Movements desk switch (owner decision of 2026-12-12, MV-1): the setting `newsroom.ai_movements_desk`
+     * from the newsroom screen, read from the database on every call (never from the settings cache, like the desk's own
+     * switch); while no setting exists, the configured default (NEWSROOM_MOVEMENTS_DESK). Only a real true opens it.
+     */
+    public static function movementsDeskOn(): bool
+    {
+        $default = ((array) config('newsroom_api.sections.owner_switched', []))[(string) config('newsroom_api.sections.movements_section')] ?? false;
+
+        return Setting::uncached('newsroom.ai_movements_desk', $default === true) === true;
     }
 
     /** Whether the owner has switched movement stories on (the movements section's switch). */
@@ -104,6 +125,29 @@ final class DeskSections
         return $root !== null && in_array((string) config('newsroom_api.sections.movements_section'), [$slug, $root], true);
     }
 
+    /**
+     * Whether a package source is a movement's own statement (type `movement_statement`, owner decision of 2026-12-12):
+     * allowed only in a movement story while the movements desk is on, never an independent website, never linked.
+     *
+     * @param  array<string, mixed>  $source
+     */
+    public static function isMovementStatement(array $source): bool
+    {
+        return ($source['type'] ?? null) === 'movement_statement';
+    }
+
+    /**
+     * Whether a source is run by a movement: marked as a movement's statement, or on a movement website.
+     *
+     * @param  array<string, mixed>  $source
+     */
+    public static function isMovementSource(array $source): bool
+    {
+        $host = parse_url((string) ($source['url'] ?? ''), PHP_URL_HOST);
+
+        return self::isMovementStatement($source) || (is_string($host) && self::isMovementHost($host));
+    }
+
     /** Whether a host belongs to a website run by a movement (config autonomist_movements.movement_domains). */
     public static function isMovementHost(string $host): bool
     {
@@ -140,7 +184,7 @@ final class DeskSections
         $terms = self::watchedTerms($p);
         $what = 'this is a story about a separatist or autonomist movement'.($terms !== [] ? ' (it names: '.implode(', ', $terms).')' : '');
         if ($movement && ! self::movementsOpen() && ! self::inMovementsSection($p)) {
-            $reasons[] = $what.'; the automated desk may not file movement stories in any section until the owner switches them on (NEWSROOM_MOVEMENTS_DESK, see docs/newsroom/COVERAGE-DECISIONS.md)';
+            $reasons[] = $what.'; the automated desk may not file movement stories in any section until the owner switches them on (the Movements desk switch on the newsroom screen, see docs/newsroom/COVERAGE-DECISIONS.md)';
         }
         if ($movement && self::movementsOpen() && ($p['movement'] ?? null) !== true) {
             $reasons[] = $what.': set "movement": true so the movement rules apply openly';
@@ -178,24 +222,32 @@ final class DeskSections
      */
     public static function needsHumanReview(array $p): bool
     {
-        return (bool) config('newsroom_api.sections.movement_human_review', true) && self::isMovementStory($p);
+        return (bool) config('newsroom_api.sections.movement_human_review', false) && self::isMovementStory($p);
     }
 
-    /** @return array{allowed: list<string>, closed: list<string>, movements_open: bool, movement_rules: list<string>, all_claims_corroborated: list<string>, no_opinion: list<string>, max_countries: int} for GET /status */
+    /** @return array{allowed: list<string>, closed: list<string>, movements_open: bool, movements_desk: bool, movement_human_review: bool, movement_rules: list<string>, all_claims_corroborated: list<string>, no_opinion: list<string>, max_countries: int} for GET /status */
     public static function status(): array
     {
+        $review = (bool) config('newsroom_api.sections.movement_human_review', false);
+
         return [
             'allowed' => self::allowed(),
             'closed' => self::closed(),
             'movements_open' => self::movementsOpen(),
+            // The owner's Movements desk switch (MV-1); the PC runs the movements desk step only when it is true.
+            'movements_desk' => self::movementsDeskOn(),
+            'movement_human_review' => $review,
             'movement_rules' => [
                 'a movement story is one in the movements section, marked "movement": true, or naming a watched movement; while movements_open is false the server refuses it in every section',
                 'mark every movement story "movement": true',
-                'every claim and every quotation on two different websites; movement-run websites are refused as sources in every package',
-                'the full neutrality checklist; no opinion',
-                (bool) config('newsroom_api.sections.movement_human_review', true)
+                'a movement\'s own publication may be a source only in a movement story: "type": "movement_statement" and "movement": "<its name>"; it is fetched and its excerpt must be on the page, it never counts as an independent website and it is never linked to readers (no link to it in the body; readers see "Statement by <movement> (not linked)"); movement websites are refused in every other package',
+                'a claim with "attributed_to": "<movement>" rests on that movement\'s statement and must say so in its own text; every sentence of the headline, summary and body that carries it attributes it (said, claimed, alleged, according to ...), and the headline of a story that carries a movement\'s claim attributes it',
+                'every other claim needs two different websites not run by a movement; every quotation needs two different websites, or the movement\'s own statement when they are its words',
+                'when every source is run by a movement, or a movement\'s claim rests only on its own statement, the body says "The Naija Mirror could not independently confirm ..."',
+                'the full neutrality checklist; no opinion; no loaded or celebratory words in the desk\'s own voice',
+                $review
                     ? 'an accepted movement story goes to Review: a person approves it before it is published'
-                    : 'an accepted movement story is published like any other',
+                    : 'an accepted movement story is published like any other, within the daily limit and the movement daily limit',
             ],
             'all_claims_corroborated' => array_values((array) config('newsroom_api.sections.all_claims_corroborated', [])),
             'no_opinion' => array_values((array) config('newsroom_api.sections.no_opinion', [])),

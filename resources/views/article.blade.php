@@ -139,12 +139,20 @@
             @if($article->sourceRecords->isNotEmpty())
                 <ol class="sources">
                     @foreach($article->sourceRecords as $source)
+                        @if($source->isMovementStatement())
+                            {{-- A movement's own statement: plain text, never a link, and never its address (owner decision of 2026-12-12). --}}
+                            <li>
+                                Statement by {{ $source->publisher ?: 'a movement' }} (not linked)@if($source->published_on), {{ $source->published_on->format('j M Y') }}@endif: {{ $source->title }}
+                                @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
+                            </li>
+                        @else
                         <li>
                             @if($source->url)<a href="{{ $source->url }}" rel="noopener">{{ $source->title }}</a>@else{{ $source->title }}@endif
                             @if($source->publisher) — {{ $source->publisher }}@endif
                             <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] ?? 'Source' }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('j M Y') }}@endif)</span>
                             @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
                         </li>
+                        @endif
                     @endforeach
                 </ol>
             @endif

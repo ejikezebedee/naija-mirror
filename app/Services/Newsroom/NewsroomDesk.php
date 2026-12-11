@@ -14,6 +14,9 @@ use Illuminate\Support\Str;
  *
  * - kill switch: `newsroom.ai_enabled` (off by default);
  * - daily limit (default 30) and minimum gap between publications (default 120 s), counted from published packages;
+ * - the Movements desk switch `newsroom.ai_movements_desk` (DeskSections::movementsDeskOn) and the separate daily cap
+ *   for movement stories `newsroom.ai_movement_daily_limit` (default 6, 0 = no separate cap; owner decision of
+ *   2026-12-12, so that movement stories do not crowd out general news);
  * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5; failed verifications:
  *   `refusals_to_pause_verification`, default 25), or any retraction of an
  *   AI story; only the owner (screen or `php artisan newsroom:resume`) lifts it. Each stage (submit, verification,
@@ -25,7 +28,8 @@ use Illuminate\Support\Str;
  */
 class NewsroomDesk
 {
-    public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals_submit', 'refusals_verification', 'refusals_publish'];
+    public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals_submit', 'refusals_verification', 'refusals_publish',
+        'movements_desk', 'movement_daily_limit'];
 
     /** The stages whose server refusals are counted, each on its own. */
     public const STAGES = ['submit', 'verification', 'publish'];
@@ -45,6 +49,29 @@ class NewsroomDesk
     public function gapSeconds(): int
     {
         return (int) Setting::uncached('newsroom.ai_gap_seconds', (int) config('newsroom_api.min_gap_seconds'));
+    }
+
+    /** The owner's Movements desk switch (DeskSections::movementsDeskOn). */
+    public function movementsDesk(): bool
+    {
+        return DeskSections::movementsDeskOn();
+    }
+
+    /** At most this many movement stories a day (published or sent to review); 0 means no separate cap. */
+    public function movementDailyLimit(): int
+    {
+        return max(0, (int) Setting::uncached('newsroom.ai_movement_daily_limit', (int) config('newsroom_api.sections.movement_daily_limit', 6)));
+    }
+
+    /**
+     * Movement stories published (or sent to review) by the API since midnight, app time: packages marked
+     * `movement: true` (the server refuses an unmarked movement story while the desk is open).
+     */
+    public function movementsPublishedToday(): int
+    {
+        return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+            ->where('published_at', '>=', now()->startOfDay())->get(['id', 'payload'])
+            ->filter(fn (NewsroomPackage $package) => (($package->payload ?? [])['movement'] ?? null) === true)->count();
     }
 
     public function pausedReason(): ?string
@@ -88,10 +115,13 @@ class NewsroomDesk
 
     /**
      * Null when the desk may publish now; otherwise why not: ['code' => ..., 'message' => ..., 'retry_after' => seconds|null].
+     * With the package's payload, a movement story is also held once the movement daily limit is reached
+     * (movement_daily_limit).
      *
+     * @param  array<string, mixed>|null  $payload
      * @return array{code: string, message: string, retry_after: int|null}|null
      */
-    public function publishBlock(): ?array
+    public function publishBlock(?array $payload = null): ?array
     {
         if (! $this->enabled()) {
             return ['code' => 'desk_disabled', 'message' => 'The automated newsroom is switched off.', 'retry_after' => null];
@@ -102,6 +132,11 @@ class NewsroomDesk
         $limit = $this->dailyLimit();
         if ($this->publishedToday() >= $limit) {
             return ['code' => 'daily_limit', 'message' => 'The daily limit of '.$limit.' stories is reached.',
+                'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay()))];
+        }
+        $movementLimit = $this->movementDailyLimit();
+        if ($payload !== null && $movementLimit > 0 && DeskSections::isMovementStory($payload) && $this->movementsPublishedToday() >= $movementLimit) {
+            return ['code' => 'movement_daily_limit', 'message' => 'The daily limit of '.$movementLimit.' movement stories is reached.',
                 'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay()))];
         }
         $gap = $this->gapSeconds();

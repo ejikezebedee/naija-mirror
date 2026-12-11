@@ -69,6 +69,10 @@ class NewsroomController
                 'next_publish_after' => $last?->copy()->addSeconds($gap)->toIso8601String(),
                 'independent_approval' => (bool) config('newsroom.independent_approval'),
                 'publish_block' => $this->desk->publishBlock()['code'] ?? null,
+                // The movements desk (owner decisions of 2026-12-12): its own daily cap inside the daily limit (0 = none).
+                'movement_daily_limit' => $movementLimit = $this->desk->movementDailyLimit(),
+                'movements_published_today' => $movementsToday = $this->desk->movementsPublishedToday(),
+                'movements_remaining_today' => $movementLimit > 0 ? max(0, min($movementLimit - $movementsToday, $limit - $today)) : max(0, $limit - $today),
             ],
             'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()],
             // Global coverage: where the desk may file, which sections the owner has not switched on (DeskSections).
@@ -365,7 +369,7 @@ class NewsroomController
         return match ($result['outcome']) {
             'published', 'review' => response()->json($body + ['article' => $this->articleJson(Article::query()->findOrFail($package->article_id))], $result['outcome'] === 'published' ? 200 : 202),
             'held' => response()->json($body + ['error' => ['code' => $result['block']['code'] ?? 'held', 'message' => $result['block']['message'] ?? 'held']],
-                in_array($result['block']['code'] ?? '', ['daily_limit', 'min_gap'], true) ? 429 : 423,
+                in_array($result['block']['code'] ?? '', ['daily_limit', 'movement_daily_limit', 'min_gap'], true) ? 429 : 423,
                 ($result['block']['retry_after'] ?? null) !== null ? ['Retry-After' => (string) $result['block']['retry_after']] : []),
             default => response()->json($body, 422),
         };
