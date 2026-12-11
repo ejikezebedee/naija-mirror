@@ -188,6 +188,27 @@ class EditorialGatesTest extends TestCase
         $this->assertSame(['source S1: published_at is in the future'], $this->gates->g2Dates($p)->reasons);
     }
 
+    public function test_g2_a_news_story_needs_a_source_published_in_the_last_72_hours(): void
+    {
+        $stale = $this->validPackage();
+        $stale['sources'][0]['published_at'] = now()->subHours(73)->toIso8601String();
+        $stale['sources'][1]['published_at'] = now()->subDays(5)->toIso8601String();
+        $result = $this->gates->g2Dates($stale);
+        $this->assertFalse($result->pass);
+        $this->assertStringContainsString('at least one source published within the last 72 hours', $result->reasons[0]);
+
+        // Sources without a publication date do not count.
+        $undated = $this->validPackage();
+        unset($undated['sources'][0]['published_at']);
+        $undated['sources'][1]['published_at'] = null;
+        $this->assertFalse($this->gates->g2Dates($undated)->pass);
+
+        // One fresh source is enough; analysis and explainers may rest on older sources.
+        $stale['sources'][1]['published_at'] = now()->subHours(71)->toIso8601String();
+        $this->assertTrue($this->gates->g2Dates($stale)->pass);
+        $this->assertTrue($this->gates->g2Dates(['kind' => 'analysis'] + $undated)->pass);
+    }
+
     public function test_g3_consequential_claims_need_two_independent_websites(): void
     {
         $this->assertTrue($this->gates->g3Corroboration($this->validPackage())->pass);

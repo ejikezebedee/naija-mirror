@@ -171,7 +171,8 @@ class EditorialGates
 
     /**
      * G2 dates: the event date is not in the future (5 minutes' clock tolerance) and, for kind "news", no older than
-     * `news_max_age_hours` (other kinds: `analysis_max_age_days`). No source is dated in the future.
+     * `news_max_age_hours` (other kinds: `analysis_max_age_days`). No source is dated in the future. A news story also
+     * needs at least one source whose published_at is within `news_max_age_hours` of now.
      *
      * @param  array<string, mixed>  $p
      */
@@ -194,6 +195,8 @@ class EditorialGates
                 $reasons[] = 'the event is older than '.config('newsroom_api.gates.analysis_max_age_days').' days';
             }
         }
+        $hours = (int) config('newsroom_api.gates.news_max_age_hours');
+        $fresh = 0;
         foreach ($this->sources($p) as $source) {
             if (! empty($source['published_at'])) {
                 $published = $this->date($source['published_at']);
@@ -201,8 +204,15 @@ class EditorialGates
                     $reasons[] = 'source '.$source['id'].': published_at is not a date';
                 } elseif ($published->gt(now()->addMinutes(5))) {
                     $reasons[] = 'source '.$source['id'].': published_at is in the future';
+                } elseif ($published->gte(now()->subHours($hours))) {
+                    $fresh++;
                 }
             }
+        }
+        // A news story rests on current reporting: at least one source dated within the news window (undated sources
+        // do not count).
+        if (($p['kind'] ?? null) === 'news' && $fresh === 0) {
+            $reasons[] = 'a news story needs at least one source published within the last '.$hours.' hours (sources without published_at do not count)';
         }
 
         return GateResult::from($reasons);
