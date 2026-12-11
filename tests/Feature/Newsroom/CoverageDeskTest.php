@@ -21,6 +21,9 @@ class CoverageDeskTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // validPackage() stamps its dates from now(); several tests compare the content hashes of
+        // packages built at different moments, so the clock must not tick between them.
+        $this->freezeSecond();
         $this->setUpNewsroom();
         $this->fakeWeb();
     }
