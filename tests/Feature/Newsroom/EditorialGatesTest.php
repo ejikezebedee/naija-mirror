@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature\Newsroom;
+
+use App\Models\ArticleSource;
+use App\Models\Category;
+use App\Models\Media;
+use App\Services\Newsroom\EditorialGates;
+use App\Services\Newsroom\LicencePolicy;
+use App\Services\Newsroom\RegistrableDomain;
+use App\Services\Newsroom\TextChecks;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * Each server gate (ARCHITECTURE.md §4) passing and failing. SIMULATION: source reachability (G1) is answered by
+ * Http::fake and DNS by a fake resolver; nothing here touches the internet.
+ */
+class EditorialGatesTest extends TestCase
+{
+    use NewsroomApiHelpers;
+    use RefreshDatabase;
+
+    private EditorialGates $gates;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpNewsroom();
+        $this->gates = app(EditorialGates::class);
+    }
+
+    public function test_the_valid_package_passes_every_submission_gate(): void
+    {
+        $this->fakeWeb();
+        $report = $this->gates->submissionReport($this->validPackage());
+        $this->assertTrue($report['passed'], json_encode($report));
+        $this->assertSame(['G1', 'G2', 'G3', 'G4', 'G5', 'G7', 'duplicate'], array_keys($report['gates']));
+    }
+
+    public function test_g1_refuses_fabricated_and_unsafe_source_addresses(): void
+    {
+        $this->fakeWeb();
+        $cases = [
+            'http://www.premiumtimesng.com/a' => 'only https',
+            'https://203.0.113.7/report' => 'IP addresses',
+            'https://[::1]/x' => 'IP addresses',
+            'https://localhost/x' => 'private host',
+            'https://intranet.corp/x' => 'private host',
+            'https://user:pw@punchng.com/x' => 'user information',
+            'https://punchng.com:8443/x' => 'standard https port',
+            'https://news.example.com/made-up' => 'blocklist',
+            'https://bit.ly/abc' => 'blocklist',
+        ];
+        foreach ($cases as $url => $expected) {
+            $p = $this->validPackage();
+            $p['sources'][0]['url'] = $url;
+            $result = $this->gates->g1SourceAuthenticity($p);
+            $this->assertFalse($result->pass, $url);
+            $this->assertStringContainsString($expected, implode(' ', $result->reasons), $url);
+        }
+    }
+
+    public function test_g1_counts_registrable_domains_not_hosts(): void
+    {
+        $this->fakeWeb();
+        $p = $this->validPackage();
+        $p['sources'][0]['url'] = 'https://www.punchng.com/a';
+        $p['sources'][1]['url'] = 'https://punchng.com/b';
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertFalse($result->pass);
+        $this->assertStringContainsString('1 distinct website', $result->reasons[0]);
+
+        $this->assertSame('punchng.com', RegistrableDomain::of('www.punchng.com'));
+        $this->assertSame('nbs.gov.ng', RegistrableDomain::of('www.nbs.gov.ng'));
+        $this->assertSame('cbn.gov.ng', RegistrableDomain::of('cbn.gov.ng'));
+        $this->assertSame('guardian.com.ng', RegistrableDomain::of('m.guardian.com.ng'));
+        $this->assertSame('bbc.co.uk', RegistrableDomain::of('www.bbc.co.uk'));
+        $this->assertSame('reuters.com', RegistrableDomain::of('www.reuters.com'));
+        $this->assertNull(RegistrableDomain::of('gov.ng'));
+        $this->assertNull(RegistrableDomain::of('10.0.0.1'));
+    }
+
+    public function test_simulated_g1_refuses_unreachable_and_privately_resolving_sources(): void
+    {
+        $this->fakeWeb(['https://nbs.gov.ng/*' => fn () => Http::response('Not found', 404, ['Content-Type' => 'text/html'])]);
+        $result = $this->gates->g1SourceAuthenticity($this->validPackage());
+        $this->assertFalse($result->pass);
+        $this->assertSame(['source S2 could not be reached: HTTP 404'], $result->reasons);
+
+        // A host name that resolves to a private address (DNS rebinding / SSRF) is never fetched.
+        $sent = fn () => count(Http::recorded(fn ($request) => str_contains($request->url(), 'premiumtimesng')));
+        $before = $sent();
+        $this->dns['www.premiumtimesng.com'] = ['10.0.0.5'];
+        $result = $this->gates->g1SourceAuthenticity($this->validPackage());
+        $this->assertStringContainsString('source S1 could not be reached: host resolves to a non-public address', implode(' ', $result->reasons));
+        $this->assertSame($before, $sent());
+    }
+
+    public function test_g1_reachability_can_be_switched_off(): void
+    {
+        config(['newsroom_api.gates.check_reachability' => false]);
+        Http::fake();
+        $this->assertTrue($this->gates->g1SourceAuthenticity($this->validPackage())->pass);
+        Http::assertNothingSent();
+    }
+
+    public function test_g2_refuses_future_and_outdated_events(): void
+    {
+        $this->assertTrue($this->gates->g2Dates($this->validPackage())->pass);
+        $this->assertFalse($this->gates->g2Dates($this->validPackage(['event_date' => now()->addDay()->toIso8601String()]))->pass);
+        $old = $this->gates->g2Dates($this->validPackage(['event_date' => now()->subHours(80)->toIso8601String()]));
+        $this->assertFalse($old->pass);
+        $this->assertStringContainsString('too old for a news story', $old->reasons[0]);
+        // The same event may still be covered as analysis.
+        $this->assertTrue($this->gates->g2Dates($this->validPackage(['event_date' => now()->subHours(80)->toIso8601String(), 'kind' => 'analysis']))->pass);
+        $this->assertFalse($this->gates->g2Dates($this->validPackage(['event_date' => 'not a date']))->pass);
+        $p = $this->validPackage();
+        $p['sources'][0]['published_at'] = now()->addDays(2)->toIso8601String();
+        $this->assertSame(['source S1: published_at is in the future'], $this->gates->g2Dates($p)->reasons);
+    }
+
+    public function test_g3_consequential_claims_need_two_independent_websites(): void
+    {
+        $this->assertTrue($this->gates->g3Corroboration($this->validPackage())->pass);
+        $p = $this->validPackage();
+        $p['claims'][0]['source_ids'] = ['S1'];
+        $result = $this->gates->g3Corroboration($p);
+        $this->assertFalse($result->pass);
+        $this->assertStringContainsString('claim C1 is consequential', $result->reasons[0]);
+        // Two pages of the same website are not corroboration.
+        $p = $this->validPackage();
+        $p['sources'][1]['url'] = 'https://premiumtimesng.com/other-page';
+        $this->assertFalse($this->gates->g3Corroboration($p)->pass);
+    }
+
+    public function test_g4_traceability(): void
+    {
+        $this->assertTrue($this->gates->g4Traceability($this->validPackage())->pass);
+
+        $p = $this->validPackage();
+        $p['claims'][1]['source_ids'] = ['S9'];
+        $this->assertStringContainsString('cites source "S9", which is not in the package', implode(' ', $this->gates->g4Traceability($p)->reasons));
+
+        $p = $this->validPackage();
+        $p['sources'][0]['excerpt'] = implode(' ', array_fill(0, 26, 'word'));
+        $this->assertStringContainsString('excerpt has 26 words', implode(' ', $this->gates->g4Traceability($p)->reasons));
+
+        $this->assertStringContainsString('the package lists no claims', implode(' ', $this->gates->g4Traceability($this->validPackage(['claims' => []]))->reasons));
+
+        // A figure the excerpts do not contain (an invented number) fails, in digits or in words, and so does a vague quantity.
+        foreach (['The bank also set aside N4.5bn for small lenders.', 'Officials said twelve banks were affected.', 'Thousands of traders protested.'] as $sentence) {
+            $result = $this->gates->g4Traceability($this->validPackage(['body' => self::BODY."\n\n".$sentence]));
+            $this->assertFalse($result->pass, $sentence);
+            $this->assertStringContainsString('not found in any source excerpt', $result->reasons[0]);
+        }
+    }
+
+    public function test_g5_copy_run_and_quotes(): void
+    {
+        $this->assertTrue($this->gates->g5Rights($this->validPackage())->pass);
+
+        $copied = $this->validPackage(['body' => self::BODY."\n\nThe Central Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday."]);
+        $result = $this->gates->g5Rights($copied);
+        $this->assertFalse($result->pass);
+        $this->assertStringContainsString('12 or more consecutive words copied', $result->reasons[0]);
+
+        // A declared quote attributed to a speaker is allowed (and exempt from the copy check).
+        $quote = ['text' => 'raised its benchmark interest rate', 'source_id' => 'S1', 'speaker' => 'Monetary policy committee'];
+        $ok = $this->validPackage(['quotes' => [$quote], 'body' => self::BODY."\n\nThe committee said it \"raised its benchmark interest rate\" after the meeting."]);
+        $this->assertTrue($this->gates->g5Rights($ok)->pass, json_encode($this->gates->g5Rights($ok)->reasons));
+
+        $reasons = fn (array $p) => implode(' | ', $this->gates->g5Rights($p)->reasons);
+        $this->assertStringContainsString('quoted 2 times', $reasons($this->validPackage(['quotes' => [$quote, $quote]])));
+        $this->assertStringContainsString('is not in the excerpt of source S1', $reasons($this->validPackage(['quotes' => [['text' => 'we will cut rates soon', 'source_id' => 'S1', 'speaker' => 'Governor']]])));
+        $long = ['text' => 'The Central Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday', 'source_id' => 'S1', 'speaker' => 'MPC'];
+        $this->assertStringContainsString('quotes must be under 15 words', $reasons($this->validPackage(['quotes' => [$long]])));
+        $this->assertStringContainsString('not a declared quote', $reasons($this->validPackage(['body' => self::BODY."\n\nThe governor said \"we will cut rates soon\" in Abuja."])));
+    }
+
+    public function test_g5_image_licence_and_ownership(): void
+    {
+        $nc = $this->media(['license' => 'CC BY-NC 4.0']);
+        $this->assertStringContainsString('licence is not allowed: CC BY-NC 4.0', implode(' ', $this->gates->g5Rights($this->validPackage(['image_media_id' => $nc->id]))->reasons));
+        $unknown = $this->media(['license' => '']);
+        $this->assertStringContainsString('licence is not allowed: unknown', implode(' ', $this->gates->g5Rights($this->validPackage(['image_media_id' => $unknown->id]))->reasons));
+        $noAlt = $this->media(['alt' => null]);
+        $this->assertStringContainsString('no alt text', implode(' ', $this->gates->g5Rights($this->validPackage(['image_media_id' => $noAlt->id]))->reasons));
+        $human = $this->media(['uploaded_by' => $this->staff()->id]);
+        $this->assertStringContainsString('not one this desk submitted', implode(' ', $this->gates->g5Rights($this->validPackage(['image_media_id' => $human->id]))->reasons));
+        $good = $this->media([]);
+        $this->assertTrue($this->gates->g5Rights($this->validPackage(['image_media_id' => $good->id]))->pass);
+
+        foreach (['CC0', 'CC0 1.0', 'Public domain', 'CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-SA 3.0 IGO', 'CC BY 2.0', 'cc-by-sa-4.0'] as $ok) {
+            $this->assertTrue(LicencePolicy::accepts($ok), $ok);
+        }
+        foreach (['CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 2.0', 'CC BY-NC-ND 3.0', 'All rights reserved', 'Fair use', '', null, 'GFDL', 'CC BY-XYZ', 'CC BY 4.0 and more'] as $bad) {
+            $this->assertFalse(LicencePolicy::accepts($bad), (string) $bad);
+        }
+    }
+
+    public function test_g7_metadata(): void
+    {
+        $this->assertTrue($this->gates->g7Metadata($this->validPackage())->pass);
+        $reasons = fn (array $p) => implode(' | ', $this->gates->g7Metadata($this->validPackage($p))->reasons);
+
+        $this->assertStringContainsString('headline has 9 characters', $reasons(['headline' => 'Too short']));
+        $this->assertStringContainsString('the summary has', $reasons(['summary' => str_repeat('a', 201)]));
+        $this->assertStringContainsString('section "made-up" does not exist', $reasons(['section' => 'made-up']));
+        $this->assertStringContainsString('kind must be one of', $reasons(['kind' => 'opinion']));
+        $this->assertStringContainsString('kind must be one of', $reasons(['kind' => 'fact-check']));
+        $this->assertStringContainsString('lower-case letters', $reasons(['slug' => 'Not A Slug']));
+        $this->assertStringContainsString('the body has', $reasons(['body' => 'Too short a body.']));
+        $this->assertStringContainsString('may not embed', $reasons(['body' => self::BODY."\n\n![x](media:3)"]));
+        $this->assertStringContainsString('may not embed', $reasons(['body' => self::BODY."\n\n[chart:4]"]));
+        $this->assertStringContainsString('not one of the sources', $reasons(['body' => self::BODY."\n\nRead [more](https://spam.example.net/buy)."]));
+        $this->assertTrue($this->gates->g7Metadata($this->validPackage(['body' => self::BODY."\n\nRead [the report](https://nbs.gov.ng/news/inflation-november)."]))->pass);
+
+        // A slug used now, or earlier, by another story is refused.
+        $story = $this->published($this->staff(), null, ['slug' => 'taken-slug']);
+        $this->assertStringContainsString('is used (now or earlier)', $reasons(['slug' => 'taken-slug']));
+        DB::table('article_slug_history')->insert(['article_id' => $story->id, 'slug' => 'old-slug', 'created_at' => now()]);
+        $this->assertStringContainsString('is used (now or earlier)', $reasons(['slug' => 'old-slug']));
+        $this->assertTrue($this->gates->g7Metadata($this->validPackage(['slug' => 'cbn-raises-benchmark-rate']))->pass);
+    }
+
+    public function test_duplicates_by_headline_or_shared_sources(): void
+    {
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+
+        $this->published($this->staff(), null, ['title' => 'Central Bank of Nigeria raises benchmark rate to 27.5 per cent', 'slug' => 'cbn-rate']);
+        $result = $this->gates->duplicates($this->validPackage());
+        $this->assertFalse($result->pass);
+        $this->assertStringContainsString('looks like a duplicate of story', $result->reasons[0]);
+
+        $other = $this->published($this->staff(), null, ['title' => 'Something else entirely about football', 'slug' => 'football']);
+        ArticleSource::query()->create(['article_id' => $other->id, 'title' => 'x', 'url' => 'https://premiumtimesng.com/business/cbn-raises-rate.html/?utm_source=x', 'source_type' => 'media', 'position' => 1]);
+        ArticleSource::query()->create(['article_id' => $other->id, 'title' => 'y', 'url' => 'https://nbs.gov.ng/news/inflation-november', 'source_type' => 'official', 'position' => 2]);
+        $result = $this->gates->duplicates($this->validPackage(['headline' => 'A completely unrelated headline about the weather in Kano']));
+        $this->assertStringContainsString('#'.$other->id, implode(' ', $result->reasons));
+
+        // Stories older than the window do not count.
+        $this->travel(15)->days();
+        $this->assertTrue($this->gates->duplicates($this->validPackage())->pass);
+    }
+
+    public function test_neutrality_checklist_is_required_for_politics(): void
+    {
+        $politics = Category::firstOrCreate(['slug' => 'politics'], ['name' => 'Politics', 'description' => 'Politics.']);
+        Category::firstOrCreate(['slug' => 'elections'], ['name' => 'Elections', 'description' => 'Elections.', 'parent_id' => $politics->id]);
+        $this->assertTrue($this->gates->needsNeutrality(['section' => 'politics']));
+        $this->assertTrue($this->gates->needsNeutrality(['section' => 'elections']));
+        $this->assertFalse($this->gates->needsNeutrality(['section' => 'business']));
+    }
+
+    public function test_text_checks_ported_from_story_checks(): void
+    {
+        $this->assertNull(TextChecks::unsupportedFigure('Inflation was 24.2 percent.', 'Inflation eased to 24.2 per cent.'));
+        $this->assertSame('$5', TextChecks::unsupportedFigure('It cost $5.', 'It cost N5.'));
+        $this->assertNull(TextChecks::unsupportedFigure('On December 10 the bank met.', 'The bank met on 10 December.'));
+        $this->assertSame(['we will act'], TextChecks::quotations('He said "we will act" today.'));
+        $this->assertSame('a b c d e f g h i j k l', TextChecks::copiedRun(['x a b c d e f g h i j k l y'], ['a b c d e f g h i j k l'], 12));
+        $this->assertNull(TextChecks::copiedRun(['He said "a b c d e f g h i j k l" today.'], ['a b c d e f g h i j k l'], 12));
+    }
+
+    private function media(array $attributes): Media
+    {
+        return Media::query()->create(array_merge([
+            'uuid' => (string) Str::uuid(), 'status' => Media::APPROVED, 'original_name' => 'x.jpg', 'mime' => 'image/jpeg', 'size' => 1000,
+            'width' => 800, 'height' => 600, 'sha256' => hash('sha256', Str::random()), 'alt' => 'Central Bank building',
+            'credit' => 'Photo: Someone, CC BY-SA 4.0, via Wikimedia Commons', 'license' => 'CC BY-SA 4.0',
+            'scan_status' => 'clean', 'variants' => [], 'uploaded_by' => $this->desk->id,
+        ], $attributes));
+    }
+}
