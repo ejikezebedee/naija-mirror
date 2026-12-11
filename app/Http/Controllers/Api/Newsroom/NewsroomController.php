@@ -74,18 +74,19 @@ class NewsroomController
     }
 
     /**
-     * GET /stories?since=: recent public stories and this desk's own stories (any status) for duplicate checks. People's
-     * unpublished drafts are never listed.
+     * GET /stories?since=&ai=: recent public stories and this desk's own stories (any status) for duplicate checks. People's
+     * unpublished drafts are never listed. ai=1 lists only AI stories, ai=0 only the others.
      */
     public function stories(Request $request): JsonResponse
     {
-        $request->validate(['since' => ['nullable', 'date']]);
+        $request->validate(['since' => ['nullable', 'date'], 'ai' => ['nullable', 'boolean']]);
         $since = $request->filled('since') ? Carbon::parse((string) $request->query('since')) : now()->subDays(14);
         $since = $since->max(now()->subDays(60));
         $desk = $this->user($request);
 
         $articles = Article::query()->where('created_at', '>=', $since)
             ->where(fn ($q) => $q->where('user_id', $desk->id)->orWhere(fn ($v) => $v->visible()))
+            ->when($request->filled('ai'), fn ($q) => $q->where('ai_generated', $request->boolean('ai')))
             ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until']);
         $sources = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])->groupBy('article_id');
 

@@ -85,6 +85,20 @@ class OwnerScreenTest extends TestCase
         $this->api('GET', '/stories?since=not-a-date', [], $this->researchSecret)->assertStatus(422);
     }
 
+    public function test_stories_endpoint_filters_ai_stories(): void
+    {
+        $human = $this->published($this->staff(), null, ['slug' => 'human-story']);
+        $id = $this->verifiedPackage();
+        $ai = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id');
+
+        $only = collect($this->api('GET', '/stories?ai=1', [], $this->researchSecret)->assertOk()->json('stories'));
+        $this->assertSame([$ai], $only->pluck('id')->all());
+        $none = collect($this->api('GET', '/stories?ai=0', [], $this->researchSecret)->assertOk()->json('stories'));
+        $this->assertSame([$human->id], $none->pluck('id')->all());
+        $this->assertCount(2, $this->api('GET', '/stories', [], $this->researchSecret)->assertOk()->json('stories'));
+        $this->api('GET', '/stories?ai=maybe', [], $this->researchSecret)->assertStatus(422);
+    }
+
     public function test_reader_notice_mentions_staff_edits(): void
     {
         $id = $this->verifiedPackage();
