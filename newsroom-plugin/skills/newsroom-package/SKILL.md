@@ -1,49 +1,51 @@
 ---
 name: newsroom-package
-description: The exact JSON format of a Naija Mirror story package, the server's quality gates G1–G8 and the self-check to run before submitting. Use whenever writing, checking or submitting a newsroom package.
+description: The exact JSON format of a Naija Mirror story package and every rule the server's gates G1–G8 enforce. Use whenever writing, revising or verifying a newsroom package.
 ---
 
 # Newsroom package
 
-A package is one story with its evidence. The server (`POST /api/newsroom/v1/packages`) re-checks every rule below and refuses the story if any fails; check them yourself first so effort is not wasted.
+A package is one story with its evidence. You write it as a file; the runner sends it to the server, which checks every rule below (`POST /packages/check`) and refuses the package if any fails. In the revise stage you receive the server's reasons in `run/<date>/checks/check-<id>.json`. The server's check is the only authority; this page describes it.
 
-## Format (`run/<date>/pkg-<id>.json`)
+## Format (`run/<date>/work/pkg-<id>.json`)
 ```json
 {
   "headline": "Senate confirms six INEC commissioners weeks before 2027 polls",
-  "summary": "One or two sentences, 70 to 200 characters, saying what happened and why it matters.",
-  "body": "Markdown. Paragraphs, optional ## subheadings, quotes in \"double quotes\" with attribution.\n\nSources: [Premium Times](https://...), [Channels TV](https://...)\n\nThis report was prepared with AI assistance and checked against the sources listed.",
+  "summary": "The Senate approved six national commissioners for the electoral body on 10 December after screening them in Abuja.",
+  "body": "Markdown paragraphs ...\n\nSources: [Premium Times](https://...), [Channels TV](https://...)\n\nThis report was prepared with AI assistance and checked against the sources listed.",
   "section": "politics",
   "kind": "news",
   "event_date": "2026-12-10",
   "slug": "senate-confirms-six-inec-commissioners",
   "sources": [
-    { "id": "s1", "url": "https://...", "outlet": "Premium Times", "title": "...", "published_at": "2026-12-10", "excerpt": "exact words from the page, at most 25 words" }
+    { "id": "s1", "url": "https://...", "outlet": "Premium Times", "title": "Page title as shown", "published_at": "2026-12-10", "excerpt": "exact words copied from the page, at most 25" }
   ],
   "claims": [
     { "id": "k1", "text": "The Senate confirmed six INEC national commissioners on 10 December.", "consequential": false, "source_ids": ["s1", "s2"] }
   ],
-  "quotes": [ { "text": "under 15 words", "speaker": "Name, title", "source_id": "s1" } ],
-  "neutrality": { "parties_or_sides_named": ["..."], "each_side_given_response": true, "loaded_words_checked": true },
-  "image_media_id": null
+  "quotes": [ { "text": "the exact quoted words, at most 14", "source_id": "s1", "speaker": "Name, title" } ],
+  "neutrality": { "claims_attributed": true, "sides_represented": true, "no_loaded_language": true, "facts_separate_from_analysis": true }
 }
 ```
+* No other keys: unknown keys are refused. Do not add `image_media_id` (the runner sets it after the photo is imported).
+* Ids (`s1`, `k1`, ...): letters, digits, `_` or `-`, at most 40 characters.
+* `section`: one of politics, business, technology, africa, world, education, science, health, culture, entertainment, sports, opinion, accountability.
+* `kind`: `news`, `analysis`, `explainer` or `opinion`. An opinion piece is a Naija Mirror editorial: headline starts `Editorial:`, section `opinion`, neutrality checklist required, and it argues only from sourced facts.
+* `neutrality`: required (all four `true`) for sections politics and accountability and for kind opinion. Set a key to true only if it is honestly true.
 
-* `section`: politics, business, technology, africa, world, education, science, health, culture, entertainment, sports, opinion, accountability.
-* `kind`: news, analysis, opinion, explainer. Opinion = a clearly labelled Naija Mirror editorial, never words put in a real person's mouth.
-* `neutrality` is required for politics, accountability and opinion.
-
-## Gates (the server's rules)
+## The server's gates
 | Gate | Rule |
 |---|---|
-| G1 sources | ≥ 2 sources; https only; no IP addresses or private hosts; from at least 2 different organisations/domains; each must load |
-| G2 dates | `event_date` not in the future; kind `news` not older than 72 hours |
-| G3 corroboration | every `consequential: true` claim (deaths, injuries, money, accusations, court rulings, election results, health guidance) has ≥ 2 source ids from different domains |
-| G4 traceability | every claim has ≥ 1 valid source id; excerpts ≤ 25 words; every number and date in the body appears in some excerpt |
-| G5 copyright | no run of 12+ consecutive words shared with any excerpt; quotes < 15 words, at most one per source; image only from an approved free licence |
-| G6 accuracy and neutrality | an independent verification (different agent, different token) with verdict pass and no unsupported statements, matching the package's content hash |
-| G7 SEO | headline 30–110 characters, a complete sentence; summary 70–200; slug ≤ 60, lowercase words and hyphens; section and kind valid; not a duplicate of a story from the last 14 days |
-| G8 publication | automatic (Owner decision 2026-12-11): published only when G1–G7 pass, the desk is on and not paused, and the daily limit and gap allow |
+| G1 sources | 2 to 8 sources; https; real public sites (no IP addresses, no private hosts, no link shorteners or blog platforms); at least 2 different organisations (domains); each page must load, **and each `excerpt` must be found word for word in the page's visible text** |
+| G2 dates | `event_date` (YYYY-MM-DD) not in the future; kind `news`: event within 72 hours and at least one source with `published_at` within 72 hours; analysis/explainer within a year |
+| G3 corroboration | every claim with `consequential: true` (deaths, injuries, money, statistics, accusations, court rulings, election results, health guidance, security incidents) cites at least 2 sources from different domains |
+| G4 traceability | every claim cites at least one listed source; each excerpt 1 to 25 words; every figure, date and amount in the headline, summary and body (outside links and the Sources line) appears in some excerpt — this includes vague quantities like "thousands" or "most" and numbers written as words |
+| G5 copyright | no run of 12 or more words shared with any excerpt (outside attributed quotations); every quoted passage — in double quotes, curly quotes, «guillemets» or a single-quoted phrase of 3+ words, in headline, summary or body — is under 15 words and is listed in `quotes` and found in that source's excerpt; at most one quote per source; photos only via the runner's Commons import |
+| G6 verification | the separate verification stage must pass the exact submitted package, with no unsupported statements |
+| G7 metadata | headline 30–110 characters, summary 70–200, body 150–2000 words; section exists; kind allowed; slug lower-case letters, numbers and dashes, at most 60 characters and not used before; links in the body only to the package's own sources; not a duplicate (similar headline or shared sources) of a story from the last 14 days |
+| G8 publication | automatic (owner decision 2026-12-11): only when G1–G7 pass, the desk is on and not paused, and the daily limit and the gap between stories allow |
 
-## Self-check before submitting
-Run `node "$NM_SELFCHECK" run/<date>/pkg-<id>.json`. It prints the content hash and every rule it can check locally (G2, G3, G4, G5 copy-run and quote length, G7). Fix every failure before handing the package on. The verifier copies the printed `content_hash`.
+## Practical advice
+* Excerpt first, then write: pick each excerpt so it contains the facts and figures your story uses; if a figure is not in any excerpt, either add an excerpt that has it or leave the figure out.
+* Copy excerpts from the article text itself, not from the page's menus, captions or "related stories".
+* Prefer pages that show their text without logging in or paying.

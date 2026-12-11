@@ -4,38 +4,26 @@
       "WebSearch",
       "WebFetch",
       "Agent",
+      "Task",
+      "Skill",
+      "TodoWrite",
       "Read",
       "Glob",
       "Grep",
-      "Write(./run/**)",
-      "Edit(./run/**)",
-      "Edit(./NEWSROOM-LOG.md)",
-      "Bash(node \"$NM_API\":*)",
-      "Bash(node \"$NM_SELFCHECK\":*)",
-      "Bash(mkdir -p run/:*)",
-      "Bash(ls:*)",
-      "Bash(date:*)"
+      "Write",
+      "Edit",
+      "MultiEdit"
     ],
     "deny": [
+      "Bash",
       "PowerShell",
-      "Bash(ssh:*)",
-      "Bash(scp:*)",
-      "Bash(docker:*)",
-      "Bash(curl:*)",
-      "Bash(wget:*)",
-      "Bash(git:*)",
-      "Bash(npm:*)",
-      "Bash(npx:*)",
-      "Bash(pip:*)",
-      "Bash(python:*)",
-      "Bash(node -e:*)",
+      "NotebookEdit",
       "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
       "Read(~/.naija-mirror/**)",
       "Read(~/.claude/**)",
       "Read(**/.env)",
-      "Read(**/.env.*)",
-      "Write(./NEWSROOM.md)",
-      "Edit(./NEWSROOM.md)"
+      "Read(**/.env.*)"
     ]
   }
 }

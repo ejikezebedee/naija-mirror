@@ -1,20 +1,12 @@
 #!/usr/bin/env node
-// nm-api.mjs — the newsroom's only way to write to The Naija Mirror (requirements NR-4.1, NR-4.2, NR-SEC-2).
+// nm-api.mjs — HTTP client for the newsroom API (NR-4.1, NR-4.2, NR-SEC-2). Used ONLY by the runner (nm-run.mjs);
+// newsroom agents never run it and never hold a token (review findings #0/#36).
 //
-// Usage:
-//   node nm-api.mjs <role> <METHOD> <path> [body.json]
-//     role   research | publish      (selects the token: research = submit, publish = verify/publish/correct)
-//     path   API path under /api/newsroom/v1, e.g. /status, /packages, /packages/12/publish
-//     body   a JSON file (POST only)
-//
-// The token is read from %USERPROFILE%\.naija-mirror\tokens\<role>.token and never printed.
-// Every POST carries an Idempotency-Key derived from role + method + path + body, so a retry of the same request
-// can never publish twice. Network errors and 5xx are retried 3 times with backoff; 4xx (gate refusals) are not.
-// Output: one JSON object on stdout {status, ok, body}. Exit 0 on 2xx, 3 on 4xx, 4 on network/5xx failure, 2 on bad use.
-import { readFileSync } from 'node:fs';
+// Tokens come from environment variables that the PowerShell runner sets for the node process only, after
+// decrypting the DPAPI-protected token files: NM_TOKEN_RESEARCH, NM_TOKEN_VERIFY, NM_TOKEN_PUBLISH.
+// Every POST carries an Idempotency-Key derived from role + method + path + body, so a retry can never act twice.
+// Network errors and 5xx are retried 3 times with backoff; 4xx answers are returned, never retried.
 import { createHash } from 'node:crypto';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 
 export const ALLOWED_BASES = [
   'https://thenaijamirror.com/api/newsroom/v1',
@@ -22,7 +14,8 @@ export const ALLOWED_BASES = [
   'http://127.0.0.1:8000/api/newsroom/v1',
   'http://localhost:8000/api/newsroom/v1',
 ];
-export const ROLES = ['research', 'publish'];
+export const ROLES = ['research', 'verify', 'publish'];
+const TOKEN_ENV = { research: 'NM_TOKEN_RESEARCH', verify: 'NM_TOKEN_VERIFY', publish: 'NM_TOKEN_PUBLISH' };
 
 export function baseUrl(env = process.env) {
   const base = (env.NM_API_BASE || ALLOWED_BASES[0]).replace(/\/+$/, '');
@@ -30,77 +23,60 @@ export function baseUrl(env = process.env) {
   return base;
 }
 
-export function validPath(path) {
-  return typeof path === 'string' && /^\/[a-z0-9\-_/?=&.:%]*$/i.test(path) && !path.includes('..') && !path.includes('//');
+export function validPath(p) {
+  return typeof p === 'string' && /^\/[a-z0-9\-_/?=&.:%]*$/i.test(p) && !p.includes('..') && !p.includes('//');
 }
 
-export function idempotencyKey(role, method, path, body) {
-  return 'nm-' + createHash('sha256').update([role, method.toUpperCase(), path, body ?? ''].join('\n')).digest('hex').slice(0, 48);
+export function idempotencyKey(role, method, p, body) {
+  return 'nm-' + createHash('sha256').update([role, method.toUpperCase(), p, body ?? ''].join('\n')).digest('hex').slice(0, 48);
 }
 
-export function tokenPath(role, env = process.env) {
-  const dir = env.NM_TOKEN_DIR || join(env.USERPROFILE || homedir(), '.naija-mirror', 'tokens');
-  return join(dir, `${role}.token`);
-}
-
-export function redact(text, token) {
-  if (!token) return text;
-  return String(text).split(token).join('[REDACTED]');
-}
-
-export async function call({ role, method, path, body = null, env = process.env, fetchImpl = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 3 }) {
+export function tokenFor(role, env = process.env) {
   if (!ROLES.includes(role)) throw new Error(`role must be one of ${ROLES.join(', ')}`);
+  const token = String(env[TOKEN_ENV[role]] || '').trim();
+  if (!/^[A-Za-z0-9_\-.|]{20,200}$/.test(token)) throw new Error(`the ${role} token is missing or malformed (${TOKEN_ENV[role]})`);
+  return token;
+}
+
+export function redact(text, ...secrets) {
+  let out = String(text);
+  for (const s of secrets) if (s) out = out.split(s).join('[REDACTED]');
+  return out;
+}
+
+export async function call({ role, method, path, body = null, env = process.env, fetchImpl = fetch,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 3, timeoutMs = 90000 }) {
   method = String(method).toUpperCase();
   if (!['GET', 'POST'].includes(method)) throw new Error('method must be GET or POST');
   if (!validPath(path)) throw new Error('invalid API path');
   if (method === 'GET' && body !== null) throw new Error('GET takes no body');
-  if (body !== null) JSON.parse(body); // must be valid JSON
-
-  const token = readFileSync(tokenPath(role, env), 'utf8').trim();
-  if (!/^[A-Za-z0-9_\-.|]{20,200}$/.test(token)) throw new Error(`the ${role} token file is empty or malformed`);
-
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'naija-mirror-newsroom/1.0' };
+  if (method === 'POST') {
+    if (body === null) body = '{}';
+    JSON.parse(body); // must be valid JSON
+  }
+  const token = tokenFor(role, env);
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'naija-mirror-newsroom-runner/2.0' };
   if (method === 'POST') {
     headers['Content-Type'] = 'application/json';
     headers['Idempotency-Key'] = idempotencyKey(role, method, path, body);
   }
   const url = baseUrl(env) + path;
 
-  let lastError = null;
+  let last = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) await sleep(1000 * 2 ** (attempt - 1));
     try {
-      const res = await fetchImpl(url, { method, headers, body: body ?? undefined, redirect: 'error', signal: AbortSignal.timeout(60000) });
+      const res = await fetchImpl(url, { method, headers, body: body ?? undefined, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
       const text = await res.text();
       let parsed;
       try { parsed = JSON.parse(text); } catch { parsed = { raw: redact(text, token).slice(0, 2000) }; }
-      if (res.status >= 500) { lastError = { status: res.status, ok: false, body: parsed }; continue; }
-      return { status: res.status, ok: res.status >= 200 && res.status < 300, body: parsed };
+      const retryAfter = Number(res.headers?.get?.('retry-after')) || null;
+      const result = { status: res.status, ok: res.status >= 200 && res.status < 300, body: parsed, retryAfter };
+      if (res.status >= 500) { last = result; continue; }
+      return result;
     } catch (e) {
-      lastError = { status: 0, ok: false, body: { error: redact(e?.message || String(e), token) } };
+      last = { status: 0, ok: false, body: { error: { code: 'network', message: redact(e?.message || String(e), token) } }, retryAfter: null };
     }
   }
-  return lastError;
-}
-
-async function cli(argv) {
-  const [role, method, path, file] = argv;
-  if (!role || !method || !path) {
-    process.stderr.write('usage: node nm-api.mjs <research|publish> <GET|POST> <path> [body.json]\n');
-    return 2;
-  }
-  try {
-    const body = file ? readFileSync(file, 'utf8') : (method.toUpperCase() === 'POST' ? '{}' : null);
-    const result = await call({ role, method, path, body });
-    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-    if (result.ok) return 0;
-    return result.status >= 400 && result.status < 500 ? 3 : 4;
-  } catch (e) {
-    process.stdout.write(JSON.stringify({ status: 0, ok: false, body: { error: e.message } }) + '\n');
-    return 2;
-  }
-}
-
-if (process.argv[1] && /nm-api\.mjs$/.test(process.argv[1])) {
-  cli(process.argv.slice(2)).then((code) => process.exit(code));
+  return last;
 }

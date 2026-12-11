@@ -1,9 +1,9 @@
 {
-  "description": "Newsroom safety guard: the newsroom may read the web and call the newsroom API only. No server, container, credential or system access.",
+  "description": "Naija Mirror newsroom guard (NR-SEC-1 v2): allowlist of tools, folders and web addresses. No shell, no tokens, no server access.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Write|Edit|NotebookEdit|Glob|Grep|WebFetch",
+        "matcher": "*",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"", "timeout": 10 }
         ]

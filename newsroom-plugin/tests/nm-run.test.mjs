@@ -1,0 +1,203 @@
+// Tests for the runner (nm-run.mjs). The API is a scripted fake: SIMULATION, not the real server.
+// Covers separation of duties (which token does what), tampering after checks, held/limit handling,
+// corrections limits and the log.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { dirs, preflight, prepare, submit, publish, corrections, report, loadState, readVerdict } from '../bin/nm-run.mjs';
+
+const DATE = '2026-12-11';
+const NOW = new Date('2026-12-11T07:00:00Z');
+const hash = (n) => String(n).repeat(64).slice(0, 64);
+
+function setup({ remaining = 10, enabled = true, paused = false } = {}) {
+  const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-run-'));
+  const d = dirs(desk, DATE);
+  const calls = [];
+  const script = { publish: [], status: { desk: { enabled, paused, paused_reason: paused ? 'retraction' : null, remaining_today: remaining, daily_limit: 30 } } };
+  let nextPackage = 100; let nextMedia = 500;
+  const api = async ({ role, method, path: p, body = null }) => {
+    calls.push({ role, method, path: p, body: body ? JSON.parse(body) : null });
+    if (p === '/status') return { status: 200, ok: true, body: script.status };
+    if (p.startsWith('/stories?')) return { status: 200, ok: true, body: { stories: [{ id: 41, ai_generated: true, url: 'https://x/41' }, { id: 42, ai_generated: false, url: 'https://x/42' }] } };
+    if (p === '/media') return JSON.parse(body).file_url.includes('bad') ? { status: 422, ok: false, body: { error: { code: 'licence' } } } : { status: 201, ok: true, body: { media: { id: nextMedia++ } } };
+    if (p === '/packages/check') { const b = JSON.parse(body); return b.headline?.includes('BAD') ? { status: 422, ok: false, body: { ok: false, reasons: ['G3: needs two sources'] } } : { status: 200, ok: true, body: { ok: true, reasons: [] } }; }
+    if (p === '/packages') { const id = nextPackage++; return { status: 201, ok: true, body: { package: { id, content_hash: hash(id % 10) } } }; }
+    if (/\/verification$/.test(p)) { const b = JSON.parse(body); return b.verdict === 'pass' ? { status: 200, ok: true, body: { package: { status: 'verified' } } } : { status: 422, ok: false, body: { error: { code: 'verification_failed' } } }; }
+    if (/\/publish$/.test(p)) { const r = script.publish.shift() ?? { status: 200 }; return { ok: r.status === 200, retryAfter: r.retryAfter ?? null, body: r.status === 200 ? { outcome: 'published', article: { id: 9, url: `https://thenaijamirror.com/news/${p}` } } : { error: { code: r.code } }, ...r }; }
+    if (/\/corrections$/.test(p) || /\/unpublish$/.test(p)) return { status: 201, ok: true, body: {} };
+    return { status: 404, ok: false, body: { error: { code: 'not_found' } } };
+  };
+  return { desk, d, api, calls, script };
+}
+
+const pkg = (headline, extra = {}) => JSON.stringify({ headline, summary: 's', body: 'b', section: 'politics', kind: 'news', event_date: DATE, sources: [{ id: 's1', outlet: 'Premium Times' }], claims: [], ...extra });
+const write = (d, sub, name, data) => fs.writeFileSync(path.join(d[sub], name), typeof data === 'string' ? data : JSON.stringify(data));
+
+test('preflight stops the run when the desk is off or paused', async () => {
+  const a = setup({ paused: true });
+  const r = await preflight({ d: a.d, api: a.api, now: NOW });
+  assert.equal(r.code, 10);
+  const b = setup();
+  assert.equal((await preflight({ d: b.d, api: b.api, now: NOW })).code, 0);
+  assert.ok(fs.existsSync(path.join(b.d.runner, 'recent-ai-stories.json')));
+  assert.ok(b.calls.every((c) => c.role === 'research'), 'preflight only reads, with the research token');
+});
+
+test('prepare imports photos, strips agent-set media ids, runs the server check and skips dropped stories', async () => {
+  const t = setup();
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'work', 'pkg-c1.json', pkg('Good story one', { image_media_id: 999 }));
+  write(t.d, 'work', 'img-c1.json', { file_url: 'https://commons.wikimedia.org/wiki/File:A.jpg', alt: 'a' });
+  write(t.d, 'work', 'pkg-c2.json', pkg('BAD story two'));
+  write(t.d, 'work', 'pkg-c3.json', '{not json');
+  write(t.d, 'work', 'pkg-c4.json', pkg('Dropped story'));
+  write(t.d, 'work', 'dropped-c4.json', { reason: 'one source' });
+  write(t.d, 'work', 'pkg-c5.json', pkg('Bad photo story'));
+  write(t.d, 'work', 'img-c5.json', { file_url: 'https://commons.wikimedia.org/wiki/File:bad.jpg', alt: 'a' });
+  write(t.d, 'work', 'pkg-..%2Fevil.json', pkg('Path trick'));
+  await prepare({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  assert.equal(s.packages.c1.check.ok, true);
+  assert.equal(s.packages.c1.image.media_id, 500);
+  const prepared = JSON.parse(fs.readFileSync(path.join(t.d.runner, 'prepared', 'pkg-c1.json'), 'utf8'));
+  assert.equal(prepared.image_media_id, 500, 'the runner sets the media id; the agent cannot');
+  assert.equal(s.packages.c2.check.ok, false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(t.d.checks, 'check-c2.json'), 'utf8')).reasons, ['G3: needs two sources']);
+  assert.equal(s.packages.c3.check.ok, false);
+  assert.equal(s.packages.c4, undefined, 'dropped stories are not checked');
+  assert.equal(s.packages.c5.image.ok, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(t.d.runner, 'prepared', 'pkg-c5.json'), 'utf8')).image_media_id, undefined);
+  assert.ok(!t.calls.some((c) => c.path.includes('evil')));
+  assert.ok(t.calls.every((c) => c.role === 'research'));
+});
+
+test('submit sends only checked packages, within the daily room, and freezes the exact copy', async () => {
+  const t = setup({ remaining: 2 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  for (const id of ['c1', 'c2', 'c3']) write(t.d, 'work', `pkg-${id}.json`, pkg(`Story ${id}`));
+  write(t.d, 'work', 'pkg-c4.json', pkg('BAD story'));
+  write(t.d, 'work', 'candidates.json', [{ id: 'c3' }, { id: 'c1' }, { id: 'c2' }, { id: 'c4' }]);
+  await prepare({ d: t.d, api: t.api });
+  // An agent edits its work file after the check: the runner submits its own checked copy, not the edit.
+  write(t.d, 'work', 'pkg-c3.json', pkg('Edited after check'));
+  await submit({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  const submitted = t.calls.filter((c) => c.path === '/packages');
+  assert.equal(submitted.length, 2, 'daily room of 2');
+  assert.equal(submitted[0].body.headline, 'Story c3', 'candidate order, checked copy');
+  assert.equal(submitted[1].body.headline, 'Story c1');
+  assert.match(s.packages.c2.outcome, /daily limit/);
+  assert.equal(s.packages.c4.package_id, undefined);
+  assert.ok(fs.existsSync(path.join(t.d.submitted, 'pkg-c3.json')));
+});
+
+async function ready(t, ids = ['c1', 'c2']) {
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  for (const id of ids) write(t.d, 'work', `pkg-${id}.json`, pkg(`Story ${id}`));
+  await prepare({ d: t.d, api: t.api });
+  await submit({ d: t.d, api: t.api });
+}
+
+test('verification uses the verify token with the server hash; publishing uses the publish token', async () => {
+  const t = setup();
+  await ready(t, ['c1']);
+  write(t.d, 'verify', 'ver-c1.json', { verdict: 'pass', unsupported_statements: [], neutrality_notes: 'balanced', content_hash: 'f'.repeat(64) });
+  await publish({ d: t.d, api: t.api });
+  const v = t.calls.find((c) => c.path.endsWith('/verification'));
+  const p = t.calls.find((c) => c.path.endsWith('/publish'));
+  const s = loadState(t.d);
+  assert.equal(v.role, 'verify');
+  assert.equal(v.body.content_hash, s.packages.c1.content_hash, 'the server hash recorded at submit, never a hash from an agent file');
+  assert.equal(p.role, 'publish');
+  assert.equal(s.packages.c1.outcome, 'published');
+  assert.ok(!t.calls.some((c) => c.role === 'research' && /verification|publish$/.test(c.path)));
+});
+
+test('no verdict, a failed verdict, or a "pass" with listed problems is never published', async () => {
+  const t = setup();
+  await ready(t, ['c1', 'c2', 'c3']);
+  write(t.d, 'verify', 'ver-c2.json', { verdict: 'fail', unsupported_statements: ['the toll is wrong'] });
+  write(t.d, 'verify', 'ver-c3.json', { verdict: 'pass', unsupported_statements: ['figure not in sources'] });
+  await publish({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  assert.match(s.packages.c1.outcome, /no valid verification/);
+  assert.match(s.packages.c2.outcome, /refused at verification/);
+  assert.match(s.packages.c3.outcome, /refused at verification/);
+  assert.equal(t.calls.filter((c) => c.path.endsWith('/publish')).length, 0);
+  assert.equal(readVerdict(path.join(t.d.verify, 'ver-c3.json')).verdict, 'fail');
+});
+
+test('a package changed after submission is not published', async () => {
+  const t = setup();
+  await ready(t, ['c1']);
+  write(t.d, 'submitted', 'pkg-c1.json', pkg('Tampered'));
+  write(t.d, 'verify', 'ver-c1.json', { verdict: 'pass', unsupported_statements: [] });
+  await publish({ d: t.d, api: t.api });
+  assert.match(loadState(t.d).packages.c1.outcome, /changed after submission/);
+  assert.equal(t.calls.filter((c) => c.path.endsWith('/verification')).length, 0);
+});
+
+test('the runner waits out the minimum gap, and stops on the daily limit or a paused desk', async () => {
+  const t = setup();
+  await ready(t, ['c1', 'c2', 'c3']);
+  for (const id of ['c1', 'c2', 'c3']) write(t.d, 'verify', `ver-${id}.json`, { verdict: 'pass', unsupported_statements: [] });
+  t.script.publish.push({ status: 200 }, { status: 429, code: 'min_gap', retryAfter: 120 }, { status: 200 }, { status: 429, code: 'daily_limit', retryAfter: 40000 });
+  const waits = [];
+  await publish({ d: t.d, api: t.api, sleep: async (s) => { waits.push(s); } });
+  const s = loadState(t.d);
+  assert.deepEqual(waits, [122]);
+  assert.equal(s.packages.c1.outcome, 'published');
+  assert.equal(s.packages.c2.outcome, 'published');
+  assert.match(s.packages.c3.outcome, /held: daily_limit/);
+  assert.ok(s.stopped);
+  const pub = t.calls.filter((c) => c.path.endsWith('/publish'));
+  assert.equal(new Set(pub.filter((c) => c.path.includes(`/${s.packages.c2.package_id}/`)).map((c) => JSON.stringify(c.body))).size, 1);
+});
+
+test('corrections are filed only for the desk\'s own AI stories, within the limits', async () => {
+  const t = setup();
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  const note = 'An earlier version of this report said 70 people died. It was 72.';
+  write(t.d, 'corrections', 'corr-41.json', { action: 'correction', note, sources: ['https://a.example/x'] });
+  write(t.d, 'corrections', 'corr-42.json', { action: 'correction', note, sources: ['https://a.example/x'] });
+  write(t.d, 'corrections', 'corr-43.json', { action: 'retraction', note, sources: ['https://a.example/x'] });
+  write(t.d, 'corrections', 'corr-abc.json', { action: 'correction', note });
+  await corrections({ d: t.d, api: t.api });
+  const filed = t.calls.filter((c) => /\/stories\/\d+\//.test(c.path));
+  assert.equal(filed.length, 1);
+  assert.equal(filed[0].path, '/stories/41/corrections');
+  assert.equal(filed[0].role, 'publish');
+  assert.deepEqual(filed[0].body, { type: 'correction', note });
+});
+
+test('a retraction unpublishes with the retraction flag, at most once per run', async () => {
+  const t = setup();
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  const listed = { stories: [{ id: 41, ai_generated: true }, { id: 44, ai_generated: true }] };
+  fs.writeFileSync(path.join(t.d.runner, 'recent-ai-stories.json'), JSON.stringify(listed));
+  const note = 'This report relied on a source that has since been withdrawn as fabricated.';
+  write(t.d, 'corrections', 'corr-41.json', { action: 'retraction', note, sources: ['https://a.example/x'] });
+  write(t.d, 'corrections', 'corr-44.json', { action: 'retraction', note, sources: ['https://a.example/y'] });
+  await corrections({ d: t.d, api: t.api });
+  const un = t.calls.filter((c) => c.path.endsWith('/unpublish'));
+  assert.equal(un.length, 1);
+  assert.deepEqual(un[0].body, { reason: note, retraction: true });
+});
+
+test('the log lists outcomes, dropped stories and pages that tried to instruct the newsroom', async () => {
+  const t = setup();
+  await ready(t, ['c1']);
+  write(t.d, 'work', 'dropped-c9.json', { working_title: 'Only one source', reason: 'single source' });
+  write(t.d, 'work', 'injections.json', [{ injection_seen: 'https://evil.example/page' }]);
+  write(t.d, 'verify', 'ver-c1.json', { verdict: 'pass', unsupported_statements: [] });
+  await publish({ d: t.d, api: t.api });
+  const c = report({ d: t.d, desk: t.desk, date: DATE });
+  const log = fs.readFileSync(path.join(t.desk, 'NEWSROOM-LOG.md'), 'utf8');
+  assert.equal(c.published, 1);
+  assert.match(log, /\[PUBLISHED\] \*\*Story c1\*\*/);
+  assert.match(log, /\[DROPPED\] Only one source/);
+  assert.match(log, /\[INJECTION SEEN\] https:\/\/evil\.example\/page/);
+});
