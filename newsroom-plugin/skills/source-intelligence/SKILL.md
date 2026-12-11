@@ -26,3 +26,11 @@ For Russia, Belarus, China, North Korea, Iran and similar, state media (TASS, RI
 
 ## World rotation
 World gets 4 to 6 stories a day, rotating so each region appears at least every second day (check `NEWSROOM-LOG.md`): Russia and Belarus; China, Japan, the Koreas; South Asia; the Middle East incl. Iran, Iraq, Syria, Turkey; Europe; South America; the Caribbean; the US and others when major. The Sahel (Burkina Faso, Mali, Niger) at least every second day, filed under Africa.
+
+## Local outlets and the daily coverage rotation (global coverage, owner's request of 2026-12-11)
+The owner wants news from every African country's own local outlets, "news that is not making it out", plus direct English-language news from Asia and the Americas.
+* Local outlets per place, with language, English availability, ownership notes and whether the address was confirmed: `references/outlets-africa.md` (54 countries, Western Sahara and the territories named in the movements list), `references/outlets-asia.md`, `references/outlets-americas.md`. Prefer them to international media for news from those places; the tiers above still apply (a local outlet is a lead or a Tier 2 source on its own merits, state outlets follow the state-media rule). An address marked **unconfirmed** must be opened and checked before use. The machine-readable registry is `references/outlet-registry.json`; the pages are generated from it by `bin/nm-coverage.mjs`.
+* Daily rotation: `references/coverage-rotation.md` names, for each day of the month, the African, Asian and American places and the movement groups to look at that day, so every one is looked at each month. Nigeria is every day. It adds to the world rotation above.
+* Movements: `references/movements-watch.md` is the owner's list of movements by country, a research aid only. Every movement story follows `editorial-style/references/autonomist-movements.md`.
+* Sections: Asia and Americas stories go to `asia` or `americas` (sub-sections of World), African ones to `africa`; set the package's `countries` to the places the story is about (slugs from these pages, at most 3).
+

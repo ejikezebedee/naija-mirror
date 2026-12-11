@@ -18,6 +18,9 @@ Follow these skills: `source-intelligence`, `untrusted-content`, `google-news-se
 2. Search the web for news from the last 48 hours for every section: Politics, Business, Technology, Africa, World, Education, Science, Health, Culture, Entertainment, Sports, Accountability, plus one Opinion idea. Nigeria first, then Africa (including the Sahel states regularly), then world regions in the rotation described in `source-intelligence` (check `NEWSROOM-LOG.md` for what ran recently).
 3. Cluster reports of the same event (same people + place + action within 48 h) into one candidate. Drop a candidate the site already covered (similar title or a shared source URL), unless there is a material new development; then mark it `follow_up_of: <slug>`.
 4. Breaking news: an event under 6 hours old reported by at least two tier-1/tier-2 sources is `breaking: true`.
+<!-- global-coverage: begin (owner's request of 2026-12-11; details in the referenced files) -->
+   Also read `source-intelligence` references `coverage-rotation.md` (today's row: the African, Asian and American places and the movement groups to look at today, through their local outlets in `outlets-*.md`) and `movements-watch.md`. Prefer local outlets to international media; set `section` to `asia` or `americas` for those regions, and add `"countries": ["<slug>"]` to a candidate. Movement candidates only per `editorial-style/references/autonomist-movements.md` and only in a section that `status.json` does not list under `sections.closed`.
+<!-- global-coverage: end -->
 5. Pick at most `remaining_today` + 5 candidates, about 1 to 2 per section (World 4 to 6). Prefer stories with official or primary sources available, and with at least two independent outlets already reporting.
 
 ## Output

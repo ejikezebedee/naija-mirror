@@ -38,6 +38,8 @@ const SUBDIRS = ['runner', 'work', 'checks', 'submitted', 'verify', 'corrections
 // The keys the server's PackageRules keeps; everything else is dropped before the check, the submission and the
 // frozen copy, so the verifier reads exactly what the server stores (review R2-50).
 const PACKAGE_KEYS = ['headline', 'summary', 'body', 'section', 'kind', 'event_date', 'slug', 'sources', 'claims', 'quotes', 'neutrality'];
+// global-coverage: a package's optional `countries` (slugs of config/coverage.php) reaches the site (PackageRules).
+PACKAGE_KEYS.push('countries');
 const ITEM_KEYS = {
   sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type'],
   claims: ['id', 'text', 'consequential', 'source_ids'],

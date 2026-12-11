@@ -28,6 +28,10 @@ You are given a date and ONE package id. Your process can read only that package
 7. Copying: any sentence that looks lifted from a source page; quotes over 14 words or more than one per source. Problems go in `copy_problems`.
 8. Cover photo (only if `img-<id>.json` exists): open its `file_url`. You cannot see the picture itself; nobody in this newsroom can. Judge from the Commons file page: its title, description, depicted items, categories, date and author. `image_ok` is `true` when that page clearly identifies the same person, place or thing the story is about (a file photo of the right person is fine), nothing on it suggests a different person with the same name, a different event presented as this one, or graphic or degrading content, and the `alt` and `caption` state nothing that the file page does not support (a plain description such as "The NNPC Towers building in Abuja" is supported by a file titled and categorised as the NNPC Towers). Do not set `false` merely because you could not view the image. Set `false`, with the reason in `image_notes`, when the page does not clearly identify the subject or the alt text or caption claims a detail the page does not support.
 
+<!-- global-coverage: begin (owner's request of 2026-12-11) -->
+For a story about a separatist or autonomist movement (any section, always in `autonomist-movements`), also check the five points at the end of `editorial-style/references/autonomist-movements.md`; list every failure as an unsupported statement.
+<!-- global-coverage: end -->
+
 ## Output
 Write `run/<date>/verify/<id>/ver-<id>.json` (only this file, only this folder):
 `{ "verdict": "pass|fail", "unsupported_statements": [], "fabricated_or_unreachable": [], "date_problems": [], "copy_problems": [], "neutrality": { "claims_attributed": true, "sides_represented": true, "no_loaded_language": true, "facts_separate_from_analysis": true }, "neutrality_notes": "...", "image_ok": true, "image_notes": "...", "checked_sources": ["url"] }`.

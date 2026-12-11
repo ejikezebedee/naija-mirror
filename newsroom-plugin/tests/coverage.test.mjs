@@ -1,0 +1,86 @@
+// Global coverage (owner's request of 2026-12-11): the outlet registry, the daily rotation, the generated reference
+// pages and the runner keeping a package's `countries`. Reads files only: no Claude, no network, no server.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadRegistry, rotation, slotFor, pages, regionPlaces, REFERENCES, SLOTS, DAILY } from '../bin/nm-coverage.mjs';
+import { serverShape } from '../bin/nm-run.mjs';
+
+const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const registry = loadRegistry();
+const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
+
+test('the registry has every listed place, real-looking addresses and an honest status', () => {
+  const slugs = registry.places.map((p) => p.slug);
+  assert.equal(new Set(slugs).size, slugs.length, 'each place once');
+  assert.equal(regionPlaces(registry, 'africa').length + DAILY.length, 55, '54 African countries and Western Sahara');
+  assert.equal(regionPlaces(registry, 'asia').length, 52, 'the owner\'s 53 Asian entries, Egypt counted under Africa');
+  assert.equal(regionPlaces(registry, 'americas').length, 58);
+  const international = /(^|\.)(bbc\.(com|co\.uk)|reuters\.com|apnews\.com|afp\.com|aljazeera\.(com|net)|cnn\.com|france24\.com|rfi\.fr|dw\.com|voanews\.com|jeuneafrique\.com|africanews\.com)$/i;
+  let outlets = 0; let unconfirmed = 0;
+  for (const place of registry.places) {
+    for (const o of place.outlets) {
+      outlets += 1;
+      if (o.status !== 'confirmed') unconfirmed += 1;
+      const url = new URL(o.url);
+      assert.match(url.protocol, /^https?:$/, `${o.name}: web address`);
+      if (url.protocol === 'http:') assert.match(o.notes, /never cited/, `${o.name}: an http-only outlet is marked as not citable`);
+      assert.doesNotMatch(url.hostname, international, `${o.name}: international media is not a local outlet`);
+      assert.ok(['confirmed', 'unconfirmed'].includes(o.status), `${o.name}: status`);
+      assert.ok(['yes', 'partial', 'no'].includes(o.english), `${o.name}: English availability`);
+      assert.ok(o.checked.length > 0, `${o.name}: how it was checked`);
+    }
+  }
+  assert.deepEqual(registry.counts, { places: registry.places.length, outlets, unconfirmed });
+});
+
+test('the rotation looks at every place and movement group once in days 1 to 28, and Nigeria every day', () => {
+  const slots = rotation(registry);
+  assert.equal(slots.length, SLOTS);
+  for (const lane of ['africa', 'asia', 'americas']) {
+    const seen = slots.flatMap((s) => s[lane]);
+    assert.deepEqual([...seen].sort(), regionPlaces(registry, lane).map((p) => p.slug).sort(), `${lane}: each place exactly once`);
+    for (const s of slots) assert.ok(s[lane].length >= 1 && s[lane].length <= 3, `${lane}: day ${s.day} has 1 to 3 places`);
+  }
+  assert.deepEqual(slots.flatMap((s) => s.movements).sort(), registry.movements.map((g) => g.slug).sort());
+  assert.ok(!slots.some((s) => s.africa.includes('nigeria')), 'Nigeria is daily, not rotated');
+  assert.equal(registry.movements.length, 46);
+  assert.equal(registry.movements.reduce((n, g) => n + g.movements.length, 0), 116);
+});
+
+test('the slot depends only on the date', () => {
+  assert.deepEqual(slotFor('2026-12-11', registry), slotFor('2027-03-11', registry));
+  assert.equal(slotFor('2026-12-11', registry).day, 11);
+  assert.deepEqual(slotFor('2026-12-30', registry), { day: 30, catchUp: true });
+  assert.throws(() => slotFor('11/12/2026', registry));
+  assert.throws(() => slotFor('2026-12-32', registry));
+});
+
+test('the generated reference pages are up to date with the registry', () => {
+  for (const [file, text] of Object.entries(pages(registry))) {
+    assert.equal(read(REFERENCES, file), text, `${file} is out of date: run node bin/nm-coverage.mjs write`);
+  }
+  assert.match(read(REFERENCES, 'coverage-rotation.md'), /\| 11 \| .*Comoros/);
+  assert.match(read(REFERENCES, 'movements-watch.md'), /research aid, not a set of facts/);
+});
+
+test('the runner keeps a package\'s countries, so they reach the site and the verifier', () => {
+  const shaped = serverShape({ headline: 'h', countries: ['ghana'], extra: 1 });
+  assert.deepEqual(shaped.countries, ['ghana']);
+  assert.equal(shaped.extra, undefined);
+});
+
+test('the agents and skills point to the coverage references and the movement guardrails', () => {
+  assert.match(read(plugin, 'agents', 'discovery-editor.md'), /coverage-rotation\.md/);
+  assert.match(read(plugin, 'agents', 'reporter.md'), /autonomist-movements\.md/);
+  assert.match(read(plugin, 'skills', 'source-intelligence', 'SKILL.md'), /references\/outlets-africa\.md/);
+  assert.match(read(plugin, 'skills', 'editorial-style', 'SKILL.md'), /references\/autonomist-movements\.md/);
+  const guard = read(plugin, 'skills', 'editorial-style', 'references', 'autonomist-movements.md');
+  for (const rule of [/attribut/i, /independent source/i, /government/i, /violence/i, /recruit/i, /fundrais/i, /link/i]) assert.match(guard, rule);
+  const pkg = read(plugin, 'skills', 'newsroom-package', 'SKILL.md');
+  assert.match(pkg, /"countries"/);
+  assert.match(pkg, /autonomist-movements/);
+  assert.match(pkg, /asia, americas/);
+});

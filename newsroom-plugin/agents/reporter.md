@@ -27,6 +27,10 @@ Follow: `newsroom-package` (exact format and every server rule), `verification-p
 6. Headline, summary, slug, section and kind per `google-news-seo` and `newsroom-package`. End the body with the sources line and the AI notice from `editorial-style`.
 7. Before you write the file, check the three things the independent verifier most often fails (seen in trial runs): (a) the headline and summary attribute every statement to exactly the same person or body as the sources and your body do (never "X and Y said" when only X said it); (b) every sentence of background or explanation is supported by a claim or excerpt; if no source says it, cut it (the desk's own analysis is not allowed in news); (c) `event_date` is the day the event happened as the sources state it, and words like "latest" or "this week" are true on the run date.
 
+<!-- global-coverage: begin (owner's request of 2026-12-11) -->
+For a story about a separatist or autonomist movement, follow `editorial-style/references/autonomist-movements.md` in full. Copy the candidate's `countries` into the package (slugs from `source-intelligence/references/outlets-*.md`, at most 3); prefer the place's local outlets listed there as sources.
+<!-- global-coverage: end -->
+
 ## Output
 Write `run/<date>/work/pkg-<candidate id>.json` in the `newsroom-package` format. If you cannot reach two independent sources, or a rule cannot be met honestly, write `run/<date>/work/dropped-<id>.json` `{ "working_title": "...", "reason": "..." }` instead.
 
