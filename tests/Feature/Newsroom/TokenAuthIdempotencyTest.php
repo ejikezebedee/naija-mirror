@@ -76,7 +76,16 @@ class TokenAuthIdempotencyTest extends TestCase
         for ($i = 0; $i < 20; $i++) {
             $this->api('GET', '/status', [], 'nmr_'.str_repeat((string) ($i % 10), 48))->assertUnauthorized();
         }
-        $this->api('GET', '/status', [], $this->verifySecret)->assertStatus(429)->assertJsonPath('error.code', 'rate_limited');
+        // Further failures from that address are refused for the rest of the minute ...
+        $this->api('GET', '/status', [], 'nmr_'.str_repeat('z', 48))->assertStatus(429)->assertJsonPath('error.code', 'rate_limited')->assertHeader('Retry-After');
+        $this->api('GET', '/status')->assertStatus(429);
+        // ... but the limiter counts only failures and never blocks a valid token (S11): someone guessing tokens from a
+        // shared address cannot lock the newsroom out.
+        $this->api('GET', '/status', [], $this->verifySecret)->assertOk();
+        $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
+        // A revoked token is a failure like any other.
+        $this->artisan('newsroom:token', ['action' => 'revoke', 'name' => 'publish-pc'])->assertSuccessful();
+        $this->api('GET', '/status', [], $this->publishSecret)->assertStatus(429);
     }
 
     public function test_token_command_creates_once_lists_without_secrets_and_validates(): void

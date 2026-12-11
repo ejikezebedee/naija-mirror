@@ -15,10 +15,12 @@ use Symfony\Component\HttpFoundation\Response;
  * Bearer-token authentication for the automated newsroom API (/api/newsroom/v1).
  *
  * - the token is looked up by the sha256 of what was presented (never stored in clear) and confirmed with hash_equals;
- * - revoked and expired tokens are refused; usage (time, address) is recorded;
+ * - revoked and expired tokens, and tokens whose scopes combine separate duties, are refused; usage (time, address)
+ *   is recorded;
  * - `newsroom.token:<scope>` requires that scope; a route without a scope accepts any valid token;
- * - 60 requests a minute per token (config newsroom_api.rate_limit_per_minute); 20 failed authentications a minute
- *   per address, after which that address is refused for the rest of the minute;
+ * - 60 requests a minute per token (config newsroom_api.rate_limit_per_minute); failed authentications are counted per
+ *   address (20 a minute). The token is checked first: a valid token is never refused by the failure limit, and only an
+ *   invalid token from an address over the limit gets 429 (so failures from a shared address cannot lock out the newsroom);
  * - the request then acts as the newsroom system account (role ai_desk), so the editorial workflow, policies and audit
  *   log see that account,  never a person (the session guard is not touched: the API has no session). The token is available as the request attribute "newsroom_token".
  */
@@ -30,22 +32,19 @@ class AuthenticateNewsroomToken
     {
         // Errors from here on (validation, authorisation) are answered as JSON, whatever the client asked for.
         $request->headers->set('Accept', 'application/json');
-        $failures = 'newsroom-auth-failed:'.$request->ip();
-        if (RateLimiter::tooManyAttempts($failures, 20)) {
-            return self::error(429, 'rate_limited', 'Too many failed authentications from this address.')->header('Retry-After', (string) RateLimiter::availableIn($failures));
-        }
         $secret = (string) $request->bearerToken();
         $token = $secret === '' ? null : NewsroomToken::findBySecret($secret);
-        if ($token === null) {
+        $refusal = $token === null ? 'A valid newsroom token is required.' : (($why = $token->refusal()) === null ? null : 'This token cannot be used: '.$why.'.');
+        if ($refusal !== null) {
+            $failures = 'newsroom-auth-failed:'.$request->ip();
+            if (RateLimiter::tooManyAttempts($failures, 20)) {
+                return self::error(429, 'rate_limited', 'Too many failed authentications from this address.')->header('Retry-After', (string) RateLimiter::availableIn($failures));
+            }
             RateLimiter::hit($failures, 60);
 
-            return self::error(401, 'unauthenticated', 'A valid newsroom token is required.');
+            return self::error(401, 'unauthenticated', $refusal);
         }
-        if (($refusal = $token->refusal()) !== null) {
-            RateLimiter::hit($failures, 60);
-
-            return self::error(401, 'unauthenticated', 'This token cannot be used: '.$refusal.'.');
-        }
+        /** @var NewsroomToken $token */
 
         $key = 'newsroom-token:'.$token->id;
         $limit = (int) config('newsroom_api.rate_limit_per_minute');
