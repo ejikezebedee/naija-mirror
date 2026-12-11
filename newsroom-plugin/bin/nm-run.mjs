@@ -112,6 +112,7 @@ export async function prepare({ d, api }) {
       ? { ok: Boolean(check.body?.ok), reasons: check.body?.reasons ?? [], gates: check.body?.gates ?? null }
       : { ok: false, reasons: [`check failed: ${errorOf(check)}`] };
     if (check.status === 422 && check.body?.errors) entry.check.reasons.push(...Object.values(check.body.errors).flat().map(String));
+    if (!entry.check.ok && entry.check.reasons.length === 0) entry.check.reasons.push(`refused by the server: ${errorOf(check)}`);
     entry.prepared_sha256 = sha256(body);
     writeJson(path.join(d.checks, `check-${id}.json`), { id, ...entry.check, image: entry.image ?? null });
     out.push([id, entry.check.ok ? 'ok' : `refused: ${entry.check.reasons.slice(0, 2).join('; ')}`]);

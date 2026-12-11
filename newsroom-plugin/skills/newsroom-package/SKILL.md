@@ -27,6 +27,7 @@ A package is one story with its evidence. You write it as a file; the runner sen
   "neutrality": { "claims_attributed": true, "sides_represented": true, "no_loaded_language": true, "facts_separate_from_analysis": true }
 }
 ```
+* Dates: `event_date` and `published_at` may be a date (`2026-12-10`, read as midnight UTC) or a full date and time (`2026-12-10T18:30:00+01:00`). Give the time whenever the page shows it: a date alone can make a recent source look older than 72 hours.
 * No other keys: unknown keys are refused. Do not add `image_media_id` (the runner sets it after the photo is imported).
 * Ids (`s1`, `k1`, ...): letters, digits, `_` or `-`, at most 40 characters.
 * `section`: one of politics, business, technology, africa, world, education, science, health, culture, entertainment, sports, opinion, accountability.
