@@ -1,5 +1,14 @@
 # Changelog
 
+## Not released: global coverage (branch `feature/global-coverage`, owner's request of 2026-12-11)
+
+- **Readers**: new sections Asia and Americas (under World) and a top-level **Autonomist Movements** menu item (desktop and mobile). Country pages `/countries/<slug>` for the owner's 54 African countries plus Western Sahara, 53 Asian and 58 American entries (166 places); the Africa, Asia and Americas pages get a "Filter by country or territory" list grouped by region. Topic pages of country tags redirect (301) to the country page. `/autonomist-movements` lists 116 movements in 46 groups with neutral descriptions written from Wikipedia revision 1390395796 (CC BY-SA 4.0 credit, its AI-generated warning, organisation names left out), the section's rules and a per-country filter `/autonomist-movements/<country>` for the section's own stories. Sitemap: the hub, and country and movement pages with 3 or more stories (thinner ones are `noindex`).
+- **Database**: migration `2026_12_12_000100_global_coverage` adds the three sections, skipping slugs that exist; `down()` removes only unchanged, empty ones. The seeder places Asia and Americas under World.
+- **Newsroom API**: `config/newsroom_api.php` now lists the sections the desk may file in (gate G7); `autonomist-movements` is closed until `NEWSROOM_MOVEMENTS_DESK=true`, and when open requires two independent websites for every claim (G3), the neutrality checklist, and no opinion. Packages may carry `countries` (up to 3 known slugs), which become topics. `status` reports the section rules.
+- **Plugin**: `outlet-registry.json` (172 places, 542 local outlets, 25 unconfirmed) with generated pages per region, a 28-day rotation (Nigeria daily), a movements watch list, `bin/nm-coverage.mjs`, the movement guardrails in `editorial-style/references/autonomist-movements.md`, and marked pointer lines in the discovery editor, reporter, verifier and runner.
+- **Owner decisions**: `docs/newsroom/COVERAGE-DECISIONS.md` (designations with sources, legal and reputational risks).
+- Not deployed. MariaDB suite not run for this branch (its shared test database was in use).
+
 ## Released 2026-12-01 — `sha-dd125820138a` (PRs #27–#31, enterprise Stage 3)
 
 - Merged in order #27 → #28 → #29 → #30 → #31 (CI green on PHP 8.3/8.4, SQLite/MariaDB, browser + axe). Coolify compose for staging and then production gained `video-worker` and `meilisearch` and the search settings; each site got its own Meilisearch master key (generated on the server, never shown). Staging first, then production, each with a fresh backup; 4 migrations.

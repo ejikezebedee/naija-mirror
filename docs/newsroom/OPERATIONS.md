@@ -92,3 +92,8 @@ Before starting a website image older than the newsroom API release (for example
 * Desk folder: `%USERPROFILE%\NaijaMirrorNewsroom` (`run\<date>\...` holds each day's files).
 * Plugin: `newsroom-plugin\` (agents, skills, guard, runner).
 * Server: `/api/newsroom/v1`, owner screen `/admin/newsroom-desk`, settings `config/newsroom_api.php`.
+
+<!-- global-coverage: begin (owner's request of 2026-12-11) -->
+## Global coverage
+* Daily rotation, local outlets and movements list: `newsroom-plugin/skills/source-intelligence/references/` (generated from `outlet-registry.json` by `node newsroom-plugin/bin/nm-coverage.mjs write`; `... today` prints today's places). Owner decisions and the legal background for the movements section: `docs/newsroom/COVERAGE-DECISIONS.md`. The section stays closed to the desk until `NEWSROOM_MOVEMENTS_DESK=true`.
+<!-- global-coverage: end -->
