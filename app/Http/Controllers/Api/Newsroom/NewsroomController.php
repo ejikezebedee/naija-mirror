@@ -71,6 +71,8 @@ class NewsroomController
                 'publish_block' => $this->desk->publishBlock()['code'] ?? null,
             ],
             'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()],
+            // Global coverage: where the desk may file, which sections the owner has not switched on (DeskSections).
+            'sections' => \App\Services\Newsroom\DeskSections::status(),
             'server_time' => now()->toIso8601String(),
         ]);
     }

@@ -101,7 +101,7 @@ return [
         'outlet_max_words' => 10,
         // G7 (submission) and G6 (publication): sections (slug, and their sub-sections) whose stories, and every opinion
         // piece, need the full neutrality checklist, every item true.
-        'neutrality_sections' => ['politics', 'accountability'],
+        'neutrality_sections' => ['politics', 'accountability', 'autonomist-movements'],
         'neutrality_checklist' => ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'],
         // Duplicates (title similarity is the Jaccard index of word sets): published or scheduled stories from the last duplicate_days days, and packages still in the
         // pipeline (submitted, verified, held, review) from the last duplicate_package_hours hours.
@@ -109,6 +109,37 @@ return [
         'duplicate_package_hours' => 48,
         'title_similarity' => 0.6,
     ],
+
+    // Where the desk may file (App\Services\Newsroom\DeskSections; global coverage, owner's request of 2026-12-11).
+    'sections' => [
+        // Sections the desk may use, and their sub-sections (asia and americas are sub-sections of world).
+        'allowed' => [
+            'politics', 'business', 'technology', 'africa', 'world', 'asia', 'americas', 'education', 'science', 'health',
+            'culture', 'entertainment', 'sports', 'opinion', 'accountability', 'autonomist-movements',
+        ],
+        // Sections closed to the desk until the owner switches them on. Autonomist Movements: the owner decides after
+        // reading docs/newsroom/COVERAGE-DECISIONS.md (banned and designated groups, legal risks). The same switch
+        // closes every movement story, whatever its section (DeskSections::isMovementStory). Only true, 1, yes or on
+        // opens it; anything else, including "off" or a typo, keeps it closed.
+        'owner_switched' => [
+            'autonomist-movements' => filter_var(env('NEWSROOM_MOVEMENTS_DESK', false), FILTER_VALIDATE_BOOLEAN),
+        ],
+        // The section whose switch also governs movement stories filed elsewhere.
+        'movements_section' => 'autonomist-movements',
+        // Every claim (not only consequential ones) needs two different websites (G3). Movement stories, in any
+        // section, also need every quotation on two different websites, and movement-run websites
+        // (autonomist_movements.movement_domains) are refused as sources everywhere (G1).
+        'all_claims_corroborated' => ['autonomist-movements'],
+        // No house editorials here, nor in any movement story.
+        'no_opinion' => ['autonomist-movements'],
+        // A movement story the gates accept goes to Review (a person approves it in the newsroom) instead of being
+        // published, whatever newsroom.independent_approval says.
+        'movement_human_review' => true,
+    ],
+
+    // A package may tag at most this many places (`countries`, slugs of config/coverage.php); each becomes a topic
+    // and the story appears on that country's page.
+    'max_countries' => 3,
 
     'media' => [
         // Photos wider than this are taken as Commons' scaled copy of this width (the original may exceed media.max_pixels).

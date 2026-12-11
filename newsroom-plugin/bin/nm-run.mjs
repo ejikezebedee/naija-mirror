@@ -50,6 +50,10 @@ const refusedBefore = (e, body) => (Array.isArray(e?.history) ? e.history.find((
 // The keys the server's PackageRules keeps; everything else is dropped before the check, the submission and the
 // frozen copy, so the verifier reads exactly what the server stores (review R2-50).
 const PACKAGE_KEYS = ['headline', 'summary', 'body', 'section', 'kind', 'event_date', 'slug', 'sources', 'claims', 'quotes', 'neutrality'];
+// global-coverage: a package's optional `countries` (slugs of config/coverage.php) reaches the site (PackageRules).
+PACKAGE_KEYS.push('countries');
+// global-coverage (review of 2026-12-11): `movement: true` marks a story about a separatist movement (server movement rules).
+PACKAGE_KEYS.push('movement');
 const ITEM_KEYS = {
   sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type'],
   claims: ['id', 'text', 'consequential', 'source_ids'],
@@ -121,6 +125,8 @@ export function serverShape(pkg) {
 // runner cannot list, so for any other section every point the package itself claims is true must be confirmed too.
 const neutralityToConfirm = (pkg) => {
   if (!isObj(pkg)) return [];
+  // global-coverage: every movement story needs the full checklist on the site, whatever its section.
+  if (pkg.movement === true || String(pkg.section ?? '').toLowerCase() === 'autonomist-movements') return NEUTRALITY_KEYS;
   if (['politics', 'accountability', 'opinion'].includes(String(pkg.section ?? '').toLowerCase())
     || String(pkg.kind ?? '').toLowerCase() === 'opinion') return NEUTRALITY_KEYS;
   return isObj(pkg.neutrality) ? NEUTRALITY_KEYS.filter((k) => pkg.neutrality[k] === true) : [];

@@ -298,8 +298,10 @@ class EditorialGates
     {
         $byId = $this->sourcesById($p);
         $reasons = [];
+        // Global coverage: in some sections (Autonomist Movements) every claim needs two independent websites.
+        $everyClaim = DeskSections::allClaimsCorroborated($p);
         foreach ($this->claims($p) as $claim) {
-            if (! $claim['consequential']) {
+            if (! $claim['consequential'] && ! $everyClaim) {
                 continue;
             }
             $domains = [];
@@ -310,7 +312,37 @@ class EditorialGates
             }
             unset($domains['']);
             if (count($domains) < 2) {
-                $reasons[] = 'claim '.$claim['id'].' is consequential but is backed by '.count($domains).' independent website(s); two are needed';
+                $reasons[] = 'claim '.$claim['id'].' is '.($claim['consequential'] ? 'consequential' : 'in a section where every claim needs corroboration').' but is backed by '.count($domains).' independent website(s); two are needed';
+            }
+        }
+        // Global coverage: in a movement story every quotation (declared, or quoted in the headline, summary or body)
+        // must appear in the excerpts of two different websites, so a movement's words never rest on one source.
+        if (DeskSections::isMovementStory($p)) {
+            $quotations = [];
+            foreach ((array) ($p['quotes'] ?? []) as $quote) {
+                $quotations[] = (string) ($quote['text'] ?? '');
+            }
+            foreach ($this->readerTexts($p) as $text) {
+                array_push($quotations, ...TextChecks::quotations($text));
+            }
+            array_push($quotations, ...TextChecks::blockQuotes($this->readerBody((string) ($p['body'] ?? ''))['html']));
+            $seen = [];
+            foreach ($quotations as $quotation) {
+                $normalised = TextChecks::normalised($quotation);
+                if ($normalised === '' || isset($seen[$normalised])) {
+                    continue;
+                }
+                $seen[$normalised] = true;
+                $domains = [];
+                foreach ($byId as $source) {
+                    if (str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')) {
+                        $domains[(string) RegistrableDomain::ofUrl($source['url'])] = true;
+                    }
+                }
+                unset($domains['']);
+                if (count($domains) < 2) {
+                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in the excerpts of '.count($domains).' website(s); two different websites are needed';
+                }
             }
         }
 
@@ -616,6 +648,8 @@ class EditorialGates
         if (! Category::query()->where('slug', (string) ($p['section'] ?? ''))->exists()) {
             $reasons[] = 'section "'.mb_substr((string) ($p['section'] ?? ''), 0, 60).'" does not exist';
         }
+        // Global coverage: allowed sections, sections the owner has not switched on, no editorials (DeskSections).
+        array_push($reasons, ...DeskSections::problems($p));
         if (! in_array($p['kind'] ?? null, (array) config('newsroom_api.kinds'), true)) {
             $reasons[] = 'kind must be one of: '.implode(', ', (array) config('newsroom_api.kinds'));
         }
@@ -737,14 +771,15 @@ class EditorialGates
     }
 
     /**
-     * Whether a package needs the full neutrality checklist: every opinion piece, and stories in a neutrality section
-     * (config gates.neutrality_sections) or one of its sub-sections.
+     * Whether a package needs the full neutrality checklist: every opinion piece, every movement story
+     * (DeskSections::isMovementStory, whatever its section), and stories in a neutrality section (config
+     * gates.neutrality_sections) or one of its sub-sections.
      *
      * @param  array<string, mixed>  $p
      */
     public function needsNeutrality(array $p): bool
     {
-        if (($p['kind'] ?? null) === 'opinion') {
+        if (($p['kind'] ?? null) === 'opinion' || DeskSections::isMovementStory($p)) {
             return true;
         }
         $category = Category::query()->where('slug', (string) ($p['section'] ?? ''))->first();
@@ -834,6 +869,11 @@ class EditorialGates
             if (RegistrableDomain::hostMatches($host, (string) $blocked)) {
                 return 'the website '.$blocked.' is on the blocklist';
             }
+        }
+        // Global coverage: a website run by a separatist movement is never a source (never linked, never an independent
+        // confirmation), in any package; config autonomist_movements.movement_domains.
+        if (DeskSections::isMovementHost($host)) {
+            return 'the website '.$domain.' is run by a separatist or autonomist movement; cite independent outlets or official sources that report what it said';
         }
         // An archive, cache or translation-proxy copy would count one outlet's page as a second, independent website.
         foreach ((array) config('newsroom_api.gates.copy_hosts') as $copy) {

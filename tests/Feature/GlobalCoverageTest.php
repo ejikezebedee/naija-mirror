@@ -1,0 +1,253 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Category;
+use App\Models\Tag;
+use App\Support\Coverage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Global coverage (owner's request of 2026-12-11): region sections with a country filter, country pages, the
+ * Autonomist Movements menu item and hub, the sitemap, and the place list shared with the newsroom plugin.
+ */
+class GlobalCoverageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function movements(): Category
+    {
+        return Category::query()->where('slug', 'autonomist-movements')->firstOrFail();
+    }
+
+    public function test_the_owner_lists_are_complete(): void
+    {
+        $regions = config('coverage.regions');
+        $this->assertCount(54, $regions['africa']['groups']['']);
+        $this->assertSame(['western-sahara'], $regions['africa']['groups']['Disputed territory']);
+        $this->assertCount(53, array_merge(...array_values($regions['asia']['groups'])));
+        $this->assertCount(58, array_merge(...array_values($regions['americas']['groups'])));
+        // Every listed place has a name, and every named place is listed.
+        $listed = array_values(array_unique(array_merge(...array_map(fn ($r) => array_merge(...array_values($r['groups'])), array_values($regions)))));
+        $this->assertEqualsCanonicalizing(array_keys(config('coverage.countries')), $listed);
+        $this->assertSame(46, count(Coverage::movementGroups()));
+        $this->assertSame(116, Coverage::movementCount());
+        foreach (Coverage::movementGroups() as $slug => $group) {
+            foreach ($group['movements'] as $movement) {
+                $this->assertContains($movement['claim'], ['independence', 'autonomy', 'self-determination', 'irredentism', 'sovereignty dispute', 'unclear'], $slug);
+                $this->assertLessThanOrEqual(40, str_word_count($movement['description']), $movement['name']);
+                // Neutral wording: no labels that take a side.
+                $this->assertDoesNotMatchRegularExpression('/\b(terrorist|freedom fighters?|rebels?|oppress\w*|illegal|legitimate|heroic|bandits?)\b/i', $movement['description'], $movement['name']);
+            }
+        }
+    }
+
+    public function test_the_plugin_outlet_registry_uses_the_same_places(): void
+    {
+        $registry = json_decode((string) file_get_contents(base_path('newsroom-plugin/skills/source-intelligence/references/outlet-registry.json')), true);
+        $places = array_column($registry['places'], 'slug');
+        foreach (array_keys(config('coverage.countries')) as $slug) {
+            $this->assertContains($slug, $places, 'outlet registry lacks '.$slug);
+        }
+        foreach ($registry['places'] as $place) {
+            // The slug the plugin offers for a package's `countries` is one the server accepts (or none).
+            if ($place['countries_slug'] !== null) {
+                $this->assertArrayHasKey($place['countries_slug'], config('coverage.countries'), $place['slug']);
+            }
+            foreach ($place['outlets'] as $outlet) {
+                // An http-only outlet (North Korean state media) is listed for reading only: the gates refuse http sources.
+                $this->assertMatchesRegularExpression('#^https://|^http://.+#', $outlet['url'], $outlet['name']);
+                if (str_starts_with($outlet['url'], 'http://')) {
+                    $this->assertStringContainsString('never cited', $outlet['notes'], $outlet['name']);
+                }
+                $this->assertContains($outlet['status'], ['confirmed', 'unconfirmed'], $outlet['name']);
+            }
+        }
+    }
+
+    public function test_the_menu_shows_autonomist_movements_and_the_hub_lists_movements_by_country(): void
+    {
+        $home = $this->get('/')->assertOk();
+        $home->assertSee('<a href="'.route('movements').'"', false)->assertSee('Autonomist Movements');
+        $this->assertSame(route('movements'), $this->movements()->url());
+        // The old section address forwards to the hub.
+        $this->get('/sections/autonomist-movements')->assertRedirect(route('movements'));
+
+        $hub = $this->get('/autonomist-movements')->assertOk();
+        $hub->assertSee('Inclusion in this section or in the list below is not endorsement')
+            ->assertSee('always attributed to it, and we publish them only when at least one independent source confirms')
+            ->assertSee('include the position of the government or the other side')
+            ->assertSee('We do not publish or link to calls to violence, recruitment or fundraising appeals')
+            ->assertSee('Kabylia')->assertSee('Ambazonia')->assertSee('Biafra')->assertSee('Somaliland')->assertSee('Canary Islands')
+            ->assertSee('Sahrawi Arab Democratic Republic')
+            ->assertSee('We do not use a movement’s flags, emblems, uniforms or rally material as story images')
+            ->assertSee('List of active separatist movements in Africa')->assertSee('CC BY-SA 4.0')
+            ->assertSee('No stories in this section yet.')
+            ->assertSee(route('movements.country', 'nigeria'), false)
+            // Groups outside the places the site follows (France) have no story list.
+            ->assertDontSee(route('movements.country', 'france'), false);
+        // Organisation names are left out of the public list.
+        $hub->assertDontSee('Indigenous People of Biafra')->assertDontSee('Azimio')->assertDontSee('Polisario');
+        // Nor are the server-only watch words and movement websites.
+        $hub->assertDontSee('ipobinusa.org')->assertDontSee('Nnamdi Kanu');
+    }
+
+    public function test_hub_and_country_filter_list_only_stories_of_the_section(): void
+    {
+        $author = $this->staff();
+        $nigeria = Tag::query()->create(['name' => 'Nigeria', 'slug' => 'nigeria']);
+        $inSection = $this->published($author, $this->movements(), ['title' => 'Court hears separatist leader appeal in Abuja']);
+        $inSection->tags()->attach($nigeria);
+        $elsewhere = $this->published($author, $this->category('business'), ['title' => 'Naira steadies at the official window']);
+        $elsewhere->tags()->attach($nigeria);
+        $draft = $this->article($author, $this->movements(), ['title' => 'Unpublished movement draft']);
+        $draft->tags()->attach($nigeria);
+
+        $this->get('/autonomist-movements')->assertOk()->assertSee($inSection->title)->assertDontSee($elsewhere->title)->assertDontSee($draft->title);
+        $this->get('/autonomist-movements/nigeria')->assertOk()->assertSee('Autonomist movements: Nigeria')->assertSee('Biafra')
+            ->assertSee($inSection->title)->assertDontSee($elsewhere->title)->assertDontSee($draft->title)
+            ->assertSee('noindex,follow', false);
+        $this->get('/autonomist-movements/france')->assertNotFound();
+        $this->get('/autonomist-movements/atlantis')->assertNotFound();
+    }
+
+    public function test_country_pages_list_tagged_stories_from_every_section(): void
+    {
+        $this->category('africa');
+        $author = $this->staff();
+        $tag = Tag::query()->create(['name' => 'Ghana', 'slug' => 'ghana']);
+        $story = $this->published($author, $this->category('business'), ['title' => 'Cocoa farmers in Ghana report a late harvest']);
+        $story->tags()->attach($tag);
+        $other = $this->published($author, $this->category('business'), ['title' => 'Kenyan tea exports rise']);
+
+        $page = $this->get('/countries/ghana')->assertOk();
+        $page->assertSee('<h1>Ghana</h1>', false)->assertSee($story->title)->assertDontSee($other->title)
+            ->assertSee('Ghana’s own local outlets')->assertSee('The Naija Mirror / <a href="'.route('section', 'africa'), false);
+        $this->get('/countries/taiwan')->assertOk()->assertSee('A self-governing entity whose international status is disputed.');
+        $this->get('/countries/atlantis')->assertNotFound();
+        // The topic address forwards to the country page, and topics link there.
+        $this->get('/topics/ghana')->assertRedirect(route('country', 'ghana'));
+        $this->assertSame(route('country', 'ghana'), $tag->url());
+        $plain = Tag::query()->create(['name' => 'Cocoa', 'slug' => 'cocoa']);
+        $this->assertSame(route('tag', 'cocoa'), $plain->url());
+    }
+
+    public function test_region_pages_offer_a_country_filter_and_world_lists_asia_and_americas(): void
+    {
+        $this->category('africa');
+        $this->get('/sections/africa')->assertOk()->assertSee('Filter by country or territory (55)')
+            ->assertSee(route('country', 'nigeria'), false)->assertSee(route('country', 'western-sahara'), false)->assertSee('Disputed territory');
+        $this->get('/sections/asia')->assertOk()->assertSee('Central Asia')->assertSee(route('country', 'hong-kong'), false);
+        $this->get('/sections/americas')->assertOk()->assertSee('Territories and dependencies')->assertSee('Falkland Islands (Islas Malvinas)');
+        $this->category('business');
+        $this->get('/sections/business')->assertOk()->assertDontSee('Filter by country');
+    }
+
+    public function test_the_seeder_puts_asia_and_americas_under_world(): void
+    {
+        $this->assertNull(Category::query()->where('slug', 'asia')->value('parent_id'));
+        $this->seed();
+        $world = Category::query()->where('slug', 'world')->value('id');
+        $this->assertSame($world, Category::query()->where('slug', 'asia')->value('parent_id'));
+        $this->assertSame($world, Category::query()->where('slug', 'americas')->value('parent_id'));
+        $this->get('/sections/world')->assertOk()->assertSee(route('section', 'asia'), false)->assertSee(route('section', 'americas'), false);
+    }
+
+    public function test_the_migration_is_additive_and_reversible(): void
+    {
+        $migration = require base_path('database/migrations/2026_12_12_000100_global_coverage.php');
+        // A section in use is kept on rollback.
+        $this->published($this->staff(), Category::query()->where('slug', 'asia')->firstOrFail(), ['title' => 'Story filed under Asia']);
+        $migration->down();
+        $this->assertTrue(Category::query()->where('slug', 'asia')->exists());
+        $this->assertFalse(Category::query()->where('slug', 'americas')->exists());
+        $this->assertFalse(Category::query()->where('slug', 'autonomist-movements')->exists());
+        // Running it again does not duplicate anything, and a section edited by staff survives a rollback.
+        $migration->up();
+        $migration->up();
+        $this->assertSame(1, DB::table('categories')->where('slug', 'americas')->count());
+        Category::query()->where('slug', 'americas')->update(['description' => 'Edited by an editor.']);
+        $migration->down();
+        $this->assertTrue(Category::query()->where('slug', 'americas')->exists());
+    }
+
+    public function test_the_sitemap_lists_the_hub_and_country_pages_with_enough_reporting(): void
+    {
+        config(['site.indexable' => true]);
+        $author = $this->staff();
+        $ghana = Tag::query()->create(['name' => 'Ghana', 'slug' => 'ghana']);
+        $nigeria = Tag::query()->create(['name' => 'Nigeria', 'slug' => 'nigeria']);
+        foreach (range(1, 3) as $i) {
+            $this->published($author, $this->category('business'), ['title' => 'Ghana story '.$i])->tags()->attach($ghana);
+            $this->published($author, $this->movements(), ['title' => 'Movement story '.$i])->tags()->attach($nigeria);
+        }
+        $xml = $this->get('/sitemaps/pages.xml')->assertOk()->getContent();
+        $this->assertStringContainsString('<loc>'.route('movements').'</loc>', $xml);
+        $this->assertSame(1, substr_count($xml, '<loc>'.route('movements').'</loc>'), 'the hub is listed once');
+        $this->assertStringContainsString('<loc>'.route('country', 'ghana').'</loc>', $xml);
+        $this->assertStringContainsString('<loc>'.route('movements.country', 'nigeria').'</loc>', $xml);
+        $this->assertStringNotContainsString('/topics/ghana', $xml);
+        $this->assertStringNotContainsString(route('movements.country', 'kenya'), $xml);
+    }
+
+    public function test_the_hub_its_country_lists_and_the_sitemap_include_sub_sections(): void
+    {
+        config(['site.indexable' => true]);
+        $author = $this->staff();
+        $biafra = $this->category('biafra-coverage', $this->movements());
+        $nigeria = Tag::query()->create(['name' => 'Nigeria', 'slug' => 'nigeria']);
+        foreach (range(1, 3) as $i) {
+            $this->published($author, $biafra, ['title' => 'Sub-section story '.$i])->tags()->attach($nigeria);
+        }
+        $this->get('/autonomist-movements')->assertOk()->assertSee('Sub-section story 1');
+        $this->get('/autonomist-movements/nigeria')->assertOk()->assertSee('Sub-section story 1')->assertDontSee('noindex,follow', false);
+        $this->assertStringContainsString('<loc>'.route('movements.country', 'nigeria').'</loc>', $this->get('/sitemaps/pages.xml')->getContent());
+    }
+
+    public function test_the_world_sitemap_entry_counts_its_sub_sections(): void
+    {
+        config(['site.indexable' => true]);
+        $world = $this->category('world');
+        $asia = Category::query()->where('slug', 'asia')->firstOrFail();
+        $asia->forceFill(['parent_id' => $world->id])->save();
+        $this->published($this->staff(), $asia, ['title' => 'Only an Asia story']);
+
+        $this->assertStringContainsString('<loc>'.$world->url().'</loc>', $this->get('/sitemaps/pages.xml')->assertOk()->getContent());
+    }
+
+    public function test_the_topic_redirect_keeps_the_page_number(): void
+    {
+        Tag::query()->create(['name' => 'Ghana', 'slug' => 'ghana']);
+        $this->get('/topics/ghana?page=2')->assertStatus(301)->assertRedirect(route('country', 'ghana').'?page=2');
+        $this->get('/topics/ghana?page=1')->assertRedirect(route('country', 'ghana'));
+        $this->get('/topics/ghana?page=abc')->assertRedirect(route('country', 'ghana'));
+    }
+
+    public function test_a_topic_that_only_shares_a_country_slug_keeps_its_own_page(): void
+    {
+        $jordan = Tag::query()->create(['name' => 'Michael Jordan', 'slug' => 'jordan', 'description' => 'The basketball player.']);
+        $this->assertSame(route('tag', 'jordan'), $jordan->url());
+        $this->assertNull(Coverage::countryOfTag($jordan));
+        $story = $this->published($this->staff(), $this->category('sports'), ['title' => 'A documentary on the basketball great']);
+        $story->tags()->attach($jordan);
+        $this->get('/topics/jordan')->assertOk()->assertSee('The basketball player.');
+        // The country page does not take the unrelated topic's stories.
+        $this->get('/countries/jordan')->assertOk()->assertDontSee($story->title);
+
+        // A desk story about Jordan gets its own country topic, beside the unrelated one, and lands on the country page.
+        $tagIds = \App\Support\CountryTags::forPackage(['countries' => ['jordan']])['tag_ids'];
+        $country = Tag::query()->findOrFail($tagIds[0]);
+        $this->assertSame(['jordan-country', 'Jordan'], [$country->slug, $country->name]);
+        $this->assertSame(route('country', 'jordan'), $country->url());
+        $this->assertSame('Michael Jordan', $jordan->fresh()->name);
+        $news = $this->published($this->staff(), $this->category('world'), ['title' => 'Amman hosts regional water talks']);
+        $news->tags()->attach($country);
+        $this->get('/countries/jordan')->assertOk()->assertSee($news->title)->assertDontSee($story->title);
+        $this->get('/topics/jordan-country')->assertRedirect(route('country', 'jordan'));
+        // A topic with the country's name (any case or accents) is the country topic and is reused.
+        $ghana = Tag::query()->create(['name' => 'GHANA', 'slug' => 'ghana']);
+        $this->assertSame([$ghana->id], \App\Support\CountryTags::forPackage(['countries' => ['ghana']])['tag_ids']);
+    }
+}

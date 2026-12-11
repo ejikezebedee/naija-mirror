@@ -38,3 +38,7 @@ The Sources line holds only the links, nothing else: the website skips it in its
 
 ## Sensitive content
 * Do not name victims of sexual violence or minors in crime stories; no graphic detail of violence; follow the source's restraint or more.
+
+## Separatist and autonomist movements
+Every story about a separatist, autonomist or self-determination movement, in any section, follows `references/autonomist-movements.md`: neutral wording, the movement's statements attributed and confirmed by an independent source, the other side's position where reported, bans and designations stated, no repetition of calls to violence, recruitment or fundraising, and no links to such material.
+
