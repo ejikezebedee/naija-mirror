@@ -4,6 +4,92 @@ Written 11 December 2026 for the owner, in plain English. Nothing in this docume
 on the branch `feature/global-coverage` is live. This is not legal advice: it is what we found in published sources,
 so that you and, ideally, a Nigerian media lawyer can decide.
 
+## The movements desk: your decisions of 12 December 2026 (branch `feature/movements-desk`)
+
+This section records what you decided on 12 December 2026 and how it is built. Where it differs from the older text
+further down (Decision 1, Decision 2 and "How the guardrails work"), this section applies. Nothing here is deployed.
+
+### What you asked for
+The Autonomist Movements section should carry **the movements' own news and statements that mainstream media will not
+carry**, not descriptive write-ups. The movements desk is separate from the general country coverage.
+
+### Your decisions, in your words
+1. **Banned or proscribed groups (for example IPOB): "Report them, attributed".** As passed on to us: their statements
+   are published as clearly labelled claims ("IPOB said in a statement ..."), with independent facts where available,
+   and their websites are **never linked**.
+2. **"Automatic"**: movement stories that pass every check of the site are published on their own, without a person's
+   approval.
+3. **The public page (MV-9)**: "All this unnessery think that you published here already must be remove only news
+   should be here: https://thenaijamirror.com/autonomist-movements".
+
+### The legal risk you accepted
+The risk under Nigeria's **Terrorism (Prevention and Prohibition) Act 2022** was explained to you and you accepted it
+(see "Legal risks" below: section 13 counts spreading "terrorist information" and giving "information or moral
+assistance" as support for a terrorist group, at least 20 years in prison, and **we found no exemption for
+journalism**). Publishing a proscribed group's statements, even attributed and unlinked, is closer to that line than
+reporting about the group. The guardrails below reduce the risk; they do not remove it. This is still not legal advice,
+and our recommendation that a Nigerian media lawyer reads this document before the switch is turned on stands.
+
+### What is built
+* **The switch is now on your newsroom screen** (Admin, Newsroom desk: "Switch the movements desk on"), saved in the
+  database and written to the audit log like the desk's own switch. Only the owner and administrators can change it.
+  The old server setting `NEWSROOM_MOVEMENTS_DESK` is now only the starting value until the switch is first saved.
+  Off means what it meant before: every movement story is refused, in every section.
+* **A separate daily limit for movement stories** on the same screen ("Movement stories per day", 6 to start, 0 for
+  no separate limit), inside the desk's own daily limit.
+* **No human approval by default**: movement stories that pass every check are published automatically. The setting
+  `NEWSROOM_MOVEMENT_HUMAN_REVIEW=true` on the server puts them back in Review for a person.
+* **A movement's own statement can be a source** of a movement story, while the switch is on. The server opens it and
+  checks the quoted words, title and outlet on it like any other source. Readers never get a link to it: the story's
+  source list shows "Statement by IPOB (not linked)" and its date. Its address is kept on the server only and appears
+  nowhere in the page, the news feed, the structured data, the sitemaps or the public API.
+* **The public page shows only news (MV-9)**: `/autonomist-movements` now shows the title, the published movement
+  stories (newest first, in pages) and, once there are stories, a plain filter by country. The list of 116 movements
+  with descriptions, the introduction, the "How we cover these movements" box and the Wikipedia credit are gone. With
+  no stories it says "No stories yet." The country pages (`/autonomist-movements/nigeria` and so on) show only their
+  stories too. The list stays in `config/autonomist_movements.php`, where the server uses it for its rules. The sitemap
+  lists the page only once it has a story; country pages still need 3 stories. The page addresses did not change, so
+  nothing needed a redirect.
+* **The automated newsroom has a movements desk step** in each daily run when the switch is on: it looks for fresh
+  statements and news (72 hours at most) from the movements, prefers items mainstream media has not carried, rotates
+  across movements and countries, and writes attributed reports that its verifier checks.
+
+### What the server enforces (the newsroom cannot turn these off)
+* Switch off: every movement story refused, in every section (unchanged).
+* A movement's own page is a source only in a movement story, only while the switch is on, only marked as a
+  movement's statement and naming the movement. In every other story websites run by a movement are still refused.
+* The statement is never a link: the server refuses a story whose text links to a movement's website, or writes the
+  address of one it knows, and shows the statement without its address.
+* A claim resting on the statement alone must be marked as the movement's claim, its own words must say so ("IPOB
+  said ..."), every sentence of the headline, summary and text that repeats it must attribute it, the headline must
+  attribute the movement's claim, and the story must name the movement. Every other claim still needs two independent
+  websites that are not run by any movement. Quotation limits are unchanged.
+* When every source is a movement's, or a movement's claim has no independent source, the text must say "The Naija
+  Mirror could not independently confirm ...".
+* No loaded or celebratory words in the desk's own voice (a list of about 30, such as "freedom fighters", "heroes",
+  "martyrs", "terrorists", "bandits"); the neutrality checklist and no opinion pieces, as before.
+* The separate daily limit for movement stories.
+
+What these checks **cannot** do: the attribution check looks for an attribution word ("said", "claimed", "according
+to" ...) in each sentence that repeats the claim's key words, so a sentence that rewords the claim completely is not
+caught, and a sentence with an attribution word for something else passes. The loaded-words check only knows its list.
+The server cannot judge whether a story is fair, whether it amplifies a call to violence in other words, or whether a
+statement page really belongs to the movement it names.
+
+### What only the newsroom's instructions cover (checked by its own verifier, not by the server)
+Including an independent source and the government's side whenever one exists; never repeating calls to violence,
+shutdown ("sit-at-home") orders, recruitment or fundraising; stating bans and designations; checking that a statement
+is genuine and comes from the movement named; the photo rule (no flags, emblems, insignia, uniformed members or rally
+material); preferring items mainstream media has not carried. These are in
+`newsroom-plugin/skills/editorial-style/references/autonomist-movements.md`, `agents/movements-editor.md` and
+`commands/movements.md`. With automatic publication no person reads a movement story before readers do.
+
+### Movement websites the server knows
+The server's list grew from 7 to 18 websites. Each new one is the website the English Wikipedia article on the group
+shows for it (read on 12 December 2026); that each group still runs it was not checked further. Websites we saw but
+did not add are listed as unconfirmed next to the list in `config/autonomist_movements.php`. A movement's page on any
+other website must still be marked by the newsroom; the server cannot recognise it by itself.
+
 ## What you asked for, and what is built
 
 1. **News from all 54 African countries, from their own local outlets.** Each country (and Western Sahara) now has its
@@ -22,6 +108,8 @@ so that you and, ideally, a Nigerian media lawyer can decide.
 ## Decisions only you can make
 
 ### Decision 1: Should the automated newsroom write about movements at all?
+(Updated 12 December 2026: the switch is now on the newsroom screen, movement stories are published automatically and
+a movement's own statement can be an unlinked source; see the movements desk section above.)
 A switch on the server (`NEWSROOM_MOVEMENTS_DESK`) is **off**. Only the words true, 1, yes or on switch it on; anything
 else, including "off" or a typo, leaves it off.
 
@@ -52,6 +140,7 @@ Our recommendation: keep it off until a lawyer has read this document. Then swit
 wait for a person anyway.
 
 ### Decision 2: Should the movements page be public at all?
+(Decided 12 December 2026, MV-9: the page shows only news; the list below is no longer shown.)
 The page itself only lists movements and links to our reporting. Some of the groups behind these movements are banned
 or designated terrorist organisations (below). We left organisation names out of the public page on purpose: the list
 names organisations for some movements, including some lawful political parties whose link to a cause is not verified.
@@ -187,6 +276,8 @@ were done; those are marked.
   own government's claims, and to name exile and foreign-run outlets as such.
 
 ## How the guardrails work
+(This describes the 11 December design. For the movements desk of 12 December, see "What the server enforces" above;
+the rules box on the page no longer exists.)
 
 * **On the server** (checked on every submission and again before publication; the newsroom cannot turn them off):
   movement stories are refused in every section while the switch is off, and when it is on they must be marked, need
