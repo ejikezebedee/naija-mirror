@@ -108,6 +108,7 @@ class ArticleWorkflow
     public function update(User $actor, Article $article, array $input, int $expectedRevision, string $event = 'updated'): Article
     {
         $this->refuseAiDeskOnHumanStory($actor, $article);
+        $this->refuseAiDeskAfterStaffEdit($actor, $article);
         Gate::forUser($actor)->authorize('update', $article);
         $this->directApproval = false;
 
@@ -566,6 +567,18 @@ class ArticleWorkflow
     {
         if ($actor->role === Role::AiDesk && ((int) $article->user_id !== (int) $actor->id || ! $article->ai_generated)) {
             throw new AuthorizationException('The automated newsroom cannot change a story written by a person.');
+        }
+    }
+
+    /**
+     * Once a person has saved a content revision of an AI story (Article::editedByStaff), the automated newsroom may no
+     * longer change it, so it can neither unpublish nor restore it (both go through update()). Corrections, which are
+     * not article revisions, stay possible.
+     */
+    private function refuseAiDeskAfterStaffEdit(User $actor, Article $article): void
+    {
+        if ($actor->role === Role::AiDesk && $article->editedByStaff()) {
+            throw new AuthorizationException('A person on our staff has edited this story, so the automated newsroom may no longer change, unpublish or restore it.');
         }
     }
 

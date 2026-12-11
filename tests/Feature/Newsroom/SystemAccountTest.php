@@ -114,6 +114,58 @@ class SystemAccountTest extends TestCase
         $this->assertSame((string) $this->publishToken->id, (string) $log->context['token']);
     }
 
+    public function test_after_a_staff_content_edit_the_desk_may_correct_but_not_unpublish_or_restore(): void
+    {
+        $id = $this->verifiedPackage();
+        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
+        $editor = $this->staff(Role::Editor);
+        $workflow = app(ArticleWorkflow::class);
+
+        // A status-only change by a person (featuring the story) is not a content edit: the desk may still act.
+        $input = $workflow->currentInput($article);
+        $input['featured'] = true;
+        $article = $workflow->update($editor, $article, $input, $article->revision);
+        $this->assertFalse($article->editedByStaff());
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)->assertOk();
+
+        // A content edit by a person stops it.
+        $article->refresh();
+        $input = $workflow->currentInput($article);
+        $input['body'] = $input['body']."\n\nAn editor added this paragraph.";
+        $article = $workflow->update($editor, $article, $input, $article->revision);
+        $this->assertTrue($article->editedByStaff());
+        foreach (['/restore' => ['revision_id' => $firstRevision->id], '/unpublish' => ['reason' => 'Duplicate of an earlier story.']] as $path => $data) {
+            $this->api('POST', '/stories/'.$article->id.$path, $data, $this->publishSecret)->assertForbidden()->assertJsonPath('error.code', 'staff_edited');
+        }
+        $this->assertSame(2, AuditLog::query()->where('event', 'newsroom.forbidden')->get()->filter(fn ($log) => ($log->context['reason'] ?? null) === 'staff_edited')->count());
+        $this->assertSame('published', $article->fresh()?->status->value);
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The bank later clarified the date of the meeting.'], $this->publishSecret)->assertCreated();
+
+        // The same rule in the workflow itself, for any caller acting as the desk.
+        $desk = app(NewsroomAccount::class)->find();
+        $this->assertNotNull($desk);
+        try {
+            $input = $workflow->currentInput($article->fresh());
+            $input['status'] = 'archived';
+            $workflow->update($desk, $article->fresh(), $input, (int) $article->fresh()?->revision);
+            $this->fail('The desk changed a story a person had edited.');
+        } catch (AuthorizationException $e) {
+            $this->assertStringContainsString('has edited this story', $e->getMessage());
+        }
+        $this->expectException(AuthorizationException::class);
+        $workflow->restore($desk, $article->fresh(), $firstRevision, (int) $article->fresh()?->revision);
+    }
+
+    public function test_sources_and_live_updates_added_by_staff_count_as_content_edits(): void
+    {
+        $id = $this->verifiedPackage();
+        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $this->assertFalse($article->editedByStaff());
+        app(ArticleWorkflow::class)->snapshot($this->staff(Role::Editor), $article, 'source_added');
+        $this->assertTrue($article->editedByStaff());
+    }
+
     public function test_a_retraction_of_an_ai_story_pauses_the_desk(): void
     {
         $id = $this->verifiedPackage();

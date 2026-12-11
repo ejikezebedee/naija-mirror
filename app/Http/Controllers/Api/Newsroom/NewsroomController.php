@@ -324,7 +324,7 @@ class NewsroomController
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
             'retraction' => ['nullable', 'boolean'],
         ]);
-        [$article, $refusal] = $this->ownStory($request, $id, 'update');
+        [$article, $refusal] = $this->ownStory($request, $id, 'update', true);
         if ($refusal !== null) {
             return $refusal;
         }
@@ -350,7 +350,7 @@ class NewsroomController
     public function restore(Request $request, int $id): JsonResponse
     {
         $data = $request->validate(['revision_id' => ['required', 'integer', 'min:1']]);
-        [$article, $refusal] = $this->ownStory($request, $id, 'update');
+        [$article, $refusal] = $this->ownStory($request, $id, 'update', true);
         if ($refusal !== null) {
             return $refusal;
         }
@@ -366,10 +366,12 @@ class NewsroomController
 
     /**
      * The story, when it exists and is one this desk wrote (never a person's story), and the policy allows $ability.
+     * With $untouched (unpublish, restore), also refused with 403 staff_edited once a person has saved a content
+     * revision of it (Article::editedByStaff); corrections do not ask for $untouched.
      *
      * @return array{0: Article, 1: null}|array{0: null, 1: JsonResponse}
      */
-    private function ownStory(Request $request, int $id, string $ability): array
+    private function ownStory(Request $request, int $id, string $ability, bool $untouched = false): array
     {
         $article = Article::query()->find($id);
         if ($article === null) {
@@ -380,6 +382,11 @@ class NewsroomController
             $this->audit->record('newsroom.forbidden', $article, ['token' => $this->token($request)->id, 'route' => (string) $request->route()?->getName()], $desk);
 
             return [null, AuthenticateNewsroomToken::error(403, 'forbidden', 'The automated newsroom may act only on its own stories.')];
+        }
+        if ($untouched && $article->editedByStaff()) {
+            $this->audit->record('newsroom.forbidden', $article, ['token' => $this->token($request)->id, 'route' => (string) $request->route()?->getName(), 'reason' => 'staff_edited'], $desk);
+
+            return [null, AuthenticateNewsroomToken::error(403, 'staff_edited', 'A person on our staff has edited this story, so the automated newsroom may no longer unpublish or restore it. Corrections are still possible.')];
         }
 
         return [$article, null];

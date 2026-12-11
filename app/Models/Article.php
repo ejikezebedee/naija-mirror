@@ -140,10 +140,36 @@ class Article extends Model
         return $this->hasMany(ArticleRevision::class);
     }
 
-    /** True for an automated-newsroom story that someone other than its author (the system account) has since changed. */
+    /** Revision events that change what readers see even when the article's content hash stays the same. */
+    public const CONTENT_EVENTS = ['source_added', 'source_removed', 'live_update'];
+
+    /**
+     * True for an AI story whose content a person (an account that is not a system account) has saved since: a revision
+     * by such a person that changed the content hash, or added or removed a source or posted a live update. Status-only
+     * changes (archiving, scheduling, featuring) and marking a story as AI-written do not count. Drives the reader
+     * notice "later edited by our staff" and stops the automated newsroom from unpublishing or restoring the story
+     * (ArticleWorkflow::update, NewsroomController staff_edited); corrections stay possible.
+     */
     public function editedByStaff(): bool
     {
-        return $this->ai_generated && $this->revisions()->where('user_id', '!=', $this->user_id)->exists();
+        if (! $this->ai_generated) {
+            return false;
+        }
+        $revisions = ArticleRevision::query()->where('article_id', $this->id)->orderBy('id')->get(['user_id', 'event', 'snapshot']);
+        $system = User::query()->whereIn('id', $revisions->pluck('user_id')->unique()->values())->where('is_system', true)
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $previous = null;
+        foreach ($revisions as $revision) {
+            $hash = $revision->snapshot['_content_hash'] ?? self::fieldsHash($revision->snapshot ?? []);
+            $byPerson = ! in_array((int) $revision->user_id, $system, true);
+            $changed = $previous !== null && $hash !== $previous && $revision->event !== 'marked_ai_generated';
+            if ($byPerson && ($changed || in_array($revision->event, self::CONTENT_EVENTS, true))) {
+                return true;
+            }
+            $previous = $hash;
+        }
+
+        return false;
     }
 
     public function approvals(): HasMany

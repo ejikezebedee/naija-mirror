@@ -111,6 +111,12 @@ class OwnerScreenTest extends TestCase
         $editor = $this->staff(Role::Editor);
         $this->signIn($editor);
         $workflow = app(ArticleWorkflow::class);
+        // A status-only change by a person (featuring the story) is not an edit of what readers read.
+        $input = $workflow->currentInput($article);
+        $input['featured'] = true;
+        $article = $workflow->update($editor, $article, $input, $article->revision);
+        $this->get(route('article', $article->slug))->assertSee('written by AI')->assertDontSee('later edited by our staff');
+
         $input = $workflow->currentInput($article);
         $input['excerpt'] = $input['excerpt'].' Updated.';
         $workflow->update($editor, $article, $input, $article->revision);
