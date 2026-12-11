@@ -328,6 +328,33 @@ class EditorialGatesTest extends TestCase
         $this->assertStringContainsString('quotes must be under 15 words', $reasons(['summary' => 'The committee said '.$long.' after its meeting in Abuja this week.']));
     }
 
+    public function test_g7_checks_every_link_the_renderer_produces(): void
+    {
+        config(['app.url' => 'https://thenaijamirror.com']);
+        $reasons = fn (string $extra) => implode(' | ', $this->gates->g7Metadata($this->validPackage(['body' => self::BODY."\n\n".$extra]))->reasons);
+
+        // Allowed: the package's sources (www, utm_* and a trailing slash do not matter) and this site.
+        foreach (['Read [the report](https://www.nbs.gov.ng/news/inflation-november/?utm_source=x).',
+            'See [our politics desk](https://thenaijamirror.com/politics) and [the archive](https://www.thenaijamirror.com/archive).',
+            'See [an earlier story](/business/cbn-holds-rate).',
+            "See [the report][nbs].\n\n[nbs]: https://nbs.gov.ng/news/inflation-november"] as $allowed) {
+            $this->assertSame('', $reasons($allowed), $allowed);
+        }
+
+        // Refused: script and data addresses (also entity-encoded or as a reference), other sites in any link form,
+        // protocol-relative and http addresses, other schemes and empty links.
+        foreach (['[x](javascript:alert(1))' => 'script or data address', '[x](data:text/html;base64,PHNjcmlwdD4=)' => 'script or data address',
+            '[x](&#106;avascript:alert(1))' => 'without a usable address', '[x](JAVASCRIPT:alert(1))' => 'script or data address',
+            "[x][evil]\n\n[evil]: javascript:alert(1)" => 'script or data address',
+            '[x](https://spam.example.net/buy)' => 'not one of the sources or this site', "[x][s]\n\n[s]: https://spam.example.net/buy" => 'not one of the sources',
+            '<https://spam.example.net/buy>' => 'not one of the sources', '[x](//spam.example.net/buy)' => 'not one of the sources',
+            '[x](http://nbs.gov.ng/news/inflation-november)' => 'not one of the sources', '[x](mailto:desk@spam.example.net)' => 'not one of the sources',
+            '[x](https://thenaijamirror.com.spam.example.net/)' => 'not one of the sources', '[x](https://user@thenaijamirror.com/)' => 'not one of the sources',
+            '[x]()' => 'without a usable address', '[x [y](https://spam.example.net/)](https://nbs.gov.ng/news/inflation-november)' => 'not one of the sources'] as $link => $why) {
+            $this->assertStringContainsString($why, $reasons($link), $link);
+        }
+    }
+
     public function test_g5_image_licence_and_ownership(): void
     {
         $nc = $this->media(['license' => 'CC BY-NC 4.0']);

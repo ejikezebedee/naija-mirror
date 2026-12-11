@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Media;
 use App\Models\NewsroomPackage;
 use App\Models\NewsroomVerification;
+use App\Services\Content\ContentRenderer;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use App\Support\ArticleSlug;
@@ -29,7 +30,7 @@ class EditorialGates
     /** Host names (or endings) that are never public sources. */
     private const PRIVATE_HOST_ENDINGS = ['.local', '.localhost', '.internal', '.intranet', '.lan', '.home', '.corp', '.test', '.invalid', '.example', '.onion', '.arpa'];
 
-    public function __construct(private readonly SafeFetcher $fetcher, private readonly NewsroomAccount $account) {}
+    public function __construct(private readonly SafeFetcher $fetcher, private readonly NewsroomAccount $account, private readonly ContentRenderer $renderer) {}
 
     /**
      * Gates G1-G5 and G7 plus duplicate detection, run when a package arrives (G6 needs the verification; G8 is the
@@ -448,8 +449,9 @@ class EditorialGates
 
     /**
      * G7 SEO and metadata: headline and summary lengths, an existing section, an allowed kind, a free slug (current or
-     * earlier addresses of any story), body length, and a body that embeds nothing (no images, charts or videos) and
-     * links only to the package's own sources.
+     * earlier addresses of any story), body length, and a body that embeds nothing (no images, charts or videos) and,
+     * as rendered by the site's Markdown renderer, links only to the package's own sources or to this site; script and
+     * data addresses are named and refused.
      *
      * @param  array<string, mixed>  $p
      */
@@ -486,10 +488,16 @@ class EditorialGates
         if (preg_match('/!\[|\[(?:chart|video):\d+\]|\bmedia:\d+/i', $body) === 1) {
             $reasons[] = 'the body may not embed images, charts or videos (send the image as image_media_id)';
         }
-        $allowed = array_map(fn (array $s) => self::normaliseUrl($s['url']), $this->sources($p));
         foreach ($this->links($body) as $link) {
-            if (! in_array(self::normaliseUrl($link), $allowed, true)) {
-                $reasons[] = 'the body links to an address that is not one of the sources: '.mb_substr($link, 0, 120);
+            if (preg_match('/^\s*(?:javascript|data|vbscript)\s*:/i', $link) === 1) {
+                $reasons[] = 'the body links to a script or data address, which is never allowed: '.mb_substr($link, 0, 120);
+            }
+        }
+        foreach ($this->renderedLinks($body) as $href) {
+            if (! $this->allowedLink($href, $p)) {
+                $reasons[] = $href === ''
+                    ? 'the body has a link without a usable address (unsafe addresses are emptied when the story is shown)'
+                    : 'the body links to an address that is not one of the sources or this site: '.mb_substr($href, 0, 120);
             }
         }
 
@@ -621,7 +629,74 @@ class EditorialGates
         return null;
     }
 
-    /** @return list<string> link targets in Markdown (inline links, reference definitions and autolinks) */
+    /**
+     * The address of every link in the body as readers will get it: the body rendered by the site's own Markdown
+     * renderer (ContentRenderer, the one story pages use), then every <a> read from the HTML. This sees what a pattern
+     * over the Markdown can miss (entity-encoded schemes, reference links, autolinks, nested brackets).
+     *
+     * @return list<string>
+     */
+    private function renderedLinks(string $body): array
+    {
+        $html = $this->renderer->render($body);
+        if (trim($html) === '') {
+            return [];
+        }
+        $document = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8"><body>'.$html.'</body>', LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $links = [];
+        foreach ($document->getElementsByTagName('a') as $anchor) {
+            $links[] = trim($anchor->getAttribute('href'));
+        }
+
+        return $links;
+    }
+
+    /**
+     * A rendered link is allowed when it points to one of the package's sources (compared with normaliseUrl), to this
+     * site (the host of config app.url, with or without "www.", over https) or is a path on this site ("/politics/...").
+     * Anything else, empty addresses (what the renderer leaves of javascript:, data: and other unsafe addresses),
+     * protocol-relative addresses and other schemes (mailto:, http:) is refused.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function allowedLink(string $href, array $p): bool
+    {
+        if ($href === '' || str_starts_with($href, '//') || str_starts_with($href, '\\')) {
+            return false;
+        }
+        if (str_starts_with($href, '/')) {
+            return ! str_contains($href, '\\');
+        }
+        $parts = parse_url($href);
+        if ($parts === false || strtolower($parts['scheme'] ?? '') !== 'https' || ! isset($parts['host']) || isset($parts['user']) || isset($parts['port'])) {
+            return false;
+        }
+        $site = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        $site = str_starts_with($site, 'www.') ? substr($site, 4) : $site;
+        $host = strtolower($parts['host']);
+        if ($site !== '' && ($host === $site || $host === 'www.'.$site)) {
+            return true;
+        }
+        $link = self::normaliseUrl(rawurldecode($href));
+        foreach ($this->sources($p) as $source) {
+            if (self::normaliseUrl(rawurldecode($source['url'])) === $link) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Link addresses written in the Markdown (inline, reference definitions, autolinks), as written; used to name
+     * script and data addresses, which the renderer would otherwise silently empty.
+     *
+     * @return list<string>
+     */
     private function links(string $body): array
     {
         preg_match_all('/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)|<((?:https?|ftp|mailto|javascript|data):[^>\s]+)>/mi', $body, $matches);
