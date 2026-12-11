@@ -155,6 +155,7 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 - Always: `ssh kvm4 /root/bin/naija-mirror-deploy <staging|production> sha-<12 hex>` — staging first, production only with the owner's OK.
 - The script: (1) runs the backup and **aborts if it fails**; (2) sets `APP_TAG` and restarts the Coolify service; (3) waits until all six containers were started after the release began, run the new image and are healthy — otherwise stops without migrating; (4) `php artisan migrate --force`; (5) checks `/up`. Log: `/var/log/naija-mirror-deploy.log`.
 - Rollback: run the script with the previous tag (see the log). Schema rollbacks only after confirming a backup.
+- Rollback of a release that contains the AI newsroom (branch `feature/newsroom-api`) only: before the script, run `docker exec app-<service id> php artisan newsroom:before-rollback`, then the same with `--confirm`. Older images cannot read a user with the role `ai_desk`; the command hands that account back. Details: `docs/newsroom/DEPLOYMENT-READINESS.md` §3.
 - Restarts are not zero-downtime (~30–40 s).
 
 ### Local backups (2026-11-30)
