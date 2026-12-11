@@ -8,13 +8,13 @@ so that you and, ideally, a Nigerian media lawyer can decide.
 
 1. **News from all 54 African countries, from their own local outlets.** Each country (and Western Sahara) now has its
    own page, for example `/countries/ghana`, and the Africa section has a "Filter by country or territory" list. The
-   automated newsroom has a list of 216 local outlets for Africa and a daily rotation, so every country is looked at
+   automated newsroom has a list of 214 local outlets for Africa and a daily rotation, so every country is looked at
    at least once a month, and Nigeria every day.
 2. **An "Autonomist Movements" menu.** A new top-level menu item and page lists 116 movements in 46 groups (40 African
    countries, Western Sahara, and territories of France, Portugal, Spain, the United Kingdom and Yemen), each with a
    short neutral description written by us from the Wikipedia list you named. The page states plainly that inclusion
-   is not endorsement and that the list needs checking. **The automated newsroom cannot publish in this section until
-   you switch it on** (see decision 1).
+   is not endorsement and that the list needs checking. **The automated newsroom cannot publish any story about these
+   movements, in this section or any other, until you switch it on** (see decision 1).
 3. **Direct English news from Asia and the Americas.** New sections Asia and Americas (under World), with country
    pages and filters for your 53 Asian and 58 American entries, and 171 Asian and 155 American local outlets for the
    newsroom.
@@ -22,20 +22,41 @@ so that you and, ideally, a Nigerian media lawyer can decide.
 ## Decisions only you can make
 
 ### Decision 1: Should the automated newsroom write about movements at all?
-The section is closed to the newsroom by a switch on the server (`NEWSROOM_MOVEMENTS_DESK`, off). While it is off, the
-newsroom may report a movement-related event only when it is ordinary news (a court ruling, a government decision,
-violence affecting civilians) in its usual section, never a movement's own statements. If you switch it on, the
-server still refuses any movement story where a single claim is not confirmed by two different websites, where the
-neutrality checklist is missing, or that is an opinion piece.
+A switch on the server (`NEWSROOM_MOVEMENTS_DESK`) is **off**. Only the words true, 1, yes or on switch it on; anything
+else, including "off" or a typo, leaves it off.
 
-Our recommendation: keep it off until a lawyer has read this document, then switch it on for a trial with each story
-read by a person before it is published.
+**While it is off**, the server refuses every movement story from the newsroom, in every section. It counts as a
+movement story if it is filed in Autonomist Movements, if the newsroom marks it as one, or if its headline, summary,
+text, claims or quotations name a separatist organisation, campaign or designated person on a list kept on the server
+(for example IPOB, Biafra, Eastern Security Network, MASSOB, Nnamdi Kanu, Simon Ekpa, Ambazonia, MAK, Oromo
+Liberation Army, Polisario, Azawad; 44 names in all, in `config/autonomist_movements.php`). This is strict on purpose:
+it also stops the newsroom covering, for example, a court hearing in the Kanu case or a story that mentions the Biafran
+war. Your own editors can still write those stories by hand. Ordinary news about a place (Tigray, Somaliland, Zanzibar)
+is not caught unless it names one of those organisations.
+
+**If you switch it on**, the server, for every movement story in any section:
+* refuses it unless the newsroom has marked it as a movement story;
+* refuses any claim that is not backed by two different websites, and any quotation that does not appear on two
+  different websites;
+* refuses it without the full neutrality checklist, and refuses opinion pieces;
+* refuses, in every story, sources on websites run by a movement (a starting list of 7 sites, for example IPOB's and
+  the Polisario Front's; more can be added);
+* puts every accepted movement story in Review: **a person must approve it in the newsroom before it is published.**
+
+What the server **cannot** check: whether "two different websites" are truly independent of each other beyond the
+movement sites it knows, whether the text is fair, whether the other side's view is included, or whether something is
+said in the body without being listed as a claim. Those rules are in the newsroom's instructions and are checked by
+its own verifier, and then by the person who approves the story.
+
+Our recommendation: keep it off until a lawyer has read this document. Then switch it on for a trial; every story will
+wait for a person anyway.
 
 ### Decision 2: Should the movements page be public at all?
 The page itself only lists movements and links to our reporting. Some of the groups behind these movements are banned
-or designated terrorist organisations (below). We left all organisation names out of the public page on purpose:
-the list names organisations for some movements, including some lawful political parties whose link to a cause is
-not verified. You can decide to keep the page, to publish only the reporting without the list, or to remove the menu
+or designated terrorist organisations (below). We left organisation names out of the public page on purpose: the list
+names organisations for some movements, including some lawful political parties whose link to a cause is not verified.
+The one name of that kind on the page is the Sahrawi Arab Democratic Republic, because it is the name of the claimed
+state itself (recognised by some countries and a member of the African Union); the page says so. You can decide to keep the page, to publish only the reporting without the list, or to remove the menu
 item (a small change we can make for you).
 
 ### Decision 3: Wikipedia's own warning
@@ -46,6 +67,12 @@ the page goes live; that is a few days of research.
 ### Decision 4: Release
 Nothing is deployed. The release needs your approval, like every release. It adds three sections (Asia, Americas,
 Autonomist Movements) to the live database; nothing is deleted and the change can be undone.
+
+One check before release: existing topics whose address matches a country (for example `/topics/nigeria`) will move
+to the country page (`/countries/nigeria`) only if the topic's name is the country's name. A topic that only shares
+the address (a person called Jordan, the US state of Georgia named "Georgia (US)") keeps its own page. A topic named
+exactly like a country but meaning something else (the US state named just "Georgia") would move by mistake, so we
+will list the live topics with country addresses and check them with you before releasing.
 
 ## Which listed groups are banned or designated as terrorist
 
@@ -161,11 +188,14 @@ were done; those are marked.
 
 ## How the guardrails work
 
-* On the server: the section is closed until you switch it on; when open, every claim needs two independent websites,
-  the neutrality checklist is required and opinion pieces are refused. These checks run on every submission and the
-  newsroom cannot turn them off.
-* In the newsroom instructions: `newsroom-plugin/skills/editorial-style/references/autonomist-movements.md` (neutral
-  wording, statements attributed and confirmed by an independent source, the other side included, bans stated, no
-  calls to violence, recruitment or fundraising repeated, no links to movement material). The verifier checks these
-  five points before anything is filed.
-* On the page: the rules box on `/autonomist-movements` tells readers the same.
+* **On the server** (checked on every submission and again before publication; the newsroom cannot turn them off):
+  movement stories are refused in every section while the switch is off, and when it is on they must be marked, need
+  every claim and every quotation on two different websites, the neutrality checklist and no opinion, and wait for a
+  person's approval. Websites run by a movement (those on the server's list) are refused as sources in every story.
+  The server cannot judge independence beyond that list, fairness, balance, or statements made in the body without a
+  listed claim.
+* **In the newsroom instructions**: `newsroom-plugin/skills/editorial-style/references/autonomist-movements.md`
+  (neutral wording, statements attributed and confirmed by an independent source, the other side included, bans
+  stated, no calls to violence, recruitment or fundraising repeated, no links to movement material, no flags, emblems,
+  uniforms or rally material as cover photos). The newsroom's verifier checks six points before anything is filed.
+* **On the page**: the rules box on `/autonomist-movements` tells readers the same, including the photo rule.
