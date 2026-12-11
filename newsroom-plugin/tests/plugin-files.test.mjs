@@ -87,3 +87,23 @@ test('commands take their arguments only through $ARGUMENTS (positional $N numbe
     assert.doesNotMatch(text, /\$\d|\$ARGUMENTS\[/, `${f} uses a positional placeholder`);
   }
 });
+
+test('post-verify round: newsroom.ps1 runs it once after publish, only when a story needs it, with a fresh verify folder', () => {
+  const ps = read(plugin, 'runner', 'newsroom.ps1');
+  const order = ['Invoke-Runner "publish"', 'Invoke-Runner "post-verify-prepare" @("research")', 'Get-RunnerList "post-verify-pending"',
+    'Invoke-Stage "revise" "work" "$Date post-verify"', 'Invoke-Runner "prepare-revised" @("research")', 'Invoke-Runner "submit-revised" @("research")',
+    'Get-RunnerList "to-verify-revised"', 'Invoke-Stage "verify" "verify-r2\\$id" "$Date $id verify-r2"', 'Invoke-Stage "corrections"'];
+  let at = -1;
+  for (const step of order) { const i = ps.indexOf(step, at + 1); assert.ok(i > at, `${step} in order`); at = i; }
+  assert.match(ps, /if \(\$elapsed -lt \$RoundLatestHour -and @\(Get-RunnerList "post-verify-pending"\)\.Count -gt 0\) \{/, 'skipped when nothing is pending or the run is late');
+  assert.match(ps, /\$RoundLatestHour = 18/, 'the round starts only in the first 18 hours of the run (review R3)');
+  assert.match(ps, /if \(\$elapsed -ge \$RoundLatestHour\) \{\s*Write-Log \("post-verify revision round skipped/, 'a late run skips the round and says so');
+  assert.equal(ps.split('Invoke-Runner "post-verify-prepare"').length, 2, 'one round per run');
+  assert.match(read(plugin, 'commands', 'verify.md'), /verify-r2/);
+  const revise = read(plugin, 'commands', 'revise.md');
+  assert.match(revise, /post-verify-round\.json/);
+  assert.match(revise, /never argues with the verifier/);
+  assert.match(read(plugin, 'agents', 'reporter.md'), /Post-verify round/);
+  assert.match(read(plugin, 'agents', 'discovery-editor.md'), /within the last 48 hours[\s\S]*within the last 72 hours/);
+  assert.match(read(plugin, 'commands', 'research.md'), /Skill tool/);
+});
