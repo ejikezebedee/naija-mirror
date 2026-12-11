@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: reader comments (branch `feature/reader-comments`)
+
+- **Readers** can comment (display name shown; email required but stored only as a keyed hash, never shown), reply one level, sort newest/oldest, read the house rules and report a comment. Plain text, escaped, http(s) links only (nofollow ugc). Works without JavaScript.
+- **Moderation**: first comment per email held; trusted commenters publish at once unless held by a rule; auto-hide after 3 reports; newsroom screen with queue, reports, published, rejected and bans; publish, reject, hide, delete (confirmed), ban by email or network hash with an end date; close/reopen per story (`comments.close`, new permission for editors and moderators). All audited.
+- **Anti-spam, self-hosted**: per-IP and per-email rate limits (1/30 s, 10/h), honeypot, signed single-use time token (min 3 s, max 6 h, forgery refused), browser proof-of-work (missing = held), duplicate detection, link limit, blocked/review word lists, personal-data hold, bans. Optional Cloudflare Turnstile coded but OFF. Settings in `config/comments.php`, owner guide `docs/COMMENTS.md`, ADR-18.
+- **Data**: one additive migration (`comments` gains parent, hashes, hold reason, report count; new `comment_reports`, `comment_bans`, `comment_threads`); `down()` tested on SQLite. `comments:prune` daily 03:35 clears IP hashes after 90 days. Privacy notice paragraph updated (owner to review before release).
+- Not run: the MariaDB test suite (shared test database in use).
+
 ## Released 2026-12-01 — `sha-dd125820138a` (PRs #27–#31, enterprise Stage 3)
 
 - Merged in order #27 → #28 → #29 → #30 → #31 (CI green on PHP 8.3/8.4, SQLite/MariaDB, browser + axe). Coolify compose for staging and then production gained `video-worker` and `meilisearch` and the search settings; each site got its own Meilisearch master key (generated on the server, never shown). Staging first, then production, each with a fresh backup; 4 migrations.

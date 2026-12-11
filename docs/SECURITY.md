@@ -6,7 +6,7 @@ Scope: the Laravel application in this repository. Infrastructure controls (TLS,
 1. Integrity of published journalism (no unauthorised or unreviewed publication; corrections cannot be silently erased).
 2. Staff accounts and sessions (especially owner/administrator).
 3. Unpublished/embargoed material and source records.
-4. Personal data: staff accounts, newsletter emails, comment display names.
+4. Personal data: staff accounts, newsletter emails, comment display names (comment emails and IPs only as keyed hashes).
 5. Integration credentials (Google refresh token), `APP_KEY`.
 
 ## Threats and controls
@@ -29,13 +29,13 @@ Scope: the Laravel application in this repository. Infrastructure controls (TLS,
 | Clickjacking | `X-Frame-Options: DENY`, `frame-ancestors 'none'` | tested |
 | Audit tampering | Append-only model guards, SHA-256 hash chain, daily `audit:verify`, JSONL export with hashes for offsite comparison | tested; **does not stop a DB administrator** rewriting the whole chain — offsite export is the control |
 | Secret leakage | `mfa_secret`, recovery codes and integration credentials encrypted at rest and hidden from serialisation; no secrets in the repository; logs exclude passwords and codes | partly tested |
-| Spam/abuse on public forms | Honeypots, throttles (5/min, 50/day per IP), comment pre-moderation, links forbidden in comments | tested |
+| Spam/abuse on public forms | Honeypots, throttles (5/min, 50/day per IP); comments: per-IP and per-email limits (1/30 s, 10/h), signed time token (min 3 s, single use), browser proof-of-work, bans, duplicate/link/word-list/personal-data holds, first comment pre-moderated, auto-hide after 3 reports (`docs/COMMENTS.md`) | tested |
 | Enumeration of subscribers | Identical responses for new, confirmed and suppressed addresses | tested |
 
 ## Privacy notes (for the privacy notice)
 - Article analytics: aggregate per-article/day counters; no cookies, no IPs stored in analytics.
 - Security/audit log: staff IP addresses for authentication and administrative actions (legitimate interest: security). Retention must be set by the publisher; logs rotate (`LOG_SECURITY_DAYS`, default 90).
-- Comments: display name and text; a daily-rotating HMAC fingerprint of the IP for abuse handling — the IP itself is not stored.
+- Comments: display name and text; keyed HMAC-SHA256 codes of the email address and of the IP (IPv6 per /64) for first-comment trust, rate limits and bans — neither address is stored; IP codes on comments and reports are cleared after 90 days (`comments:prune`). Older comments keep their daily-rotating fingerprint.
 - Newsletter: email, status, timestamps and the consent wording shown.
 - Optional GA4 loads only after consent.
 
