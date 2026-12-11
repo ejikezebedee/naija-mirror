@@ -149,6 +149,57 @@ final class TextChecks
         return $found;
     }
 
+    /**
+     * The text in a canonical form for comparisons: valid UTF-8, Unicode NFKC (compatibility forms such as full-width
+     * letters, ligatures and non-breaking spaces folded), invisible characters removed (zero-width spaces and joiners,
+     * direction marks and embeddings, word joiner, byte-order mark, soft hyphen) and every decimal digit as an ASCII
+     * digit (Arabic-Indic, Devanagari ... digits are not folded by NFKC). Without this, "5\u{200B}0" or "٥٠" would hide
+     * a figure from the checks.
+     */
+    public static function clean(string $text): string
+    {
+        $text = mb_scrub($text, 'UTF-8');
+        $normal = \Normalizer::normalize($text, \Normalizer::FORM_KC);
+        $text = is_string($normal) ? $normal : $text;
+        $text = (string) preg_replace('/[\x{00AD}\x{180E}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{2069}\x{FEFF}]/u', '', $text);
+
+        return (string) preg_replace_callback('/(?![0-9])\p{Nd}/u', function (array $m): string {
+            $digit = \IntlChar::charDigitValue(mb_ord($m[0], 'UTF-8'));
+
+            return $digit >= 0 && $digit <= 9 ? (string) $digit : $m[0];
+        }, $text);
+    }
+
+    /**
+     * The text a reader sees on an HTML page: scripts, styles, templates, SVG, comments and the head removed, tags
+     * replaced by spaces, entities decoded. A page that is not valid UTF-8 is read as Windows-1252.
+     */
+    public static function visibleText(string $html): string
+    {
+        if (! mb_check_encoding($html, 'UTF-8')) {
+            $html = (string) mb_convert_encoding($html, 'UTF-8', 'Windows-1252');
+        }
+        $html = (string) preg_replace('~<!--.*?(?:-->|\z)~s', ' ', $html);
+        $html = (string) preg_replace('~<(script|style|template|svg|head)\b[^>]*>.*?(?:</\1\s*>|\z)~is', ' ', $html);
+        $html = (string) preg_replace('~<[^>]*>~', ' ', $html);
+
+        return html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
+    /**
+     * Whether $needle appears in $haystack as a contiguous run of words, after clean(), lower-casing and dropping
+     * punctuation (so quote marks, dashes, apostrophes and line breaks do not matter, but word order does).
+     */
+    public static function containsWords(string $haystack, string $needle): bool
+    {
+        $words = self::words($needle);
+        if ($words === []) {
+            return false;
+        }
+
+        return str_contains(' '.implode(' ', self::words($haystack)).' ', ' '.implode(' ', $words).' ');
+    }
+
     /** Words in a text, as copiedRun() counts them. */
     public static function wordCount(string $text): int
     {
@@ -387,7 +438,7 @@ final class TextChecks
     /** @return list<string> lower-cased words, punctuation dropped */
     private static function words(string $text): array
     {
-        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY);
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(self::clean($text)), -1, PREG_SPLIT_NO_EMPTY);
         if ($words === false) {
             throw new \UnexpectedValueException('The text could not be split into words.');
         }

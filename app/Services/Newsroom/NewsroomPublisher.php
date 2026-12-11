@@ -129,7 +129,7 @@ class NewsroomPublisher
         });
     }
 
-    /** @param array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>} $report */
+    /** @param array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>} $report */
     public function firstReason(array $report): ?string
     {
         foreach ($report['gates'] as $name => $gate) {

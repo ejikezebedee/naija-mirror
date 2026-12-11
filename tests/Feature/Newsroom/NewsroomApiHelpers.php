@@ -51,11 +51,23 @@ trait NewsroomApiHelpers
         Setting::put('newsroom.ai_enabled', true);
     }
 
-    /** SIMULATION: every source address answers 200 text/html unless a more specific fake is given first. */
+    /**
+     * SIMULATION: every source address answers 200 text/html unless a more specific fake is given first. The default
+     * page carries the valid package's excerpts (G1 grounding finds each source's excerpt in its page).
+     */
     protected function fakeWeb(array $specific = []): void
     {
+        $page = $this->sourcePage(...array_column($this->validPackage()['sources'], 'excerpt'));
         // A new response per request: a fake response's body stream is consumed (and closed) by SafeFetcher.
-        Http::fake($specific + ['*' => fn () => Http::response('<html><body>Source page</body></html>', 200, ['Content-Type' => 'text/html; charset=UTF-8'])]);
+        Http::fake($specific + ['*' => fn () => Http::response($page, 200, ['Content-Type' => 'text/html; charset=UTF-8'])]);
+    }
+
+    /** SIMULATION: a news page with these paragraphs (escaped), some page furniture, a script and a style. */
+    protected function sourcePage(string ...$paragraphs): string
+    {
+        return '<!doctype html><html><head><title>Source page</title><style>p{color:red}</style><script>var a = 1;</script></head><body>'
+            .'<nav>Home | Business | Politics</nav><article><h1>Report</h1>'
+            .implode('', array_map(fn (string $p) => '<p>'.e($p).'</p>', $paragraphs)).'</article><footer>All rights reserved.</footer></body></html>';
     }
 
     protected function api(string $method, string $path, array $data = [], ?string $secret = null, ?string $key = null): TestResponse

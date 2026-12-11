@@ -36,7 +36,7 @@ class EditorialGates
      * publication itself).
      *
      * @param  array<string, mixed>  $payload
-     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
      */
     public function submissionReport(array $payload, ?int $packageId = null): array
     {
@@ -56,13 +56,14 @@ class EditorialGates
     /**
      * The gates re-run at publication (all but G1's network check, which ran at submission) plus G6.
      *
-     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
      */
     public function publicationReport(NewsroomPackage $package, int $publishingTokenId): array
     {
         $payload = $package->payload;
+        $recorded = $package->gate_report['submission']['gates']['G1']['grounding'] ?? null;
         $gates = [
-            'G1' => $this->g1SourceAuthenticity($payload, false),
+            'G1' => $this->g1SourceAuthenticity($payload, false, is_array($recorded) ? array_map('strval', $recorded) : null),
             'G2' => $this->g2Dates($payload),
             'G3' => $this->g3Corroboration($payload),
             'G4' => $this->g4Traceability($payload),
@@ -75,14 +76,24 @@ class EditorialGates
         return self::report($gates);
     }
 
+    /** The media types G1 reads for grounding (a page whose text can be checked). */
+    private const GROUNDING_TYPES = [...SafeFetcher::HTML_TYPES, 'text/plain', ...SafeFetcher::FEED_TYPES];
+
     /**
      * G1 source authenticity: every source address is https, on a public host name (no IP literal, no private or
      * reserved name), not on the blocklist; at least `min_sources` distinct registrable domains; and (when switched
-     * on) each address answers through SafeFetcher, which also refuses hosts that resolve to private addresses.
+     * on) each page is fetched through SafeFetcher (which also refuses hosts that resolve to private addresses) and the
+     * source's excerpt must appear in the page's visible text as a contiguous run of words (grounding). Fetching is
+     * sequential and bounded: `reachability_max_bytes` per page, `fetch_timeout_seconds` per request and
+     * `fetch_deadline_seconds` for the whole package; a source not reached in time fails with deadline_exceeded.
+     *
+     * At publication ($checkReachability false) nothing is fetched: the grounding recorded at submission is required
+     * instead ($recordedGrounding, source id => found ...), and shown again in the report.
      *
      * @param  array<string, mixed>  $p
+     * @param  array<string, string>|null  $recordedGrounding
      */
-    public function g1SourceAuthenticity(array $p, bool $checkReachability = true): GateResult
+    public function g1SourceAuthenticity(array $p, bool $checkReachability = true, ?array $recordedGrounding = null): GateResult
     {
         $reasons = [];
         $domains = [];
@@ -107,17 +118,55 @@ class EditorialGates
             $reasons[] = 'the sources come from '.count($domains).' distinct website(s); at least '.$min.' are needed';
         }
 
-        if ($reasons === [] && $checkReachability && config('newsroom_api.gates.check_reachability')) {
+        if (! config('newsroom_api.gates.check_reachability')) {
+            return GateResult::from($reasons);
+        }
+        if (! $checkReachability) {
             foreach ($this->sources($p) as $source) {
-                try {
-                    $this->fetcher->get($source['url'], (int) config('newsroom_api.gates.reachability_max_bytes'), null, null);
-                } catch (FetchException $e) {
-                    $reasons[] = 'source '.$source['id'].' could not be reached: '.$e->getMessage();
+                $state = $recordedGrounding[$source['id']] ?? null;
+                if ($state === null) {
+                    $reasons[] = 'source '.$source['id'].': no grounding was recorded at submission; submit the package again';
+                } elseif ($state !== 'found') {
+                    $reasons[] = 'source '.$source['id'].': '.$state.' at submission';
                 }
+            }
+
+            return GateResult::from($reasons, $recordedGrounding ?? []);
+        }
+        if ($reasons !== []) {
+            return GateResult::from($reasons);
+        }
+
+        $grounding = [];
+        $deadline = now()->addSeconds((int) config('newsroom_api.gates.fetch_deadline_seconds'));
+        foreach ($this->sources($p) as $source) {
+            $id = $source['id'];
+            $remaining = now()->diffInMilliseconds($deadline, false) / 1000;
+            if ($remaining <= 0) {
+                $grounding[$id] = 'deadline_exceeded';
+                $reasons[] = 'source '.$id.': deadline_exceeded: the sources could not all be checked within '.config('newsroom_api.gates.fetch_deadline_seconds').' seconds';
+
+                continue;
+            }
+            try {
+                $page = $this->fetcher->get($source['url'], (int) config('newsroom_api.gates.reachability_max_bytes'), null, self::GROUNDING_TYPES,
+                    min((float) config('newsroom_api.gates.fetch_timeout_seconds'), $remaining));
+            } catch (FetchException $e) {
+                $grounding[$id] = 'unreachable';
+                $reasons[] = 'source '.$id.' could not be reached: '.$e->getMessage();
+
+                continue;
+            }
+            $text = $page->contentType === 'text/plain' ? $page->body : TextChecks::visibleText($page->body);
+            if (TextChecks::containsWords($text, $source['excerpt'])) {
+                $grounding[$id] = 'found';
+            } else {
+                $grounding[$id] = 'excerpt_not_found';
+                $reasons[] = 'source '.$id.': excerpt_not_found: the excerpt does not appear, word for word, in the text of the page';
             }
         }
 
-        return GateResult::from($reasons);
+        return GateResult::from($reasons, $grounding);
     }
 
     /**
@@ -597,7 +646,7 @@ class EditorialGates
 
     /**
      * @param  array<string, GateResult>  $gates
-     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
      */
     private static function report(array $gates): array
     {

@@ -70,15 +70,19 @@ final class SafeFetcher
         $this->transport = $transport ?? static fn (): callable => new CurlHandler;
     }
 
-    /** @param list<string>|null $types accepted media types (lower case, no parameters); null accepts any type */
-    public function get(string $url, int $maxBytes = 2_000_000, ?string $requiredHost = null, ?array $types = [...self::HTML_TYPES, ...self::FEED_TYPES]): FetchedResource
+    /**
+     * @param  list<string>|null  $types  accepted media types (lower case, no parameters); null accepts any type
+     * @param  float|null  $timeout  seconds for each request (connection included), at most TIMEOUT; null = TIMEOUT
+     */
+    public function get(string $url, int $maxBytes = 2_000_000, ?string $requiredHost = null, ?array $types = [...self::HTML_TYPES, ...self::FEED_TYPES], ?float $timeout = null): FetchedResource
     {
+        $timeout = $timeout === null ? (float) self::TIMEOUT : max(0.5, min((float) self::TIMEOUT, $timeout));
         $requiredHost = $requiredHost === null ? null : strtolower($requiredHost);
         $uri = $this->parse($url);
 
         for ($redirects = 0; ; $redirects++) {
             $pinnedAddress = $this->check($uri, $requiredHost);
-            $response = $this->send($uri, $pinnedAddress, $maxBytes, $types);
+            $response = $this->send($uri, $pinnedAddress, $maxBytes, $types, $timeout);
             $status = $response->getStatusCode();
 
             if (in_array($status, self::REDIRECT_STATUSES, true)) {
@@ -196,7 +200,7 @@ final class SafeFetcher
     }
 
     /** @param list<string>|null $types */
-    private function send(UriInterface $uri, ?string $pinnedAddress, int $maxBytes, ?array $types): ResponseInterface
+    private function send(UriInterface $uri, ?string $pinnedAddress, int $maxBytes, ?array $types, float $timeout): ResponseInterface
     {
         $curl = [];
         if ($pinnedAddress !== null) {
@@ -226,7 +230,8 @@ final class SafeFetcher
                         return $tooLarge = $expected > $maxBytes || $received > $maxBytes;
                     },
                 ])
-                ->timeout(self::TIMEOUT)
+                ->timeout($timeout)
+                ->connectTimeout(min(10.0, $timeout))
                 ->withUserAgent(self::USER_AGENT)
                 ->accept($types === null ? '*/*' : implode(', ', $types))
                 ->get((string) $uri)

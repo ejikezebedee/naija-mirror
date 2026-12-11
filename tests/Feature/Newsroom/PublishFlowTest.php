@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Services\ContentCache;
 use App\Services\Newsroom\NewsroomDesk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -43,8 +44,13 @@ class PublishFlowTest extends TestCase
             'verdict' => 'pass', 'unsupported_statements' => [], 'neutrality_notes' => 'Neutral.', 'content_hash' => $submitted->json('package.content_hash'),
         ], $this->verifySecret)->assertOk()->assertJsonPath('package.status', 'verified');
 
+        $submitted->assertJsonPath('package.gates.submission.gates.G1.grounding', ['S1' => 'found', 'S2' => 'found']);
+        $fetches = count(Http::recorded());
         $published = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk();
         $published->assertJsonPath('outcome', 'published')->assertJsonPath('article.status', 'published')->assertJsonPath('article.ai_generated', true);
+        // Publication fetches nothing: it keeps the grounding recorded at submission.
+        $this->assertSame($fetches, count(Http::recorded()));
+        $published->assertJsonPath('package.gates.publication.gates.G1.grounding', ['S1' => 'found', 'S2' => 'found']);
 
         $article = Article::query()->findOrFail($published->json('article.id'));
         $this->assertSame($this->desk->id, $article->user_id);
@@ -104,6 +110,19 @@ class PublishFlowTest extends TestCase
         // The verification records which token verified the package.
         $this->api('POST', '/packages/'.$id.'/verification', $verification($submitted->json()), $this->verifySecret)->assertOk();
         $this->assertSame($this->verifyToken->id, NewsroomPackage::query()->findOrFail($id)->verified_by_token_id);
+    }
+
+    public function test_a_package_with_too_many_sources_is_refused_before_any_fetch(): void
+    {
+        $sources = [];
+        for ($i = 1; $i <= 9; $i++) {
+            $sources[] = ['id' => 'S'.$i, 'url' => 'https://site'.$i.'.com.ng/story', 'outlet' => 'Outlet '.$i, 'title' => 'Story', 'excerpt' => 'Words of the source.'];
+        }
+        $this->api('POST', '/packages', $this->validPackage(['sources' => $sources]), $this->researchSecret)
+            ->assertStatus(422)->assertJsonPath('error.code', 'too_many_sources');
+        Http::assertNothingSent();
+        $this->assertSame(0, NewsroomPackage::query()->count());
+        $this->assertSame(0, app(NewsroomDesk::class)->refusals());
     }
 
     public function test_verification_with_unsupported_statements_refuses_the_package(): void

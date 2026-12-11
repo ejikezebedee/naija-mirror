@@ -47,16 +47,20 @@ return [
     'kinds' => ['news', 'analysis', 'explainer'],
 
     'gates' => [
-        // G1: check that each source address answers (through SafeFetcher). On in production; tests fake the web.
+        // G1: fetch each source (through SafeFetcher) and require its excerpt in the page's visible text. On in
+        // production; tests fake the web. Fetching is sequential and bounded: at most max_sources pages per package, each
+        // at most reachability_max_bytes and fetch_timeout_seconds, all within fetch_deadline_seconds.
         'check_reachability' => (bool) env('NEWSROOM_CHECK_SOURCES', true),
-        'reachability_max_bytes' => 10_000_000,
+        'reachability_max_bytes' => 2_000_000,
+        'fetch_timeout_seconds' => 15,
+        'fetch_deadline_seconds' => 45,
         // G1: hosts (and their subdomains) never accepted as sources.
         'blocklist' => array_values(array_filter(array_map('trim', explode(',', (string) env('NEWSROOM_SOURCE_BLOCKLIST', ''))))) ?: [
             'example.com', 'example.org', 'example.net', 'localhost', 'bit.ly', 'tinyurl.com', 't.co', 'goo.gl',
             'pastebin.com', 'medium.com', 'blogspot.com', 'wordpress.com', 'substack.com',
         ],
         'min_sources' => 2,
-        'max_sources' => 12,
+        'max_sources' => 8,
         'max_claims' => 60,
         // G2: a news event must be no older than this; other kinds (analysis, explainer) no older than analysis_max_age_days.
         'news_max_age_hours' => 72,

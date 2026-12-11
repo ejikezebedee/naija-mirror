@@ -132,7 +132,11 @@ class NewsroomController
     public function submit(Request $request): JsonResponse
     {
         $token = $this->token($request);
-        $payload = PackageRules::validate((array) $request->json()->all());
+        $input = (array) $request->json()->all();
+        if (($tooMany = $this->tooManySources($input)) !== null) {
+            return $tooMany;
+        }
+        $payload = PackageRules::validate($input);
         $report = $this->gates->submissionReport($payload);
 
         $package = NewsroomPackage::query()->create([
@@ -350,6 +354,22 @@ class NewsroomController
         }
 
         return [$article, null];
+    }
+
+    /**
+     * 422 too_many_sources when a package lists more sources than G1 may fetch (config gates.max_sources): refused
+     * before validation and before any fetch, not stored, not counted as a gate refusal.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function tooManySources(array $input): ?JsonResponse
+    {
+        $max = (int) config('newsroom_api.gates.max_sources');
+        if (is_array($input['sources'] ?? null) && count($input['sources']) > $max) {
+            return AuthenticateNewsroomToken::error(422, 'too_many_sources', 'A package may list at most '.$max.' sources; this one lists '.count($input['sources']).'.');
+        }
+
+        return null;
     }
 
     /** @return array<string, mixed> */

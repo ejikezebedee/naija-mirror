@@ -100,6 +100,71 @@ class EditorialGatesTest extends TestCase
         $this->assertSame($before, $sent());
     }
 
+    public function test_simulated_g1_grounds_each_excerpt_in_the_fetched_page(): void
+    {
+        $p = $this->validPackage();
+        [$s1, $s2] = [$p['sources'][0]['excerpt'], $p['sources'][1]['excerpt']];
+        // Http::fake keeps the first matching stub, so S2's stub is registered once and serves the current $answer.
+        $answer = [$this->sourcePage('Inflation report for November.', $s1), 'text/html; charset=UTF-8'];
+        $this->fakeWeb(['https://nbs.gov.ng/*' => function () use (&$answer) {
+            return Http::response($answer[0], 200, ['Content-Type' => $answer[1]]);
+        }]);
+
+        // S2's page does not carry S2's excerpt (an invented or misattributed excerpt).
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertFalse($result->pass);
+        $this->assertSame(['source S2: excerpt_not_found: the excerpt does not appear, word for word, in the text of the page'], $result->reasons);
+        $this->assertSame(['S1' => 'found', 'S2' => 'excerpt_not_found'], $result->grounding);
+
+        // Markup, entities, case, punctuation, non-breaking and zero-width spaces do not matter ...
+        $answer[0] = '<html><body><div><p>HEADLINE&nbsp;inflation <b>eased</b> to 24.2&#8239;percent in&#x20;November,</p><p>the National Bureau of Statis'
+            ."\u{200B}".'tics reported on Monday.</p></div></body></html>';
+        $this->assertTrue($this->gates->g1SourceAuthenticity($p)->pass);
+
+        // ... but text only inside a script, a style, a comment or an attribute is not visible, and words must be in order.
+        foreach (['<script>var t = "'.$s2.'";</script>', '<style>/* '.$s2.' */</style>', '<!-- '.$s2.' -->', '<img alt="'.e($s2).'">',
+            '<p>'.e(implode(' ', array_reverse(explode(' ', $s2)))).'</p>'] as $hidden) {
+            $answer[0] = '<html><body><p>Statistics.</p>'.$hidden.'</body></html>';
+            $this->assertSame(['S1' => 'found', 'S2' => 'excerpt_not_found'], $this->gates->g1SourceAuthenticity($p)->grounding, $hidden);
+        }
+
+        // A plain-text source is read as it is; a PDF cannot be checked.
+        $answer = ['Report. '.$s2, 'text/plain'];
+        $this->assertTrue($this->gates->g1SourceAuthenticity($p)->pass);
+        $answer = ['%PDF-1.7', 'application/pdf'];
+        $this->assertSame(['source S2 could not be reached: pdf not supported'], $this->gates->g1SourceAuthenticity($p)->reasons);
+
+        // At publication nothing is fetched: the grounding recorded at submission must show every excerpt found.
+        $fetches = count(Http::recorded());
+        $this->assertTrue($this->gates->g1SourceAuthenticity($p, false, ['S1' => 'found', 'S2' => 'found'])->pass);
+        $this->assertSame(['source S2: excerpt_not_found at submission'], $this->gates->g1SourceAuthenticity($p, false, ['S1' => 'found', 'S2' => 'excerpt_not_found'])->reasons);
+        $this->assertStringContainsString('no grounding was recorded', $this->gates->g1SourceAuthenticity($p, false, null)->reasons[0]);
+        $this->assertSame($fetches, count(Http::recorded()));
+    }
+
+    public function test_simulated_g1_fetching_is_bounded(): void
+    {
+        $p = $this->validPackage();
+        // At most 2 MB per page.
+        $this->fakeWeb(['https://nbs.gov.ng/*' => fn () => Http::response(str_repeat('a', 2_000_001), 200, ['Content-Type' => 'text/html'])]);
+        $this->assertSame(['source S2 could not be reached: response larger than 2000000 bytes'], $this->gates->g1SourceAuthenticity($p)->reasons);
+
+        // One deadline for all the fetches of a package: a slow first source leaves no time for the second, which is
+        // then not fetched at all. (Simulated: the fake answer moves the test clock 50 seconds.)
+        $page = $this->sourcePage($p['sources'][0]['excerpt'], $p['sources'][1]['excerpt']);
+        $this->fakeWeb(['https://www.premiumtimesng.com/*' => function () use ($page) {
+            $this->travel(50)->seconds();
+
+            return Http::response($page, 200, ['Content-Type' => 'text/html']);
+        }]);
+        $result = $this->gates->g1SourceAuthenticity($p);
+        $this->assertSame(['S1' => 'found', 'S2' => 'deadline_exceeded'], $result->grounding);
+        $this->assertStringContainsString('deadline_exceeded', $result->reasons[0]);
+        $this->assertCount(0, Http::recorded(fn ($request) => str_contains($request->url(), 'nbs.gov.ng')));
+        $this->assertSame(45, config('newsroom_api.gates.fetch_deadline_seconds'));
+        $this->assertSame(8, config('newsroom_api.gates.max_sources'));
+    }
+
     public function test_g1_reachability_can_be_switched_off(): void
     {
         config(['newsroom_api.gates.check_reachability' => false]);
