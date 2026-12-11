@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services\Newsroom;
+
+use App\Enums\ArticleStatus;
+use App\Models\ArticleSource;
+use App\Models\Category;
+use App\Models\Media;
+use App\Models\NewsroomPackage;
+use App\Models\NewsroomToken;
+use App\Services\AuditLogger;
+use App\Services\ContentCache;
+use App\Services\Editorial\ArticleWorkflow;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Gate G8 (automatic, owner decision NR-D1): publishes a verified package, or holds or refuses it. Serialised by a
+ * lock so two publish calls cannot both pass the daily limit or the minimum gap.
+ *
+ * Publication is one database transaction through ArticleWorkflow, as the system account: create the story as a draft
+ * (flagged ai_generated), add its source records, then publish it, so the direct approval is recorded against the final
+ * content hash, sources included. When independent approval is on (NEWSROOM_INDEPENDENT_APPROVAL=true) the story is
+ * submitted for review by a human editor instead (package status "review"). The cover is attached only if the image is
+ * approved.
+ */
+class NewsroomPublisher
+{
+    public function __construct(
+        private readonly ArticleWorkflow $workflow,
+        private readonly EditorialGates $gates,
+        private readonly NewsroomDesk $desk,
+        private readonly NewsroomAccount $account,
+        private readonly AuditLogger $audit,
+        private readonly ContentCache $cache,
+    ) {}
+
+    /**
+     * @return array{outcome: 'published'|'review'|'held'|'refused', package: NewsroomPackage, block?: array{code: string, message: string, retry_after: int|null}}
+     */
+    public function publish(NewsroomPackage $package, NewsroomToken $token): array
+    {
+        return Cache::lock('newsroom-publish', 120)->block(15, function () use ($package, $token) {
+            $package->refresh();
+            $desk = $this->account->find();
+            if ($desk === null) {
+                throw new NewsroomRefusal('The newsroom system account does not exist. The owner must run php artisan newsroom:account.', 'no_account', 503);
+            }
+            if (! in_array($package->status, [NewsroomPackage::VERIFIED, NewsroomPackage::HELD], true)) {
+                throw new NewsroomRefusal('Only a verified (or held) package can be published; this one is '.$package->status.'.', 'wrong_status', 409);
+            }
+
+            $report = $this->gates->publicationReport($package, $token->id);
+            $gateReport = (array) $package->gate_report;
+            $gateReport['publication'] = $report;
+            if (! $report['passed']) {
+                $package->forceFill(['status' => NewsroomPackage::REFUSED, 'gate_report' => $gateReport, 'reason' => $this->firstReason($report)])->save();
+                $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'publish', 'token' => $token->id, 'reason' => $package->reason], $desk);
+                $this->desk->recordRefusal('publish of package #'.$package->id);
+
+                return ['outcome' => 'refused', 'package' => $package];
+            }
+
+            $block = $this->desk->publishBlock();
+            if ($block !== null) {
+                $package->forceFill(['status' => NewsroomPackage::HELD, 'gate_report' => $gateReport, 'reason' => $block['message']])->save();
+                $this->audit->record('newsroom.held', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => $block['code']], $desk);
+
+                return ['outcome' => 'held', 'package' => $package, 'block' => $block];
+            }
+
+            $status = config('newsroom.independent_approval') ? ArticleStatus::Review : ArticleStatus::Published;
+            $p = $package->payload;
+            $category = Category::query()->where('slug', $p['section'])->firstOrFail();
+            $cover = ($p['image_media_id'] ?? null) !== null
+                ? Media::query()->whereKey((int) $p['image_media_id'])->where('status', Media::APPROVED)->value('id') : null;
+
+            DB::transaction(function () use ($package, $token, $desk, $status, $p, $category, $cover, $gateReport) {
+                $article = $this->workflow->create($desk, [
+                    'category_id' => $category->id,
+                    'title' => trim((string) $p['headline']),
+                    'excerpt' => trim((string) $p['summary']),
+                    'body' => (string) $p['body'],
+                    'body_format' => 'markdown',
+                    'kind' => $p['kind'],
+                    'status' => ArticleStatus::Draft->value,
+                    'indexable' => true,
+                    'comments_enabled' => true,
+                    'lead_media_id' => $cover,
+                    'slug' => $p['slug'] ?? null,
+                ]);
+
+                foreach (array_values($p['sources']) as $i => $source) {
+                    ArticleSource::query()->create([
+                        'article_id' => $article->id,
+                        'title' => Str::limit((string) $source['title'], 250, ''),
+                        'url' => (string) $source['url'],
+                        'publisher' => Str::limit((string) $source['outlet'], 155, ''),
+                        'source_type' => $source['type'] ?? 'media',
+                        'accessed_on' => now()->toDateString(),
+                        'position' => $i + 1,
+                    ]);
+                }
+                $fresh = $article->fresh() ?? $article;
+                $this->workflow->snapshot($desk, $fresh, 'source_added');
+                $this->audit->record('article.source_added', $fresh, ['sources' => count($p['sources'])], $desk);
+
+                $input = $this->workflow->currentInput($fresh);
+                $input['status'] = $status->value;
+                $article = $this->workflow->update($desk, $fresh, $input, $fresh->revision);
+
+                $package->forceFill([
+                    'status' => $status === ArticleStatus::Published ? NewsroomPackage::PUBLISHED : NewsroomPackage::REVIEW,
+                    'article_id' => $article->id,
+                    'published_at' => now(),
+                    'reason' => null,
+                    'gate_report' => $gateReport,
+                ])->save();
+                $this->audit->record('newsroom.published', $article, [
+                    'package' => $package->id, 'token' => $token->id, 'status' => $article->status->value, 'cover' => $cover === null ? 'none' : 'media #'.$cover,
+                ], $desk);
+            });
+
+            $this->cache->bump();
+            $this->desk->resetRefusals();
+
+            return ['outcome' => $status === ArticleStatus::Published ? 'published' : 'review', 'package' => $package->fresh() ?? $package];
+        });
+    }
+
+    /** @param array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>} $report */
+    public function firstReason(array $report): ?string
+    {
+        foreach ($report['gates'] as $name => $gate) {
+            if (! $gate['pass']) {
+                return Str::limit($name.': '.($gate['reasons'][0] ?? 'failed'), 480);
+            }
+        }
+
+        return null;
+    }
+}

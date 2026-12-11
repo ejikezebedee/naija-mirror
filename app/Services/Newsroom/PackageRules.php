@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Services\Newsroom;
+
+use App\Models\ArticleSource;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+
+/**
+ * The shape of a candidate package (POST /packages). A package that does not have this shape is refused with 422
+ * before any gate runs, and is not stored. The meaning (sources real, claims traceable ...) is EditorialGates' job.
+ */
+final class PackageRules
+{
+    private const ID = 'regex:/^[A-Za-z0-9_-]{1,40}$/';
+
+    /**
+     * Validate and normalise a package (booleans as booleans, the image id as an integer, only known keys kept).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    public static function validate(array $input): array
+    {
+        $max = (int) config('newsroom_api.gates.max_sources');
+        $data = Validator::make($input, [
+            'headline' => ['required', 'string', 'max:300'],
+            'summary' => ['required', 'string', 'max:600'],
+            'body' => ['required', 'string', 'max:40000'],
+            'section' => ['required', 'string', 'max:80'],
+            'kind' => ['required', 'string', 'max:20'],
+            'event_date' => ['required', 'string', 'max:40'],
+            'slug' => ['nullable', 'string', 'max:120'],
+            'sources' => ['required', 'array', 'list', 'min:1', 'max:'.$max],
+            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,type'],
+            'sources.*.id' => ['required', 'string', self::ID],
+            'sources.*.url' => ['required', 'string', 'max:2048'],
+            'sources.*.outlet' => ['required', 'string', 'max:160'],
+            'sources.*.title' => ['required', 'string', 'max:255'],
+            'sources.*.published_at' => ['nullable', 'string', 'max:40'],
+            'sources.*.excerpt' => ['required', 'string', 'max:1000'],
+            'sources.*.type' => ['nullable', Rule::in(array_keys(ArticleSource::TYPES))],
+            'claims' => ['required', 'array', 'list', 'min:1', 'max:'.(int) config('newsroom_api.gates.max_claims')],
+            'claims.*' => ['array:id,text,consequential,source_ids'],
+            'claims.*.id' => ['required', 'string', self::ID],
+            'claims.*.text' => ['required', 'string', 'max:1000'],
+            'claims.*.consequential' => ['required', 'boolean'],
+            'claims.*.source_ids' => ['required', 'array', 'list', 'min:1', 'max:'.$max],
+            'claims.*.source_ids.*' => ['string', self::ID],
+            'quotes' => ['nullable', 'array', 'list', 'max:'.$max],
+            'quotes.*' => ['array:text,source_id,speaker'],
+            'quotes.*.text' => ['required', 'string', 'max:300'],
+            'quotes.*.source_id' => ['required', 'string', self::ID],
+            'quotes.*.speaker' => ['required', 'string', 'max:160'],
+            'image_media_id' => ['nullable', 'integer', 'min:1'],
+            'neutrality' => ['nullable', 'array:'.implode(',', (array) config('newsroom_api.gates.neutrality_checklist'))],
+            'neutrality.*' => ['boolean'],
+        ])->validate();
+
+        foreach ($data['claims'] as $i => $claim) {
+            $data['claims'][$i]['consequential'] = filter_var($claim['consequential'], FILTER_VALIDATE_BOOLEAN);
+        }
+        foreach ((array) ($data['neutrality'] ?? []) as $field => $value) {
+            $data['neutrality'][$field] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        }
+        $data['image_media_id'] = isset($data['image_media_id']) ? (int) $data['image_media_id'] : null;
+        $data['quotes'] = array_values((array) ($data['quotes'] ?? []));
+
+        return $data;
+    }
+}

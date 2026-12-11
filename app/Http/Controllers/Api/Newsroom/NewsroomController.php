@@ -1,0 +1,384 @@
+<?php
+
+namespace App\Http\Controllers\Api\Newsroom;
+
+use App\Enums\ArticleStatus;
+use App\Http\Middleware\AuthenticateNewsroomToken;
+use App\Models\Article;
+use App\Models\ArticleRevision;
+use App\Models\ArticleSource;
+use App\Models\Correction;
+use App\Models\NewsroomPackage;
+use App\Models\NewsroomToken;
+use App\Models\NewsroomVerification;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\ContentCache;
+use App\Services\Editorial\ArticleWorkflow;
+use App\Services\Newsroom\CommonsImporter;
+use App\Services\Newsroom\EditorialGates;
+use App\Services\Newsroom\NewsroomDesk;
+use App\Services\Newsroom\NewsroomPublisher;
+use App\Services\Newsroom\NewsroomRefusal;
+use App\Services\Newsroom\PackageRules;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+/**
+ * The automated newsroom API, /api/newsroom/v1 (docs/newsroom/ARCHITECTURE.md §5). Every request is authenticated by
+ * a scoped token (AuthenticateNewsroomToken) and acts as the newsroom system account; every POST carries an
+ * Idempotency-Key (NewsroomIdempotency). Package and source text is data: it is stored and checked, never followed.
+ */
+class NewsroomController
+{
+    public function __construct(
+        private readonly EditorialGates $gates,
+        private readonly NewsroomDesk $desk,
+        private readonly NewsroomPublisher $publisher,
+        private readonly AuditLogger $audit,
+        private readonly ArticleWorkflow $workflow,
+        private readonly ContentCache $cache,
+    ) {}
+
+    /** GET /status: the desk's state and what this token may do. */
+    public function status(Request $request): JsonResponse
+    {
+        $token = $this->token($request);
+        $last = $this->desk->lastPublishedAt();
+        $gap = $this->desk->gapSeconds();
+        $limit = $this->desk->dailyLimit();
+        $today = $this->desk->publishedToday();
+
+        return response()->json([
+            'desk' => [
+                'enabled' => $this->desk->enabled(),
+                'paused' => $this->desk->pausedReason() !== null,
+                'paused_reason' => $this->desk->pausedReason(),
+                'refusals_in_a_row' => $this->desk->refusals(),
+                'daily_limit' => $limit,
+                'published_today' => $today,
+                'remaining_today' => max(0, $limit - $today),
+                'min_gap_seconds' => $gap,
+                'next_publish_after' => $last?->copy()->addSeconds($gap)->toIso8601String(),
+                'independent_approval' => (bool) config('newsroom.independent_approval'),
+                'publish_block' => $this->desk->publishBlock()['code'] ?? null,
+            ],
+            'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()],
+            'server_time' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * GET /stories?since=: recent public stories and this desk's own stories (any status) for duplicate checks. People's
+     * unpublished drafts are never listed.
+     */
+    public function stories(Request $request): JsonResponse
+    {
+        $request->validate(['since' => ['nullable', 'date']]);
+        $since = $request->filled('since') ? Carbon::parse((string) $request->query('since')) : now()->subDays(14);
+        $since = $since->max(now()->subDays(60));
+        $desk = $this->user($request);
+
+        $articles = Article::query()->where('created_at', '>=', $since)
+            ->where(fn ($q) => $q->where('user_id', $desk->id)->orWhere(fn ($v) => $v->visible()))
+            ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until']);
+        $sources = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])->groupBy('article_id');
+
+        return response()->json(['since' => $since->toIso8601String(), 'stories' => $articles->map(fn (Article $a) => [
+            'id' => $a->id,
+            'title' => $a->title,
+            'slug' => $a->slug,
+            'status' => $a->status->value,
+            'ai_generated' => $a->ai_generated,
+            'url' => $a->isVisible() ? $a->url() : null,
+            'created_at' => $a->created_at?->toIso8601String(),
+            'source_urls' => ($sources[$a->id] ?? collect())->pluck('url')->values()->all(),
+        ])->values()->all()]);
+    }
+
+    /** POST /media: an image by Wikimedia Commons file page. */
+    public function media(Request $request, CommonsImporter $importer): JsonResponse
+    {
+        $data = $request->validate([
+            'file_url' => ['required', 'string', 'max:500'],
+            'alt' => ['required', 'string', 'min:5', 'max:300'],
+            'caption' => ['nullable', 'string', 'max:500'],
+        ]);
+        try {
+            $result = $importer->import(trim($data['file_url']), trim($data['alt']), isset($data['caption']) ? trim($data['caption']) : null, $this->user($request));
+        } catch (NewsroomRefusal $e) {
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+        $media = $result['media'];
+
+        return response()->json(['media' => [
+            'id' => $media->id,
+            'status' => $media->status,
+            'approved' => $media->status === \App\Models\Media::APPROVED,
+            'licence' => $media->license,
+            'credit' => $media->credit,
+            'alt' => $media->alt,
+            'source_url' => $media->source_url,
+            'scan_status' => $media->scan_status,
+        ], 'created' => $result['created']], $result['created'] ? 201 : 200);
+    }
+
+    /** POST /packages: store a candidate story and run gates G1-G5 and G7 and duplicate detection. */
+    public function submit(Request $request): JsonResponse
+    {
+        $token = $this->token($request);
+        $payload = PackageRules::validate((array) $request->json()->all());
+        $report = $this->gates->submissionReport($payload);
+
+        $package = NewsroomPackage::query()->create([
+            'newsroom_token_id' => $token->id,
+            'status' => $report['passed'] ? NewsroomPackage::SUBMITTED : NewsroomPackage::REFUSED,
+            'content_hash' => NewsroomPackage::hashPayload($payload),
+            'payload' => $payload,
+            'gate_report' => ['submission' => $report],
+            'reason' => $this->publisher->firstReason($report),
+        ]);
+
+        if ($report['passed']) {
+            $this->audit->record('newsroom.submitted', 'Newsroom package #'.$package->id, ['token' => $token->id], $this->user($request));
+        } else {
+            $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'submit', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
+            $this->desk->recordRefusal('package #'.$package->id);
+        }
+
+        return response()->json(['package' => $this->packageJson($package)], $report['passed'] ? 201 : 422);
+    }
+
+    /** POST /packages/{id}/verification: the independent verifier's result (gate G6), from a different token. */
+    public function verify(Request $request, int $id): JsonResponse
+    {
+        $token = $this->token($request);
+        $package = NewsroomPackage::query()->find($id);
+        if ($package === null) {
+            return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
+        }
+        $data = $request->validate([
+            'verdict' => ['required', Rule::in(['pass', 'fail'])],
+            'unsupported_statements' => ['present', 'array', 'list', 'max:200'],
+            'unsupported_statements.*' => ['string', 'max:1000'],
+            'neutrality_notes' => ['nullable', 'string', 'max:5000'],
+            'content_hash' => ['required', 'string', 'size:64'],
+        ]);
+
+        if ((int) $package->newsroom_token_id === (int) $token->id) {
+            $this->audit->record('newsroom.verification_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => 'same_token'], $this->user($request));
+
+            return AuthenticateNewsroomToken::error(403, 'same_token', 'A package must be verified with a different token from the one that submitted it.');
+        }
+        if ($package->status !== NewsroomPackage::SUBMITTED) {
+            return AuthenticateNewsroomToken::error(409, 'wrong_status', 'Only a submitted package can be verified; this one is '.$package->status.'.');
+        }
+        if (! hash_equals($package->content_hash, strtolower($data['content_hash']))) {
+            return AuthenticateNewsroomToken::error(409, 'hash_mismatch', 'The content_hash does not match the package: the verifier did not read this version.');
+        }
+
+        $unsupported = array_values(array_filter(array_map('trim', $data['unsupported_statements']), fn ($s) => $s !== ''));
+        $passed = $data['verdict'] === 'pass' && $unsupported === [];
+        DB::transaction(function () use ($package, $token, $data, $unsupported, $passed) {
+            NewsroomVerification::query()->create([
+                'newsroom_package_id' => $package->id,
+                'newsroom_token_id' => $token->id,
+                'verdict' => $data['verdict'],
+                'content_hash' => $package->content_hash,
+                'unsupported_statements' => $unsupported,
+                'neutrality_notes' => $data['neutrality_notes'] ?? null,
+                'passed' => $passed,
+            ]);
+            $report = (array) $package->gate_report;
+            $report['verification'] = ['pass' => $passed, 'reasons' => $passed ? [] : [
+                $data['verdict'] !== 'pass' ? 'the verifier\'s verdict is fail' : 'the verifier listed '.count($unsupported).' unsupported statement(s)',
+            ]];
+            $package->forceFill([
+                'status' => $passed ? NewsroomPackage::VERIFIED : NewsroomPackage::REFUSED,
+                'gate_report' => $report,
+                'reason' => $passed ? null : 'G6: '.$report['verification']['reasons'][0],
+            ])->save();
+        });
+
+        if ($passed) {
+            $this->audit->record('newsroom.verified', 'Newsroom package #'.$package->id, ['token' => $token->id], $this->user($request));
+        } else {
+            $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'verification', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
+            $this->desk->recordRefusal('verification of package #'.$package->id);
+        }
+
+        return response()->json(['package' => $this->packageJson($package->fresh() ?? $package)], $passed ? 200 : 422);
+    }
+
+    /** POST /packages/{id}/publish: gate G8, automatic. */
+    public function publish(Request $request, int $id): JsonResponse
+    {
+        $token = $this->token($request);
+        $package = NewsroomPackage::query()->find($id);
+        if ($package === null) {
+            return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
+        }
+        if ((int) $package->newsroom_token_id === (int) $token->id) {
+            $this->audit->record('newsroom.publish_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => 'same_token'], $this->user($request));
+
+            return AuthenticateNewsroomToken::error(403, 'same_token', 'The token that submitted a package may not publish it.');
+        }
+
+        try {
+            $result = $this->publisher->publish($package, $token);
+        } catch (NewsroomRefusal $e) {
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+        $package = $result['package'];
+        $body = ['outcome' => $result['outcome'], 'package' => $this->packageJson($package)];
+
+        return match ($result['outcome']) {
+            'published', 'review' => response()->json($body + ['article' => $this->articleJson(Article::query()->findOrFail($package->article_id))], $result['outcome'] === 'published' ? 200 : 202),
+            'held' => response()->json($body + ['error' => ['code' => $result['block']['code'] ?? 'held', 'message' => $result['block']['message'] ?? 'held']],
+                in_array($result['block']['code'] ?? '', ['daily_limit', 'min_gap'], true) ? 429 : 423,
+                ($result['block']['retry_after'] ?? null) !== null ? ['Retry-After' => (string) $result['block']['retry_after']] : []),
+            default => response()->json($body, 422),
+        };
+    }
+
+    /** POST /stories/{id}/corrections: a correction, clarification, update, editor's note or retraction (public, permanent). */
+    public function correct(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(Correction::TYPES))],
+            'note' => ['required', 'string', 'min:10', 'max:3000'],
+        ]);
+        [$article, $refusal] = $this->ownStory($request, $id, 'manageCorrections');
+        if ($refusal !== null) {
+            return $refusal;
+        }
+
+        $publishedAt = now();
+        $correction = Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+        // A correction is a content change for readers and search engines (dateModified), as in the newsroom screen.
+        Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
+        $this->audit->record('article.correction_added', $article, ['type' => $correction->type, 'token' => $this->token($request)->id], $this->user($request));
+        $this->cache->bump();
+
+        return response()->json(['correction' => ['id' => $correction->id, 'type' => $correction->type, 'published_at' => $publishedAt->toIso8601String()],
+            'desk_paused' => $this->desk->pausedReason() !== null], 201);
+    }
+
+    /** POST /stories/{id}/unpublish: archive (the page answers 410) with a reason; a retraction also pauses the desk. */
+    public function unpublish(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'retraction' => ['nullable', 'boolean'],
+        ]);
+        [$article, $refusal] = $this->ownStory($request, $id, 'update');
+        if ($refusal !== null) {
+            return $refusal;
+        }
+        $desk = $this->user($request);
+        $token = $this->token($request);
+
+        if ($article->status !== ArticleStatus::Archived) {
+            $input = $this->workflow->currentInput($article);
+            $input['status'] = ArticleStatus::Archived->value;
+            $article = $this->workflow->update($desk, $article, $input, $article->revision, 'newsroom_unpublished');
+        }
+        $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
+        if ($request->boolean('retraction')) {
+            Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]);
+            $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
+        }
+        $this->cache->bump();
+
+        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->desk->pausedReason() !== null]);
+    }
+
+    /** POST /stories/{id}/restore: roll the story back to an earlier revision, as a new revision. */
+    public function restore(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['revision_id' => ['required', 'integer', 'min:1']]);
+        [$article, $refusal] = $this->ownStory($request, $id, 'update');
+        if ($refusal !== null) {
+            return $refusal;
+        }
+        $revision = ArticleRevision::query()->whereKey((int) $data['revision_id'])->where('article_id', $article->id)->first();
+        if ($revision === null) {
+            return AuthenticateNewsroomToken::error(404, 'not_found', 'No such revision of this story.');
+        }
+        $article = $this->workflow->restore($this->user($request), $article, $revision, $article->revision);
+        $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $this->user($request));
+
+        return response()->json(['article' => $this->articleJson($article)]);
+    }
+
+    /**
+     * The story, when it exists and is one this desk wrote (never a person's story), and the policy allows $ability.
+     *
+     * @return array{0: Article, 1: null}|array{0: null, 1: JsonResponse}
+     */
+    private function ownStory(Request $request, int $id, string $ability): array
+    {
+        $article = Article::query()->find($id);
+        if ($article === null) {
+            return [null, AuthenticateNewsroomToken::error(404, 'not_found', 'No such story.')];
+        }
+        $desk = $this->user($request);
+        if ((int) $article->user_id !== (int) $desk->id || ! $article->ai_generated || Gate::forUser($desk)->denies($ability, $article)) {
+            $this->audit->record('newsroom.forbidden', $article, ['token' => $this->token($request)->id, 'route' => (string) $request->route()?->getName()], $desk);
+
+            return [null, AuthenticateNewsroomToken::error(403, 'forbidden', 'The automated newsroom may act only on its own stories.')];
+        }
+
+        return [$article, null];
+    }
+
+    /** @return array<string, mixed> */
+    private function packageJson(NewsroomPackage $package): array
+    {
+        return [
+            'id' => $package->id,
+            'status' => $package->status,
+            'content_hash' => $package->content_hash,
+            'reason' => $package->reason,
+            'gates' => $package->gate_report,
+            'article_id' => $package->article_id,
+            'created_at' => $package->created_at?->toIso8601String(),
+            'published_at' => $package->published_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function articleJson(Article $article): array
+    {
+        return [
+            'id' => $article->id,
+            'slug' => $article->slug,
+            'status' => $article->status->value,
+            'revision' => $article->revision,
+            'url' => $article->url(),
+            'ai_generated' => $article->ai_generated,
+            'lead_media_id' => $article->lead_media_id,
+        ];
+    }
+
+    private function token(Request $request): NewsroomToken
+    {
+        $token = $request->attributes->get('newsroom_token');
+        abort_unless($token instanceof NewsroomToken, 401);
+
+        return $token;
+    }
+
+    private function user(Request $request): User
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->is_system, 401);
+
+        return $user;
+    }
+}

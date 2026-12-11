@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\NewsroomToken;
+use App\Services\AuditLogger;
+use App\Services\Newsroom\NewsroomAccount;
+use Illuminate\Console\Command;
+
+/**
+ * Tokens for the automated newsroom API. Created and revoked only here, on the server, by the owner. The secret is
+ * printed once at creation and stored only as a sha256 hash; `list` never shows it.
+ */
+class NewsroomTokenCommand extends Command
+{
+    protected $signature = 'newsroom:token
+        {action : create, list or revoke}
+        {name? : the token name (create, revoke)}
+        {--scopes= : comma-separated scopes for create (see config newsroom_api.scopes)}
+        {--days=90 : days until the token expires (0 = never)}';
+
+    protected $description = 'Create, list or revoke automated newsroom API tokens';
+
+    public function handle(AuditLogger $audit, NewsroomAccount $account): int
+    {
+        return match ((string) $this->argument('action')) {
+            'create' => $this->create($audit, $account),
+            'list' => $this->listTokens(),
+            'revoke' => $this->revoke($audit, $account),
+            default => $this->failWith('Unknown action. Use create, list or revoke.'),
+        };
+    }
+
+    private function create(AuditLogger $audit, NewsroomAccount $account): int
+    {
+        $name = trim((string) $this->argument('name'));
+        if (preg_match('/^[a-z0-9][a-z0-9._-]{1,79}$/i', $name) !== 1) {
+            return $this->failWith('Give a name of 2-80 letters, digits, ".", "_" or "-" (for example research-pc).');
+        }
+        if (NewsroomToken::query()->where('name', $name)->exists()) {
+            return $this->failWith('A token with that name already exists. Revoke it or choose another name.');
+        }
+        $scopes = array_values(array_unique(array_filter(array_map('trim', explode(',', (string) $this->option('scopes'))))));
+        $known = (array) config('newsroom_api.scopes');
+        $unknown = array_diff($scopes, $known);
+        if ($scopes === [] || $unknown !== []) {
+            return $this->failWith('Give --scopes as a comma-separated list of: '.implode(', ', $known).'.');
+        }
+        $days = (int) $this->option('days');
+        if ($days < 0 || $days > 3650) {
+            return $this->failWith('--days must be between 0 (never expires) and 3650.');
+        }
+
+        [$token, $secret] = NewsroomToken::issue($name, $scopes, $days > 0 ? $days : null);
+        $audit->record('newsroom.token_created', 'Newsroom token #'.$token->id, ['name' => $name, 'scopes' => implode(',', $scopes), 'days' => $days], $account->find());
+
+        $this->info('Token "'.$name.'" created with scopes: '.implode(', ', $scopes).'.'.($token->expires_at ? ' It expires on '.$token->expires_at->toDateString().'.' : ' It never expires.'));
+        $this->line('Copy it now into the token file on the newsroom PC. It is shown only this once and cannot be recovered:');
+        $this->line($secret);
+
+        return self::SUCCESS;
+    }
+
+    private function listTokens(): int
+    {
+        $rows = NewsroomToken::query()->orderBy('id')->get()->map(fn (NewsroomToken $t) => [
+            $t->id, $t->name, implode(',', $t->scopes ?? []), $t->expires_at?->toDateString() ?? 'never',
+            $t->last_used_at?->toDateTimeString() ?? 'never', $t->revoked_at ? 'revoked '.$t->revoked_at->toDateString() : ($t->refusal() ?? 'active'),
+        ])->all();
+        $this->table(['#', 'Name', 'Scopes', 'Expires', 'Last used', 'State'], $rows);
+
+        return self::SUCCESS;
+    }
+
+    private function revoke(AuditLogger $audit, NewsroomAccount $account): int
+    {
+        $token = NewsroomToken::query()->where('name', (string) $this->argument('name'))->first();
+        if ($token === null) {
+            return $this->failWith('No token with that name.');
+        }
+        if ($token->revoked_at === null) {
+            $token->forceFill(['revoked_at' => now()])->save();
+            $audit->record('newsroom.token_revoked', 'Newsroom token #'.$token->id, ['name' => $token->name], $account->find());
+        }
+        $this->info('Token "'.$token->name.'" is revoked.');
+
+        return self::SUCCESS;
+    }
+
+    private function failWith(string $message): int
+    {
+        $this->error($message);
+
+        return self::FAILURE;
+    }
+}

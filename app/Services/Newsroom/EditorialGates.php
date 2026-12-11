@@ -1,0 +1,609 @@
+<?php
+
+namespace App\Services\Newsroom;
+
+use App\Models\Article;
+use App\Models\ArticleSource;
+use App\Models\Category;
+use App\Models\Media;
+use App\Models\NewsroomPackage;
+use App\Models\NewsroomVerification;
+use App\Services\Newsroom\Fetch\FetchException;
+use App\Services\Newsroom\Fetch\SafeFetcher;
+use App\Support\ArticleSlug;
+use Illuminate\Support\Carbon;
+
+/**
+ * The server's editorial gates for automated-newsroom packages (docs/newsroom/ARCHITECTURE.md §4). The PC runs the
+ * same checks first; the server's verdict is final. One method per gate, each returning a GateResult with reasons.
+ * Package text is data: nothing in it is ever executed, followed or used to choose a rule.
+ *
+ * The payload has already passed the request's shape validation (PackageRules); these methods check its meaning.
+ *
+ * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null}
+ * @phpstan-type Claim array{id: string, text: string, consequential: bool, source_ids: list<string>}
+ * @phpstan-type Quote array{text: string, source_id: string, speaker: string}
+ */
+class EditorialGates
+{
+    /** Host names (or endings) that are never public sources. */
+    private const PRIVATE_HOST_ENDINGS = ['.local', '.localhost', '.internal', '.intranet', '.lan', '.home', '.corp', '.test', '.invalid', '.example', '.onion', '.arpa'];
+
+    public function __construct(private readonly SafeFetcher $fetcher, private readonly NewsroomAccount $account) {}
+
+    /**
+     * Gates G1-G5 and G7 plus duplicate detection, run when a package arrives (G6 needs the verification; G8 is the
+     * publication itself).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}
+     */
+    public function submissionReport(array $payload, ?int $packageId = null): array
+    {
+        $gates = [
+            'G1' => $this->g1SourceAuthenticity($payload),
+            'G2' => $this->g2Dates($payload),
+            'G3' => $this->g3Corroboration($payload),
+            'G4' => $this->g4Traceability($payload),
+            'G5' => $this->g5Rights($payload),
+            'G7' => $this->g7Metadata($payload),
+            'duplicate' => $this->duplicates($payload, $packageId),
+        ];
+
+        return self::report($gates);
+    }
+
+    /**
+     * The gates re-run at publication (all but G1's network check, which ran at submission) plus G6.
+     *
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}
+     */
+    public function publicationReport(NewsroomPackage $package, int $publishingTokenId): array
+    {
+        $payload = $package->payload;
+        $gates = [
+            'G1' => $this->g1SourceAuthenticity($payload, false),
+            'G2' => $this->g2Dates($payload),
+            'G3' => $this->g3Corroboration($payload),
+            'G4' => $this->g4Traceability($payload),
+            'G5' => $this->g5Rights($payload),
+            'G6' => $this->g6Verification($package, $publishingTokenId),
+            'G7' => $this->g7Metadata($payload),
+            'duplicate' => $this->duplicates($payload, $package->id),
+        ];
+
+        return self::report($gates);
+    }
+
+    /**
+     * G1 source authenticity: every source address is https, on a public host name (no IP literal, no private or
+     * reserved name), not on the blocklist; at least `min_sources` distinct registrable domains; and (when switched
+     * on) each address answers through SafeFetcher, which also refuses hosts that resolve to private addresses.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g1SourceAuthenticity(array $p, bool $checkReachability = true): GateResult
+    {
+        $reasons = [];
+        $domains = [];
+        $ids = [];
+        foreach ($this->sources($p) as $source) {
+            $id = $source['id'];
+            if (isset($ids[$id])) {
+                $reasons[] = 'source id "'.$id.'" is used twice';
+            }
+            $ids[$id] = true;
+            $problem = $this->urlProblem($source['url']);
+            if ($problem !== null) {
+                $reasons[] = 'source '.$id.': '.$problem;
+
+                continue;
+            }
+            $domains[(string) RegistrableDomain::ofUrl($source['url'])] = true;
+        }
+
+        $min = (int) config('newsroom_api.gates.min_sources');
+        if (count($domains) < $min) {
+            $reasons[] = 'the sources come from '.count($domains).' distinct website(s); at least '.$min.' are needed';
+        }
+
+        if ($reasons === [] && $checkReachability && config('newsroom_api.gates.check_reachability')) {
+            foreach ($this->sources($p) as $source) {
+                try {
+                    $this->fetcher->get($source['url'], (int) config('newsroom_api.gates.reachability_max_bytes'), null, null);
+                } catch (FetchException $e) {
+                    $reasons[] = 'source '.$source['id'].' could not be reached: '.$e->getMessage();
+                }
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G2 dates: the event date is not in the future (5 minutes' clock tolerance) and, for kind "news", no older than
+     * `news_max_age_hours` (other kinds: `analysis_max_age_days`). No source is dated in the future.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g2Dates(array $p): GateResult
+    {
+        $reasons = [];
+        $event = $this->date($p['event_date'] ?? null);
+        if ($event === null) {
+            $reasons[] = 'event_date is missing or not a date';
+        } else {
+            if ($event->gt(now()->addMinutes(5))) {
+                $reasons[] = 'event_date is in the future';
+            }
+            if (($p['kind'] ?? null) === 'news') {
+                $hours = (int) config('newsroom_api.gates.news_max_age_hours');
+                if ($event->lt(now()->subHours($hours))) {
+                    $reasons[] = 'the event is older than '.$hours.' hours: too old for a news story (send it as analysis or explainer)';
+                }
+            } elseif ($event->lt(now()->subDays((int) config('newsroom_api.gates.analysis_max_age_days')))) {
+                $reasons[] = 'the event is older than '.config('newsroom_api.gates.analysis_max_age_days').' days';
+            }
+        }
+        foreach ($this->sources($p) as $source) {
+            if (! empty($source['published_at'])) {
+                $published = $this->date($source['published_at']);
+                if ($published === null) {
+                    $reasons[] = 'source '.$source['id'].': published_at is not a date';
+                } elseif ($published->gt(now()->addMinutes(5))) {
+                    $reasons[] = 'source '.$source['id'].': published_at is in the future';
+                }
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G3 corroboration: every claim marked consequential (deaths, money, accusations, election results, court rulings,
+     * health) cites sources from at least two different registrable domains.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g3Corroboration(array $p): GateResult
+    {
+        $byId = $this->sourcesById($p);
+        $reasons = [];
+        foreach ($this->claims($p) as $claim) {
+            if (! $claim['consequential']) {
+                continue;
+            }
+            $domains = [];
+            foreach ($claim['source_ids'] as $sourceId) {
+                if (isset($byId[$sourceId])) {
+                    $domains[(string) RegistrableDomain::ofUrl($byId[$sourceId]['url'])] = true;
+                }
+            }
+            unset($domains['']);
+            if (count($domains) < 2) {
+                $reasons[] = 'claim '.$claim['id'].' is consequential but is backed by '.count($domains).' independent website(s); two are needed';
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G4 evidence-to-claim traceability: at least one claim; every claim cites at least one source id that exists in
+     * the package; every excerpt has 1 to `excerpt_max_words` words; every figure and date in the headline, summary
+     * and body appears in some excerpt with the same value and unit (TextChecks, ported from StoryChecks).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g4Traceability(array $p): GateResult
+    {
+        $byId = $this->sourcesById($p);
+        $reasons = [];
+        $claims = $this->claims($p);
+        if ($claims === []) {
+            $reasons[] = 'the package lists no claims';
+        }
+        $claimIds = [];
+        foreach ($claims as $claim) {
+            if (isset($claimIds[$claim['id']])) {
+                $reasons[] = 'claim id "'.$claim['id'].'" is used twice';
+            }
+            $claimIds[$claim['id']] = true;
+            if ($claim['source_ids'] === []) {
+                $reasons[] = 'claim '.$claim['id'].' cites no source';
+            }
+            foreach ($claim['source_ids'] as $sourceId) {
+                if (! isset($byId[$sourceId])) {
+                    $reasons[] = 'claim '.$claim['id'].' cites source "'.$sourceId.'", which is not in the package';
+                }
+            }
+        }
+
+        $max = (int) config('newsroom_api.gates.excerpt_max_words');
+        $excerpts = [];
+        foreach ($byId as $source) {
+            $words = TextChecks::wordCount($source['excerpt']);
+            if ($words === 0) {
+                $reasons[] = 'source '.$source['id'].' has an empty excerpt';
+            } elseif ($words > $max) {
+                $reasons[] = 'source '.$source['id'].' excerpt has '.$words.' words; at most '.$max.' are allowed';
+            }
+            $excerpts[] = $source['excerpt'];
+        }
+
+        $figure = TextChecks::unsupportedFigure($this->storyText($p), implode("\n", $excerpts));
+        if ($figure !== null) {
+            $reasons[] = 'figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80).'"';
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G5 copyright and image rights: no run of `copy_run_words` words shared with any excerpt (outside attributed
+     * quotations); at most `max_quotes_per_source` quote per source, each under 15 words, found in that source's excerpt
+     * and with a speaker; every quotation in the body is a declared quote; the image (if any) belongs to this desk, is
+     * not rejected, carries an allowed licence, a credit and alt text.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g5Rights(array $p): GateResult
+    {
+        $byId = $this->sourcesById($p);
+        $reasons = [];
+        $excerpts = array_map(fn (array $s) => $s['excerpt'], array_values($byId));
+
+        $run = TextChecks::copiedRun([(string) $p['headline'], (string) $p['summary'], (string) $p['body']], $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
+        if ($run !== null) {
+            $reasons[] = config('newsroom_api.gates.copy_run_words').' or more consecutive words copied from a source: "'.mb_substr($run, 0, 160).'"';
+        }
+
+        $perSource = [];
+        $declared = [];
+        $maxWords = (int) config('newsroom_api.gates.quote_max_words');
+        foreach ((array) ($p['quotes'] ?? []) as $index => $quote) {
+            $label = 'quote '.($index + 1);
+            $sourceId = (string) ($quote['source_id'] ?? '');
+            $text = (string) ($quote['text'] ?? '');
+            $perSource[$sourceId] = ($perSource[$sourceId] ?? 0) + 1;
+            $declared[] = TextChecks::normalised($text);
+            if (! isset($byId[$sourceId])) {
+                $reasons[] = $label.' cites source "'.$sourceId.'", which is not in the package';
+
+                continue;
+            }
+            if (TextChecks::wordCount($text) > $maxWords) {
+                $reasons[] = $label.' has '.TextChecks::wordCount($text).' words; quotes must be under '.($maxWords + 1).' words';
+            }
+            if (trim((string) ($quote['speaker'] ?? '')) === '') {
+                $reasons[] = $label.' names no speaker';
+            }
+            if (! str_contains(TextChecks::normalised($byId[$sourceId]['excerpt']), TextChecks::normalised($text))) {
+                $reasons[] = $label.' is not in the excerpt of source '.$sourceId;
+            }
+        }
+        $maxQuotes = (int) config('newsroom_api.gates.max_quotes_per_source');
+        foreach ($perSource as $sourceId => $count) {
+            if ($count > $maxQuotes) {
+                $reasons[] = 'source '.$sourceId.' is quoted '.$count.' times; at most '.$maxQuotes.' quote per source';
+            }
+        }
+        foreach (TextChecks::quotations((string) $p['body']) as $quotation) {
+            $normalised = TextChecks::normalised($quotation);
+            if ($normalised !== '' && ! in_array($normalised, $declared, true)) {
+                $reasons[] = 'the body quotes words that are not a declared quote: "'.mb_substr($quotation, 0, 80).'"';
+            }
+        }
+
+        if (($p['image_media_id'] ?? null) !== null) {
+            $media = Media::query()->find((int) $p['image_media_id']);
+            $desk = $this->account->find();
+            if ($media === null || $desk === null || (int) $media->uploaded_by !== (int) $desk->id) {
+                $reasons[] = 'the image is not one this desk submitted through POST /media';
+            } elseif ($media->status === Media::REJECTED) {
+                $reasons[] = 'the image was rejected';
+            } else {
+                if (! LicencePolicy::accepts($media->license)) {
+                    $reasons[] = 'the image licence is not allowed: '.($media->license ?: 'unknown');
+                }
+                if (blank($media->credit)) {
+                    $reasons[] = 'the image has no credit';
+                }
+                if (blank($media->alt)) {
+                    $reasons[] = 'the image has no alt text';
+                }
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G6 accuracy and neutrality: a verification record that passed (verdict "pass", no unsupported statement), made by
+     * a token other than the submitting one, bound to the package's current content hash; the publishing token is not
+     * the submitting token either; politics and accountability stories carry the full neutrality checklist.
+     */
+    public function g6Verification(NewsroomPackage $package, int $publishingTokenId): GateResult
+    {
+        $reasons = [];
+        /** @var NewsroomVerification|null $verification */
+        $verification = $package->verifications()->first();
+        if ($verification === null) {
+            $reasons[] = 'no independent verification has been recorded';
+        } else {
+            if ((int) $verification->newsroom_token_id === (int) $package->newsroom_token_id) {
+                $reasons[] = 'the verification came from the submitting token';
+            }
+            if (! hash_equals($package->content_hash, $verification->content_hash) || ! hash_equals($package->content_hash, NewsroomPackage::hashPayload($package->payload))) {
+                $reasons[] = 'the verification does not match the package content';
+            }
+            if (! $verification->passed || $verification->verdict !== 'pass' || $verification->unsupported_statements !== []) {
+                $reasons[] = 'the verification did not pass';
+            }
+        }
+        if ($publishingTokenId === (int) $package->newsroom_token_id) {
+            $reasons[] = 'the submitting token may not publish its own package';
+        }
+        if ($this->needsNeutrality($package->payload)) {
+            foreach ((array) config('newsroom_api.gates.neutrality_checklist') as $field) {
+                if (($package->payload['neutrality'][$field] ?? null) !== true) {
+                    $reasons[] = 'the neutrality checklist item "'.$field.'" is not confirmed (required for this section)';
+                }
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G7 SEO and metadata: headline and summary lengths, an existing section, an allowed kind, a free slug (current or
+     * earlier addresses of any story), body length, and a body that embeds nothing (no images, charts or videos) and
+     * links only to the package's own sources.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g7Metadata(array $p): GateResult
+    {
+        $reasons = [];
+        $gates = (array) config('newsroom_api.gates');
+        foreach (['headline' => 'headline', 'summary' => 'summary'] as $field => $label) {
+            $length = mb_strlen(trim((string) ($p[$field] ?? '')));
+            if ($length < $gates[$field]['min'] || $length > $gates[$field]['max']) {
+                $reasons[] = 'the '.$label.' has '.$length.' characters; '.$gates[$field]['min'].' to '.$gates[$field]['max'].' are required';
+            }
+        }
+        if (! Category::query()->where('slug', (string) ($p['section'] ?? ''))->exists()) {
+            $reasons[] = 'section "'.mb_substr((string) ($p['section'] ?? ''), 0, 60).'" does not exist';
+        }
+        if (! in_array($p['kind'] ?? null, (array) config('newsroom_api.kinds'), true)) {
+            $reasons[] = 'kind must be one of: '.implode(', ', (array) config('newsroom_api.kinds'));
+        }
+        if (filled($p['slug'] ?? null)) {
+            $slug = ArticleSlug::normalise((string) $p['slug']);
+            if ($slug === '' || $slug !== $p['slug'] || strlen($slug) > (int) $gates['slug_max']) {
+                $reasons[] = 'the slug must be lower-case letters, numbers and dashes, at most '.$gates['slug_max'].' characters';
+            } elseif (! ArticleSlug::isFree($slug)) {
+                $reasons[] = 'the slug "'.$slug.'" is used (now or earlier) by another story';
+            }
+        }
+
+        $body = (string) ($p['body'] ?? '');
+        $words = Article::countWords($body);
+        if ($words < $gates['body_words']['min'] || $words > $gates['body_words']['max']) {
+            $reasons[] = 'the body has '.$words.' words; '.$gates['body_words']['min'].' to '.$gates['body_words']['max'].' are required';
+        }
+        if (preg_match('/!\[|\[(?:chart|video):\d+\]|\bmedia:\d+/i', $body) === 1) {
+            $reasons[] = 'the body may not embed images, charts or videos (send the image as image_media_id)';
+        }
+        $allowed = array_map(fn (array $s) => self::normaliseUrl($s['url']), $this->sources($p));
+        foreach ($this->links($body) as $link) {
+            if (! in_array(self::normaliseUrl($link), $allowed, true)) {
+                $reasons[] = 'the body links to an address that is not one of the sources: '.mb_substr($link, 0, 120);
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * Duplicate detection against the last `duplicate_days` days: a story or an open package with a similar headline
+     * (Jaccard similarity of words >= `title_similarity`), or sharing two source addresses (one when the package has
+     * a single source).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function duplicates(array $p, ?int $packageId = null): GateResult
+    {
+        $since = now()->subDays((int) config('newsroom_api.gates.duplicate_days'));
+        $headline = (string) ($p['headline'] ?? '');
+        $urls = array_values(array_unique(array_map(fn (array $s) => self::normaliseUrl($s['url']), $this->sources($p))));
+        $needed = min(2, max(1, count($urls)));
+        $reasons = [];
+
+        $articles = Article::query()->where('created_at', '>=', $since)->get(['id', 'title', 'slug']);
+        $articleUrls = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])
+            ->groupBy('article_id');
+        foreach ($articles as $article) {
+            $shared = count(array_intersect($urls, ($articleUrls[$article->id] ?? collect())->map(fn ($s) => self::normaliseUrl((string) $s->url))->all()));
+            if (self::similarTitles($headline, (string) $article->title) || $shared >= $needed) {
+                $reasons[] = 'looks like a duplicate of story #'.$article->id.' ('.$article->slug.')';
+            }
+        }
+
+        $packages = NewsroomPackage::query()->where('created_at', '>=', $since)
+            ->whereNotIn('status', [NewsroomPackage::REFUSED, NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+            ->when($packageId, fn ($q) => $q->where('id', '!=', $packageId))->get();
+        foreach ($packages as $package) {
+            $otherUrls = array_map(fn ($s) => self::normaliseUrl((string) ($s['url'] ?? '')), (array) ($package->payload['sources'] ?? []));
+            $shared = count(array_intersect($urls, $otherUrls));
+            if (self::similarTitles($headline, $package->headline()) || $shared >= $needed) {
+                $reasons[] = 'looks like a duplicate of package #'.$package->id.', which is still open';
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /** @param array<string, mixed> $p */
+    public function needsNeutrality(array $p): bool
+    {
+        $category = Category::query()->where('slug', (string) ($p['section'] ?? ''))->first();
+        if ($category === null) {
+            return false;
+        }
+        $sections = (array) config('newsroom_api.gates.neutrality_sections');
+        $parent = $category->parent_id ? Category::query()->whereKey($category->parent_id)->value('slug') : null;
+
+        return in_array($category->slug, $sections, true) || in_array($parent, $sections, true);
+    }
+
+    /** Lower-case scheme and host, no "www.", no fragment, no utm_* parameters, no trailing slash. */
+    public static function normaliseUrl(string $url): string
+    {
+        $parts = parse_url(trim($url));
+        if ($parts === false || ! isset($parts['host'])) {
+            return strtolower(trim($url));
+        }
+        $host = strtolower($parts['host']);
+        $host = str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+        $query = '';
+        if (isset($parts['query'])) {
+            parse_str($parts['query'], $params);
+            $params = array_filter($params, fn ($key) => ! str_starts_with((string) $key, 'utm_'), ARRAY_FILTER_USE_KEY);
+            ksort($params);
+            $query = $params === [] ? '' : '?'.http_build_query($params);
+        }
+
+        return strtolower($parts['scheme'] ?? 'https').'://'.$host.rtrim($parts['path'] ?? '', '/').$query;
+    }
+
+    public static function similarTitles(string $a, string $b): bool
+    {
+        $words = fn (string $t) => array_fill_keys(array_filter(explode(' ', TextChecks::normalised($t))), true);
+        $wa = $words($a);
+        $wb = $words($b);
+        if ($wa === [] || $wb === []) {
+            return false;
+        }
+
+        return count(array_intersect_key($wa, $wb)) / count($wa + $wb) >= (float) config('newsroom_api.gates.title_similarity');
+    }
+
+    /** Why an address is not acceptable as a source, or null. */
+    private function urlProblem(string $url): ?string
+    {
+        $parts = parse_url($url);
+        if ($parts === false || preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 || ! isset($parts['host'])) {
+            return 'not a valid address';
+        }
+        if (strtolower($parts['scheme'] ?? '') !== 'https') {
+            return 'only https addresses are accepted';
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return 'addresses with user information are refused';
+        }
+        if (isset($parts['port']) && (int) $parts['port'] !== 443) {
+            return 'only the standard https port is accepted';
+        }
+        $host = rtrim(strtolower($parts['host']), '.');
+        if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false || preg_match('/^[0-9.]+$|^0x/i', $host) === 1) {
+            return 'IP addresses are not accepted as sources';
+        }
+        if (! str_contains($host, '.') || $host === 'localhost') {
+            return 'private host names are not accepted';
+        }
+        foreach (self::PRIVATE_HOST_ENDINGS as $ending) {
+            if (str_ends_with($host, $ending)) {
+                return 'private host names are not accepted';
+            }
+        }
+        $domain = RegistrableDomain::of($host);
+        if ($domain === null) {
+            return 'the host has no registrable domain';
+        }
+        foreach ((array) config('newsroom_api.gates.blocklist') as $blocked) {
+            if (RegistrableDomain::hostMatches($host, (string) $blocked)) {
+                return 'the website '.$blocked.' is on the blocklist';
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> link targets in Markdown (inline links, reference definitions and autolinks) */
+    private function links(string $body): array
+    {
+        preg_match_all('/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)|<((?:https?|ftp|mailto|javascript|data):[^>\s]+)>/mi', $body, $matches);
+
+        return array_values(array_filter(array_merge($matches[1], $matches[2], $matches[3]), fn ($link) => $link !== ''));
+    }
+
+    private function date(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+        try {
+            return Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** @param array<string, mixed> $p */
+    private function storyText(array $p): string
+    {
+        return (string) ($p['headline'] ?? '')."\n\n".(string) ($p['summary'] ?? '')."\n\n".(string) ($p['body'] ?? '');
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return list<Source>
+     */
+    private function sources(array $p): array
+    {
+        return array_values((array) ($p['sources'] ?? []));
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array<string, Source>
+     */
+    private function sourcesById(array $p): array
+    {
+        $byId = [];
+        foreach ($this->sources($p) as $source) {
+            $byId[$source['id']] ??= $source;
+        }
+
+        return $byId;
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return list<Claim>
+     */
+    private function claims(array $p): array
+    {
+        return array_values(array_map(fn (array $c) => [
+            'id' => (string) $c['id'], 'text' => (string) $c['text'], 'consequential' => (bool) ($c['consequential'] ?? false),
+            'source_ids' => array_values(array_map('strval', (array) ($c['source_ids'] ?? []))),
+        ], (array) ($p['claims'] ?? [])));
+    }
+
+    /**
+     * @param  array<string, GateResult>  $gates
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}
+     */
+    private static function report(array $gates): array
+    {
+        $passed = true;
+        $out = [];
+        foreach ($gates as $name => $result) {
+            $passed = $passed && $result->pass;
+            $out[$name] = $result->toArray();
+        }
+
+        return ['passed' => $passed, 'gates' => $out];
+    }
+}
