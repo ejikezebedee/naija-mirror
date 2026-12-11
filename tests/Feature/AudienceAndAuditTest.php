@@ -12,6 +12,7 @@ use App\Models\NewsletterSubscriber;
 use App\Models\Setting;
 use App\Services\AuditLogger;
 use App\Services\Google\GoogleClient;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -110,6 +111,53 @@ class AudienceAndAuditTest extends TestCase
         DB::table('audit_logs')->where('event', 'test.one')->update(['subject' => 'Forged']);
         $this->assertSame(AuditLog::where('event', 'test.one')->value('id'), $logger->verify());
         $this->artisan('audit:verify')->assertFailed();
+    }
+
+    /**
+     * Two real database sessions on the MariaDB test server (no mock): writer A records inside an open transaction, as
+     * ArticleWorkflow and NewsroomPublisher do; writer B must wait for A's commit (here: time out after 1 second) and
+     * then link to A's record. Skipped on SQLite, which has a single writer and cannot show the interleaving.
+     */
+    public function test_concurrent_writers_cannot_fork_the_audit_chain(): void
+    {
+        $default = DB::getDefaultConnection();
+        if (! in_array(DB::connection()->getDriverName(), ['mariadb', 'mysql'], true)) {
+            $this->markTestSkipped('Needs two concurrent sessions on MariaDB (run with phpunit.mariadb.xml).');
+        }
+        $base = config('database.connections.'.$default);
+        config(['database.connections.audit_a' => $base, 'database.connections.audit_b' => $base]);
+        $logger = app(AuditLogger::class);
+        $written = [];
+        try {
+            DB::connection('audit_b')->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            DB::connection('audit_a')->beginTransaction();
+            DB::setDefaultConnection('audit_a');
+            $a = $logger->record('test.writer_a', 'Concurrency');
+            $written[] = $a->id;
+
+            DB::setDefaultConnection('audit_b');
+            try {
+                $early = $logger->record('test.writer_b', 'Concurrency');
+                $written[] = $early->id;
+                $this->fail('The second writer appended while the first one\'s transaction was still open (prev_hash '.$early->prev_hash.').');
+            } catch (QueryException $e) {
+                $this->assertStringContainsString('Lock wait timeout', $e->getMessage());
+            }
+
+            DB::connection('audit_a')->commit();
+            $b = $logger->record('test.writer_b', 'Concurrency');
+            $written[] = $b->id;
+            $this->assertSame($a->hash, $b->prev_hash, 'the second record links to the first one');
+        } finally {
+            DB::setDefaultConnection($default);
+            if (DB::connection('audit_a')->transactionLevel() > 0) {
+                DB::connection('audit_a')->rollBack();
+            }
+            // Committed by the two extra sessions, outside this test's own transaction: removed again.
+            DB::connection('audit_b')->table('audit_logs')->whereIn('id', $written)->delete();
+            DB::purge('audit_a');
+            DB::purge('audit_b');
+        }
     }
 
     public function test_bot_requests_are_counted_separately(): void
