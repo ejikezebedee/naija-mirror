@@ -43,16 +43,16 @@ Today the daily run (`newsroom.ps1`, `claude -p ... --dangerously-skip-permissio
 
 | # | Gate | PC (agents) | Server (code, final) |
 |---|---|---|---|
-| G1 | Source authenticity | Sources from the allowlist in `sources.yaml` (official bodies, wire services, established outlets); never invented | Each source URL is https, host not private/IP, not on the blocklist, distinct registrable domains counted; URL reachable check (SafeFetcher, HEAD/GET, size-capped) |
-| G2 | Event and publication dates | Event date ≤ now, ≥ now−72 h for news (older = analysis/feature only) | `event_date` required; refused if future or older than limit for kind `news`; `published` timestamps server-set |
+| G1 | Source authenticity | Sources from the allowlist in `sources.yaml` (official bodies, wire services, established outlets); never invented | Each source URL is https, host not private/IP, not on the blocklist or a copy host (archive, cache, translation, AMP), carries no other address; at least 2 registrable domains; each page fetched (SafeFetcher, GET, size- and time-capped) and the excerpt, title and outlet must be on it; a redirect to another website is refused (§5.4) |
+| G2 | Event and publication dates | Event date ≤ now, ≥ now−72 h for news (older = analysis/feature only) | `event_date` required (ISO 8601); refused if future, or older than 72 h for kind `news` (365 days for other kinds); a news story needs one source published within 72 h; `published` timestamps server-set |
 | G3 | Corroboration | Consequential claims (deaths, money, accusations, election results, court rulings, health) need 2 independent sources | Claim map: every claim flagged `consequential` needs ≥2 sources from different registrable domains |
-| G4 | Evidence-to-claim traceability | Every sentence with a fact maps to a claim id → source id + short supporting excerpt | Every claim has ≥1 source id that exists in the package; excerpts ≤ 25 words; figures/dates in body must appear in some excerpt (StoryChecks) |
+| G4 | Evidence-to-claim traceability | Every sentence with a fact maps to a claim id → source id + short supporting excerpt | At least one claim; every claim has ≥1 source id and every cited id exists in the package; excerpts 1–25 words; figures, dates and vague quantities in the headline, summary, body and cover caption must appear in some excerpt (TextChecks, ported from StoryChecks) |
 | G5 | Copyright and image rights | Own words; ≤1 quote <15 words per source; images only Wikimedia Commons free licences or the site's own | Copy-run check: no run of ≥12 consecutive words shared with any submitted excerpt; quote length cap; image licence allowlist (CC0, PD, CC BY, CC BY-SA; reject NC/ND/unknown); licence re-read from the Wikimedia API by the server; credit and alt required |
-| G6 | Accuracy and neutrality | Verifier agent (separate context, different instructions) re-reads sources, lists unsupported statements; neutrality checklist for politics | Verification record required (from the other token), verdict `pass`, zero unsupported statements, bound to content hash; politics/accountability require the neutrality checklist fields |
-| G7 | SEO and metadata | Headline 30–110 chars complete sentence, summary 70–200 chars, section by subject, slug ≤ 60 | Same limits enforced; section must exist; kind valid; slug unique incl. history |
+| G6 | Accuracy and neutrality | Verifier agent (separate context, different instructions) re-reads sources, lists unsupported statements; neutrality checklist for politics | Verification record required (from the other token), verdict `pass`, zero unsupported statements, bound to content hash; a third token publishes; politics/accountability (and their sub-sections) and every opinion piece require the neutrality checklist, every item true |
+| G7 | SEO and metadata | Headline 30–110 chars complete sentence, summary 70–200 chars, section by subject, slug ≤ 60 | Headline 30–110 and summary 70–200 characters, body 150–2000 words; section must exist; kind valid; slug unique incl. history; no embedded media; links only to the sources or this site; source titles, outlets and cover text plain text |
 | G8 | Publication approval | Replaced per NR-D1 | Automatic: publish only if G1–G7 pass, limits allow, desk not paused. Every decision audited |
 
-Plus: daily limit (default 30), minimum gap between publishes (default 2 min), kill switch (`newsroom.ai_enabled`), auto-pause after 5 consecutive server refusals at one stage (submission, verification or publication) or any retraction of an AI story, duplicate detection (title similarity + shared source URLs against the last 14 days).
+Plus: daily limit (default 30), minimum gap between publishes (default 2 min), kill switch (`newsroom.ai_enabled`), auto-pause after 5 consecutive server refusals at one stage (submission, verification or publication) or any retraction of an AI story, duplicate detection (headline similarity or shared source addresses, against stories of the last 14 days and open packages of the last 48 h).
 
 ## 5. API (`/api/newsroom/v1`), as built
 
@@ -140,7 +140,7 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 * The alt text and caption are shown to readers with the photo, so they are checked first, before any network call (422 `text_refused`; the story then goes without this photo, never without its text):
   * both are plain text: no HTML markup, no web address, no Markdown link or image;
   * neither quotes anyone (no quotation marks around words, as G5 reads them);
-  * the caption describes the photo (who or what it shows, where, the year it was taken), so it states no figure or quantity except that year. A number from 1900 to 2100 is read as the year only where its form says so: after "in", "during", "since" or a month name, with the end of a clause or a preposition after it ("taken in 2021 at the gate", "Abuja, May 2023"); alone in parentheses ("(2018)"); or after a comma at the very end ("File photo, 2019"). Any other such number is a count and is refused ("2000 protesters", "Police killed 1999 in Lagos", "the crowd reached 2000."). The alt text may count what the photo shows ("two men").
+  * the caption describes the photo (who or what it shows, where, the year it was taken), so it states no figure or quantity except that year. A number from 1900 to 2100 is read as the year only where its form says so: after "in", "during", "since" or a capitalised month name, with the end of a clause or a preposition after it ("taken in 2021 at the gate", "Abuja, May 2023"); alone in parentheses ("(2018)"); or after a comma at the very end ("File photo, 2019"). Any other such number is a count and is refused ("2000 protesters", "Police killed 1999 in Lagos", "the crowd reached 2000."). The alt text may count what the photo shows ("two men").
 * The server reads the licence and author from the Commons API itself.
   * It accepts CC0, public domain, CC BY and CC BY-SA.
   * NC, ND and unknown licences: 422 `licence`, audited as `newsroom.media_refused`.
@@ -251,65 +251,82 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 ### 5.4 What the gates check at submission (and again at publication)
 
 * **G1 sources.**
-  * Every source is https, on a public host name and not blocklisted; the sources span at least 2 registrable domains.
-  * Archive, cache, translation and AMP copies of other sites' pages (config `gates.copy_hosts`: archive.org, archive.today and its mirrors, translate.goog, ampproject.org, googleusercontent.com …) are refused as sources: cite the original address.
+  * Source ids are unique. Every source address:
+    * is a valid https address on the standard port, with no user name or password;
+    * is on a public host name: no IP address (dotted, decimal or hex forms included), a name with a dot, not `localhost`, not ending in `.local`, `.localhost`, `.internal`, `.intranet`, `.lan`, `.home`, `.corp`, `.test`, `.invalid`, `.example`, `.onion` or `.arpa`, and with a registrable domain;
+    * is not on the blocklist (config `gates.blocklist`; by default example.com/.org/.net, localhost, the shorteners bit.ly, tinyurl.com, t.co and goo.gl, and pastebin.com, medium.com, blogspot.com, wordpress.com and substack.com; `NEWSROOM_SOURCE_BLOCKLIST` replaces this list);
+    * is not on a host that serves copies of other websites' pages, or a subdomain of one (config `gates.copy_hosts`, kept apart from the blocklist so `NEWSROOM_SOURCE_BLOCKLIST` cannot drop it): archive.org, archive.today, archive.ph, archive.is, archive.li, archive.md, archive.vn, archive.fo, ghostarchive.org, cachedview.nl, webcitation.org, perma.cc, translate.goog, ampproject.org, ampproject.net, googleusercontent.com, bingj.com, 12ft.io and r.jina.ai. Cite the original address;
+    * does not carry another address: any address whose path or query holds `http:/` or `https:/` (percent-decoded up to three times, so `?u=https%3A%2F%2F…` counts) serves a copy of another page (a reader, translation or archive service) and is refused.
+  * The sources span at least 2 registrable domains.
+  * When any address fails these rules, or there are fewer than 2 domains, nothing is fetched.
   * At submission each page is fetched one after another through SafeFetcher (SSRF-safe), with these limits:
     * at most 2 MB per page;
     * 15 s per source, every redirect hop and DNS lookup included;
     * 45 s for all the fetches of one package (`deadline_exceeded`);
     * HTML, feeds and plain text only.
-  * A source whose address redirects to another registrable domain (a shortener, an open redirect, an archive copy), or to an address that fails the address rules above, fails with `redirected_elsewhere`: cite the final page address.
+  * A source whose final address (after redirects) is on another registrable domain (a shortener, an open redirect, an archive copy), or fails any of the address rules above, fails with `redirected_elsewhere`: cite the page on its own website.
   * Each `excerpt` must appear in the page's visible text as a contiguous run of words. Before comparing, the server:
-    * removes comments and inline tags without adding a space (`<span>T</span>he` reads "The"), and other tags with a space;
-    * removes scripts, styles, templates, SVG and the `<title>`;
-    * decodes entities as HTML5 does (`&#128;`–`&#159;` as Windows-1252, so `&#146;` is ’) and applies NFKC;
-    * reads a feed's CDATA and entity-escaped HTML as the text they carry;
-    * removes invisible characters;
+    * reads the page as UTF-8 when it is valid UTF-8, or when its charset, its own declaration or most of its bytes say UTF-8 (bad bytes dropped); otherwise as Windows-1252;
+    * removes comments and inline tags without adding a space (`<span>T</span>he` reads "The", `1<sup>st</sup>` reads "1st"), and other tags with a space. A `<` starts a tag only before a letter, `/`, `!` or `?`; any other `<` is text ("< 30%", "N<5,000");
+    * removes scripts, styles, templates, SVG and the `<title>`, closed or not (an unclosed one runs to the end of the page);
+    * decodes entities as HTML5 does (`&#128;`–`&#159;` as Windows-1252, so `&#146;` is ’; the unused codes in that range are dropped);
+    * reads a feed (RSS, Atom, XML) as text: CDATA is read as the text it holds, comments and scripts, styles, templates and SVG are removed (a feed's own `<title>` is text), XML tags become spaces and XML entities are decoded; the HTML the feed carries (in CDATA or entity-escaped) is then read like a page. A `<` the feed escaped once ("Inflation &lt; 30%") stays text;
+    * applies NFKC, removes invisible characters (zero-width characters, direction marks, word joiner, byte-order mark, soft hyphen) and writes every digit as an ASCII digit;
     * lower-cases the text and ignores punctuation, but keeps a `.` or `,` between two digits inside the number ("3.5", "3,5" and "3 5" are different).
-  * Each source's `title` must appear the same way on the page: in its visible text (the headline), its `<title>` or its `og:title` / `twitter:title`. Copy the page's own headline; the title is shown to readers in the source list as the outlet's words.
-  * Each source's `outlet` must be named by the page (its text, `<title>`, `og:site_name` or `application-name`) or by its address: the letters of the name inside the first label of the registrable domain ("Premium Times" for premiumtimesng.com, "The Punch" for punchng.com), or that label (or the label without such words at its end, "punch" for punchng.com) followed only by words outlets add to their name: news, newspaper(s), tv, television, radio, online, live, media, ng, ngr, nigeria, africa, daily, com ("Arise News" for arise.tv, "Punch Newspapers" for punchng.com). A free word after the name ("Arise Liar") is refused.
-  * A miss is reported per source as `source S2: excerpt_not_found: …` (or `title_not_found`, `outlet_not_found`).
-  * The result per source (`found`, `excerpt_not_found`, `title_not_found`, `outlet_not_found`, `redirected_elsewhere`, `unreachable`, `deadline_exceeded`) is stored as `gates.G1.grounding`. `found` means the excerpt, the title and the outlet were all found; at publication every source must have `found` recorded.
-  * With `NEWSROOM_CHECK_SOURCES=false` nothing is fetched, so excerpts, titles and outlets are not compared with the pages (G7 still checks titles and outlets as plain text).
+  * Each source's `title` must appear the same way on the page: in its visible text (the headline) or in one of the names an HTML page gives itself in its head (`<title>`, `og:title`, `twitter:title`, `og:site_name`, `application-name`, `apple-mobile-web-app-title`, read from the first 256 KB). A feed or plain-text page has only its text. Copy the page's own headline; the title is shown to readers in the source list as the outlet's words.
+  * Each source's `outlet` must be named the same way by the page (its text or those head names) or by its address:
+    * the letters of the name inside the first label of the registrable domain ("Premium Times" for premiumtimesng.com, "The Punch" for punchng.com; a leading "The" is ignored and at least 3 letters are needed); or
+    * that label, or the label without such words at its end ("punch" for punchng.com), of at least 4 letters, followed only by words outlets add to their name: news, newspaper(s), tv, television, radio, online, live, media, ng, ngr, nigeria, africa, daily, com ("Arise News" for arise.tv, "Punch Newspapers" for punchng.com). A free word after the name ("Arise Liar") is refused.
+  * A miss is reported per source as `source S2: excerpt_not_found: …` (or `title_not_found`, `outlet_not_found`); every miss is listed.
+  * The result per source (`found`, `excerpt_not_found`, `title_not_found`, `outlet_not_found`, `redirected_elsewhere`, `unreachable`, `deadline_exceeded`) is stored as `gates.G1.grounding`. `found` means the excerpt, the title and the outlet were all found; when several are missing, the first of excerpt, title, outlet is recorded. A page that cannot be fetched (error, too large, wrong type) is `unreachable`.
+  * At publication nothing is fetched: the address rules and the domain count run again, and every source must have `found` recorded at submission (a source with no record fails: submit the package again).
+  * With `NEWSROOM_CHECK_SOURCES=false` nothing is fetched, so excerpts, titles and outlets are not compared with the pages (the address rules still apply, and G7 still checks titles and outlets as plain text).
 * **G2 dates.**
   * `event_date` and every `published_at` are ISO 8601: `YYYY-MM-DD` is midnight UTC; a date and time needs `Z` or an offset (`2026-12-11T09:00:00+01:00`, `2026-12-11 08:00Z`; seconds and fractions optional). Anything else (relative words, `12/11/2026`, a date-time without an offset) is "not a date".
-  * The event and the sources are not dated in the future.
+  * The event and the sources are not dated in the future (5 minutes' clock tolerance).
   * News is no older than 72 h; other kinds no older than 365 days.
-  * A news package needs at least one source with `published_at` within the last 72 h.
-* **G3 corroboration.** Every consequential claim cites sources on two different domains.
-* **G4 figures.** Every figure, date and vague quantity in the headline, summary and body must appear in one excerpt, with the same value and unit.
+  * A news package needs at least one source with `published_at` within the last 72 h (sources without `published_at` do not count).
+* **G3 corroboration.** Every consequential claim cites sources on two different registrable domains (cited ids that are not in the package do not count).
+* **G4 claims and figures.**
+  * The package lists at least one claim; claim ids are unique; every claim cites at least one source, and every cited id is a source of the package.
+  * Every excerpt has 1 to 25 words.
+  * Every figure, date and vague quantity in the headline, summary and body must appear in one excerpt, with the same value and unit. A figure with a unit needs the same unit in the excerpt; a currency or unit the checks do not know matches only itself; a date in an excerpt (a day next to a month, or a year from 1900 to 2100) supports only a date in the story. Vague quantities ("dozens", "several", "most", "doubled" …) need the same word in an excerpt.
   * The body is read as rendered (the site's own Markdown renderer), as readers see it: link addresses and reference definitions are not shown, so they are not read; bare URLs are left out; only a closing `Sources:` line made of links and the exact AI disclosure sentence are left out. Any other line, a `Source:` sentence with facts in it included, is checked.
   * Each excerpt is read on its own: a number at the end of one excerpt and a unit at the start of the next never make a figure.
   * Scales of the Nigerian and wire press keep their value: `trn`/`tn`, `bln`/`bn`/`b`, `mln`/`mn`/`m`, `k` ("N5trn", "$3 bln").
   * "5-billion" reads like "5 billion"; unicode hyphens and the minus sign fold to `-`.
   * "May" and "March" count as months only when capitalised ("20 May") or after an ordinal or "of" ("20th of may"); "20 may have died" is a figure. The pronoun "one" ("no one", "one of the") and ordinals ("twenty-first") are not figures.
-  * The cover caption is held to the same rule, except a year that dates the photo ("File photo, 2019"). The alt text, which describes what the photo shows, is not read for figures.
+  * The cover caption is held to the same rule, except a year that dates the photo: after "in", "during", "since" or a capitalised month name where the caption or a clause ends or a preposition follows ("taken in 2019 at the rally", "May 2023"), alone in parentheses ("(2018)"), or after a comma at the very end ("File photo, 2019"). The alt text, which describes what the photo shows, is not read for figures.
   * Texts are compared after NFKC, removal of invisible characters (zero-width, direction marks, soft hyphen) and conversion of non-ASCII digits.
 * **G5 rights.**
   * No 12-word run is copied from any excerpt outside attributed quotations.
   * Every declared quote is under 15 words, is in its source's excerpt and names a speaker.
   * Declared quotes must match whole words of the excerpt ("willing to resign" is not in "unwilling to resign"). A contraction or possessive counts as one word ("don't", "Nigeria's").
-  * Every quoted span in the headline, summary, body, cover caption and alt text is under 15 words and is part of a declared quote or found in a source's excerpt. Quoted spans are those in every double-quote style (`"…"`, `“…”`, `”…”`, mixed pairs, `„…“`, `‟…”`, `«…»`, `»…«`, `‹…›`, `「…」`, `『…』`, `〝…〞`), entity-encoded quotes as rendered, or single quotes around 3 or more words; apostrophes are not quotes. Every Markdown block quote counts as a quotation too.
-  * The copy check exempts exactly those quoted spans when attributed (a wider list of attribution verbs: said, told, added, warned, insisted, according to, in a statement …).
+  * Every quoted span in the headline, summary, body, cover caption and alt text is under 15 words and is part of a declared quote or found in a source's excerpt (it then counts as a quote of that source). Quoted spans are those in every double-quote style (`"…"`, `“…”`, `”…”`, mixed pairs, `„…“`, `‟…”`, `«…»`, `»…«`, `‹…›`, `›…‹`, `「…」`, `『…』`, `〝…〞`), entity-encoded quotes as rendered, or single quotes around 3 or more words; apostrophes are not quotes. A quotation stays inside one paragraph.
+  * A Markdown block quote without quote marks counts as one quotation (a closing "— speaker" line left out). In a block quote with quote marks, the quotations are checked, and so is every other sentence of 3 or more words in it that does not attribute (has no speech word such as "said" or "according to").
+  * The copy check exempts exactly those quoted spans when attributed: a speech word (said, told, added, warned, insisted, according to, in a statement …) in the same sentence, just before or after the quotation; the point of a title or initial ("Gov.", "Dr.", "U.S.") does not end the sentence.
   * At most one quote per source.
-  * The image (if any) is the desk's own, not rejected, freely licensed, credited and has alt text, and it still shows the alt text and caption recorded in the package at submission (`cover`), so readers get the text the verification was bound to.
+  * The image (if any) was imported by this desk through `POST /media`, is not rejected, carries an allowed licence, a credit and alt text, and still shows the alt text and caption recorded in the package at submission (`cover`), so readers get the text the verification was bound to.
 * **G7 metadata and links.**
-  * Lengths, section, kind and slug are valid.
+  * The headline has 30–110 characters, the summary 70–200 characters and the body 150–2000 words.
+  * The section exists and the kind is allowed.
+  * A slug, when given, is lower-case letters, numbers and dashes, at most 60 characters, and not used now or earlier by any story.
   * An `opinion` headline starts with "Editorial:".
   * The neutrality checklist is complete and all true for politics and accountability (with their sub-sections) and for every opinion piece.
-  * The body embeds no media.
+  * The body embeds no media (no `![…]`, `[chart:N]`, `[video:N]` or `media:N`).
   * The body is rendered with the site's own Markdown renderer, and every `<a href>` must be one of:
     * a source address (normalised);
     * `https://` on this site's host, with or without `www.`;
     * a path on this site.
-  * `javascript:`, `data:` and `vbscript:` addresses, empty, protocol-relative, `http:` and `mailto:` links are refused.
+  * `javascript:`, `data:` and `vbscript:` addresses (named in the reason), empty, protocol-relative, `http:` and `mailto:` links, and links with a user name or port, are refused.
   * Each source's `title` and `outlet` and the cover's caption and alt text are shown as plain text: no HTML markup, web address or Markdown link or image. An outlet has at most 10 words (config `gates.outlet_max_words`).
 * **Duplicates.**
-  * A story counts when it is published or scheduled with a publication time in the last 14 days.
+  * A package is a duplicate when its headline is similar to another's (Jaccard index of the two word sets at least 0.6) or when it shares two source addresses with it (one, when the package has a single source).
+  * A story counts when it is published or scheduled with a publication time in the last 14 days (drafts, stories in review and archived stories do not).
   * A package counts when it is submitted, verified, held or in review and was created in the last 48 h.
-  * Refused packages (including a fail verdict at verification) and withdrawn packages are ignored.
-  * Addresses are compared with lower-case host, no `www.`, no fragment and no trailing slash. These parameters are dropped: `utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `ref_src`, `amp` and `outputType=amp`.
-* **G6 (publication only).** A passing verification from a second token, bound to the current content hash; a third token publishes; neutrality is checked as in G7.
+  * Refused packages (including a fail verdict at verification), withdrawn packages and published packages (their story counts instead) are ignored.
+  * Addresses are compared with lower-case scheme and host, no `www.`, no fragment, no trailing slash and the remaining parameters sorted. These parameters are dropped: `utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `ref_src`, `amp` and `outputType=amp`.
+* **G6 (publication only).** A verification with verdict `pass` and no unsupported statement, from a token other than the submitter's, bound to the current content hash (the stored hash and the hash of the stored package must both match it); the publishing token is neither the submitting nor the verifying one; neutrality is checked as in G7.
 
 **Publishing.** Everything happens in one transaction through `ArticleWorkflow`:
 1. The article is created (`ai_generated=true`, byline "The Naija Mirror Newsroom").
@@ -346,19 +363,36 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 
 ### 5.5 The PC side as built (plugin `newsroom-plugin/`, runner `runner/newsroom.ps1` and `bin/nm-run.mjs`)
 
-* **Who holds what.** The three tokens are DPAPI-encrypted files readable only by the Owner's Windows user. `newsroom.ps1` decrypts them and hands them only to the fixed runner program `nm-run.mjs`, through environment variables that exist while it runs. The AI stages (`claude -p`) run with no token and no shell, behind an allowlist guard (`hooks/guard.mjs`), and each writes only inside its own stage folder.
+* **Who holds what.** The three tokens are DPAPI-encrypted files readable only by the Owner's Windows user. `newsroom.ps1` decrypts them and hands them only to the fixed runner program `nm-run.mjs`, through environment variables that exist while one runner step runs, and each step gets only the tokens it needs: `preflight`, `prepare`, `submit` and `withdraw` the research token, `publish` the verify and publish tokens, `corrections` the publish token, the lists and `report` none. The runner talks only to an allowed API address (production, staging, or a local server on port 8000). The AI stages (`claude -p --permission-mode dontAsk --strict-mcp-config`) run with no token and no shell, behind an allowlist guard (`hooks/guard.mjs`), and each writes only inside its own stage folder. A runner step that fails is logged loudly and the run goes on; a Claude sign-in problem stops the run. `withdraw` (once the run has a state file) and `report` always run at the end, even after a failure or when preflight stops the run.
 * **Stages of one run** (`run/<date>/`):
-  1. `preflight` (runner): reads `/status`; stops the run when the desk is switched off or paused.
-  2. `research` (Claude): writes `work/pkg-<id>.json` and, when there is a free photo, `work/img-<id>.json` (file page, alt text, caption).
-  3. `prepare` (runner): imports the photo (`POST /media`; a refused photo is dropped and the story goes on without it) and runs `POST /packages/check`; at most today's remaining room + 5 packages are checked.
-  4. `revise` (Claude): one revision round for packages the check refused, then `prepare` again.
-  5. `submit` (runner): `POST /packages` for packages whose check passed, at most the day's remaining room. It freezes the submitted copy as `submitted/pkg-<id>.json` and the photo facts as `submitted/img-<id>.json`.
-  6. `verify` (Claude): **one Claude process per package**. It can read only `submitted/pkg-<id>.json`, `submitted/img-<id>.json` and the plugin, and writes only `verify/<id>/ver-<id>.json`. The verdict must carry `verdict`, `unsupported_statements`, the lists `fabricated_or_unreachable`, `date_problems` and `copy_problems`, a `neutrality` object (for politics, accountability and opinion) and `image_ok` (when there is a photo). The runner turns anything short of a clean pass into `verdict: fail` with every problem listed.
-  7. `publish` (runner): records the verification with the verify token (quoting the `content_hash` the server gave at submission) and publishes with the publish token, waiting out the minimum gap within limits.
-  8. `corrections` (Claude) proposes corrections; each proposal is frozen and checked by its own `check-correction` process (agent `correction-verifier`), which opens the story and every cited source; only a passing check is filed, at most 5 corrections and 1 retraction a day (counted on the PC; the server does not limit them).
-  9. `withdraw` (runner): every package submitted in the run that is not published or in review is withdrawn (`POST /packages/{id}/withdraw`), so held packages do not wait for another day.
-  10. `report` (runner): writes the run's report.
-* **Errors.** `idempotency_outcome_unknown` is never retried in the run (logged); `idempotency_in_progress` is retried with the same key; a 503 `busy` releases the key and is retried.
+  1. `preflight` (runner): reads `/status` and saves the stories of the last 14 days and the AI stories of the last 7 days for the later stages. When the desk is switched off or paused the run stops there (exit 10). On a second run the same day, the earlier run's folders are moved to `runner/earlier/run-<n>/` first, so new stories with the same ids are not mistaken for old ones.
+  2. `research` (Claude, writes `work/`): `pkg-<id>.json` per story, `img-<id>.json` when there is a free photo (Commons file page, alt text, caption), `dropped-<id>.json` for a story it gave up (never submitted), and `candidates.json`, which only sets the order.
+  3. `prepare` (runner): for each package not yet submitted, at most today's remaining room + 5 per run (the rest are "not checked"):
+     * keys the server does not keep are dropped, so the check, the submission and the frozen copy are the same package;
+     * the photo is imported (`POST /media`, at most 40 imports per run date). It is attached as `image_media_id` only when the site answers that it approved it; a refused photo, or one imported but not approved (for example its malware scan was not clean), is left out and the story goes on without a cover, with the reason in the log and in `checks/check-<id>.json`. If another story of the run gets the same photo with other text, the first story loses the photo and is prepared again;
+     * `POST /packages/check` runs, and its report goes to `checks/check-<id>.json` for the revise stage. The runner keeps the `content_hash` the check gave;
+     * a package whose files are unchanged since its check passed is not checked or imported again.
+  4. `revise` (Claude, writes `work/`): one revision round for packages the check refused, then `prepare` again.
+  5. `submit` (runner): `POST /packages` for packages whose latest check passed, at most today's remaining room minus this run's packages still pending, and only when the prepared copy is unchanged since its check.
+     * A package about the same story as one this run already submitted (similar headline or shared source addresses, the server's duplicate rules) is not sent: the site would refuse it as a duplicate, and that refusal would count toward the pause.
+     * The content hash the site records is compared with the one the check gave. If they differ (the cover photo's alt text or caption changed in between), the package is not verified or published, and it is withdrawn at the end of the run.
+     * Otherwise the submitted copy is frozen as `submitted/pkg-<id>.json` and, when it has a cover, the photo facts as `submitted/img-<id>.json`, each with its hash kept.
+     * A 503 `busy` or `no_account` means nothing was stored: not submitted. An unclear answer is never sent again with another key; the withdraw step asks once more with the same key and takes the package back if the site did store it.
+  6. `verify` (Claude): **one Claude process per package**, one after another. It can read only `submitted/pkg-<id>.json`, `submitted/img-<id>.json` and the plugin, and writes only `verify/<id>/ver-<id>.json`. The verdict file must carry `verdict` (pass or fail), `unsupported_statements` and the lists `fabricated_or_unreachable`, `date_problems` and `copy_problems`; a `neutrality` object in which the verifier itself confirms every checklist point (all four for politics, accountability and opinion; for other sections every point the package claims as true); and `image_ok` (true or false) when there is a cover photo. A file without these is "no valid verification": nothing is sent and the story is not published. Any listed problem, a page that tried to instruct the verifier (`injection_seen`), a neutrality point not confirmed or `image_ok: false` means `verdict: fail`, sent with every problem listed as an unsupported statement, so the site records the refusal and its reasons.
+  7. `publish` (runner): for each package, first checks that the frozen copies still match their hashes; then records the verification with the verify token (quoting the `content_hash` the server gave at submission) and publishes with the publish token.
+     * A 429 `min_gap` is waited out (Retry-After + 2 s, each wait at most the larger of 15 minutes and the owner's gap + 60 s, at most 16 hours of waiting in all) and the same call is made again.
+     * Any other 423 or 429 (paused, switched off, daily limit, or a gap longer than those limits) stops publishing for the rest of the run; that package and the remaining ones are not published and are withdrawn at the end.
+     * 503 `busy` or `no_account` (still there after the retries): certainly not published this run, and withdrawn at the end. `no_account` also stops publishing for the rest of the run. The same holds when either comes at verification.
+     * A 422 at verification is a refusal the site keeps (the package is `refused`); any other refusal at verification or publication is logged with its reason.
+     * An unknown or unclear outcome is not retried in the run; the withdraw step then says whether the story went live.
+  8. `corrections` (Claude, writes `corrections/`): proposes `corr-<story id>.json` for AI stories of the last 7 days: a correction, clarification, update or retraction, a note of 20–1000 characters and at least one https source (the first 8 are kept). The runner freezes each valid proposal (`runner/corrections/`) in a check folder named after its hash. Each is checked by its own `check-correction` process (agent `correction-verifier`), which can read only the frozen proposal and the list of recent AI stories, opens the story and every cited source, and writes `corrections-check/<folder>/cchk-<story id>.json`. The runner files a proposal (publish token; a retraction is an unpublish with `retraction: true`) only when the check says pass, lists no problem, saw no page trying to instruct it and opened every cited source. At most 5 corrections and 1 retraction per run date, earlier runs of the day included (counted on the PC; the server does not limit them).
+  9. `withdraw` (runner): every package of this run that is not published or in review is withdrawn (`POST /packages/{id}/withdraw`, with a reason fixed per run date, so a repeat uses the same Idempotency-Key), and so is any package of an earlier run the same day whose withdrawal failed. Packages refused at verification are already final and are left alone. `not_withdrawable` is noted (after an unknown publish outcome it usually means the story was published).
+  10. `report` (runner): appends the run to `NEWSROOM-LOG.md`, one line per story (published, withdrawn, held, not published, refused by check, pending, dropped), the corrections, any page that tried to instruct a stage, and why publishing stopped early.
+* **Errors.** The runner sends every POST with an Idempotency-Key made from the role, method, path and body, so a retry can never act twice.
+  * Network errors and 5xx answers are retried 3 times (after 1, 2 and 4 s) with the same key.
+  * `idempotency_in_progress`: the first request with this key is still running. The runner waits about 5 s and asks again with the same key, at most 6 tries; if it is still running after that, the outcome is unclear and the item is not retried in the run.
+  * `idempotency_outcome_unknown`: the site may already have acted. The item is not retried in this run, the log says so, and it is never re-sent under another key.
+  * `rate_limited` (429): waits for Retry-After (at most 120 s), at most 3 times.
 
 ## 6. Prompt-injection defence
 
@@ -369,7 +403,7 @@ Status-only changes do not count. `ArticleWorkflow` refuses the system account t
 
 ## 7. Failure handling
 
-* API calls retry with the same Idempotency-Key (exponential backoff, 3 tries); a 4xx gate refusal is not retried.
+* API calls retry network errors and 5xx answers with the same Idempotency-Key (exponential backoff, 3 retries); a 4xx gate refusal is not retried (details in §5.5, "Errors").
 * Publishing is one DB transaction (article + sources + claim map + approval record + audit); media ingest happens before, idempotently by sha256.
 * The run log (`newsroom-runs.log`) and `NEWSROOM-LOG.md` record every story, refusal and reason.
 * Rollback: unpublish (archive, 410), restore earlier revision, or the owner's kill switch.
