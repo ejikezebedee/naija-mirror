@@ -85,9 +85,12 @@ No page tried to instruct a stage in any run (each research summary reports "no 
 ## 3. Not verified
 
 * Anything on production or staging. Status: NOT DEPLOYED.
-* The production value of `NEWSROOM_INDEPENDENT_APPROVAL` (docs say `false`; local default is `true`).
 * ClamAV scanning of Commons photos (not running locally; the local default config lets unscanned images be approved, `config/media.php`).
 * A run started by Windows Task Scheduler with the v2 runner. On 2026-12-11 the task "Naija Mirror newsroom" still starts the **v1** script (`naija-mirror-ai-desk\newsroom.ps1`), next run 2026-12-12 07:00 (read with `Get-ScheduledTask`).
 * The real `install-tokens.ps1` against the server, and the DPAPI token files it makes.
 * MariaDB 11.4 (production's version) for the full suite; only MariaDB 13.0.2 locally.
 * A correction or retraction filed end to end (no AI story was old enough in the trials).
+
+## Checked on the server
+
+* Checked 2026-12-11 (read-only `printenv` in the running containers): production `app-hrqivekvguedt1qcbt9ykqey` (image `sha-dd125820138a`) has `NEWSROOM_INDEPENDENT_APPROVAL=false`; staging `app-drtqdwmqqdam7nuregtbkpny` has `true`, so on staging AI stories stop at "review".
