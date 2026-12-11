@@ -60,6 +60,8 @@ final class PackageRules
             // Global coverage: places the story is about (slugs of config/coverage.php), shown as topics and on country pages.
             'countries' => ['nullable', 'array', 'list', 'max:'.(int) config('newsroom_api.max_countries')],
             'countries.*' => ['string', 'distinct', Rule::in(array_keys((array) config('coverage.countries')))],
+            // Global coverage: true for a story about a separatist or autonomist movement (DeskSections movement rules).
+            'movement' => ['nullable', 'boolean'],
             'neutrality' => ['nullable', 'array:'.implode(',', $keys)],
             'neutrality.*' => [function (string $attribute, mixed $value, \Closure $fail) use ($keys): void {
                 if (! is_bool($value)) {
@@ -78,6 +80,12 @@ final class PackageRules
         // Only sent when given, so packages without places keep the content hash they had before this field existed.
         if (array_key_exists('countries', $data) && $data['countries'] === null) {
             unset($data['countries']);
+        }
+        // Kept only when true (a real boolean), for the same reason: false or absent leaves the hash unchanged.
+        if (array_key_exists('movement', $data) && filter_var($data['movement'], FILTER_VALIDATE_BOOLEAN) === true) {
+            $data['movement'] = true;
+        } else {
+            unset($data['movement']);
         }
 
         return $data;

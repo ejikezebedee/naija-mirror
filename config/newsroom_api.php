@@ -118,15 +118,23 @@ return [
             'culture', 'entertainment', 'sports', 'opinion', 'accountability', 'autonomist-movements',
         ],
         // Sections closed to the desk until the owner switches them on. Autonomist Movements: the owner decides after
-        // reading docs/newsroom/COVERAGE-DECISIONS.md (banned and designated groups, legal risks).
+        // reading docs/newsroom/COVERAGE-DECISIONS.md (banned and designated groups, legal risks). The same switch
+        // closes every movement story, whatever its section (DeskSections::isMovementStory). Only true, 1, yes or on
+        // opens it; anything else, including "off" or a typo, keeps it closed.
         'owner_switched' => [
-            'autonomist-movements' => (bool) env('NEWSROOM_MOVEMENTS_DESK', false),
+            'autonomist-movements' => filter_var(env('NEWSROOM_MOVEMENTS_DESK', false), FILTER_VALIDATE_BOOLEAN),
         ],
-        // Every claim (not only consequential ones) needs two independent websites (G3): a movement's own statement
-        // is never published on its word alone.
+        // The section whose switch also governs movement stories filed elsewhere.
+        'movements_section' => 'autonomist-movements',
+        // Every claim (not only consequential ones) needs two different websites (G3). Movement stories, in any
+        // section, also need every quotation on two different websites, and movement-run websites
+        // (autonomist_movements.movement_domains) are refused as sources everywhere (G1).
         'all_claims_corroborated' => ['autonomist-movements'],
-        // No house editorials here.
+        // No house editorials here, nor in any movement story.
         'no_opinion' => ['autonomist-movements'],
+        // A movement story the gates accept goes to Review (a person approves it in the newsroom) instead of being
+        // published, whatever newsroom.independent_approval says.
+        'movement_human_review' => true,
     ],
 
     // A package may tag at most this many places (`countries`, slugs of config/coverage.php); each becomes a topic

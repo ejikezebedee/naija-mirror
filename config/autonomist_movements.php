@@ -5,7 +5,9 @@
  * owner's order. Each description was written by The Naija Mirror, in neutral words, from the Wikipedia article
  * "List of active separatist movements in Africa" (revision 1390395796 of 9 December 2026, CC BY-SA 4.0); the
  * Western Sahara entry from the Wikipedia article "Sahrawi Arab Democratic Republic". Organisation names are left out
- * on purpose: the list links some lawful political parties to these causes, and that link is not verified.
+ * of the descriptions on purpose: the list links some lawful political parties to these causes, and that link is not
+ * verified. (The Sahrawi Arab Democratic Republic is the name of the claimed state itself, not of an organisation.)
+ * The `watch` and `movement_domains` lists below are for the newsroom server only and are not shown to readers.
  *
  * Inclusion says nothing about a movement's legitimacy, size or current activity; claims and activity vary and need
  * verification (see docs/newsroom/COVERAGE-DECISIONS.md and the editorial guardrails shown on the section's page).
@@ -25,6 +27,36 @@ return [
         'revision' => '1390395796',
         'revision_date' => '2026-12-09',
         'read_on' => '2026-12-11',
+    ],
+
+    // Server-side movement rules (App\Services\Newsroom\DeskSections; review of 2026-12-11). A desk package that names
+    // one of these words is a movement story whatever its section: refused while the owner has not switched movement
+    // stories on (NEWSROOM_MOVEMENTS_DESK), and otherwise it must say `movement: true` and meets the movement rules
+    // (every claim and every quotation on two independent websites, the neutrality checklist, no opinion, a person
+    // approves it before it goes live). `names` match case-insensitively at the start of a word ("Biafra" also finds
+    // "Biafran"); `acronyms` match exactly, as whole words. These are separatist organisations, campaigns and the
+    // people designated with them, not places: ordinary news about Tigray, Somaliland or Zanzibar is not caught, and
+    // the newsroom's own instructions still require `movement: true` for any story about a movement.
+    'watch' => [
+        'names' => [
+            'Biafra', 'Indigenous People of Biafra', 'Eastern Security Network', 'Nnamdi Kanu', 'Simon Ekpa',
+            'Movement for the Actualization of the Sovereign State of Biafra', 'Yoruba Nation', 'Oduduwa Republic', 'Sunday Igboho',
+            'Niger Delta Avengers', 'Movement for the Emancipation of the Niger Delta', 'Ambazonia', 'Southern Cameroons',
+            'Bakassi Freedom Fighters', 'Bakassi Self-Determination Front', 'Movement for the Self-Determination of Kabylie',
+            'Provisional Government of Kabylia', 'Ferhat Mehenni', 'Oromo Liberation Army', 'OLF-Shene', 'Ogaden National Liberation Front',
+            'Movement of Democratic Forces of Casamance', 'Front for the Liberation of the Enclave of Cabinda', 'Polisario',
+            'Sahrawi Arab Democratic Republic', 'Mombasa Republican Council', 'Pwani si Kenya', 'Caprivi Liberation Army',
+            'Barotse', 'Linyungandambo', 'Mthwakazi', 'Azawad', 'Cape Independence', 'Uamsho',
+        ],
+        'acronyms' => ['IPOB', 'ESN', 'MASSOB', 'MEND', 'SCNC', 'MAK', 'ONLF', 'MFDC', 'FLEC', 'SADR'],
+    ],
+
+    // Websites run by a movement or its government in exile: never a source (gate G1 refuses them in every package,
+    // so they are never linked and never count as an independent website). From the Wikipedia articles on IPOB,
+    // MAK and the Polisario Front (infobox and external links, read 2026-12-11) and the Sahrawi Arab Democratic
+    // Republic's news agency; that each is still run by the movement is not independently confirmed. Add more here.
+    'movement_domains' => [
+        'ipob.org', 'ipobinusa.org', 'radiobiafra.co', 'afraniman.org', 'kabylie-gouv.org', 'frentepolisario.es', 'spsrasd.info',
     ],
 
     // Groups shown under "Territories of other countries" on the hub (the owner's list: non-African countries with
@@ -375,7 +407,7 @@ return [
         'western-sahara' => [
             'name' => 'Western Sahara',
             'movements' => [
-                ['slug' => 'sahrawi-arab-democratic-republic', 'name' => 'Sahrawi Arab Democratic Republic (Polisario Front)', 'claim' => 'independence', 'description' => 'State proclaimed in 1976 by the Polisario Front, claiming all of Western Sahara and recognised by some countries; it controls the eastern part and Morocco administers the rest. A member of the African Union.'],
+                ['slug' => 'sahrawi-arab-democratic-republic', 'name' => 'Sahrawi Arab Democratic Republic', 'claim' => 'independence', 'description' => 'State proclaimed in 1976, claiming all of Western Sahara and recognised by some countries; it controls the eastern part and Morocco administers the rest. A member of the African Union.'],
             ],
         ],
     ],

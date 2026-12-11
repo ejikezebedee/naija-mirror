@@ -41,6 +41,7 @@ class CoverageDeskTest extends TestCase
 
         $status = $this->api('GET', '/status', [], $this->researchSecret)->assertOk();
         $status->assertJsonPath('sections.closed', ['autonomist-movements'])
+            ->assertJsonPath('sections.movements_open', false)
             ->assertJsonPath('sections.all_claims_corroborated', ['autonomist-movements'])
             ->assertJsonPath('sections.no_opinion', ['autonomist-movements'])
             ->assertJsonPath('sections.max_countries', 3);
@@ -95,9 +96,13 @@ class CoverageDeskTest extends TestCase
         // No house editorials in this section.
         $opinion = $this->check(['section' => 'autonomist-movements', 'claims' => $claims, 'neutrality' => self::NEUTRAL, 'kind' => 'opinion',
             'headline' => 'Editorial: Central Bank of Nigeria raises benchmark rate to 27.5 per cent']);
-        $this->assertStringContainsString('writes no editorials in section "autonomist-movements"', implode(' ', $opinion['gates']['G7']['reasons']));
+        $this->assertStringContainsString('writes no editorials about separatist or autonomist movements', implode(' ', $opinion['gates']['G7']['reasons']));
 
-        $ok = $this->check(['section' => 'autonomist-movements', 'claims' => $claims, 'neutrality' => self::NEUTRAL]);
+        // A story in the section must say what it is.
+        $unmarked = $this->check(['section' => 'autonomist-movements', 'claims' => $claims, 'neutrality' => self::NEUTRAL]);
+        $this->assertStringContainsString('set "movement": true', implode(' ', $unmarked['gates']['G7']['reasons']));
+
+        $ok = $this->check(['section' => 'autonomist-movements', 'claims' => $claims, 'neutrality' => self::NEUTRAL, 'movement' => true]);
         $this->assertTrue($ok['ok'], implode(' | ', $ok['reasons']));
     }
 
@@ -131,5 +136,120 @@ class CoverageDeskTest extends TestCase
         $withNull = $this->check(['countries' => null]);
         $this->assertSame($plain['content_hash'], $withNull['content_hash']);
         $this->assertNotSame($plain['content_hash'], $this->check(['countries' => ['ghana']])['content_hash']);
+    }
+
+    /** The valid package with a sentence naming a watched movement in its body (a movement story by its text). */
+    private function namingIpob(array $overrides = []): array
+    {
+        return ['body' => self::BODY."\n\nThe committee did not discuss the security situation in the south-east, where IPOB has called for protests."] + $overrides;
+    }
+
+    public function test_while_closed_movement_stories_are_refused_in_every_section(): void
+    {
+        $this->category('africa');
+        foreach ([$this->namingIpob(), $this->namingIpob(['section' => 'africa']), ['movement' => true, 'section' => 'africa'],
+            ['headline' => 'Ambazonian groups announce a lockdown across two Cameroonian regions']] as $overrides) {
+            $answer = $this->check($overrides + ['neutrality' => self::NEUTRAL]);
+            $this->assertFalse($answer['gates']['G7']['pass']);
+            $this->assertStringContainsString('may not file movement stories in any section until the owner switches them on', implode(' ', $answer['gates']['G7']['reasons']));
+        }
+        // Names that only look alike are not caught ("make" is not MAK; acronyms match in capitals only), but "Biafran" is
+        // caught as Biafra and "IPOB-linked" as IPOB.
+        $plain = $this->check(['body' => self::BODY."\n\nOfficials said they would make no further comment."]);
+        $this->assertTrue($plain['ok'], implode(' | ', $plain['reasons']));
+        $this->assertFalse($this->check(['body' => self::BODY."\n\nThe Biafran war ended in 1970."])['gates']['G7']['pass']);
+        $this->assertFalse($this->check(['body' => self::BODY."\n\nIPOB-linked leaflets were found."])['gates']['G7']['pass']);
+        // Invisible characters cannot hide a name.
+        $this->assertFalse($this->check(['body' => self::BODY."\n\nAmba\u{200B}zonia was not discussed."])['gates']['G7']['pass']);
+    }
+
+    public function test_once_open_movement_rules_apply_in_every_section(): void
+    {
+        config(['newsroom_api.sections.owner_switched.autonomist-movements' => true]);
+        $this->api('GET', '/status', [], $this->researchSecret)->assertJsonPath('sections.movements_open', true);
+
+        // Naming a watched movement without saying so is refused.
+        $unmarked = $this->check($this->namingIpob(['neutrality' => self::NEUTRAL]));
+        $this->assertStringContainsString('(it names: IPOB): set "movement": true', implode(' ', $unmarked['gates']['G7']['reasons']));
+
+        // Marked, in Business: every claim corroborated, the checklist, no editorial.
+        $marked = $this->check($this->namingIpob(['movement' => true]));
+        $this->assertStringContainsString('claim C2 is in a section where every claim needs corroboration', implode(' ', $marked['gates']['G3']['reasons']));
+        $this->assertStringContainsString('needs the full neutrality checklist', implode(' ', $marked['gates']['G7']['reasons']));
+        $opinion = $this->check($this->namingIpob(['movement' => true, 'kind' => 'opinion', 'neutrality' => self::NEUTRAL,
+            'headline' => 'Editorial: Central Bank of Nigeria raises benchmark rate to 27.5 per cent']));
+        $this->assertStringContainsString('writes no editorials about separatist or autonomist movements', implode(' ', $opinion['gates']['G7']['reasons']));
+
+        // A quotation must be on two different websites.
+        $sources = $this->validPackage()['sources'];
+        $sources[1]['excerpt'] = 'Headline inflation eased to 24.2 percent in November, after the monetary policy committee said rates would rise.';
+        $quote = [['text' => 'the monetary policy committee said', 'source_id' => 'S1', 'speaker' => 'The central bank']];
+        $claims = $this->validPackage()['claims'];
+        $claims[1]['source_ids'] = ['S1', 'S2'];
+        $one = $this->check($this->namingIpob(['movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims,
+            'quotes' => [['text' => 'raised its benchmark interest rate', 'source_id' => 'S1', 'speaker' => 'The central bank']]]));
+        $this->assertStringContainsString('in a movement story appears in the excerpts of 1 website(s)', implode(' ', $one['gates']['G3']['reasons']));
+        $inline = $this->check(['body' => self::BODY."\n\nIPOB said it was \"raising its benchmark rate\" too.", 'movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims]);
+        $this->assertStringContainsString('appears in the excerpts of 0 website(s)', implode(' ', $inline['gates']['G3']['reasons']));
+        $two = $this->check($this->namingIpob(['movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims, 'sources' => $sources, 'quotes' => $quote]));
+        $this->assertTrue($two['gates']['G3']['pass'], implode(' | ', $two['gates']['G3']['reasons']));
+    }
+
+    public function test_movement_websites_are_never_sources(): void
+    {
+        $sources = $this->validPackage()['sources'];
+        $sources[1]['url'] = 'https://news.ipobinusa.org/statement';
+        // In an ordinary Business story too.
+        $answer = $this->check(['sources' => $sources]);
+        $this->assertFalse($answer['gates']['G1']['pass']);
+        $this->assertStringContainsString('ipobinusa.org is run by a separatist or autonomist movement', implode(' ', $answer['gates']['G1']['reasons']));
+    }
+
+    public function test_an_accepted_movement_story_waits_for_a_person(): void
+    {
+        config(['newsroom_api.sections.owner_switched.autonomist-movements' => true, 'newsroom.independent_approval' => false]);
+        $claims = $this->validPackage()['claims'];
+        $claims[1]['source_ids'] = ['S1', 'S2'];
+        $package = $this->namingIpob(['movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims]);
+        $check = $this->check($package);
+        $this->assertTrue($check['ok'], implode(' | ', $check['reasons']));
+        $id = $this->verifiedPackage($package);
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertStatus(202);
+        $this->assertSame(NewsroomPackage::REVIEW, NewsroomPackage::query()->findOrFail($id)->status);
+        $this->assertSame('review', Article::query()->latest('id')->firstOrFail()->status->value);
+
+        // An ordinary story is still published straight away (after the minimum gap between publications).
+        $this->travel(5)->minutes();
+        $plain = $this->verifiedPackage(['sources' => $this->otherSources('plain'), 'headline' => 'Statistics office reports that price rises slowed again last month']);
+        $this->api('POST', '/packages/'.$plain.'/publish', [], $this->publishSecret)->assertOk();
+    }
+
+    public function test_the_movement_mark_is_a_boolean_and_absent_or_false_keeps_the_hash(): void
+    {
+        $plain = $this->check([]);
+        $this->assertSame($plain['content_hash'], $this->check(['movement' => false])['content_hash']);
+        $this->assertSame($plain['content_hash'], $this->check(['movement' => null])['content_hash']);
+        $this->api('POST', '/packages/check', $this->validPackage(['movement' => 'perhaps']), $this->researchSecret)
+            ->assertStatus(422)->assertJsonValidationErrors('movement');
+    }
+
+    public function test_the_movements_switch_opens_only_on_a_true_value(): void
+    {
+        $read = function (string $value): bool {
+            putenv('NEWSROOM_MOVEMENTS_DESK='.$value);
+            $_ENV['NEWSROOM_MOVEMENTS_DESK'] = $_SERVER['NEWSROOM_MOVEMENTS_DESK'] = $value;
+            try {
+                return (require base_path('config/newsroom_api.php'))['sections']['owner_switched']['autonomist-movements'];
+            } finally {
+                putenv('NEWSROOM_MOVEMENTS_DESK');
+                unset($_ENV['NEWSROOM_MOVEMENTS_DESK'], $_SERVER['NEWSROOM_MOVEMENTS_DESK']);
+            }
+        };
+        foreach (['off', 'no', '0', 'false', 'disabled', 'ture', ''] as $closed) {
+            $this->assertFalse($read($closed), 'closed for "'.$closed.'"');
+        }
+        foreach (['true', '1', 'yes', 'on'] as $open) {
+            $this->assertTrue($read($open), 'open for "'.$open.'"');
+        }
     }
 }
