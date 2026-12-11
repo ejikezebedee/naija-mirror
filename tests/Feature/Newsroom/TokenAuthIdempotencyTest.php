@@ -210,6 +210,55 @@ class TokenAuthIdempotencyTest extends TestCase
         $this->assertSame(0, NewsroomPackage::query()->count());
     }
 
+    public function test_an_abandoned_key_older_than_five_minutes_may_be_taken_over(): void
+    {
+        // Simulates a request that claimed its key and then died (worker killed) without storing an answer.
+        $body = json_encode($this->validPackage());
+        $hash = hash('sha256', "POST api/newsroom/v1/packages\n".$body);
+        NewsroomIdempotencyKey::query()->create([
+            'newsroom_token_id' => $this->researchToken->id, 'idempotency_key' => 'abandoned', 'route' => 'POST api/newsroom/v1/packages',
+            'request_hash' => $hash, 'expires_at' => now()->addDays(7),
+        ]);
+        $send = fn () => $this->call('POST', '/api/newsroom/v1/packages', [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->researchSecret, 'HTTP_IDEMPOTENCY_KEY' => 'abandoned', 'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json',
+        ], $body);
+
+        $send()->assertStatus(409)->assertJsonPath('error.code', 'idempotency_in_progress');
+        $this->travel(6)->minutes();
+        $send()->assertCreated();
+        $this->assertSame(1, NewsroomPackage::query()->count());
+        $send()->assertCreated()->assertHeader('Idempotent-Replayed', 'true');
+        $this->assertSame(1, NewsroomPackage::query()->count());
+
+        // An abandoned key is taken over only by the same request.
+        NewsroomIdempotencyKey::query()->forceCreate([
+            'newsroom_token_id' => $this->researchToken->id, 'idempotency_key' => 'abandoned-2', 'route' => 'POST api/newsroom/v1/packages',
+            'request_hash' => str_repeat('0', 64), 'expires_at' => now()->addDays(7), 'created_at' => now()->subMinutes(10),
+        ]);
+        $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret, 'abandoned-2')->assertStatus(409)->assertJsonPath('error.code', 'idempotency_key_reused');
+    }
+
+    public function test_only_success_and_gate_refusals_are_stored_for_replay(): void
+    {
+        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
+        $id = (int) $submitted->json('package.id');
+
+        // 409 (not verified yet), 404 and 403 answers are not stored: the same key gets a fresh answer later.
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret, 'publish-1')->assertStatus(409)->assertJsonPath('error.code', 'wrong_status');
+        $this->api('POST', '/packages/999999/publish', [], $this->publishSecret, 'publish-404')->assertNotFound();
+        $this->assertSame(0, NewsroomIdempotencyKey::query()->whereIn('idempotency_key', ['publish-1', 'publish-404'])->count());
+        $this->api('POST', '/packages/'.$id.'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $submitted->json('package.content_hash')], $this->verifySecret)->assertOk();
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret, 'publish-1')->assertOk()->assertJsonPath('outcome', 'published')
+            ->assertHeaderMissing('Idempotent-Replayed');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret, 'publish-1')->assertOk()->assertHeader('Idempotent-Replayed', 'true');
+
+        // A gate refusal (422) is stored and replayed, so a retry cannot count a second refusal.
+        $refused = $this->validPackage(['headline' => 'Too short']);
+        $this->api('POST', '/packages', $refused, $this->researchSecret, 'refused-1')->assertStatus(422);
+        $this->api('POST', '/packages', $refused, $this->researchSecret, 'refused-1')->assertStatus(422)->assertHeader('Idempotent-Replayed', 'true');
+        $this->assertSame(1, NewsroomPackage::query()->where('status', NewsroomPackage::REFUSED)->count());
+    }
+
     public function test_expired_keys_are_pruned_and_can_be_reused(): void
     {
         $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret, 'old-key')->assertCreated();
