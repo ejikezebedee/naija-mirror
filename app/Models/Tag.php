@@ -16,9 +16,11 @@ class Tag extends Model
 
     public function url(): string
     {
-        // A topic named after a place the site follows is that place's country page (config/coverage.php).
-        if (\App\Support\Coverage::isCountry($this->slug)) {
-            return route('country', $this->slug);
+        // A topic that stands for a place the site follows is that place's country page (config/coverage.php); a
+        // topic that only shares the slug keeps its own page (Coverage::countryOfTag).
+        $country = \App\Support\Coverage::countryOfTag($this);
+        if ($country !== null) {
+            return route('country', $country);
         }
 
         return route('tag', $this->slug);

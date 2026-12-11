@@ -28,6 +28,7 @@
             <li>A movement’s own statements are always attributed to it, and we publish them only when at least one independent source confirms what is reported.</li>
             <li>Where it is reported, we include the position of the government or the other side.</li>
             <li>We do not publish or link to calls to violence, recruitment or fundraising appeals.</li>
+            <li>We do not use a movement’s flags, emblems, uniforms or rally material as story images.</li>
             <li>Claims and activity vary widely and change over time. The entries below are a reference list, not our findings, and need verification.</li>
         </ul>
         <p>Read our <a href="{{ route('policy') }}">editorial policy</a>, or <a href="{{ route('corrections') }}">ask for a correction</a>.</p>
@@ -77,7 +78,7 @@
         “<a href="{{ $source['url'] }}" rel="nofollow noopener">{{ $source['title'] }}</a>” (revision of {{ \Illuminate\Support\Carbon::parse($source['revision_date'])->format('j F Y') }},
         <a href="{{ $source['licence_url'] }}" rel="license noopener">{{ $source['licence'] }}</a>). That article carries a warning that parts of it may be machine-generated;
         its entries cover independence, autonomy and self-determination claims of very different size and activity, and none is verified by us.
-        Organisation names are left out because the list’s links between named groups and these causes are not verified.
+        Organisation names are left out because the list’s links between named groups and these causes are not verified; the Sahrawi Arab Democratic Republic is named because it is the claimed state itself.
     </p>
 </article>
 @endsection

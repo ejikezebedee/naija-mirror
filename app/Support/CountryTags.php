@@ -7,7 +7,9 @@ use App\Models\Tag;
 /**
  * Country topics for automated stories (global coverage): a package's `countries` (slugs of config/coverage.php,
  * validated by PackageRules) become topics with the same slug, created on first use, so the story appears on each
- * country's page (/countries/<slug>). An existing topic with that slug is reused as it is.
+ * country's page (/countries/<slug>). An existing topic with that slug is reused only when it stands for the country
+ * (Coverage::countryOfTag: same name); a different topic that holds the slug is left alone and the country topic is
+ * made as "<slug>-country".
  */
 final class CountryTags
 {
@@ -24,9 +26,14 @@ final class CountryTags
             return [];
         }
 
-        return ['tag_ids' => array_map(fn (string $slug) => (int) Tag::query()->firstOrCreate(
-            ['slug' => $slug],
-            ['name' => (string) Coverage::name($slug), 'description' => 'Reporting from '.Coverage::name($slug).'.'],
-        )->id, $slugs)];
+        return ['tag_ids' => array_map(function (string $slug): int {
+            $existing = Tag::query()->where('slug', $slug)->first();
+            $tagSlug = $existing === null || Coverage::countryOfTag($existing) === $slug ? $slug : $slug.Coverage::CLASH_SUFFIX;
+
+            return (int) Tag::query()->firstOrCreate(
+                ['slug' => $tagSlug],
+                ['name' => (string) Coverage::name($slug), 'description' => 'Reporting from '.Coverage::name($slug).'.'],
+            )->id;
+        }, $slugs)];
     }
 }

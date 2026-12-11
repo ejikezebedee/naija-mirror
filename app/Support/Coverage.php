@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Category;
+use App\Models\Tag;
+use Illuminate\Support\Str;
 
 /**
  * The places the site follows (config/coverage.php) and the Autonomist Movements reference list
@@ -106,5 +108,40 @@ final class Coverage
     public static function outsideAfrica(): array
     {
         return array_values((array) config('autonomist_movements.outside_africa', []));
+    }
+
+    /** The slug a country topic takes when a different topic already holds the country's own slug (CountryTags). */
+    public const CLASH_SUFFIX = '-country';
+
+    /**
+     * The place a topic stands for, or null: a topic with a country's slug whose name is that country's name (an
+     * unrelated topic that happens to share the slug, such as "Georgia" the US state named differently or "Jordan" a
+     * person, stays a topic), or the country topic CountryTags made under "<slug>-country" because of such a clash.
+     */
+    public static function countryOfTag(Tag $tag): ?string
+    {
+        $slug = (string) $tag->slug;
+        if (self::isCountry($slug)) {
+            return Str::slug((string) $tag->name) === Str::slug((string) self::name($slug)) ? $slug : null;
+        }
+        if (str_ends_with($slug, self::CLASH_SUFFIX)) {
+            $country = substr($slug, 0, -strlen(self::CLASH_SUFFIX));
+
+            return self::isCountry($country) ? $country : null;
+        }
+
+        return null;
+    }
+
+    /** @return list<int> the ids of the topics that stand for a place (its own slug and, after a clash, "<slug>-country") */
+    public static function countryTagIds(string $slug): array
+    {
+        if (! self::isCountry($slug)) {
+            return [];
+        }
+
+        return Tag::query()->whereIn('slug', [$slug, $slug.self::CLASH_SUFFIX])->get()
+            ->filter(fn (Tag $tag) => self::countryOfTag($tag) === $slug)
+            ->map(fn (Tag $tag) => (int) $tag->id)->values()->all();
     }
 }

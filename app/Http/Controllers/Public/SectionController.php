@@ -63,9 +63,12 @@ class SectionController
 
     public function tag(Request $request, Tag $tag): View|\Illuminate\Http\RedirectResponse
     {
-        // A topic named after a place the site follows has its country page (global coverage).
+        // A topic that stands for a place the site follows has its country page (global coverage); the page number
+        // goes along, so page N of the topic lands on page N of the country.
         if ($tag->url() !== route('tag', $tag->slug)) {
-            return redirect()->to($tag->url(), 301);
+            $page = filter_var($request->query('page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]);
+
+            return redirect()->to($tag->url().($page !== false ? '?page='.$page : ''), 301);
         }
         $query = $this->articles()->whereHas('tags', fn ($q) => $q->whereKey($tag->id));
 

@@ -52,6 +52,10 @@ class GlobalCoverageTest extends TestCase
             $this->assertContains($slug, $places, 'outlet registry lacks '.$slug);
         }
         foreach ($registry['places'] as $place) {
+            // The slug the plugin offers for a package's `countries` is one the server accepts (or none).
+            if ($place['countries_slug'] !== null) {
+                $this->assertArrayHasKey($place['countries_slug'], config('coverage.countries'), $place['slug']);
+            }
             foreach ($place['outlets'] as $outlet) {
                 // An http-only outlet (North Korean state media) is listed for reading only: the gates refuse http sources.
                 $this->assertMatchesRegularExpression('#^https://|^http://.+#', $outlet['url'], $outlet['name']);
@@ -77,14 +81,17 @@ class GlobalCoverageTest extends TestCase
             ->assertSee('include the position of the government or the other side')
             ->assertSee('We do not publish or link to calls to violence, recruitment or fundraising appeals')
             ->assertSee('Kabylia')->assertSee('Ambazonia')->assertSee('Biafra')->assertSee('Somaliland')->assertSee('Canary Islands')
-            ->assertSee('Sahrawi Arab Democratic Republic (Polisario Front)')
+            ->assertSee('Sahrawi Arab Democratic Republic')
+            ->assertSee('We do not use a movement’s flags, emblems, uniforms or rally material as story images')
             ->assertSee('List of active separatist movements in Africa')->assertSee('CC BY-SA 4.0')
             ->assertSee('No stories in this section yet.')
             ->assertSee(route('movements.country', 'nigeria'), false)
             // Groups outside the places the site follows (France) have no story list.
             ->assertDontSee(route('movements.country', 'france'), false);
         // Organisation names are left out of the public list.
-        $hub->assertDontSee('Indigenous People of Biafra')->assertDontSee('Azimio');
+        $hub->assertDontSee('Indigenous People of Biafra')->assertDontSee('Azimio')->assertDontSee('Polisario');
+        // Nor are the server-only watch words and movement websites.
+        $hub->assertDontSee('ipobinusa.org')->assertDontSee('Nnamdi Kanu');
     }
 
     public function test_hub_and_country_filter_list_only_stories_of_the_section(): void
@@ -183,5 +190,64 @@ class GlobalCoverageTest extends TestCase
         $this->assertStringContainsString('<loc>'.route('movements.country', 'nigeria').'</loc>', $xml);
         $this->assertStringNotContainsString('/topics/ghana', $xml);
         $this->assertStringNotContainsString(route('movements.country', 'kenya'), $xml);
+    }
+
+    public function test_the_hub_its_country_lists_and_the_sitemap_include_sub_sections(): void
+    {
+        config(['site.indexable' => true]);
+        $author = $this->staff();
+        $biafra = $this->category('biafra-coverage', $this->movements());
+        $nigeria = Tag::query()->create(['name' => 'Nigeria', 'slug' => 'nigeria']);
+        foreach (range(1, 3) as $i) {
+            $this->published($author, $biafra, ['title' => 'Sub-section story '.$i])->tags()->attach($nigeria);
+        }
+        $this->get('/autonomist-movements')->assertOk()->assertSee('Sub-section story 1');
+        $this->get('/autonomist-movements/nigeria')->assertOk()->assertSee('Sub-section story 1')->assertDontSee('noindex,follow', false);
+        $this->assertStringContainsString('<loc>'.route('movements.country', 'nigeria').'</loc>', $this->get('/sitemaps/pages.xml')->getContent());
+    }
+
+    public function test_the_world_sitemap_entry_counts_its_sub_sections(): void
+    {
+        config(['site.indexable' => true]);
+        $world = $this->category('world');
+        $asia = Category::query()->where('slug', 'asia')->firstOrFail();
+        $asia->forceFill(['parent_id' => $world->id])->save();
+        $this->published($this->staff(), $asia, ['title' => 'Only an Asia story']);
+
+        $this->assertStringContainsString('<loc>'.$world->url().'</loc>', $this->get('/sitemaps/pages.xml')->assertOk()->getContent());
+    }
+
+    public function test_the_topic_redirect_keeps_the_page_number(): void
+    {
+        Tag::query()->create(['name' => 'Ghana', 'slug' => 'ghana']);
+        $this->get('/topics/ghana?page=2')->assertStatus(301)->assertRedirect(route('country', 'ghana').'?page=2');
+        $this->get('/topics/ghana?page=1')->assertRedirect(route('country', 'ghana'));
+        $this->get('/topics/ghana?page=abc')->assertRedirect(route('country', 'ghana'));
+    }
+
+    public function test_a_topic_that_only_shares_a_country_slug_keeps_its_own_page(): void
+    {
+        $jordan = Tag::query()->create(['name' => 'Michael Jordan', 'slug' => 'jordan', 'description' => 'The basketball player.']);
+        $this->assertSame(route('tag', 'jordan'), $jordan->url());
+        $this->assertNull(Coverage::countryOfTag($jordan));
+        $story = $this->published($this->staff(), $this->category('sports'), ['title' => 'A documentary on the basketball great']);
+        $story->tags()->attach($jordan);
+        $this->get('/topics/jordan')->assertOk()->assertSee('The basketball player.');
+        // The country page does not take the unrelated topic's stories.
+        $this->get('/countries/jordan')->assertOk()->assertDontSee($story->title);
+
+        // A desk story about Jordan gets its own country topic, beside the unrelated one, and lands on the country page.
+        $tagIds = \App\Support\CountryTags::forPackage(['countries' => ['jordan']])['tag_ids'];
+        $country = Tag::query()->findOrFail($tagIds[0]);
+        $this->assertSame(['jordan-country', 'Jordan'], [$country->slug, $country->name]);
+        $this->assertSame(route('country', 'jordan'), $country->url());
+        $this->assertSame('Michael Jordan', $jordan->fresh()->name);
+        $news = $this->published($this->staff(), $this->category('world'), ['title' => 'Amman hosts regional water talks']);
+        $news->tags()->attach($country);
+        $this->get('/countries/jordan')->assertOk()->assertSee($news->title)->assertDontSee($story->title);
+        $this->get('/topics/jordan-country')->assertRedirect(route('country', 'jordan'));
+        // A topic with the country's name (any case or accents) is the country topic and is reused.
+        $ghana = Tag::query()->create(['name' => 'GHANA', 'slug' => 'ghana']);
+        $this->assertSame([$ghana->id], \App\Support\CountryTags::forPackage(['countries' => ['ghana']])['tag_ids']);
     }
 }
