@@ -21,3 +21,27 @@ Route::prefix('v1')->name('api.v1.')->middleware('throttle:api')->group(function
     Route::get('/promises', [Api::class, 'promises'])->name('promises');
     Route::get('/budgets', [Api::class, 'budgets'])->name('budgets');
 });
+
+/*
+| Automated newsroom API v1 (docs/newsroom/ARCHITECTURE.md §5). Scoped bearer tokens made on the server with
+| `php artisan newsroom:token`; each request acts as the newsroom system account. Every POST needs an Idempotency-Key.
+*/
+// Rate limits are per token (60/min) and, for failed sign-ins, per address (AuthenticateNewsroomToken).
+Route::prefix('newsroom/v1')->name('api.newsroom.')->group(function () {
+    $auth = \App\Http\Middleware\AuthenticateNewsroomToken::class;
+    $idempotent = \App\Http\Middleware\NewsroomIdempotency::class;
+    $api = \App\Http\Controllers\Api\Newsroom\NewsroomController::class;
+
+    Route::get('/status', [$api, 'status'])->middleware($auth)->name('status');
+    Route::get('/stories', [$api, 'stories'])->middleware($auth.':stories:read')->name('stories');
+    Route::post('/media', [$api, 'media'])->middleware([$auth.':media:submit', $idempotent])->name('media');
+    Route::post('/packages', [$api, 'submit'])->middleware([$auth.':stories:submit', $idempotent])->name('packages');
+    // A dry run: the Idempotency-Key is required but never stored, so every check runs the gates again.
+    Route::post('/packages/check', [$api, 'check'])->middleware([$auth.':stories:submit', $idempotent.':dry-run'])->name('packages.check');
+    Route::post('/packages/{id}/withdraw', [$api, 'withdraw'])->whereNumber('id')->middleware([$auth.':stories:submit', $idempotent])->name('withdraw');
+    Route::post('/packages/{id}/verification', [$api, 'verify'])->whereNumber('id')->middleware([$auth.':stories:verify', $idempotent])->name('verification');
+    Route::post('/packages/{id}/publish', [$api, 'publish'])->whereNumber('id')->middleware([$auth.':stories:publish', $idempotent])->name('publish');
+    Route::post('/stories/{id}/corrections', [$api, 'correct'])->whereNumber('id')->middleware([$auth.':stories:correct', $idempotent])->name('corrections');
+    Route::post('/stories/{id}/unpublish', [$api, 'unpublish'])->whereNumber('id')->middleware([$auth.':stories:unpublish', $idempotent])->name('unpublish');
+    Route::post('/stories/{id}/restore', [$api, 'restore'])->whereNumber('id')->middleware([$auth.':stories:correct', $idempotent])->name('restore');
+});

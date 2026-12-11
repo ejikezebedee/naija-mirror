@@ -26,7 +26,7 @@ Artisan::command('mirror:staff {email} {--role=owner}', function (AuditLogger $a
         'name' => ['required', 'string', 'max:120'],
         'email' => ['required', 'email', 'max:255', 'unique:users,email'],
         'password' => ['required', 'string', 'max:200', Password::min(14)],
-        'role' => ['required', Rule::in(array_diff(Role::values(), [Role::Reader->value]))],
+        'role' => ['required', Rule::in(array_diff(Role::values(), [Role::Reader->value, Role::AiDesk->value]))],
     ]);
     if ($validator->fails()) {
         foreach ($validator->errors()->all() as $error) {
@@ -184,6 +184,19 @@ Artisan::command('search:rebuild', function (\App\Services\Search\SearchIndex $i
     return 0;
 })->purpose('Rebuild the Meilisearch story index from the database (no gap: built aside, then swapped in)');
 
+Artisan::command('newsroom:resume', function (\App\Services\Newsroom\NewsroomDesk $desk) {
+    $this->info($desk->resume() ? 'The automated newsroom is resumed (refusal count reset).' : 'The automated newsroom was not paused.');
+
+    return 0;
+})->purpose('Resume the automated newsroom after it paused itself');
+
+Artisan::command('newsroom:prune', function () {
+    $count = \App\Models\NewsroomIdempotencyKey::query()->where('expires_at', '<', now())->delete();
+    $this->info("Deleted {$count} expired newsroom Idempotency-Key record(s).");
+
+    return 0;
+})->purpose('Delete automated newsroom Idempotency-Key records older than their retention (7 days)');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 // Repairs anything a failed sync missed (renamed sections and topics, a search outage).
 Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
@@ -196,6 +209,7 @@ Schedule::command('analytics:prune')->everyTenMinutes();
 Schedule::command('newsletter:recover')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('accountability:prune-reports')->dailyAt('03:25');
 Schedule::command('complaints:prune')->dailyAt('03:30');
+Schedule::command('newsroom:prune')->dailyAt('03:35');
 // DB-IP publishes a new free country database each month; also fetch it at once if it is missing.
 Schedule::command('analytics:geoip-update')->monthlyOn(3, '04:40');
 Schedule::command('analytics:geoip-update')->dailyAt('04:45')->when(fn () => ! is_file(\App\Services\Analytics\GeoIp::path()));

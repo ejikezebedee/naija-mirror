@@ -12,10 +12,12 @@ use App\Models\NewsletterSubscriber;
 use App\Models\Setting;
 use App\Services\AuditLogger;
 use App\Services\Google\GoogleClient;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use LogicException;
 use Tests\TestCase;
@@ -110,6 +112,155 @@ class AudienceAndAuditTest extends TestCase
         DB::table('audit_logs')->where('event', 'test.one')->update(['subject' => 'Forged']);
         $this->assertSame(AuditLog::where('event', 'test.one')->value('id'), $logger->verify());
         $this->artisan('audit:verify')->assertFailed();
+    }
+
+    /**
+     * The release window (R2-19): the new code runs before `migrate` has created audit_chain_locks. Audited actions must
+     * keep working (the chain stays intact); the row lock is used once the table exists.
+     */
+    public function test_audit_records_are_written_before_the_chain_lock_table_exists(): void
+    {
+        $exists = new \ReflectionProperty(AuditLogger::class, 'lockTableExists');
+        $exists->setValue(null, false);
+        Schema::drop('audit_chain_locks');
+        try {
+            $logger = app(AuditLogger::class);
+            $a = $logger->record('test.before_migrate', 'Release window');
+            $b = $logger->record('test.before_migrate', 'Release window');
+            $this->assertSame($a->hash, $b->prev_hash);
+            $this->assertNull($logger->verify());
+            $this->assertFalse($exists->getValue());
+        } finally {
+            Schema::create('audit_chain_locks', fn ($table) => $table->unsignedTinyInteger('id')->primary());
+            DB::table('audit_chain_locks')->insert(['id' => 1]);
+        }
+        app(AuditLogger::class)->record('test.after_migrate', 'Release window');
+        $this->assertTrue($exists->getValue());
+    }
+
+    /**
+     * Two real database sessions on the MariaDB test server (no mock): writer A records inside an open transaction, as
+     * ArticleWorkflow and NewsroomPublisher do; writer B must wait for A's commit (here: time out after 1 second) and
+     * then link to A's record. Skipped on SQLite, which has a single writer and cannot show the interleaving.
+     */
+    public function test_concurrent_writers_cannot_fork_the_audit_chain(): void
+    {
+        $default = DB::getDefaultConnection();
+        if (! in_array(DB::connection()->getDriverName(), ['mariadb', 'mysql'], true)) {
+            $this->markTestSkipped('Needs two concurrent sessions on MariaDB (run with phpunit.mariadb.xml).');
+        }
+        $base = config('database.connections.'.$default);
+        config(['database.connections.audit_a' => $base, 'database.connections.audit_b' => $base]);
+        $logger = app(AuditLogger::class);
+        $written = [];
+        try {
+            DB::connection('audit_b')->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            DB::connection('audit_a')->beginTransaction();
+            DB::setDefaultConnection('audit_a');
+            $a = $logger->record('test.writer_a', 'Concurrency');
+            $written[] = $a->id;
+
+            DB::setDefaultConnection('audit_b');
+            try {
+                $early = $logger->record('test.writer_b', 'Concurrency');
+                $written[] = $early->id;
+                $this->fail('The second writer appended while the first one\'s transaction was still open (prev_hash '.$early->prev_hash.').');
+            } catch (QueryException $e) {
+                $this->assertStringContainsString('Lock wait timeout', $e->getMessage());
+            }
+
+            DB::connection('audit_a')->commit();
+            $b = $logger->record('test.writer_b', 'Concurrency');
+            $written[] = $b->id;
+            $this->assertSame($a->hash, $b->prev_hash, 'the second record links to the first one');
+        } finally {
+            DB::setDefaultConnection($default);
+            if (DB::connection('audit_a')->transactionLevel() > 0) {
+                DB::connection('audit_a')->rollBack();
+            }
+            // Committed by the two extra sessions, outside this test's own transaction: removed again.
+            DB::connection('audit_b')->table('audit_logs')->whereIn('id', $written)->delete();
+            DB::purge('audit_a');
+            DB::purge('audit_b');
+        }
+    }
+
+    /**
+     * Two real database sessions on the MariaDB test server (no mock), REPEATABLE READ (InnoDB's default): writer B's
+     * transaction has already read something (as ArticleWorkflow's snapshot does before it audits), so its snapshot is
+     * older than writer A's committed record. B must still link to A's record: the head is read with a locking read,
+     * which sees the latest committed row, not B's snapshot. Skipped on SQLite. (R2-17)
+     */
+    public function test_a_writer_with_an_older_snapshot_still_links_to_the_committed_head(): void
+    {
+        // innodb_snapshot_isolation OFF: the default of MariaDB 11.4, which production runs.
+        $this->olderSnapshotWriter(snapshotIsolation: false);
+    }
+
+    /**
+     * Same two sessions with innodb_snapshot_isolation ON (the default from MariaDB 11.6 on, and of the local MariaDB 13
+     * test server). There a locking read of a row changed after the snapshot is refused with error 1020, a concurrency
+     * error: writer B's action fails and is rolled back instead of forking the chain. The chain stays whole either way.
+     */
+    public function test_with_snapshot_isolation_an_older_snapshot_writer_fails_instead_of_forking(): void
+    {
+        $this->olderSnapshotWriter(snapshotIsolation: true);
+    }
+
+    private function olderSnapshotWriter(bool $snapshotIsolation): void
+    {
+        $default = DB::getDefaultConnection();
+        if (! in_array(DB::connection()->getDriverName(), ['mariadb', 'mysql'], true)) {
+            $this->markTestSkipped('Needs two concurrent sessions on MariaDB (run with phpunit.mariadb.xml).');
+        }
+        if (DB::selectOne("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'") === null) {
+            if ($snapshotIsolation) {
+                $this->markTestSkipped('This MariaDB has no innodb_snapshot_isolation setting.');
+            }
+        }
+        $base = config('database.connections.'.$default);
+        config(['database.connections.audit_a' => $base, 'database.connections.audit_b' => $base]);
+        $logger = app(AuditLogger::class);
+        $written = [];
+        try {
+            if (DB::connection('audit_b')->selectOne("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'") !== null) {
+                DB::connection('audit_b')->statement('SET SESSION innodb_snapshot_isolation = '.($snapshotIsolation ? 'ON' : 'OFF'));
+            }
+            DB::connection('audit_b')->beginTransaction();
+            // A plain read: B's REPEATABLE READ snapshot is taken here, before A writes.
+            DB::connection('audit_b')->table('audit_logs')->count();
+
+            DB::setDefaultConnection('audit_a');
+            $a = $logger->record('test.writer_a', 'Snapshot');
+            $written[] = $a->id;
+
+            DB::setDefaultConnection('audit_b');
+            if ($snapshotIsolation) {
+                try {
+                    $logger->record('test.writer_b', 'Snapshot');
+                    $this->fail('With snapshot isolation the stale writer must get a concurrency error.');
+                } catch (\Illuminate\Database\DeadlockException $e) {
+                    $this->assertStringContainsString('1020', $e->getMessage());
+                }
+                DB::connection('audit_b')->rollBack();
+                $this->assertSame(0, DB::connection('audit_a')->table('audit_logs')->where('event', 'test.writer_b')->count(), 'nothing of writer B was kept');
+                $this->assertSame($a->hash, DB::connection('audit_a')->table('audit_logs')->latest('id')->value('hash'), 'the head is still writer A');
+
+                return;
+            }
+            $b = $logger->record('test.writer_b', 'Snapshot');
+            $written[] = $b->id;
+            DB::connection('audit_b')->commit();
+            $this->assertSame($a->hash, $b->prev_hash, 'the later writer links to the committed head, not to its older snapshot');
+        } finally {
+            DB::setDefaultConnection($default);
+            if (DB::connection('audit_b')->transactionLevel() > 0) {
+                DB::connection('audit_b')->rollBack();
+            }
+            DB::connection('audit_a')->table('audit_logs')->whereIn('id', $written)->delete();
+            DB::purge('audit_a');
+            DB::purge('audit_b');
+        }
     }
 
     public function test_bot_requests_are_counted_separately(): void

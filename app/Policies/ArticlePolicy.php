@@ -21,7 +21,7 @@ class ArticlePolicy
     /** Authors may edit only their own drafts and submissions; editors may edit anything. */
     public function update(User $user, Article $article): bool
     {
-        if ($user->canAccessFor('articles.edit-any', $article->category_id)) {
+        if ($user->canAccessFor('articles.edit-any', $article->category_id) || $this->ownAiStory($user, $article)) {
             return true;
         }
 
@@ -42,7 +42,7 @@ class ArticlePolicy
 
     public function publish(User $user, Article $article): bool
     {
-        return $user->canAccessFor('articles.publish', $article->category_id);
+        return $user->canAccessFor('articles.publish', $article->category_id) || $this->ownAiStory($user, $article);
     }
 
     public function factCheck(User $user, Article $article): bool
@@ -70,12 +70,18 @@ class ArticlePolicy
 
     public function manageCorrections(User $user, Article $article): bool
     {
-        return $user->canAccessFor('articles.edit-any', $article->category_id);
+        return $user->canAccessFor('articles.edit-any', $article->category_id) || $this->ownAiStory($user, $article);
     }
 
     public function manageSources(User $user, Article $article): bool
     {
         return $this->update($user, $article) || $user->canAccess('articles.verify-sources');
+    }
+
+    /** The automated newsroom's system account, on a story it wrote itself (never on a person's story). */
+    private function ownAiStory(User $user, Article $article): bool
+    {
+        return $user->is_system && $user->canAccess('newsroom.ai_publish') && $article->ai_generated && $this->owns($user, $article);
     }
 
     private function owns(User $user, Article $article): bool
