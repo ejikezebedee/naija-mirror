@@ -67,8 +67,10 @@ class GlobalCoverageTest extends TestCase
         }
     }
 
-    public function test_the_menu_shows_autonomist_movements_and_the_hub_lists_movements_by_country(): void
+    public function test_the_menu_shows_autonomist_movements_and_the_hub_shows_only_news(): void
     {
+        // Changed on purpose (owner's decision of 2026-12-12, MV-9: "only news should be here"): the hub no longer shows
+        // the reference list of movements, its descriptions, the rules box or the Wikipedia credit.
         $home = $this->get('/')->assertOk();
         $home->assertSee('<a href="'.route('movements').'"', false)->assertSee('Autonomist Movements');
         $this->assertSame(route('movements'), $this->movements()->url());
@@ -76,19 +78,16 @@ class GlobalCoverageTest extends TestCase
         $this->get('/sections/autonomist-movements')->assertRedirect(route('movements'));
 
         $hub = $this->get('/autonomist-movements')->assertOk();
-        $hub->assertSee('Inclusion in this section or in the list below is not endorsement')
-            ->assertSee('always attributed to it, and we publish them only when at least one independent source confirms')
-            ->assertSee('include the position of the government or the other side')
-            ->assertSee('We do not publish or link to calls to violence, recruitment or fundraising appeals')
-            ->assertSee('Kabylia')->assertSee('Ambazonia')->assertSee('Biafra')->assertSee('Somaliland')->assertSee('Canary Islands')
-            ->assertSee('Sahrawi Arab Democratic Republic')
-            ->assertSee('We do not use a movement’s flags, emblems, uniforms or rally material as story images')
-            ->assertSee('List of active separatist movements in Africa')->assertSee('CC BY-SA 4.0')
-            ->assertSee('No stories in this section yet.')
-            ->assertSee(route('movements.country', 'nigeria'), false)
-            // Groups outside the places the site follows (France) have no story list.
-            ->assertDontSee(route('movements.country', 'france'), false);
-        // Organisation names are left out of the public list.
+        $hub->assertSee('<h1>Autonomist Movements</h1>', false)->assertSee('No stories yet.')
+            ->assertSee('noindex,follow', false)
+            // No descriptive content: no rules box, no reference list, no descriptions, no credit.
+            ->assertDontSee('How we cover these movements')->assertDontSee('not endorsement')
+            ->assertDontSee('Movements by country')->assertDontSee('Kabylia')->assertDontSee('Ambazonia')->assertDontSee('Somaliland')
+            ->assertDontSee('Canary Islands')->assertDontSee('Sahrawi Arab Democratic Republic')
+            ->assertDontSee('List of active separatist movements in Africa')->assertDontSee('CC BY-SA 4.0')->assertDontSee('wikipedia.org')
+            ->assertDontSee('Claim for the independence of the Kabylie region')
+            // Without stories there is nothing to filter.
+            ->assertDontSee(route('movements.country', 'nigeria'), false);
         $hub->assertDontSee('Indigenous People of Biafra')->assertDontSee('Azimio')->assertDontSee('Polisario');
         // Nor are the server-only watch words and movement websites.
         $hub->assertDontSee('ipobinusa.org')->assertDontSee('Nnamdi Kanu');
@@ -105,10 +104,16 @@ class GlobalCoverageTest extends TestCase
         $draft = $this->article($author, $this->movements(), ['title' => 'Unpublished movement draft']);
         $draft->tags()->attach($nigeria);
 
-        $this->get('/autonomist-movements')->assertOk()->assertSee($inSection->title)->assertDontSee($elsewhere->title)->assertDontSee($draft->title);
-        $this->get('/autonomist-movements/nigeria')->assertOk()->assertSee('Autonomist movements: Nigeria')->assertSee('Biafra')
+        // The hub offers a plain country filter over its stories (only places that have stories).
+        $this->get('/autonomist-movements')->assertOk()->assertSee($inSection->title)->assertDontSee($elsewhere->title)->assertDontSee($draft->title)
+            ->assertSee(route('movements.country', 'nigeria'), false)->assertDontSee(route('movements.country', 'kenya'), false)
+            ->assertDontSee('No stories yet.');
+        // Changed on purpose (MV-9): the country page is news only, without the list's movement names.
+        $this->get('/autonomist-movements/nigeria')->assertOk()->assertSee('Autonomist Movements: Nigeria')->assertDontSee('Biafra')
+            ->assertDontSee('reference list')
             ->assertSee($inSection->title)->assertDontSee($elsewhere->title)->assertDontSee($draft->title)
             ->assertSee('noindex,follow', false);
+        $this->get('/autonomist-movements/kenya')->assertOk()->assertSee('No stories yet.')->assertSee('noindex,follow', false);
         $this->get('/autonomist-movements/france')->assertNotFound();
         $this->get('/autonomist-movements/atlantis')->assertNotFound();
     }
@@ -176,6 +181,8 @@ class GlobalCoverageTest extends TestCase
     public function test_the_sitemap_lists_the_hub_and_country_pages_with_enough_reporting(): void
     {
         config(['site.indexable' => true]);
+        // Changed on purpose (MV-9): the hub shows only news, so it is listed only once it has a story.
+        $this->assertStringNotContainsString(route('movements'), $this->get('/sitemaps/pages.xml')->assertOk()->getContent());
         $author = $this->staff();
         $ghana = Tag::query()->create(['name' => 'Ghana', 'slug' => 'ghana']);
         $nigeria = Tag::query()->create(['name' => 'Nigeria', 'slug' => 'nigeria']);
@@ -183,6 +190,7 @@ class GlobalCoverageTest extends TestCase
             $this->published($author, $this->category('business'), ['title' => 'Ghana story '.$i])->tags()->attach($ghana);
             $this->published($author, $this->movements(), ['title' => 'Movement story '.$i])->tags()->attach($nigeria);
         }
+        app(\App\Services\ContentCache::class)->bump();
         $xml = $this->get('/sitemaps/pages.xml')->assertOk()->getContent();
         $this->assertStringContainsString('<loc>'.route('movements').'</loc>', $xml);
         $this->assertSame(1, substr_count($xml, '<loc>'.route('movements').'</loc>'), 'the hub is listed once');
