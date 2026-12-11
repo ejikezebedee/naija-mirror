@@ -130,7 +130,9 @@ test('the agents and skills point to the coverage references and the movement gu
   const guard = read(plugin, 'skills', 'editorial-style', 'references', 'autonomist-movements.md');
   for (const rule of [/attribut/i, /independent source/i, /government/i, /violence/i, /recruit/i, /fundrais/i, /link/i, /flag, emblem/i, /"movement": true/, /movements_open/]) assert.match(guard, rule);
   assert.match(read(plugin, 'agents', 'verifier.md'), /six points.*cover-photo/s);
-  assert.match(read(plugin, 'agents', 'discovery-editor.md'), /movements_open/);
+  // Changed on purpose (owner decisions of 2026-12-12): the general desk leaves movement stories to the movements desk,
+  // which runs on the owner's switch (sections.movements_desk).
+  assert.match(read(plugin, 'agents', 'discovery-editor.md'), /movements_desk/);
   const pkg = read(plugin, 'skills', 'newsroom-package', 'SKILL.md');
   assert.match(pkg, /"countries"/);
   assert.match(pkg, /`movement`/);
