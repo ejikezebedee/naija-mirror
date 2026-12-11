@@ -6,65 +6,65 @@ The owner's list of separatist and autonomist movements (source cited by the own
 
 Outlets: use the local outlets of the places named for each group (`outlets-*.md`).
 
-## Algeria (`algeria`)
+## Algeria
 
-Outlets of: `algeria`
+Rotation key `algeria`. Outlets: Algeria (in `outlets-*.md`).
 
 - **Kabylia** (`kabylia`, claim: independence) — organisations named by the list: Movement for the Self-Determination of Kabylie (MAK); Kabyle Provisional Government (ANAVAD, government-in-exile)
 
-## Angola (`angola`)
+## Angola
 
-Outlets of: `angola`
+Rotation key `angola`. Outlets: Angola (in `outlets-*.md`).
 
 - **Cabinda** (`cabinda`, claim: independence) — organisations named by the list: Front for the Liberation of the Enclave of Cabinda (FLEC); Liberation Front of the State of Cabinda; Forças Armadas de Cabinda
 - **Lunda-Tchokwe** (`lunda-tchokwe`, claim: self-determination) — organisations named by the list: Partido Democrático da Defesa do Estado Lunda-Tchokwé; Mulher Unida da Lunda-Tchokwé; Pioneiros Unidos da Lunda-Tchokwé; Juventude Unida da Lunda-Tchokwé; Manifesto Jurídico Sociológico do Povo Lunda-Tchokwé
 - **Kongo Kingdom** (`kongo-kingdom`, claim: autonomy) — organisations named by the list: Movement of Sovereigns and Scholars
 
-## Botswana (`botswana`)
+## Botswana
 
-Outlets of: `botswana`
+Rotation key `botswana`. Outlets: Botswana (in `outlets-*.md`).
 
 - **Zambesia** (`zambesia`, claim: independence) — organisations named by the list: Movement for the Survival of the River Races of Zambesia
 - **San** (`san`, claim: autonomy) — no organisation named by the list
 - **Bakgatla** (`bakgatla`, claim: self-determination) — no organisation named by the list
 - **Kalanga** (`kalanga`, claim: autonomy) — no organisation named by the list
 
-## Cameroon (`cameroon`)
+## Cameroon
 
-Outlets of: `cameroon`
+Rotation key `cameroon`. Outlets: Cameroon (in `outlets-*.md`).
 
 - **Ambazonia** (`ambazonia`, claim: independence) — organisations named by the list: Interim Government of Ambazonia; Ambazonia Governing Council; Ambazonia Self-Defence Council; Ambazonia Defence Forces; SOCADEF
 - **Bakassi** (`bakassi`, claim: independence) — organisations named by the list: Bakassi Movement for Self-Determination
 - **Kanowra** (`kanowra`, claim: independence) — no organisation named by the list
 
-## Cape Verde (`cabo-verde`)
+## Cape Verde
 
-Outlets of: `cabo-verde`
+Rotation key `cabo-verde`. Outlets: Cabo Verde (in `outlets-*.md`).
 
 - **São Vicente** (`sao-vicente`, claim: autonomy) — organisations named by the list: Democratic and Independent Cape Verdean Union
 
-## Central African Republic (`central-african-republic`)
+## Central African Republic
 
-Outlets of: `central-african-republic`
+Rotation key `central-african-republic`. Outlets: Central African Republic (in `outlets-*.md`).
 
 - **Dar al-Kuti (Republic of Logone)** (`dar-al-kuti`, claim: independence) — organisations named by the list: Séléka; Popular Front for the Rebirth of Central African Republic (FPRC)
 - **Azande** (`azande`, claim: self-determination) — no organisation named by the list
 
-## Chad (`chad`)
+## Chad
 
-Outlets of: `chad`
+Rotation key `chad`. Outlets: Chad (in `outlets-*.md`).
 
 - **Toubou** (`toubou`, claim: autonomy) — organisations named by the list: Movement for Democracy and Justice in Chad (MDJT)
 
-## Republic of Congo (`congo-republic`)
+## Republic of Congo
 
-Outlets of: `congo-republic`
+Rotation key `congo-republic`. Outlets: Congo Republic (in `outlets-*.md`).
 
 - **South Congo** (`south-congo`, claim: independence) — no organisation named by the list
 
-## DR Congo (`dr-congo`)
+## DR Congo
 
-Outlets of: `dr-congo`
+Rotation key `dr-congo`. Outlets: DR Congo (in `outlets-*.md`).
 
 - **Katanga** (`katanga`, claim: unclear) — organisations named by the list: Union of Independent Federalists and Republicans; Mai Mai Kata Katanga
 - **Kivu** (`kivu`, claim: independence) — organisations named by the list: Congo River Alliance
@@ -72,29 +72,29 @@ Outlets of: `dr-congo`
 - **Kasaï** (`kasai`, claim: independence) — no organisation named by the list
 - **Équateur** (`equateur`, claim: independence) — no organisation named by the list
 
-## Djibouti (`djibouti`)
+## Djibouti
 
-Outlets of: `djibouti`
+Rotation key `djibouti`. Outlets: Djibouti (in `outlets-*.md`).
 
 - **Afar** (`afar`, claim: autonomy) — organisations named by the list: Front for the Restoration of Unity and Democracy (FRUD)
 
-## Equatorial Guinea (`equatorial-guinea`)
+## Equatorial Guinea
 
-Outlets of: `equatorial-guinea`
+Rotation key `equatorial-guinea`. Outlets: Equatorial Guinea (in `outlets-*.md`).
 
 - **Bioko** (`bioko`, claim: independence) — organisations named by the list: Movement for the Self-Determination of Bioko Island
 - **Annobón** (`annobon`, claim: independence) — organisations named by the list: Free Annobón
 
-## Eritrea (`eritrea`)
+## Eritrea
 
-Outlets of: `eritrea`
+Rotation key `eritrea`. Outlets: Eritrea (in `outlets-*.md`).
 
 - **Agazian** (`agazian`, claim: independence) — organisations named by the list: Agazian Movement; Tigray People's Liberation Front (listed as alleged)
 - **Dankalia** (`dankalia`, claim: autonomy) — organisations named by the list: Red Sea Afar Democratic Organisation; Democratic Movement for the Liberation of the Eritrean Kunama; Saho People's Democratic Movement
 
-## Ethiopia (`ethiopia`)
+## Ethiopia
 
-Outlets of: `ethiopia`
+Rotation key `ethiopia`. Outlets: Ethiopia (in `outlets-*.md`).
 
 - **Amhara** (`amhara`, claim: self-determination) — organisations named by the list: National Movement of Amhara
 - **Afar** (`afar`, claim: independence) — organisations named by the list: Afar Revolutionary Democratic Unity Front
@@ -103,107 +103,107 @@ Outlets of: `ethiopia`
 - **Tigray** (`tigray`, claim: self-determination) — organisations named by the list: Tigray Independence Party; Tigray People's Liberation Front; Arena Tigray For Democracy and Sovereignty; National Congress of Great Tigray; Salsay Weyane Tigray; Tigray Defense Forces
 - **Paanywaa** (`paanywaa`, claim: independence) — organisations named by the list: United Paanywaa Movement
 
-## Gabon (`gabon`)
+## Gabon
 
-Outlets of: `gabon`
+Rotation key `gabon`. Outlets: Gabon (in `outlets-*.md`).
 
 - **Haut-Ogooué-Lolo** (`haut-ogooue-lolo`, claim: autonomy) — no organisation named by the list
 
-## Ghana (`ghana`)
+## Ghana
 
-Outlets of: `ghana`
+Rotation key `ghana`. Outlets: Ghana (in `outlets-*.md`).
 
 - **Western Togoland** (`western-togoland`, claim: independence) — organisations named by the list: Western Togoland Restoration Front
 - **Greater Accra** (`greater-accra`, claim: autonomy) — no organisation named by the list
 - **Dega** (`dega`, claim: autonomy) — no organisation named by the list
 
-## Kenya (`kenya`)
+## Kenya
 
-Outlets of: `kenya`
+Rotation key `kenya`. Outlets: Kenya (in `outlets-*.md`).
 
 - **Mombasa Republic** (`mombasa-republic`, claim: independence) — organisations named by the list: Mombasa Republican Council
 - **People's Republic of Kenya** (`peoples-republic-of-kenya`, claim: self-determination) — organisations named by the list: Azimio la Umoja
 - **North Eastern Province** (`north-eastern-province`, claim: independence) — no organisation named by the list
 
-## Ivory Coast (`cote-divoire`)
+## Ivory Coast
 
-Outlets of: `cote-divoire`
+Rotation key `cote-divoire`. Outlets: Côte d’Ivoire (in `outlets-*.md`).
 
 - **Ebournie** (`ebournie`, claim: independence) — no organisation named by the list
 
-## Liberia (`liberia`)
+## Liberia
 
-Outlets of: `liberia`
+Rotation key `liberia`. Outlets: Liberia (in `outlets-*.md`).
 
 - **Grand Cape Mount** (`grand-cape-mount`, claim: independence) — no organisation named by the list
 
-## Libya (`libya`)
+## Libya
 
-Outlets of: `libya`
+Rotation key `libya`. Outlets: Libya (in `outlets-*.md`).
 
 - **Cyrenaica** (`cyrenaica`, claim: self-determination) — organisations named by the list: Cyrenaica Transitional Council
 - **Fezzan** (`fezzan`, claim: autonomy) — no organisation named by the list
 - **Amazigh** (`amazigh`, claim: autonomy) — organisations named by the list: Amazigh Supreme Council
 
-## Malawi (`malawi`)
+## Malawi
 
-Outlets of: `malawi`
+Rotation key `malawi`. Outlets: Malawi (in `outlets-*.md`).
 
 - **Northern Nyika Republic** (`northern-nyika-republic`, claim: independence) — organisations named by the list: The Peoples Party
 - **Ngoni Kingdom** (`ngoni-kingdom`, claim: autonomy) — no organisation named by the list
 - **Thyolo and Mulanje** (`thyolo-and-mulanje`, claim: independence) — organisations named by the list: People's Land Organisation
 
-## Mali (`mali`)
+## Mali
 
-Outlets of: `mali`
+Rotation key `mali`. Outlets: Mali (in `outlets-*.md`).
 
 - **Azawad** (`azawad`, claim: self-determination) — organisations named by the list: Coordination of Azawad Movements; National Movement for the Liberation of Azawad (MNLA)
 - **Massina** (`massina`, claim: independence) — organisations named by the list: Katiba Macina
 - **Kayes** (`kayes`, claim: independence) — no organisation named by the list
 
-## Mauritania (`mauritania`)
+## Mauritania
 
-Outlets of: `mauritania`
+Rotation key `mauritania`. Outlets: Mauritania (in `outlets-*.md`).
 
 - **Northern, Eastern and Southern Mauritanian territorial claims** (`northern-eastern-southern-claims`, claim: unclear) — no organisation named by the list
 
-## Mauritius (`mauritius`)
+## Mauritius
 
-Outlets of: `mauritius`
+Rotation key `mauritius`. Outlets: Mauritius (in `outlets-*.md`).
 
 - **Rodrigues** (`rodrigues`, claim: self-determination) — organisations named by the list: Rodrigues People's Organisation
 - **Agaléga** (`agalega`, claim: autonomy) — organisations named by the list: Les Amis d'Agaléga
 
-## Morocco (`morocco`)
+## Morocco
 
-Outlets of: `morocco`
+Rotation key `morocco`. Outlets: Morocco (in `outlets-*.md`).
 
 - **Republic of the Rif** (`republic-of-the-rif`, claim: independence) — organisations named by the list: Riffian National Party
 
-## Mozambique (`mozambique`)
+## Mozambique
 
-Outlets of: `mozambique`
+Rotation key `mozambique`. Outlets: Mozambique (in `outlets-*.md`).
 
 - **Rombesia** (`rombesia`, claim: autonomy) — no organisation named by the list
 
-## Namibia (`namibia`)
+## Namibia
 
-Outlets of: `namibia`
+Rotation key `namibia`. Outlets: Namibia (in `outlets-*.md`).
 
 - **Caprivi** (`caprivi`, claim: independence) — organisations named by the list: Movement for the Survival of the River Races of Zambesia; Caprivi Liberation Army; Caprivi African National Union; United Democratic Party
 - **Rehoboth** (`rehoboth`, claim: autonomy) — organisations named by the list: United People's Movement; Rehoboth Basters
 - **Juhoansi** (`juhoansi`, claim: autonomy) — no organisation named by the list
 - **Khwe** (`khwe`, claim: autonomy) — no organisation named by the list
 
-## Niger (`niger`)
+## Niger
 
-Outlets of: `niger`
+Rotation key `niger`. Outlets: Niger (in `outlets-*.md`).
 
 - **Agadez** (`agadez`, claim: independence) — organisations named by the list: Patriotic Liberation Front
 
-## Nigeria (`nigeria`)
+## Nigeria
 
-Outlets of: `nigeria`
+Rotation key `nigeria`. Outlets: Nigeria (in `outlets-*.md`).
 
 - **Biafra** (`biafra`, claim: self-determination) — organisations named by the list: Indigenous People of Biafra (IPOB); Biafra Zionist Movement; Movement for the Actualization of the Sovereign State of Biafra (MASSOB); Eastern Security Network; Biafran Government in exile
 - **Oduduwa** (`oduduwa`, claim: self-determination) — organisations named by the list: Ilana Omo Oodua; Nigerian Indigenous Nationalities Alliance for Self-Determination (NINAS); Yoruba Party; Oodua Peoples Congress; O'odua Grand Alliance for Independence
@@ -217,28 +217,28 @@ Outlets of: `nigeria`
 - **Adamawa** (`adamawa`, claim: unclear) — no organisation named by the list
 - **Efik** (`efik`, claim: independence) — no organisation named by the list
 
-## São Tomé and Príncipe (`sao-tome-and-principe`)
+## São Tomé and Príncipe
 
-Outlets of: `sao-tome-and-principe`
+Rotation key `sao-tome-and-principe`. Outlets: São Tomé and Príncipe (in `outlets-*.md`).
 
 - **Príncipe** (`principe`, claim: autonomy) — no organisation named by the list
 
-## Senegal (`senegal`)
+## Senegal
 
-Outlets of: `senegal`
+Rotation key `senegal`. Outlets: Senegal (in `outlets-*.md`).
 
 - **Casamance** (`casamance`, claim: independence) — organisations named by the list: Movement of Democratic Forces of Casamance (MFDC)
 - **Touba** (`touba`, claim: autonomy) — organisations named by the list: Mouride brotherhood (listed as advocates)
 
-## Somalia (`somalia`)
+## Somalia
 
-Outlets of: `somalia`, `somaliland`
+Rotation key `somalia`. Outlets: Somalia, Somaliland (in `outlets-*.md`).
 
 - **Somaliland** (`somaliland`, claim: independence) — organisations named by the list: Government of Somaliland; Somaliland Armed Forces
 
-## South Africa (`south-africa`)
+## South Africa
 
-Outlets of: `south-africa`
+Rotation key `south-africa`. Outlets: South Africa (in `outlets-*.md`).
 
 - **Cape Republic** (`cape-republic`, claim: self-determination) — organisations named by the list: Freedom Front Plus; Referendum Party; Cape Independence Party; CapeXit; Cape Independence Advocacy Group (CIAG)
 - **Sovereign State of Good Hope** (`sovereign-state-of-good-hope`, claim: self-determination) — organisations named by the list: Goringhaicona Khoikhoin Indigenous Traditional Council; First Indigenous Nation of South Africa
@@ -247,18 +247,18 @@ Outlets of: `south-africa`
 - **Orange Free State** (`orange-free-state`, claim: independence) — organisations named by the list: Boervolk
 - **Zululand** (`zululand`, claim: independence) — organisations named by the list: uMkhonto weSizwe Party; Abantu Batho Congress
 
-## South Sudan (`south-sudan`)
+## South Sudan
 
-Outlets of: `south-sudan`
+Rotation key `south-sudan`. Outlets: South Sudan (in `outlets-*.md`).
 
 - **Rol Naath** (`rol-naath`, claim: independence) — organisations named by the list: Rol Naath Independence Movement
 - **Azande** (`azande`, claim: independence) — no organisation named by the list
 - **Abyei** (`abyei`, claim: autonomy) — no organisation named by the list
 - **Equatoria (Lado)** (`equatoria-lado`, claim: independence) — no organisation named by the list
 
-## Sudan (`sudan`)
+## Sudan
 
-Outlets of: `sudan`
+Rotation key `sudan`. Outlets: Sudan (in `outlets-*.md`).
 
 - **Darfur** (`darfur`, claim: autonomy) — organisations named by the list: Darfur Liberation Front
 - **Beja State** (`beja-state`, claim: self-determination) — organisations named by the list: Beja Congress
@@ -270,29 +270,29 @@ Outlets of: `sudan`
 - **Blue Nile** (`blue-nile`, claim: autonomy) — no organisation named by the list
 - **Kordofan** (`kordofan`, claim: independence) — no organisation named by the list
 
-## Tanzania (`tanzania`)
+## Tanzania
 
-Outlets of: `tanzania`
+Rotation key `tanzania`. Outlets: Tanzania (in `outlets-*.md`).
 
 - **Zanzibar** (`zanzibar`, claim: independence) — organisations named by the list: Civic United Front; Uamsho; Democratic Party
 - **Mtwara** (`mtwara`, claim: independence) — no organisation named by the list
 - **Pemba** (`pemba`, claim: independence) — no organisation named by the list
 
-## Togo (`togo`)
+## Togo
 
-Outlets of: `togo`
+Rotation key `togo`. Outlets: Togo (in `outlets-*.md`).
 
 - **Est-Mono** (`est-mono`, claim: independence) — no organisation named by the list
 
-## Tunisia (`tunisia`)
+## Tunisia
 
-Outlets of: `tunisia`
+Rotation key `tunisia`. Outlets: Tunisia (in `outlets-*.md`).
 
 - **Djerba** (`djerba`, claim: self-determination) — no organisation named by the list
 
-## Uganda (`uganda`)
+## Uganda
 
-Outlets of: `uganda`
+Rotation key `uganda`. Outlets: Uganda (in `outlets-*.md`).
 
 - **Acholi** (`acholi`, claim: autonomy) — no organisation named by the list
 - **Buganda** (`buganda`, claim: autonomy) — no organisation named by the list
@@ -301,53 +301,53 @@ Outlets of: `uganda`
 - **Karamoja** (`karamoja`, claim: autonomy) — no organisation named by the list
 - **Tooro** (`tooro`, claim: autonomy) — no organisation named by the list
 
-## Zambia (`zambia`)
+## Zambia
 
-Outlets of: `zambia`
+Rotation key `zambia`. Outlets: Zambia (in `outlets-*.md`).
 
 - **Barotseland** (`barotseland`, claim: independence) — organisations named by the list: Barotse National Council; Kola Foundation; Cuundu Caitwa; Umodzi Ku'Mawa Forum
 - **Southern Province** (`southern-province`, claim: independence) — no organisation named by the list
 
-## Zimbabwe (`zimbabwe`)
+## Zimbabwe
 
-Outlets of: `zimbabwe`
+Rotation key `zimbabwe`. Outlets: Zimbabwe (in `outlets-*.md`).
 
 - **Mthwakazi (Matabeleland)** (`mthwakazi`, claim: independence) — organisations named by the list: Mthwakazi Liberation Front; Mthwakazi Republic Party; Matabeleland Freedom Party
 - **Manicaland** (`manicaland`, claim: autonomy) — no organisation named by the list
 
-## France (`france`)
+## France
 
-Outlets of: `reunion`, `mayotte`
+Rotation key `france`. Outlets: Réunion, Mayotte (in `outlets-*.md`).
 
 - **Réunion** (`reunion`, claim: independence) — organisations named by the list: Lorganizasion Popilèr po Libèr nout Péi (Lplp); Communist Party of Réunion
 - **Mayotte** (`mayotte`, claim: unclear) — no organisation named by the list
 
-## Portugal (`portugal`)
+## Portugal
 
-Outlets of: `madeira`
+Rotation key `portugal`. Outlets: Madeira (in `outlets-*.md`).
 
 - **Madeira** (`madeira`, claim: autonomy) — organisations named by the list: Together for the People
 
-## Spain (`spain`)
+## Spain
 
-Outlets of: `canary-islands`
+Rotation key `spain`. Outlets: Canary Islands (in `outlets-*.md`).
 
 - **Canary Islands** (`canary-islands`, claim: independence) — organisations named by the list: FREPIC-AWAÑAK; Tanekra; Alternativa Nacionalista Canaria; Alternativa Popular Canaria; Unidad del Pueblo; National Congress of the Canaries; Coalición Canaria (autonomist); Partido Nacionalista Canario (autonomist); Centro Canario Nacionalista (autonomist); Nueva Canarias (autonomist); Intersindical Canaria; Azarug
 
-## United Kingdom (`united-kingdom`)
+## United Kingdom
 
-Outlets of: `chagos`
+Rotation key `united-kingdom`. Outlets: Chagos Archipelago (in `outlets-*.md`).
 
 - **Chagos Archipelago** (`chagos-archipelago`, claim: sovereignty dispute) — organisations named by the list: Chagos Islands (BIOT) All Party Parliamentary Group
 
-## Yemen (`yemen`)
+## Yemen
 
-Outlets of: `yemen`, `socotra`
+Rotation key `yemen`. Outlets: Yemen, Socotra (in `outlets-*.md`).
 
 - **Socotra** (`socotra`, claim: autonomy) — organisations named by the list: Socotra National Council
 
-## Western Sahara (`western-sahara`)
+## Western Sahara
 
-Outlets of: `western-sahara`
+Rotation key `western-sahara`. Outlets: Western Sahara (in `outlets-*.md`).
 
 - **Sahrawi Arab Democratic Republic (Polisario Front)** (`sahrawi-arab-democratic-republic`, claim: independence) — organisations named by the list: Polisario Front

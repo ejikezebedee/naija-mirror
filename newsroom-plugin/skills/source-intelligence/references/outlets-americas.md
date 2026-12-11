@@ -2,9 +2,9 @@
 
 # Local outlets: Americas
 
-58 places, 155 outlets, 5 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source.
+58 places, 155 outlets, 5 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.
 
-Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. Slugs (`ghana`) are the values for a package's `countries` field.
+Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
 
 ## North America
 
@@ -156,7 +156,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | HaitiLibre (English edition) | https://www.haitilibre.com/en | English | yes | unknown | confirmed | Main site is French; English edition carries news roundups and flash items. |
 | Le Nouvelliste | https://www.lenouvelliste.com | French | no | private | confirmed | No English section seen. |
 | AyiboPost | https://ayibopost.com | French | no | unknown | confirmed | Sections in French; no dated articles visible on the fetched page. |
-| The Haitian Times | https://haitiantimes.com | English | yes | unknown | confirmed | Diaspora outlet, not based in Haiti; coverage centers on New York and South Florida as well as Haiti. |
+| The Haitian Times | https://haitiantimes.com | English | yes | foreign-run | confirmed | Diaspora outlet, not based in Haiti; coverage centers on New York and South Florida as well as Haiti. |
 
 ### Jamaica (`jamaica`)
 

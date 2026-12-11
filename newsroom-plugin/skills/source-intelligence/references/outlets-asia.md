@@ -2,9 +2,9 @@
 
 # Local outlets: Asia
 
-52 places, 171 outlets, 5 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source.
+52 places, 171 outlets, 5 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.
 
-Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. Slugs (`ghana`) are the values for a package's `countries` field.
+Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
 
 ## Central Asia
 
@@ -121,7 +121,7 @@ Use these outlets first, before international media: the owner wants news "that 
 
 | Outlet | Address | Language | English | Ownership | Status | Notes |
 |---|---|---|---|---|---|---|
-| Kuensel | https://kuenselonline.com/ | English | yes | unknown | confirmed | National newspaper; Dzongkha option also available. |
+| Kuensel | https://kuenselonline.com/ | English | yes | state | confirmed | Kuensel Corporation is 51% government-owned, per State Media Monitor (statemediamonitor.com/2024/09/kuensel-corporation) (cited by an independent review on 2026-12-11; not re-opened by the compiler). |
 | The Bhutanese | https://thebhutanese.bt/ | English | yes | private | confirmed |  |
 | Bhutan Broadcasting Service (BBS) | https://www.bbs.bt/ | English | yes | public broadcaster | confirmed | National broadcaster's news site. |
 
@@ -357,7 +357,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Oman News Agency (ONA) | https://omannews.gov.om/topics/en/79 | English | yes | state | confirmed | Official agency on a government domain. Reports the government's line. |
 | Times of Oman | https://timesofoman.com/ | English | yes | unknown | confirmed |  |
 | Muscat Daily | https://www.muscatdaily.com/ | English | yes | private | confirmed | Launched 2009; owned by Apex Media (per Wikipedia). |
-| Oman Observer | https://www.omanobserver.om/ | English | yes | unknown | confirmed |  |
+| Oman Observer | https://www.omanobserver.om/ | English | yes | state | confirmed | Published by the government's Oman Establishment for Press, Publication and Advertising (Ministry of Information), per State Media Monitor (cited by an independent review on 2026-12-11; not re-opened by the compiler). |
 
 ### Palestine (`palestine`)
 

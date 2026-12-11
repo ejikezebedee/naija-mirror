@@ -6,13 +6,17 @@ groups are banned or designated as terrorist organisations by their governments 
 in the website's repository): a careless sentence can break the law in Nigeria or elsewhere and can put sources and
 readers at risk.
 
-## Is the section open?
-* File in `autonomist-movements` only when `run/<date>/runner/status.json` does not list it under `sections.closed`.
-  The owner opens it after reading the decisions document. While it is closed, report a movement-related event only
-  when it is ordinary news in its own right (a court ruling, a government decision, an election result, violence
-  affecting civilians), in its usual section, under the rules below; never a movement's own statement or campaign news.
-* In that section the server refuses: any claim backed by fewer than two independent websites (every claim, not only
-  consequential ones), a package without the full neutrality checklist, and any `opinion` piece.
+## Are movement stories open?
+* Only when `run/<date>/runner/status.json` shows `sections.movements_open: true`. The owner opens them after reading
+  the decisions document. While it is false the server refuses every movement story **in every section**: a package
+  filed in `autonomist-movements`, marked `"movement": true`, or naming a watched movement, organisation or
+  designated person (IPOB, Biafra, Ambazonia, MAK, Polisario, Nnamdi Kanu and others) is refused. Do not try to get
+  round it by leaving names out: a story about a movement is a movement story.
+* When open, mark every movement story `"movement": true` (the server refuses an unmarked package that names a
+  watched movement). For a movement story, in any section, the server then refuses: any claim backed by fewer than two
+  different websites (every claim, not only consequential ones); any quotation (declared or in the text) that is not in
+  the excerpts of two different websites; a package without the full neutrality checklist; any `opinion` piece; and
+  any source on a website run by a movement. An accepted movement story waits in Review until a person approves it.
 
 ## Neutral wording
 * Name a movement by its own name or the plain place name ("the Ambazonia separatist movement", "Biafra
@@ -43,7 +47,11 @@ readers at risk.
   people at risk. Report that such a call was made only when that is the news, in general words, attributed and
   corroborated.
 * Never link to a movement's own website, social account, broadcast, stream or donation page, or to any page carrying
-  such material. Sources and links in the body go to independent outlets and official pages.
+  such material. Sources and links in the body go to independent outlets and official pages. (The server refuses the
+  movement websites it knows as sources in every package.)
+* Never use as the cover photo a movement's flag, emblem, insignia, uniformed or armed members, rally banners or
+  campaign material. Use neutral imagery only: the place, a public building, a court, or an official at a public
+  event. If no such photo exists, file without one.
 * Never present the movements reference list (`source-intelligence/references/movements-watch.md`) as fact: it is
   a research aid. Do not say a group is active, or linked to a cause, because the list says so; find a source.
 * Never name a lawful political party or community body as separatist on the list's word alone.
@@ -56,3 +64,5 @@ readers at risk.
 4. No loaded labels in the desk's voice; no call to violence, recruitment or fundraising repeated; no link to
    movement material.
 5. Neutrality checklist: all four points honestly true.
+6. `"movement": true` is set, and the cover photo (if any) shows no flag, emblem, insignia, uniformed members or rally
+   material of a movement.

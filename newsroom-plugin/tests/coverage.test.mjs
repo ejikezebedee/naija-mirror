@@ -12,6 +12,19 @@ const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const registry = loadRegistry();
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
 
+// The website's own settings (this plugin lives in the website's repository): what the server accepts.
+const repo = path.join(plugin, '..');
+const php = (file) => read(repo, 'config', file);
+const serverCountries = new Set([...php('coverage.php').matchAll(/^\s*'([a-z-]+)' => \['name'/gm)].map((m) => m[1]));
+const phpList = (source, key) => {
+  const m = new RegExp(`'${key}' => (?:[^\\[]*\\?: )?\\[([^\\]]*)\\]`).exec(source);
+  assert.ok(m, `config list ${key} found`);
+  return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+};
+const api = php('newsroom_api.php');
+const refusedHosts = [...phpList(api, 'blocklist'), ...phpList(api, 'copy_hosts'), ...phpList(php('autonomist_movements.php'), 'movement_domains')];
+const hostMatches = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+
 test('the registry has every listed place, real-looking addresses and an honest status', () => {
   const slugs = registry.places.map((p) => p.slug);
   assert.equal(new Set(slugs).size, slugs.length, 'each place once');
@@ -34,6 +47,42 @@ test('the registry has every listed place, real-looking addresses and an honest 
     }
   }
   assert.deepEqual(registry.counts, { places: registry.places.length, outlets, unconfirmed });
+});
+
+test('every countries slug the plugin offers is one the server accepts', () => {
+  assert.equal(serverCountries.size, 165);
+  for (const place of registry.places) {
+    if (['africa', 'asia', 'americas'].includes(place.region)) assert.equal(place.countries_slug, place.slug, `${place.slug}: a listed place is its own value`);
+    if (place.countries_slug !== null) assert.ok(serverCountries.has(place.countries_slug), `${place.slug}: ${place.countries_slug} is accepted by the server`);
+  }
+  for (const s of serverCountries) assert.ok(registry.places.some((p) => p.countries_slug === s), `${s} is offered`);
+  // What the reporter reads: the slug shown in each heading of the outlet pages.
+  for (const file of ['outlets-africa.md', 'outlets-asia.md', 'outlets-americas.md']) {
+    for (const m of read(REFERENCES, file).matchAll(/^### .*\(`([a-z-]+)`\)$/gm)) assert.ok(serverCountries.has(m[1]), `${file}: ${m[1]} is accepted by the server`);
+    for (const m of read(REFERENCES, file).matchAll(/tag `([a-z-]+)` instead/g)) assert.ok(serverCountries.has(m[1]), `${file}: ${m[1]} is accepted by the server`);
+  }
+});
+
+test('no registry outlet is on a website the server refuses as a source', () => {
+  assert.ok(refusedHosts.includes('blogspot.com') && refusedHosts.includes('archive.org') && refusedHosts.includes('spsrasd.info'));
+  for (const place of registry.places) {
+    for (const o of place.outlets) {
+      const host = new URL(o.url).hostname.toLowerCase().replace(/^www\./, '');
+      for (const refused of refusedHosts) assert.ok(!hostMatches(host, refused), `${o.name} (${o.url}) is on ${refused}, which the server refuses`);
+    }
+  }
+});
+
+test('outlets run from abroad are not labelled private, and the state outlets the review found are labelled state', () => {
+  const abroad = /based in (Spain|Paris|France|the Netherlands|Amsterdam|London|the UK|the United Kingdom|the US|the United States|Costa Rica|Washington)|datelines read Amsterdam|hosted on a South African domain|run from South Africa|\bin exile\b|\bdiaspora\b|outside the country/i;
+  for (const place of registry.places) {
+    for (const o of place.outlets) {
+      if (abroad.test(o.notes)) assert.notEqual(o.ownership, 'private', `${o.name}: its note says it is run from abroad`);
+    }
+  }
+  const owner = (name) => registry.places.flatMap((p) => p.outlets).find((o) => o.name === name)?.ownership;
+  for (const name of ['Sidwaya', 'New Vision', 'Eswatini Observer', 'Le Soleil', 'Kuensel', 'Oman Observer', 'Jornal Notícias']) assert.equal(owner(name), 'state', name);
+  for (const name of ['Swaziland News', 'Diario Rombe', 'Sudan Tribune']) assert.equal(owner(name), 'exile', name);
 });
 
 test('the rotation looks at every place and movement group once in days 1 to 28, and Nigeria every day', () => {
@@ -66,9 +115,10 @@ test('the generated reference pages are up to date with the registry', () => {
   assert.match(read(REFERENCES, 'movements-watch.md'), /research aid, not a set of facts/);
 });
 
-test('the runner keeps a package\'s countries, so they reach the site and the verifier', () => {
-  const shaped = serverShape({ headline: 'h', countries: ['ghana'], extra: 1 });
+test('the runner keeps a package\'s countries and movement mark, so they reach the site and the verifier', () => {
+  const shaped = serverShape({ headline: 'h', countries: ['ghana'], movement: true, extra: 1 });
   assert.deepEqual(shaped.countries, ['ghana']);
+  assert.equal(shaped.movement, true);
   assert.equal(shaped.extra, undefined);
 });
 
@@ -78,9 +128,12 @@ test('the agents and skills point to the coverage references and the movement gu
   assert.match(read(plugin, 'skills', 'source-intelligence', 'SKILL.md'), /references\/outlets-africa\.md/);
   assert.match(read(plugin, 'skills', 'editorial-style', 'SKILL.md'), /references\/autonomist-movements\.md/);
   const guard = read(plugin, 'skills', 'editorial-style', 'references', 'autonomist-movements.md');
-  for (const rule of [/attribut/i, /independent source/i, /government/i, /violence/i, /recruit/i, /fundrais/i, /link/i]) assert.match(guard, rule);
+  for (const rule of [/attribut/i, /independent source/i, /government/i, /violence/i, /recruit/i, /fundrais/i, /link/i, /flag, emblem/i, /"movement": true/, /movements_open/]) assert.match(guard, rule);
+  assert.match(read(plugin, 'agents', 'verifier.md'), /six points.*cover-photo/s);
+  assert.match(read(plugin, 'agents', 'discovery-editor.md'), /movements_open/);
   const pkg = read(plugin, 'skills', 'newsroom-package', 'SKILL.md');
   assert.match(pkg, /"countries"/);
+  assert.match(pkg, /`movement`/);
   assert.match(pkg, /autonomist-movements/);
   assert.match(pkg, /asia, americas/);
 });

@@ -1,10 +1,10 @@
 {
  "title": "The Naija Mirror local-outlet registry",
  "compiled": "2026-12-11",
- "method": "Researched on 2026-12-11 with web search and by opening each outlet's homepage. \"confirmed\": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the \"checked\" field says which. \"unconfirmed\": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; \"unknown\" otherwise. Nothing here replaces opening and reading a source.",
+ "method": "Researched on 2026-12-11 with web search and by opening each outlet's homepage. \"confirmed\": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the \"checked\" field says which. \"unconfirmed\": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; \"unknown\" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain \"unknown\" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.",
  "counts": {
   "places": 172,
-  "outlets": 542,
+  "outlets": 540,
   "unconfirmed": 25
  },
  "movements_source": {
@@ -59,7 +59,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "algeria"
   },
   {
    "slug": "angola",
@@ -108,7 +109,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "angola"
   },
   {
    "slug": "benin",
@@ -147,7 +149,8 @@
      "status": "unconfirmed",
      "checked": "search result only (fetch failed: DNS)"
     }
-   ]
+   ],
+   "countries_slug": "benin"
   },
   {
    "slug": "botswana",
@@ -195,7 +198,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, connection refused); search results show dailynews.gov.bw article pages"
     }
-   ]
+   ],
+   "countries_slug": "botswana"
   },
   {
    "slug": "burkina-faso",
@@ -228,8 +232,8 @@
      "url": "https://www.sidwaya.info/",
      "language": "French",
      "english": "no",
-     "ownership": "unknown",
-     "notes": "National daily; a directory describes it as formerly a state newspaper. Current ownership not verified here.",
+     "ownership": "state",
+     "notes": "State daily published by Les Editions Sidwaya, a state public establishment (EPE), per State Media Monitor (statemediamonitor.com/?p=842) and Wikipedia (cited by an independent review on 2026-12-11; not re-opened by the compiler).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     },
@@ -243,7 +247,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch failed: connection reset); search results give aib.media as AIB's site"
     }
-   ]
+   ],
+   "countries_slug": "burkina-faso"
   },
   {
    "slug": "burundi",
@@ -282,7 +287,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch timed out): the Wikipedia infobox in the results gives www.rtnb.bi"
     }
-   ]
+   ],
+   "countries_slug": "burundi"
   },
   {
    "slug": "cabo-verde",
@@ -330,7 +336,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cabo-verde"
   },
   {
    "slug": "cameroon",
@@ -344,8 +351,8 @@
      "url": "https://mimimefoinfos.com",
      "language": "English, French",
      "english": "yes",
-     "ownership": "private",
-     "notes": "Anglophone focus: covers the South-West/North-West, Buea and the Anglophone crisis. Founded in Sept 2018; its CEO, Mimi Mefo Takambou, is based in the UK and was jailed in 2018 over her crisis reporting (Africanews, CPJ tag in search results).",
+     "ownership": "exile",
+     "notes": "Anglophone focus: covers the South-West/North-West, Buea and the Anglophone crisis. Founded in Sept 2018; its CEO, Mimi Mefo Takambou, is based in the UK and was jailed in 2018 over her crisis reporting (Africanews, CPJ tag in search results). Its CEO works from the UK, so treat it as run from abroad.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked, 403)"
     },
@@ -379,7 +386,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cameroon"
   },
   {
    "slug": "central-african-republic",
@@ -427,7 +435,8 @@
      "status": "unconfirmed",
      "checked": "search result only (fetch failed: DNS not found)"
     }
-   ]
+   ],
+   "countries_slug": "central-african-republic"
   },
   {
    "slug": "chad",
@@ -466,7 +475,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "chad"
   },
   {
    "slug": "comoros",
@@ -504,7 +514,8 @@
      "status": "unconfirmed",
      "checked": "fetch timed out twice; search results name the outlet but did not show the domain"
     }
-   ]
+   ],
+   "countries_slug": "comoros"
   },
   {
    "slug": "congo-republic",
@@ -542,7 +553,8 @@
      "status": "unconfirmed",
      "checked": "search result names the agency only; URL unverified (fetch 403)"
     }
-   ]
+   ],
+   "countries_slug": "congo-republic"
   },
   {
    "slug": "cote-divoire",
@@ -590,7 +602,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cote-divoire"
   },
   {
    "slug": "dr-congo",
@@ -623,7 +636,7 @@
      "url": "https://www.radiookapi.net",
      "language": "French, Lingala, Swahili, Kikongo, Tshiluba",
      "english": "no",
-     "ownership": "unknown",
+     "ownership": "foreign-run",
      "notes": "Nationwide radio with local reporters. The site shows a MONUSCO (UN mission) logo, so it is UN-linked, not state or commercial.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
@@ -638,7 +651,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "dr-congo"
   },
   {
    "slug": "djibouti",
@@ -686,7 +700,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "djibouti"
   },
   {
    "slug": "egypt",
@@ -734,7 +749,8 @@
      "status": "unconfirmed",
      "checked": "fetch blocked (403) for english.ahram.org.eg and gate.ahram.org.eg"
     }
-   ]
+   ],
+   "countries_slug": "egypt"
   },
   {
    "slug": "equatorial-guinea",
@@ -758,7 +774,7 @@
      "url": "https://www.diariorombe.es",
      "language": "Spanish",
      "english": "no",
-     "ownership": "private",
+     "ownership": "exile",
      "notes": "Opposition-leaning investigative outlet founded in 2012 by Mocache Massoko, based in Spain (Wikipedia). EG Justice reports the government blocks it inside the country. Took part in the 2021 Pandora Papers investigation.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
@@ -773,7 +789,8 @@
      "status": "unconfirmed",
      "checked": "search result names outlet only; URL unverified (fetch 403)"
     }
-   ]
+   ],
+   "countries_slug": "equatorial-guinea"
   },
   {
    "slug": "eritrea",
@@ -822,7 +839,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "eritrea"
   },
   {
    "slug": "eswatini",
@@ -845,8 +863,8 @@
      "url": "https://www.swazilandnews.co.za",
      "language": "English",
      "english": "yes",
-     "ownership": "private",
-     "notes": "Online outlet covering Eswatini, hosted on a South African domain.",
+     "ownership": "exile",
+     "notes": "Run from South Africa by its editor Zweli Martin Dlamini, who fled Eswatini (CPJ, 2020) (cited by an independent review on 2026-12-11; not re-opened by the compiler); hosted on a South African domain.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     },
@@ -855,12 +873,13 @@
      "url": "https://www.observer.org.sz",
      "language": "English",
      "english": "yes",
-     "ownership": "unknown",
-     "notes": "Newspaper named in search results (PressReader editions). The URL resolves to an Eswatini host but could not be opened (certificate mismatch), so the address is not verified. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
+     "ownership": "state",
+     "notes": "Owned by Tibiyo Taka Ngwane, the king's investment fund (its own site; Wikipedia) (cited by an independent review on 2026-12-11; not re-opened by the compiler): treat it as speaking for the palace and state. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "unconfirmed",
      "checked": "fetch failed (TLS certificate mismatch); outlet named in search results, URL not shown in them"
     }
-   ]
+   ],
+   "countries_slug": "eswatini"
   },
   {
    "slug": "ethiopia",
@@ -899,7 +918,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "ethiopia"
   },
   {
    "slug": "gabon",
@@ -947,7 +967,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "gabon"
   },
   {
    "slug": "gambia",
@@ -995,7 +1016,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "gambia"
   },
   {
    "slug": "ghana",
@@ -1043,7 +1065,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "ghana"
   },
   {
    "slug": "guinea",
@@ -1091,7 +1114,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "guinea"
   },
   {
    "slug": "guinea-bissau",
@@ -1120,16 +1144,6 @@
      "checked": "fetched homepage 2026-12-11 (URL tested directly; search results named the station but not its domain)"
     },
     {
-     "name": "Conosaba do Porto",
-     "url": "https://conosaba.blogspot.com/",
-     "language": "Portuguese",
-     "english": "no",
-     "ownership": "unknown",
-     "notes": "News blog on Blogger, active Dec 2026; largely relays institutional news.",
-     "status": "confirmed",
-     "checked": "fetched homepage 2026-12-11 (URL tested directly; outlet named in a directory search result)"
-    },
-    {
      "name": "Agência de Notícias da Guiné (ANG)",
      "url": "https://www.ang.gw/",
      "language": "Portuguese",
@@ -1139,7 +1153,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (URL tested directly; agency named in search results)"
     }
-   ]
+   ],
+   "countries_slug": "guinea-bissau"
   },
   {
    "slug": "kenya",
@@ -1188,7 +1203,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "kenya"
   },
   {
    "slug": "lesotho",
@@ -1217,7 +1233,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "lesotho"
   },
   {
    "slug": "liberia",
@@ -1256,7 +1273,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "liberia"
   },
   {
    "slug": "libya",
@@ -1304,7 +1322,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "libya"
   },
   {
    "slug": "madagascar",
@@ -1343,7 +1362,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "madagascar"
   },
   {
    "slug": "malawi",
@@ -1391,7 +1411,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "malawi"
   },
   {
    "slug": "mali",
@@ -1439,7 +1460,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "mali"
   },
   {
    "slug": "mauritania",
@@ -1487,7 +1509,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "mauritania"
   },
   {
    "slug": "mauritius",
@@ -1526,7 +1549,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "mauritius"
   },
   {
    "slug": "morocco",
@@ -1574,7 +1598,8 @@
      "status": "unconfirmed",
      "checked": "fetch blocked (403) for mapexpress.ma and mapnews.ma; domain not shown in search results"
     }
-   ]
+   ],
+   "countries_slug": "morocco"
   },
   {
    "slug": "mozambique",
@@ -1597,8 +1622,8 @@
      "url": "https://www.jornalnoticias.co.mz",
      "language": "Portuguese",
      "english": "no",
-     "ownership": "unknown",
-     "notes": "National daily; an academic study (2008-09) describes it as tending to defend the State.",
+     "ownership": "state",
+     "notes": "Majority-owned by the central bank, Banco de Moçambique (cited by an independent review on 2026-12-11; not re-opened); an academic study (2008-09) describes it as tending to defend the State.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     },
@@ -1622,7 +1647,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "mozambique"
   },
   {
    "slug": "namibia",
@@ -1670,7 +1696,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch rate-limited); search results show nampa.org newsroom pages"
     }
-   ]
+   ],
+   "countries_slug": "namibia"
   },
   {
    "slug": "niger",
@@ -1718,7 +1745,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "niger"
   },
   {
    "slug": "nigeria",
@@ -1767,7 +1795,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "nigeria"
   },
   {
    "slug": "rwanda",
@@ -1815,7 +1844,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch timed out): search results include rba.co.rw/about"
     }
-   ]
+   ],
+   "countries_slug": "rwanda"
   },
   {
    "slug": "sao-tome-and-principe",
@@ -1853,7 +1883,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "sao-tome-and-principe"
   },
   {
    "slug": "senegal",
@@ -1886,8 +1917,8 @@
      "url": "https://www.lesoleil.sn/",
      "language": "French",
      "english": "no",
-     "ownership": "unknown",
-     "notes": "Daily described in a directory as quasi-official (publisher SSPP Le Soleil SA); state stake not verified here.",
+     "ownership": "state",
+     "notes": "Its About page (lesoleil.sn/a-propos) says publisher SSPP Le Soleil is a public-majority company whose director-general the state appoints (cited by an independent review on 2026-12-11; not re-opened by the compiler).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     },
@@ -1901,7 +1932,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "senegal"
   },
   {
    "slug": "seychelles",
@@ -1930,7 +1962,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "seychelles"
   },
   {
    "slug": "sierra-leone",
@@ -1979,7 +2012,8 @@
      "status": "unconfirmed",
      "checked": "fetched homepage 2026-12-11 (content looks stale)"
     }
-   ]
+   ],
+   "countries_slug": "sierra-leone"
   },
   {
    "slug": "somalia",
@@ -2028,7 +2062,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "somalia"
   },
   {
    "slug": "south-africa",
@@ -2076,7 +2111,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "south-africa"
   },
   {
    "slug": "south-sudan",
@@ -2115,7 +2151,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "south-sudan"
   },
   {
    "slug": "sudan",
@@ -2128,7 +2165,7 @@
      "url": "https://sudantribune.com",
      "language": "English",
      "english": "yes",
-     "ownership": "private",
+     "ownership": "exile",
      "notes": "Its own About page says it is based in Paris and run by independent Sudanese and international editors and journalists. Covers Sudan and South Sudan. Not linked to the print papers of the same name in Khartoum and Juba.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403): search results include sudantribune.com/about-us and article pages"
@@ -2138,7 +2175,7 @@
      "url": "https://www.dabangasudan.org/en",
      "language": "English, Arabic",
      "english": "yes",
-     "ownership": "private",
+     "ownership": "foreign-run",
      "notes": "Tagline: 'Independent news from the heart of Sudan'. Article datelines read Amsterdam, which suggests it is based outside Sudan, but the page does not say so.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
@@ -2163,7 +2200,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403): a third-party directory (Feedspot) lists altaghyeer.info and altaghyeer.info/en as the outlet's site"
     }
-   ]
+   ],
+   "countries_slug": "sudan"
   },
   {
    "slug": "togo",
@@ -2211,7 +2249,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "togo"
   },
   {
    "slug": "tunisia",
@@ -2259,7 +2298,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch failed: TLS certificate error); search results give tap.info.tn as TAP's site"
     }
-   ]
+   ],
+   "countries_slug": "tunisia"
   },
   {
    "slug": "uganda",
@@ -2282,8 +2322,8 @@
      "url": "https://www.newvision.co.ug",
      "language": "English",
      "english": "yes",
-     "ownership": "unknown",
-     "notes": "Ownership was not checked in this research.",
+     "ownership": "state",
+     "notes": "The Government of Uganda holds 53.3% of Vision Group, per the Uganda Securities Exchange profile and the company's 24th AGM report (cited by an independent review on 2026-12-11; not re-opened by the compiler).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     },
@@ -2307,7 +2347,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "uganda"
   },
   {
    "slug": "tanzania",
@@ -2356,7 +2397,8 @@
      "status": "confirmed",
      "checked": "search result only (homepage returned HTTP 500 on 2026-12-11): State Media Monitor names zbc.go.tz as ZBC's corporate site"
     }
-   ]
+   ],
+   "countries_slug": "tanzania"
   },
   {
    "slug": "zambia",
@@ -2405,7 +2447,8 @@
      "status": "unconfirmed",
      "checked": "fetched homepage 2026-12-11 (under construction, no news content)"
     }
-   ]
+   ],
+   "countries_slug": "zambia"
   },
   {
    "slug": "zimbabwe",
@@ -2453,7 +2496,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "zimbabwe"
   },
   {
    "slug": "western-sahara",
@@ -2462,16 +2506,6 @@
    "group": "Disputed territory",
    "note": "Sahrawi side: SPS is the SADR/Polisario state agency. Equipe Media (Sahrawi grassroots video/media group in the territory) is documented by Global Voices and Front Line Defenders, but no website was found. Moroccan side: no independent Laayoune-based news website was found; Moroccan coverage comes mainly from national outlets (Hespress, Le360, H24info) and the SNRT regional channel below.",
    "outlets": [
-    {
-     "name": "Sahara Press Service (SPS)",
-     "url": "https://www.spsrasd.info",
-     "language": "Arabic, Spanish, English, French, Russian",
-     "english": "yes",
-     "ownership": "state",
-     "notes": "Sahrawi Arab Democratic Republic / Polisario side: official SADR news agency.",
-     "status": "confirmed",
-     "checked": "fetched homepage 2026-12-11"
-    },
     {
      "name": "Laayoune TV (SNRT regional channel)",
      "url": "https://www.snrt.ma",
@@ -2482,7 +2516,8 @@
      "status": "unconfirmed",
      "checked": "search result only (Wikipedia/LyngSat list snrt.ma as its website); not fetched"
     }
-   ]
+   ],
+   "countries_slug": "western-sahara"
   },
   {
    "slug": "kazakhstan",
@@ -2520,7 +2555,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "kazakhstan"
   },
   {
    "slug": "kyrgyzstan",
@@ -2558,7 +2594,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "kyrgyzstan"
   },
   {
    "slug": "tajikistan",
@@ -2596,7 +2633,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "tajikistan"
   },
   {
    "slug": "turkmenistan",
@@ -2644,7 +2682,8 @@
      "status": "unconfirmed",
      "checked": "fetch failed (TLS error) 2026-12-11; domain seen only as a citation in a search result"
     }
-   ]
+   ],
+   "countries_slug": "turkmenistan"
   },
   {
    "slug": "uzbekistan",
@@ -2692,7 +2731,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403); results show daryo.uz/en pages"
     }
-   ]
+   ],
+   "countries_slug": "uzbekistan"
   },
   {
    "slug": "china",
@@ -2740,7 +2780,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "china"
   },
   {
    "slug": "japan",
@@ -2788,7 +2829,8 @@
      "status": "unconfirmed",
      "checked": "fetch blocked 2026-12-11; search results described the English site but did not show the homepage"
     }
-   ]
+   ],
+   "countries_slug": "japan"
   },
   {
    "slug": "mongolia",
@@ -2826,7 +2868,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch failed, socket hang up); results show news.mn/en pages titled 'News.MN - The source of news'"
     }
-   ]
+   ],
+   "countries_slug": "mongolia"
   },
   {
    "slug": "north-korea",
@@ -2874,7 +2917,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "north-korea"
   },
   {
    "slug": "south-korea",
@@ -2922,7 +2966,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked); results cite Hankyoreh articles on english.hani.co.kr"
     }
-   ]
+   ],
+   "countries_slug": "south-korea"
   },
   {
    "slug": "afghanistan",
@@ -2980,7 +3025,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "afghanistan"
   },
   {
    "slug": "bangladesh",
@@ -3028,7 +3074,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bangladesh"
   },
   {
    "slug": "bhutan",
@@ -3041,8 +3088,8 @@
      "url": "https://kuenselonline.com/",
      "language": "English",
      "english": "yes",
-     "ownership": "unknown",
-     "notes": "National newspaper; Dzongkha option also available.",
+     "ownership": "state",
+     "notes": "Kuensel Corporation is 51% government-owned, per State Media Monitor (statemediamonitor.com/2024/09/kuensel-corporation) (cited by an independent review on 2026-12-11; not re-opened by the compiler).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     },
@@ -3066,7 +3113,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bhutan"
   },
   {
    "slug": "india",
@@ -3114,7 +3162,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "india"
   },
   {
    "slug": "iran",
@@ -3162,7 +3211,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "iran"
   },
   {
    "slug": "maldives",
@@ -3200,7 +3250,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "maldives"
   },
   {
    "slug": "nepal",
@@ -3238,7 +3289,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch timed out) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "nepal"
   },
   {
    "slug": "pakistan",
@@ -3286,7 +3338,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "pakistan"
   },
   {
    "slug": "sri-lanka",
@@ -3324,7 +3377,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "sri-lanka"
   },
   {
    "slug": "brunei",
@@ -3362,7 +3416,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "brunei"
   },
   {
    "slug": "cambodia",
@@ -3400,7 +3455,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cambodia"
   },
   {
    "slug": "indonesia",
@@ -3438,7 +3494,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "indonesia"
   },
   {
    "slug": "laos",
@@ -3466,7 +3523,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "laos"
   },
   {
    "slug": "malaysia",
@@ -3514,7 +3572,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "malaysia"
   },
   {
    "slug": "myanmar",
@@ -3552,7 +3611,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "myanmar"
   },
   {
    "slug": "philippines",
@@ -3590,7 +3650,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "philippines"
   },
   {
    "slug": "singapore",
@@ -3618,7 +3679,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "singapore"
   },
   {
    "slug": "thailand",
@@ -3656,7 +3718,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "thailand"
   },
   {
    "slug": "timor-leste",
@@ -3684,7 +3747,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "timor-leste"
   },
   {
    "slug": "vietnam",
@@ -3742,7 +3806,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "vietnam"
   },
   {
    "slug": "armenia",
@@ -3780,7 +3845,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "armenia"
   },
   {
    "slug": "azerbaijan",
@@ -3818,7 +3884,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "azerbaijan"
   },
   {
    "slug": "bahrain",
@@ -3856,7 +3923,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bahrain"
   },
   {
    "slug": "cyprus",
@@ -3894,7 +3962,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cyprus"
   },
   {
    "slug": "georgia",
@@ -3942,7 +4011,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403 on 1tv.ge/en/); results show 1tv.ge/lang/en/ news pages"
     }
-   ]
+   ],
+   "countries_slug": "georgia"
   },
   {
    "slug": "iraq",
@@ -3990,7 +4060,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "iraq"
   },
   {
    "slug": "israel",
@@ -4028,7 +4099,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch safety check rate-limited); results show jpost.com About pages"
     }
-   ]
+   ],
+   "countries_slug": "israel"
   },
   {
    "slug": "jordan",
@@ -4066,7 +4138,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (page loaded with outlet name but no headlines rendered)"
     }
-   ]
+   ],
+   "countries_slug": "jordan"
   },
   {
    "slug": "kuwait",
@@ -4104,7 +4177,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "kuwait"
   },
   {
    "slug": "lebanon",
@@ -4142,7 +4216,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (page title confirmed, no headlines rendered)"
     }
-   ]
+   ],
+   "countries_slug": "lebanon"
   },
   {
    "slug": "oman",
@@ -4185,12 +4260,13 @@
      "url": "https://www.omanobserver.om/",
      "language": "English",
      "english": "yes",
-     "ownership": "unknown",
-     "notes": "",
+     "ownership": "state",
+     "notes": "Published by the government's Oman Establishment for Press, Publication and Advertising (Ministry of Information), per State Media Monitor (cited by an independent review on 2026-12-11; not re-opened by the compiler).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "oman"
   },
   {
    "slug": "palestine",
@@ -4228,7 +4304,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "palestine"
   },
   {
    "slug": "qatar",
@@ -4266,7 +4343,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "qatar"
   },
   {
    "slug": "saudi-arabia",
@@ -4304,7 +4382,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "saudi-arabia"
   },
   {
    "slug": "syria",
@@ -4342,7 +4421,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "syria"
   },
   {
    "slug": "turkiye",
@@ -4380,7 +4460,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "turkiye"
   },
   {
    "slug": "united-arab-emirates",
@@ -4418,7 +4499,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "united-arab-emirates"
   },
   {
    "slug": "yemen",
@@ -4456,7 +4538,8 @@
      "status": "confirmed",
      "checked": "fetched English page 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "yemen"
   },
   {
    "slug": "russia",
@@ -4504,7 +4587,8 @@
      "status": "confirmed",
      "checked": "fetched English section 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "russia"
   },
   {
    "slug": "taiwan",
@@ -4542,7 +4626,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "taiwan"
   },
   {
    "slug": "hong-kong",
@@ -4580,7 +4665,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "hong-kong"
   },
   {
    "slug": "macau",
@@ -4608,7 +4694,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (and macaonews.org move notice)"
     }
-   ]
+   ],
+   "countries_slug": "macau"
   },
   {
    "slug": "canada",
@@ -4636,7 +4723,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "canada"
   },
   {
    "slug": "united-states",
@@ -4674,7 +4762,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "united-states"
   },
   {
    "slug": "mexico",
@@ -4712,7 +4801,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "mexico"
   },
   {
    "slug": "belize",
@@ -4750,7 +4840,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch failed: expired certificate) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "belize"
   },
   {
    "slug": "costa-rica",
@@ -4788,7 +4879,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "costa-rica"
   },
   {
    "slug": "el-salvador",
@@ -4826,7 +4918,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (name not visible in fetch); search result confirms elsalvador.com is El Diario de Hoy"
     }
-   ]
+   ],
+   "countries_slug": "el-salvador"
   },
   {
    "slug": "guatemala",
@@ -4864,7 +4957,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "guatemala"
   },
   {
    "slug": "honduras",
@@ -4902,7 +4996,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "honduras"
   },
   {
    "slug": "nicaragua",
@@ -4950,7 +5045,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "nicaragua"
   },
   {
    "slug": "panama",
@@ -4988,7 +5084,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "panama"
   },
   {
    "slug": "antigua-and-barbuda",
@@ -5026,7 +5123,8 @@
      "status": "unconfirmed",
      "checked": "fetch blocked (HTTP 403); outlet named in search results but domain not shown"
     }
-   ]
+   ],
+   "countries_slug": "antigua-and-barbuda"
   },
   {
    "slug": "bahamas",
@@ -5064,7 +5162,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bahamas"
   },
   {
    "slug": "barbados",
@@ -5092,7 +5191,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "barbados"
   },
   {
    "slug": "cuba",
@@ -5150,7 +5250,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cuba"
   },
   {
    "slug": "dominica",
@@ -5188,7 +5289,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "dominica"
   },
   {
    "slug": "dominican-republic",
@@ -5226,7 +5328,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "dominican-republic"
   },
   {
    "slug": "grenada",
@@ -5264,7 +5367,8 @@
      "status": "unconfirmed",
      "checked": "fetch blocked (HTTP 403); outlet named in search results but domain not shown"
     }
-   ]
+   ],
+   "countries_slug": "grenada"
   },
   {
    "slug": "haiti",
@@ -5307,12 +5411,13 @@
      "url": "https://haitiantimes.com",
      "language": "English",
      "english": "yes",
-     "ownership": "unknown",
+     "ownership": "foreign-run",
      "notes": "Diaspora outlet, not based in Haiti; coverage centers on New York and South Florida as well as Haiti.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "haiti"
   },
   {
    "slug": "jamaica",
@@ -5350,7 +5455,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "jamaica"
   },
   {
    "slug": "saint-kitts-and-nevis",
@@ -5388,7 +5494,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "saint-kitts-and-nevis"
   },
   {
    "slug": "saint-lucia",
@@ -5426,7 +5533,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "saint-lucia"
   },
   {
    "slug": "saint-vincent-and-the-grenadines",
@@ -5464,7 +5572,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "saint-vincent-and-the-grenadines"
   },
   {
    "slug": "trinidad-and-tobago",
@@ -5502,7 +5611,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "trinidad-and-tobago"
   },
   {
    "slug": "argentina",
@@ -5540,7 +5650,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "argentina"
   },
   {
    "slug": "bolivia",
@@ -5578,7 +5689,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bolivia"
   },
   {
    "slug": "brazil",
@@ -5616,7 +5728,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "brazil"
   },
   {
    "slug": "chile",
@@ -5654,7 +5767,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "chile"
   },
   {
    "slug": "colombia",
@@ -5692,7 +5806,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "colombia"
   },
   {
    "slug": "ecuador",
@@ -5730,7 +5845,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "ecuador"
   },
   {
    "slug": "guyana",
@@ -5778,7 +5894,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch returned HTTP 307) 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "guyana"
   },
   {
    "slug": "paraguay",
@@ -5816,7 +5933,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "paraguay"
   },
   {
    "slug": "peru",
@@ -5854,7 +5972,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "peru"
   },
   {
    "slug": "suriname",
@@ -5892,7 +6011,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "suriname"
   },
   {
    "slug": "uruguay",
@@ -5930,7 +6050,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "uruguay"
   },
   {
    "slug": "venezuela",
@@ -5978,7 +6099,8 @@
      "status": "unconfirmed",
      "checked": "fetch failed (domain did not resolve); search results named VTV but did not show this domain"
     }
-   ]
+   ],
+   "countries_slug": "venezuela"
   },
   {
    "slug": "greenland",
@@ -6006,7 +6128,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "greenland"
   },
   {
    "slug": "bermuda",
@@ -6034,7 +6157,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bermuda"
   },
   {
    "slug": "puerto-rico",
@@ -6072,7 +6196,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "puerto-rico"
   },
   {
    "slug": "us-virgin-islands",
@@ -6110,7 +6235,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403)"
     }
-   ]
+   ],
+   "countries_slug": "us-virgin-islands"
   },
   {
    "slug": "british-virgin-islands",
@@ -6138,7 +6264,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "british-virgin-islands"
   },
   {
    "slug": "cayman-islands",
@@ -6166,7 +6293,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "cayman-islands"
   },
   {
    "slug": "turks-and-caicos-islands",
@@ -6194,7 +6322,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "turks-and-caicos-islands"
   },
   {
    "slug": "anguilla",
@@ -6212,7 +6341,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "anguilla"
   },
   {
    "slug": "montserrat",
@@ -6230,7 +6360,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "montserrat"
   },
   {
    "slug": "aruba",
@@ -6258,7 +6389,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "aruba"
   },
   {
    "slug": "curacao",
@@ -6286,7 +6418,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "curacao"
   },
   {
    "slug": "sint-maarten",
@@ -6324,7 +6457,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "sint-maarten"
   },
   {
    "slug": "bonaire",
@@ -6352,7 +6486,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "bonaire"
   },
   {
    "slug": "saba",
@@ -6380,7 +6515,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "saba"
   },
   {
    "slug": "sint-eustatius",
@@ -6408,7 +6544,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "sint-eustatius"
   },
   {
    "slug": "guadeloupe",
@@ -6446,7 +6583,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch rate-limited)"
     }
-   ]
+   ],
+   "countries_slug": "guadeloupe"
   },
   {
    "slug": "martinique",
@@ -6484,7 +6622,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch rate-limited)"
     }
-   ]
+   ],
+   "countries_slug": "martinique"
   },
   {
    "slug": "saint-martin",
@@ -6512,7 +6651,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403)"
     }
-   ]
+   ],
+   "countries_slug": "saint-martin"
   },
   {
    "slug": "saint-barthelemy",
@@ -6530,7 +6670,8 @@
      "status": "confirmed",
      "checked": "search result only (fetch rate-limited)"
     }
-   ]
+   ],
+   "countries_slug": "saint-barthelemy"
   },
   {
    "slug": "saint-pierre-and-miquelon",
@@ -6548,7 +6689,8 @@
      "status": "unconfirmed",
      "checked": "search result only (fetch blocked; station page path not seen)"
     }
-   ]
+   ],
+   "countries_slug": "saint-pierre-and-miquelon"
   },
   {
    "slug": "french-guiana",
@@ -6576,7 +6718,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "french-guiana"
   },
   {
    "slug": "falkland-islands",
@@ -6604,7 +6747,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "falkland-islands"
   },
   {
    "slug": "south-georgia-and-south-sandwich-islands",
@@ -6622,7 +6766,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "south-georgia-and-south-sandwich-islands"
   },
   {
    "slug": "somaliland",
@@ -6661,7 +6806,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": "somalia"
   },
   {
    "slug": "reunion",
@@ -6700,7 +6846,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": null
   },
   {
    "slug": "mayotte",
@@ -6738,7 +6885,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": null
   },
   {
    "slug": "madeira",
@@ -6776,7 +6924,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": null
   },
   {
    "slug": "canary-islands",
@@ -6814,7 +6963,8 @@
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
     }
-   ]
+   ],
+   "countries_slug": null
   },
   {
    "slug": "chagos",
@@ -6822,7 +6972,8 @@
    "region": "movement-territories",
    "group": "Territories named in the movements list",
    "note": "No local outlet: the archipelago has no civilian population apart from staff at the Diego Garcia base. Mauritian national papers (e.g. L'Express, lexpress.mu) cover it, but L'Express blocked fetching (HTTP 403) and the search budget ran out before Chagos coverage or a Chagossian community outlet could be confirmed, so none is listed.",
-   "outlets": []
+   "outlets": [],
+   "countries_slug": null
   },
   {
    "slug": "socotra",
@@ -6830,7 +6981,8 @@
    "region": "movement-territories",
    "group": "Territories named in the movements list",
    "note": "No Socotra-based news outlet was found or checked; the search budget ran out before a dedicated search. Left empty.",
-   "outlets": []
+   "outlets": [],
+   "countries_slug": "yemen"
   }
  ],
  "movements": [
