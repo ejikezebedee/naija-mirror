@@ -47,6 +47,9 @@ test('allows normal newsroom work', () => {
   for (const c of [
     'node "C:/x/newsroom-plugin/bin/nm-api.mjs" research GET /status',
     'node newsroom-plugin/bin/nm-api.mjs publish POST /packages/3/publish run/pkg-3.json',
+    'node "$NM_API" research GET "/stories?since=2026-11-27"',
+    'node "$NM_API" publish POST /packages/12/verification run/2026-12-11/verification-c3.json',
+    'node "$NM_SELFCHECK" run/2026-12-11/pkg-c3.json',
     'mkdir -p run/2026-12-11',
     'node -e "console.log(1)"',
     'ls run',
