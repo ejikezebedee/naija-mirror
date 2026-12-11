@@ -50,7 +50,7 @@ test('R2-71 / R2-22: verification and the correction check are one process per i
   assert.match(ps, /Invoke-Stage "verify" "verify\\\$id" "\$Date \$id"/);
   assert.match(ps, /Invoke-Stage "check-correction" "corrections-check\\\$folder"/);
   assert.match(ps, /Invoke-Runner "withdraw" @\("research"\)/);
-  assert.match(read(plugin, 'commands', 'verify.md'), /run\/\$1\/verify\/\$2\/ver-\$2\.json/);
+  assert.match(read(plugin, 'commands', 'verify.md'), /run\/<date>\/verify\/<id>\/ver-<id>\.json/);
   assert.match(read(plugin, 'commands', 'check-correction.md'), /correction-verifier/);
   assert.ok(fs.existsSync(path.join(plugin, 'agents', 'correction-verifier.md')));
 });
@@ -77,5 +77,13 @@ test('the runner\'s PowerShell scripts parse', { skip: !shell && 'PowerShell not
       `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e); $e.Count`], { encoding: 'utf8' });
     assert.equal(r.stdout.trim(), '0', `${f}: ${r.stdout}${r.stderr}`);
     assert.doesNotMatch(fs.readFileSync(path.join(plugin, 'runner', f), 'latin1'), /[^\x00-\x7f]/, `${f} is plain ASCII (Windows PowerShell 5.1 reads it as ANSI)`);
+  }
+});
+
+test('commands take their arguments only through $ARGUMENTS (positional $N numbering differs between Claude Code versions; found in the local end-to-end trial)', () => {
+  const dir = path.join(plugin, 'commands');
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.md'))) {
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.doesNotMatch(text, /\$\d|\$ARGUMENTS\[/, `${f} uses a positional placeholder`);
   }
 });

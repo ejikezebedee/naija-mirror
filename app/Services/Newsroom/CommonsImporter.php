@@ -92,18 +92,27 @@ class CommonsImporter
             throw $this->refuse('Only JPEG, PNG and WebP images are accepted.');
         }
         $maxBytes = (int) config('newsroom_api.media.max_bytes');
-        if ((int) ($info['size'] ?? 0) > $maxBytes) {
+        // A photo wider than download_width is taken as the copy Commons scales to that width (thumburl), so a large
+        // original (over the library's pixel limit, seen in the local end-to-end trial) still gives a cover.
+        $scaled = (int) ($info['width'] ?? 0) > self::downloadWidth() && is_string($info['thumburl'] ?? null);
+        if (! $scaled && (int) ($info['size'] ?? 0) > $maxBytes) {
             throw $this->refuse('The original file is larger than '.intdiv($maxBytes, 1_000_000).' MB.');
         }
-        $fileUrl = (string) ($info['url'] ?? '');
-        if (! str_starts_with($fileUrl, 'https://upload.wikimedia.org/')) {
-            throw $this->refuse('Commons did not give a file address on upload.wikimedia.org.');
+        $fileUrl = (string) ($scaled ? $info['thumburl'] : ($info['url'] ?? ''));
+        // Originals are on upload.wikimedia.org; Commons serves its scaled copies from thumb.wikimedia.org.
+        $fileHost = $scaled ? 'thumb.wikimedia.org' : 'upload.wikimedia.org';
+        if (! str_starts_with($fileUrl, 'https://'.$fileHost.'/')) {
+            throw $this->refuse('Commons did not give a file address on '.$fileHost.'.');
         }
 
         try {
-            $bytes = $this->fetcher->get($fileUrl, $maxBytes, 'upload.wikimedia.org', self::IMAGE_TYPES)->body;
+            $file = $this->fetcher->get($fileUrl, $maxBytes, $fileHost, self::IMAGE_TYPES);
         } catch (FetchException $e) {
             throw $this->refuse('The image could not be downloaded from Commons: '.$e->getMessage(), 'commons_unavailable');
+        }
+        $bytes = $file->body;
+        if ($scaled) {
+            $mime = $file->contentType;
         }
 
         $sha = hash('sha256', $bytes);
@@ -235,12 +244,19 @@ class CommonsImporter
         return $media;
     }
 
+    /** Widest copy taken from Commons; wider originals are downloaded as Commons' scaled copy of this width. */
+    private static function downloadWidth(): int
+    {
+        return max(800, (int) config('newsroom_api.media.download_width', 2400));
+    }
+
     /** @return array{0: array<string, mixed>, 1: string|null} the first imageinfo entry of the file, and the canonical title Commons gives */
     private function imageInfo(string $title): array
     {
         $url = config('newsroom_api.media.api').'?'.http_build_query([
             'action' => 'query', 'format' => 'json', 'formatversion' => 2, 'prop' => 'imageinfo', 'titles' => $title,
             'iiprop' => 'url|size|mime|extmetadata', 'iiextmetadatafilter' => 'LicenseShortName|Artist|ImageDescription',
+            'iiurlwidth' => self::downloadWidth(),
         ], '', '&', PHP_QUERY_RFC3986);
         try {
             $page = $this->fetcher->get($url, 1_000_000, 'commons.wikimedia.org', ['application/json']);

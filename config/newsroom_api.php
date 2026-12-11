@@ -107,6 +107,8 @@ return [
     ],
 
     'media' => [
+        // Photos wider than this are taken as Commons' scaled copy of this width (the original may exceed media.max_pixels).
+        'download_width' => (int) env('NEWSROOM_MEDIA_DOWNLOAD_WIDTH', 2400),
         // Free licences accepted (matched on the Commons LicenseShortName, case-insensitive). NC and ND are always refused.
         'licence_patterns' => [
             '/^cc0([\s-]+1\.0)?$/i',

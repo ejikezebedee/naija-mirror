@@ -58,6 +58,25 @@ class CommonsMediaTest extends TestCase
         $this->assertSame(1, Media::query()->count());
     }
 
+    /**
+     * Simulated (Http::fake): a photo wider than download_width (here a 9000-pixel, 60 MB original, over the library's
+     * pixel and byte limits) is taken as the copy Commons scales to that width, so the story keeps its cover. The
+     * original is never downloaded. Found in the local end-to-end trial (two covers lost to "over 40 megapixels").
+     */
+    public function test_simulated_a_very_large_photo_is_taken_as_the_scaled_copy_commons_offers(): void
+    {
+        // The form Commons really answers (checked 2026-12-11): scaled copies come from thumb.wikimedia.org, in a width bucket.
+        $thumb = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/CBN_Headquarters_Abuja.jpg/3840px-CBN_Headquarters_Abuja.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail';
+        $this->infoExtra = ['width' => 9000, 'height' => 6000, 'size' => 60_000_000, 'thumburl' => $thumb, 'thumbwidth' => 2400, 'thumbheight' => 1600];
+        $this->fakeCommons('CC BY-SA 4.0', 'Jane Example');
+
+        $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => 'The Central Bank of Nigeria headquarters in Abuja'], $this->researchSecret)
+            ->assertCreated()->assertJsonPath('media.approved', true);
+        Http::assertSent(fn ($request) => $request->url() === $thumb);
+        Http::assertNotSent(fn ($request) => $request->url() === self::FILE_URL);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'iiurlwidth=2400'));
+    }
+
     public function test_simulated_an_image_an_editor_rejected_is_not_imported_again(): void
     {
         $this->fakeCommons('CC BY-SA 4.0', 'Jane Example');
@@ -298,6 +317,9 @@ class CommonsMediaTest extends TestCase
 
     private bool $faked = false;
 
+    /** @var array<string, mixed> extra imageinfo fields a test sets (e.g. width and thumburl) */
+    private array $infoExtra = [];
+
     /** Http::fake keeps the first matching stub, so the stub is registered once and reads the current licence and artist. */
     private function fakeCommons(string $licence, string $artist): void
     {
@@ -313,9 +335,10 @@ class CommonsMediaTest extends TestCase
                 'imageinfo' => [[
                     'url' => self::FILE_URL, 'size' => 40000, 'mime' => 'image/jpeg',
                     'extmetadata' => ['LicenseShortName' => ['value' => $this->licence], 'Artist' => ['value' => $this->artist], 'ImageDescription' => ['value' => 'Building']],
-                ]],
+                ] + $this->infoExtra],
             ]]]], 200, ['Content-Type' => 'application/json; charset=utf-8']),
             'https://upload.wikimedia.org/*' => fn () => Http::response($this->jpeg(), 200, ['Content-Type' => 'image/jpeg']),
+            'https://thumb.wikimedia.org/*' => fn () => Http::response($this->jpeg(), 200, ['Content-Type' => 'image/jpeg']),
         ]);
     }
 
