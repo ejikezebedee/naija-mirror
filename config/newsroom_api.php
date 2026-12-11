@@ -1,0 +1,89 @@
+<?php
+
+/*
+ * Automated newsroom API (/api/newsroom/v1), see docs/newsroom/ARCHITECTURE.md. The AI runs on the owner's PC; the
+ * server only checks (gates G1-G8) and stores. Switch, pause and limits that the owner changes on the newsroom screen
+ * are settings (`newsroom.ai_*`); the values here are their defaults and the fixed rules.
+ */
+
+return [
+
+    // Kill switch default (the owner's screen setting `newsroom.ai_enabled` overrides it).
+    'enabled' => (bool) env('NEWSROOM_AI_ENABLED', false),
+
+    // Publication limits (defaults; the owner may change them on the screen).
+    'daily_limit' => (int) env('NEWSROOM_AI_DAILY_LIMIT', 30),
+    'min_gap_seconds' => (int) env('NEWSROOM_AI_MIN_GAP_SECONDS', 120),
+
+    // Server refusals in a row that pause the desk until the owner resumes it.
+    'refusals_to_pause' => 5,
+
+    // Requests per minute per token.
+    'rate_limit_per_minute' => 60,
+
+    // How long an Idempotency-Key and its stored response are kept.
+    'idempotency_days' => 7,
+
+    // The byline of the system account.
+    'account' => [
+        'email' => 'newsroom@system.invalid',
+        'name' => 'The Naija Mirror Newsroom',
+    ],
+
+    'scopes' => [
+        'stories:read', 'stories:submit', 'media:submit', 'stories:verify', 'stories:publish', 'stories:correct', 'stories:unpublish',
+    ],
+
+    // Story kinds the automated desk may publish (fact checks need a human sign-off; opinion is never automated).
+    'kinds' => ['news', 'analysis', 'explainer'],
+
+    'gates' => [
+        // G1: check that each source address answers (through SafeFetcher). On in production; tests fake the web.
+        'check_reachability' => (bool) env('NEWSROOM_CHECK_SOURCES', true),
+        'reachability_max_bytes' => 10_000_000,
+        // G1: hosts (and their subdomains) never accepted as sources.
+        'blocklist' => array_values(array_filter(array_map('trim', explode(',', (string) env('NEWSROOM_SOURCE_BLOCKLIST', ''))))) ?: [
+            'example.com', 'example.org', 'example.net', 'localhost', 'bit.ly', 'tinyurl.com', 't.co', 'goo.gl',
+            'pastebin.com', 'medium.com', 'blogspot.com', 'wordpress.com', 'substack.com',
+        ],
+        'min_sources' => 2,
+        'max_sources' => 12,
+        'max_claims' => 60,
+        // G2: a news event must be no older than this; other kinds (analysis, explainer) no older than analysis_max_age_days.
+        'news_max_age_hours' => 72,
+        'analysis_max_age_days' => 365,
+        // G4: a supporting excerpt may have at most this many words.
+        'excerpt_max_words' => 25,
+        // G5: shared run of this many words with any excerpt fails; at most max_quotes quotations, each under quote_max_words.
+        'copy_run_words' => 12,
+        'max_quotes_per_source' => 1,
+        'quote_max_words' => 14,
+        // G7: lengths.
+        'headline' => ['min' => 30, 'max' => 110],
+        'summary' => ['min' => 70, 'max' => 200],
+        'slug_max' => 60,
+        'body_words' => ['min' => 150, 'max' => 2000],
+        // G6: sections (slug, and their sub-sections) whose stories need the full neutrality checklist.
+        'neutrality_sections' => ['politics', 'accountability'],
+        'neutrality_checklist' => ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'],
+        // Duplicate detection window and title similarity (Jaccard of word sets).
+        'duplicate_days' => 14,
+        'title_similarity' => 0.6,
+    ],
+
+    'media' => [
+        // Free licences accepted (matched on the Commons LicenseShortName, case-insensitive). NC and ND are always refused.
+        'licence_patterns' => [
+            '/^cc0([\s-]+1\.0)?$/i',
+            '/^public\s+domain$/i',
+            '/^pd(-.*)?$/i',
+            // A version may follow, then a two- or three-letter port (de, igo).
+            '/^cc[\s-]by(?:[\s-]+[0-9.]+(?:,\s?[0-9.]+)*(?:[\s-]+[a-z]{2,3})?)?$/i',
+            '/^cc[\s-]by[\s-]sa(?:[\s-]+[0-9.]+(?:,\s?[0-9.]+)*(?:[\s-]+[a-z]{2,3})?)?$/i',
+        ],
+        'refused_licence_pattern' => '/\b(nc|nd)\b|non-?commercial|no-?deriv/i',
+        'max_bytes' => 25_000_000,
+        'api' => 'https://commons.wikimedia.org/w/api.php',
+    ],
+
+];

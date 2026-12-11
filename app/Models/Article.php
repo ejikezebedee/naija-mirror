@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int|null $episode_number
  * @property int|null $season_number
  * @property bool $explicit
+ * @property bool $ai_generated
  * @property-read FactCheck|null $factCheck
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Tag> $tags
  * @property-read \Illuminate\Database\Eloquent\Collection<int, LiveUpdate> $liveUpdates
@@ -46,7 +47,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated'];
 
     /**
      * Podcast fields are hashed only when set, so adding them did not change the content hash (and so did not
@@ -64,7 +65,7 @@ class Article extends Model
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
-        'audio_id', 'episode_number', 'season_number', 'explicit',
+        'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -81,6 +82,7 @@ class Article extends Model
             'comments_enabled' => 'boolean',
             'affiliate_links' => 'boolean',
             'explicit' => 'boolean',
+            'ai_generated' => 'boolean',
             'audio_id' => 'integer',
             'episode_number' => 'integer',
             'season_number' => 'integer',
@@ -131,6 +133,17 @@ class Article extends Model
     public function sourceRecords(): HasMany
     {
         return $this->hasMany(ArticleSource::class)->orderBy('position')->orderBy('id');
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(ArticleRevision::class);
+    }
+
+    /** True for an automated-newsroom story that someone other than its author (the system account) has since changed. */
+    public function editedByStaff(): bool
+    {
+        return $this->ai_generated && $this->revisions()->where('user_id', '!=', $this->user_id)->exists();
     }
 
     public function approvals(): HasMany
@@ -219,14 +232,15 @@ class Article extends Model
             }
             // Boolean content flags arrive as true/false from forms but as 0/1 or "0"/"1" from the
             // database: compare them as booleans, with "off" hashed like an empty field.
-            if ($field === 'affiliate_links' || $field === 'explicit') {
+            if ($field === 'affiliate_links' || $field === 'explicit' || $field === 'ai_generated') {
                 $value = $value ? '1' : null;
             }
             if (is_string($value)) {
                 $value = str_replace("\r\n", "\n", trim($value));
             }
             $value = ($value === null || $value === '') ? null : (string) $value;
-            if ($value === null && in_array($field, self::PODCAST_FIELDS, true)) {
+            // Like the podcast fields, the AI flag is hashed only when set, so stories without it keep their hash.
+            if ($value === null && ($field === 'ai_generated' || in_array($field, self::PODCAST_FIELDS, true))) {
                 continue;
             }
             $normalised[$field] = $value;

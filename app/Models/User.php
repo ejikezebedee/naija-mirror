@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 /**
  * @property Role $role
  * @property bool $notify_by_email
+ * @property bool $is_system
  */
 class User extends Authenticatable
 {
@@ -32,6 +33,7 @@ class User extends Authenticatable
             'notify_by_email' => 'boolean',
             'profile_links' => 'array',
             'is_active' => 'boolean',
+            'is_system' => 'boolean',
             'session_epoch' => 'integer',
             'mfa_secret' => 'encrypted',
             'mfa_recovery_codes' => 'encrypted:array',

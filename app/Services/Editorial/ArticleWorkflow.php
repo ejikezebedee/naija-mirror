@@ -4,10 +4,12 @@ namespace App\Services\Editorial;
 
 use App\Enums\ArticleKind;
 use App\Enums\ArticleStatus;
+use App\Enums\Role;
 use App\Jobs\SyncArticleSearch;
 use App\Models\Article;
 use App\Models\ArticleApproval;
 use App\Models\ArticleRevision;
+use App\Models\Media;
 use App\Models\PodcastAudio;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -16,6 +18,7 @@ use App\Services\ContentCache;
 use App\Services\NewsroomNotifier;
 use App\Support\ArticleSlug;
 use Carbon\CarbonInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -52,12 +55,14 @@ class ArticleWorkflow
         Gate::forUser($actor)->authorize('create', Article::class);
         $this->directApproval = false;
 
-        $candidate = new Article(['user_id' => $actor->id] + $this->only($input));
+        // Everything the automated newsroom writes carries the AI flag, set here so it is part of what is approved.
+        $aiFlag = $actor->role === Role::AiDesk ? ['ai_generated' => true] : [];
+        $candidate = new Article(['user_id' => $actor->id] + $aiFlag + $this->only($input));
         $status = $candidate->status;
         $tagIds = $this->tagIds($input);
         $this->assertTransition($actor, null, $candidate, true, $candidate->currentContentHash($tagIds ?? []));
 
-        $attributes = $this->only($input) + [
+        $attributes = $this->only($input) + $aiFlag + [
             'user_id' => $actor->id,
             'slug' => $this->slugFor($input['slug'] ?? null, $candidate->title, null),
             'revision' => 1,
@@ -102,6 +107,7 @@ class ArticleWorkflow
 
     public function update(User $actor, Article $article, array $input, int $expectedRevision, string $event = 'updated'): Article
     {
+        $this->refuseAiDeskOnHumanStory($actor, $article);
         Gate::forUser($actor)->authorize('update', $article);
         $this->directApproval = false;
 
@@ -170,6 +176,7 @@ class ArticleWorkflow
     /** Record an approval or a change request for the content exactly as it stands. */
     public function decide(User $actor, Article $article, string $decision, ?string $note, int $expectedRevision): ArticleApproval
     {
+        $this->refuseAiDeskOnHumanStory($actor, $article);
         Gate::forUser($actor)->authorize('approve', $article);
 
         if ($article->revision !== $expectedRevision) {
@@ -211,6 +218,7 @@ class ArticleWorkflow
     /** Roll back reader-facing content to an earlier snapshot, as a new revision. */
     public function restore(User $actor, Article $article, ArticleRevision $revision, int $expectedRevision): Article
     {
+        $this->refuseAiDeskOnHumanStory($actor, $article);
         abort_unless((int) $revision->article_id === (int) $article->id, 404);
 
         $snapshot = $revision->snapshot ?? [];
@@ -369,16 +377,16 @@ class ArticleWorkflow
 
         // Section editors and multimedia producers hold these rights only for their desks' sections.
         $section = $candidate->category_id ? (int) $candidate->category_id : null;
-        if (! $actor->canAccessFor('articles.edit-any', $section) && ! in_array($to, [ArticleStatus::Draft, ArticleStatus::Review], true)) {
+        if (! $this->holds($actor, 'articles.edit-any', $section, $original) && ! in_array($to, [ArticleStatus::Draft, ArticleStatus::Review], true)) {
             $errors['status'] = 'Authors can save drafts or submit for review. An editor publishes.';
         }
 
-        if ($to === ArticleStatus::Archived && ! $actor->canAccessFor('articles.edit-any', $section)) {
+        if ($to === ArticleStatus::Archived && ! $this->holds($actor, 'articles.edit-any', $section, $original)) {
             $errors['status'] = 'Only editors can archive articles.';
         }
 
         if ($to->isPublicState()) {
-            if (! $actor->canAccessFor('articles.publish', $section)) {
+            if (! $this->holds($actor, 'articles.publish', $section, $original)) {
                 $errors['status'] = $actor->role->canOnDesk('articles.publish')
                     ? 'You can publish only in the sections of your desks. Submit it for review, or choose one of your sections.'
                     : 'You do not have permission to publish.';
@@ -393,7 +401,7 @@ class ArticleWorkflow
                 $approved = $original !== null && $this->validApprovalFor($original, $candidateHash) !== null;
                 // Single-editor mode: an editor who may approve publishes directly; the approval is recorded
                 // for this exact version (recordDirectApproval) so the trail still shows who approved what.
-                if (! $approved && ! config('newsroom.independent_approval') && $actor->canAccessFor('articles.approve', $section)) {
+                if (! $approved && ! config('newsroom.independent_approval') && $this->holds($actor, 'articles.approve', $section, $original)) {
                     $this->directApproval = true;
                     $approved = true;
                 }
@@ -402,6 +410,13 @@ class ArticleWorkflow
                         ? 'New articles must be reviewed before publication. Save as draft or submit for review.'
                         : 'This exact version has not been approved by another editor. Request a review, or publish the approved version without changes.';
                 }
+            }
+
+            // The cover must be an approved library image (this rule used to live only in the editing form).
+            $coverChanged = $original === null || ! ($from?->isPublicState() ?? false) || (int) $original->lead_media_id !== (int) $candidate->lead_media_id;
+            if ($candidate->lead_media_id !== null && $coverChanged
+                && ! Media::query()->whereKey($candidate->lead_media_id)->where('status', Media::APPROVED)->exists()) {
+                $errors['lead_media_id'] = 'The cover image has not been approved yet. An editor can approve it in the media library, or save as draft/review for now.';
             }
 
             if ($candidate->kind === ArticleKind::FactCheck) {
@@ -524,6 +539,49 @@ class ArticleWorkflow
         $input['explicit'] = (bool) ($input['explicit'] ?? false);
 
         return $input;
+    }
+
+    /**
+     * Mark an existing story as written by the automated newsroom (used once, by `newsroom:account --convert`, for the
+     * stories the old unattended runs published as a real editor). A recorded change like any other: revision, snapshot,
+     * audit. It changes the content hash, as the reader notice changes what readers see.
+     */
+    public function markAiGenerated(User $actor, Article $article): Article
+    {
+        if ($article->ai_generated) {
+            return $article;
+        }
+        $fresh = $this->compareAndSwap($article, $article->revision, ['ai_generated' => true]);
+        $this->snapshot($actor, $fresh, 'marked_ai_generated');
+        $this->audit->record('article.marked_ai_generated', $fresh, ['revision' => $fresh->revision], $actor);
+        if ($fresh->status->isPublicState()) {
+            $this->cache->bump();
+        }
+
+        return $fresh;
+    }
+
+    /** The automated newsroom may work only on its own stories, never on a colleague's. */
+    private function refuseAiDeskOnHumanStory(User $actor, Article $article): void
+    {
+        if ($actor->role === Role::AiDesk && ((int) $article->user_id !== (int) $actor->id || ! $article->ai_generated)) {
+            throw new AuthorizationException('The automated newsroom cannot change a story written by a person.');
+        }
+    }
+
+    /**
+     * An editorial right in this section: held through the role (everywhere or on a desk), or, for the automated
+     * newsroom's system account only, on its own AI stories (Role permission newsroom.ai_publish). The system account
+     * holds no edit-any, approve or publish right over anyone else's story.
+     */
+    private function holds(User $actor, string $ability, ?int $section, ?Article $original): bool
+    {
+        if ($actor->canAccessFor($ability, $section)) {
+            return true;
+        }
+
+        return $actor->is_system && $actor->role === Role::AiDesk && $actor->canAccess('newsroom.ai_publish')
+            && ($original === null || ((int) $original->user_id === (int) $actor->id && $original->ai_generated));
     }
 
     private function conflict(): ValidationException

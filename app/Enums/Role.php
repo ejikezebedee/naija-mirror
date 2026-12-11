@@ -28,6 +28,8 @@ enum Role: string
     case Analyst = 'analyst';
     case TechnicalAdmin = 'technical_admin';
     case Reader = 'reader';
+    /** The automated newsroom's system account (users.is_system): it never signs in and is never offered to people. */
+    case AiDesk = 'ai_desk';
 
     private const EDITORS = ['owner', 'administrator', 'editor_in_chief', 'managing_editor', 'editor'];
 
@@ -37,14 +39,14 @@ enum Role: string
             'correspondent', 'contributor', 'fact_checker', 'legal_reviewer', 'multimedia_producer', 'commercial_manager',
             'finance_manager', 'moderator', 'analyst', 'technical_admin'],
         'articles.library' => [...self::EDITORS, 'section_editor', 'fact_checker', 'legal_reviewer', 'multimedia_producer', 'analyst'],
-        'articles.create' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'contributor', 'multimedia_producer'],
+        'articles.create' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'contributor', 'multimedia_producer', 'ai_desk'],
         'articles.edit-any' => self::EDITORS,
         'articles.approve' => self::EDITORS,
         'articles.publish' => self::EDITORS,
         'articles.fact-check' => [...self::EDITORS, 'fact_checker'],
         'articles.verify-sources' => [...self::EDITORS, 'fact_checker'],
         'articles.live' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'multimedia_producer'],
-        'media.upload' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'multimedia_producer'],
+        'media.upload' => [...self::EDITORS, 'section_editor', 'author', 'correspondent', 'multimedia_producer', 'ai_desk'],
         'media.approve' => [...self::EDITORS, 'section_editor', 'multimedia_producer'],
         'taxonomy.manage' => self::EDITORS,
         'politics.manage' => self::EDITORS,
@@ -55,6 +57,11 @@ enum Role: string
         'staff.manage' => ['owner', 'administrator'],
         'settings.manage' => ['owner', 'administrator'],
         'integrations.manage' => ['owner'],
+        // The automated newsroom's system account: publish, correct and unpublish ONLY its own AI stories (checked in
+        // ArticlePolicy and ArticleWorkflow); it holds no edit-any, approve or publish right over anyone else's story.
+        'newsroom.ai_publish' => ['ai_desk'],
+        // The owner's screen for the automated newsroom: switch, pause/resume, limits, tokens list, unpublishing.
+        'newsroom.ai_manage' => ['owner', 'administrator'],
         // Newsletter subscribers (comments and ads have their own permissions below).
         'audience.manage' => self::EDITORS,
         'comments.moderate' => [...self::EDITORS, 'moderator'],
@@ -119,6 +126,7 @@ enum Role: string
             self::Analyst => 'Analyst',
             self::TechnicalAdmin => 'Technical administrator',
             self::Reader => 'No newsroom access',
+            self::AiDesk => 'Automated newsroom (system)',
         };
     }
 
@@ -141,6 +149,7 @@ enum Role: string
             self::Analyst => 'Reads stories and audience figures.',
             self::TechnicalAdmin => 'SEO, redirects and the audit log.',
             self::Reader => 'No access to the newsroom.',
+            self::AiDesk => 'Automated newsroom system account; publishes only its own checked stories; cannot sign in.',
         };
     }
 
@@ -155,6 +164,12 @@ enum Role: string
         return in_array($this->value, self::DESK_SCOPED[$ability] ?? [], true);
     }
 
+    /** False for the automated newsroom's system role, true for roles given to people. */
+    public function isPerson(): bool
+    {
+        return $this !== self::AiDesk;
+    }
+
     public function isStaff(): bool
     {
         return $this->can('newsroom.access');
@@ -164,8 +179,8 @@ enum Role: string
     public static function assignableBy(self $actor): array
     {
         return match ($actor) {
-            self::Owner => self::cases(),
-            self::Administrator => array_values(array_filter(self::cases(), fn (self $r) => ! in_array($r, [self::Owner, self::Administrator], true))),
+            self::Owner => array_values(array_filter(self::cases(), fn (self $r) => $r->isPerson())),
+            self::Administrator => array_values(array_filter(self::cases(), fn (self $r) => $r->isPerson() && ! in_array($r, [self::Owner, self::Administrator], true))),
             default => [],
         };
     }

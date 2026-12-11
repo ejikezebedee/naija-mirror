@@ -27,7 +27,7 @@ class StaffController
         Gate::authorize('staff.manage');
 
         return view('admin.staff.index', [
-            'staff' => User::query()->orderByRaw("CASE WHEN role = 'reader' THEN 1 ELSE 0 END")->orderBy('name')->get(),
+            'staff' => User::query()->where('is_system', false)->orderByRaw("CASE WHEN role = 'reader' THEN 1 ELSE 0 END")->orderBy('name')->get(),
             'invitations' => StaffInvitation::query()->with('inviter')->whereNull('accepted_at')->latest()->limit(50)->get(),
             'assignable' => Role::assignableBy($request->user()->role),
             'newLink' => $request->session()->pull('invitation_link'),
