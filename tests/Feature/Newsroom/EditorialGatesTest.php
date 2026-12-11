@@ -202,6 +202,17 @@ class EditorialGatesTest extends TestCase
         }
     }
 
+    public function test_g6_needs_three_different_tokens(): void
+    {
+        $this->fakeWeb();
+        $package = \App\Models\NewsroomPackage::query()->findOrFail($this->verifiedPackage());
+        $this->assertSame($this->verifyToken->id, $package->verified_by_token_id);
+
+        $this->assertTrue($this->gates->g6Verification($package, $this->publishToken->id)->pass);
+        $this->assertContains('the verifying token may not publish the package it verified', $this->gates->g6Verification($package, $this->verifyToken->id)->reasons);
+        $this->assertContains('the submitting token may not publish its own package', $this->gates->g6Verification($package, $this->researchToken->id)->reasons);
+    }
+
     public function test_g7_metadata(): void
     {
         $this->assertTrue($this->gates->g7Metadata($this->validPackage())->pass);

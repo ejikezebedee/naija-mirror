@@ -43,7 +43,7 @@ class PublishFlowTest extends TestCase
             'verdict' => 'pass', 'unsupported_statements' => [], 'neutrality_notes' => 'Neutral.', 'content_hash' => $submitted->json('package.content_hash'),
         ], $this->verifySecret)->assertOk()->assertJsonPath('package.status', 'verified');
 
-        $published = $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk();
+        $published = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk();
         $published->assertJsonPath('outcome', 'published')->assertJsonPath('article.status', 'published')->assertJsonPath('article.ai_generated', true);
 
         $article = Article::query()->findOrFail($published->json('article.id'));
@@ -67,7 +67,7 @@ class PublishFlowTest extends TestCase
             $this->assertTrue(AuditLog::query()->where('event', $event)->exists(), $event.' is audited');
         }
         $log = AuditLog::query()->where('event', 'newsroom.published')->firstOrFail();
-        $this->assertSame((string) $this->verifyToken->id, (string) $log->context['token']);
+        $this->assertSame((string) $this->publishToken->id, (string) $log->context['token']);
         $this->assertSame($this->desk->id, $log->user_id);
 
         $page = $this->get(route('article', $article->slug))->assertOk()->getContent();
@@ -79,20 +79,31 @@ class PublishFlowTest extends TestCase
     {
         $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
-        [, $both] = NewsroomToken::issue('both-scopes', ['stories:submit', 'stories:verify', 'stories:publish'], 30);
+        $verification = fn (array $p) => ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $p['package']['content_hash']];
 
-        // The research token lacks the verify scope; a token that has it but submitted the package is refused too.
-        $this->api('POST', '/packages/'.$id.'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $submitted->json('package.content_hash')], $this->researchSecret)
-            ->assertForbidden();
-        $own = $this->api('POST', '/packages', $this->validPackage(['headline' => 'Completely different headline about Lagos port congestion today', 'sources' => $this->otherSources()]), $both);
-        $own->assertCreated();
-        $this->api('POST', '/packages/'.$own->json('package.id').'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $own->json('package.content_hash')], $both)
+        // The research token lacks the verify scope.
+        $this->api('POST', '/packages/'.$id.'/verification', $verification($submitted->json()), $this->researchSecret)->assertForbidden();
+        // A token that combines duties (made before separation of duties was enforced, or edited in the database) cannot
+        // be used at all, so one token can never both submit and verify.
+        [, $both] = NewsroomToken::issue('both-scopes', ['stories:submit', 'stories:verify', 'stories:publish'], 30);
+        $this->api('POST', '/packages', $this->validPackage(['headline' => 'Completely different headline about Lagos port congestion today', 'sources' => $this->otherSources()]), $both)
+            ->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
+        $this->assertStringContainsString('separate tokens', (string) $this->api('POST', '/packages/'.$id.'/verification', $verification($submitted->json()), $both)->assertUnauthorized()->json('error.message'));
+        // Defence in depth: should the database ever record the verifying token as the submitter, it may not verify.
+        $own = $this->api('POST', '/packages', $this->validPackage(['headline' => 'Completely different headline about Lagos port congestion today', 'sources' => $this->otherSources()]), $this->researchSecret)->assertCreated();
+        NewsroomPackage::query()->whereKey($own->json('package.id'))->update(['newsroom_token_id' => $this->verifyToken->id]);
+        $this->api('POST', '/packages/'.$own->json('package.id').'/verification', $verification($own->json()), $this->verifySecret)
             ->assertForbidden()->assertJsonPath('error.code', 'same_token');
 
         $this->api('POST', '/packages/'.$id.'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => str_repeat('a', 64)], $this->verifySecret)
             ->assertStatus(409)->assertJsonPath('error.code', 'hash_mismatch');
         $this->assertSame(NewsroomPackage::SUBMITTED, NewsroomPackage::query()->findOrFail($id)->status);
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.verification_refused')->exists());
+        $this->assertSame(['same_token', 'hash_mismatch'], AuditLog::query()->where('event', 'newsroom.verification_refused')->orderBy('id')->get()->map(fn ($l) => $l->context['reason'])->all());
+
+        // The verification records which token verified the package.
+        $this->api('POST', '/packages/'.$id.'/verification', $verification($submitted->json()), $this->verifySecret)->assertOk();
+        $this->assertSame($this->verifyToken->id, NewsroomPackage::query()->findOrFail($id)->verified_by_token_id);
     }
 
     public function test_verification_with_unsupported_statements_refuses_the_package(): void
@@ -104,7 +115,7 @@ class PublishFlowTest extends TestCase
             'verdict' => 'pass', 'unsupported_statements' => ['Economists who follow the bank said the move signalled worry.'], 'content_hash' => $submitted->json('package.content_hash'),
         ], $this->verifySecret)->assertStatus(422)->assertJsonPath('package.status', 'refused');
 
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertStatus(409)->assertJsonPath('error.code', 'wrong_status');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertStatus(409)->assertJsonPath('error.code', 'wrong_status');
         $this->assertSame(1, app(NewsroomDesk::class)->refusals());
         $this->assertSame(0, Article::query()->count());
     }
@@ -115,15 +126,22 @@ class PublishFlowTest extends TestCase
         $id = (int) $submitted->json('package.id');
 
         // Not yet verified.
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertStatus(409)->assertJsonPath('error.code', 'wrong_status');
-        // The submit token has no publish scope.
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertStatus(409)->assertJsonPath('error.code', 'wrong_status');
+        // Neither the submit token nor the verify token has the publish scope.
         $this->api('POST', '/packages/'.$id.'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $submitted->json('package.content_hash')], $this->verifySecret)->assertOk();
         $this->api('POST', '/packages/'.$id.'/publish', [], $this->researchSecret)->assertForbidden()->assertJsonPath('error.code', 'forbidden');
-        // A token holding both scopes may still not publish what it submitted.
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertForbidden()->assertJsonPath('error.code', 'forbidden');
+        // A token holding several duties is refused at the door.
         [, $both] = NewsroomToken::issue('both', ['stories:submit', 'stories:verify', 'stories:publish'], 30);
-        $other = $this->api('POST', '/packages', $this->validPackage(['headline' => 'Senate committee opens hearing on federal power sector reform plan', 'sources' => $this->otherSources('b')]), $both)->assertCreated();
-        $this->api('POST', '/packages/'.$other->json('package.id').'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $other->json('package.content_hash')], $this->verifySecret)->assertOk();
-        $this->api('POST', '/packages/'.$other->json('package.id').'/publish', [], $both)->assertForbidden()->assertJsonPath('error.code', 'same_token');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $both)->assertUnauthorized();
+        // Defence in depth: should the database ever record the publishing token as the package's verifier or submitter,
+        // it may not publish it (three different tokens per story).
+        NewsroomPackage::query()->whereKey($id)->update(['verified_by_token_id' => $this->publishToken->id]);
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertForbidden()->assertJsonPath('error.code', 'same_token')
+            ->assertJsonPath('error.message', 'The token that verified a package may not publish it.');
+        NewsroomPackage::query()->whereKey($id)->update(['verified_by_token_id' => $this->verifyToken->id, 'newsroom_token_id' => $this->publishToken->id]);
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertForbidden()->assertJsonPath('error.code', 'same_token')
+            ->assertJsonPath('error.message', 'The token that submitted a package may not publish it.');
 
         $this->assertSame(0, Article::query()->count());
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.scope_refused')->exists());
@@ -134,16 +152,16 @@ class PublishFlowTest extends TestCase
     {
         $id = $this->verifiedPackage();
         Setting::put('newsroom.ai_enabled', false);
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret, 'k1')->assertStatus(423)->assertJsonPath('error.code', 'desk_disabled')->assertJsonPath('outcome', 'held');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret, 'k1')->assertStatus(423)->assertJsonPath('error.code', 'desk_disabled')->assertJsonPath('outcome', 'held');
         $this->assertSame(NewsroomPackage::HELD, NewsroomPackage::query()->findOrFail($id)->status);
 
         Setting::put('newsroom.ai_enabled', true);
         app(NewsroomDesk::class)->pause('test pause');
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret, 'k1')->assertStatus(423)->assertJsonPath('error.code', 'desk_paused');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret, 'k1')->assertStatus(423)->assertJsonPath('error.code', 'desk_paused');
 
         $this->artisan('newsroom:resume')->assertSuccessful();
         // A held answer releases its Idempotency-Key, so the same key may be retried.
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret, 'k1')->assertOk()->assertJsonPath('outcome', 'published');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret, 'k1')->assertOk()->assertJsonPath('outcome', 'published');
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.held')->exists());
     }
 
@@ -151,18 +169,18 @@ class PublishFlowTest extends TestCase
     {
         Setting::put('newsroom.ai_gap_seconds', 120);
         $first = $this->verifiedPackage();
-        $this->api('POST', '/packages/'.$first.'/publish', [], $this->verifySecret)->assertOk();
+        $this->api('POST', '/packages/'.$first.'/publish', [], $this->publishSecret)->assertOk();
 
         $second = $this->verifiedPackage(['headline' => 'Lagos State opens new ferry terminal to ease road traffic jams', 'sources' => $this->otherSources()]);
-        $gap = $this->api('POST', '/packages/'.$second.'/publish', [], $this->verifySecret)->assertStatus(429)->assertJsonPath('error.code', 'min_gap');
+        $gap = $this->api('POST', '/packages/'.$second.'/publish', [], $this->publishSecret)->assertStatus(429)->assertJsonPath('error.code', 'min_gap');
         $this->assertNotNull($gap->headers->get('Retry-After'));
 
         $this->travel(3)->minutes();
         Setting::put('newsroom.ai_daily_limit', 1);
-        $this->api('POST', '/packages/'.$second.'/publish', [], $this->verifySecret)->assertStatus(429)->assertJsonPath('error.code', 'daily_limit');
+        $this->api('POST', '/packages/'.$second.'/publish', [], $this->publishSecret)->assertStatus(429)->assertJsonPath('error.code', 'daily_limit');
 
         Setting::put('newsroom.ai_daily_limit', 30);
-        $this->api('POST', '/packages/'.$second.'/publish', [], $this->verifySecret)->assertOk()->assertJsonPath('outcome', 'published');
+        $this->api('POST', '/packages/'.$second.'/publish', [], $this->publishSecret)->assertOk()->assertJsonPath('outcome', 'published');
         $this->assertSame(2, Article::query()->where('ai_generated', true)->count());
     }
 
@@ -171,7 +189,7 @@ class PublishFlowTest extends TestCase
         config(['newsroom.independent_approval' => true]);
         $id = $this->verifiedPackage();
 
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertStatus(202)->assertJsonPath('outcome', 'review')
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertStatus(202)->assertJsonPath('outcome', 'review')
             ->assertJsonPath('article.status', 'review');
         $this->assertSame(NewsroomPackage::REVIEW, NewsroomPackage::query()->findOrFail($id)->status);
         $this->assertSame(0, Article::query()->where('status', 'published')->count());
@@ -188,25 +206,25 @@ class PublishFlowTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.paused')->exists());
 
         $id = $this->verifiedPackage();
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertStatus(423)->assertJsonPath('error.code', 'desk_paused');
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertStatus(423)->assertJsonPath('error.code', 'desk_paused');
 
         $this->artisan('newsroom:resume')->assertSuccessful();
         $this->assertNull($desk->pausedReason());
         $this->assertSame(0, $desk->refusals());
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk();
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk();
     }
 
     public function test_cover_is_attached_only_when_the_image_is_approved(): void
     {
         $staged = $this->deskMedia(Media::STAGING);
         $id = $this->verifiedPackage(['image_media_id' => $staged->id]);
-        $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article');
+        $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article');
         $this->assertNull($article['lead_media_id']);
 
         $this->travel(3)->minutes();
         $approved = $this->deskMedia(Media::APPROVED);
         $id = $this->verifiedPackage(['image_media_id' => $approved->id, 'headline' => 'Lagos State opens new ferry terminal to ease road traffic jams', 'sources' => $this->otherSources()]);
-        $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article');
+        $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article');
         $this->assertSame($approved->id, $article['lead_media_id']);
     }
 
@@ -222,7 +240,7 @@ class PublishFlowTest extends TestCase
         $this->assertSame($package['body'], NewsroomPackage::query()->findOrFail($submitted->json('package.id'))->payload['body']);
         $id = (int) $submitted->json('package.id');
         $this->api('POST', '/packages/'.$id.'/verification', ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $submitted->json('package.content_hash')], $this->verifySecret)->assertOk();
-        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article.id'));
+        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
 
         $page = $this->get(route('article', $article->slug))->assertOk()->getContent();
         $this->assertStringNotContainsString('<script>alert(document.cookie)</script>', $page);
@@ -241,7 +259,7 @@ class PublishFlowTest extends TestCase
         // Another story takes the slug after the package was verified.
         $this->published($this->staff(), null, ['slug' => 'cbn-raises-rate', 'title' => 'Unrelated story on the Super Eagles squad list']);
 
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertStatus(422)->assertJsonPath('outcome', 'refused')
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertStatus(422)->assertJsonPath('outcome', 'refused')
             ->assertJsonPath('package.gates.publication.gates.G7.pass', false);
         $this->assertSame(NewsroomPackage::REFUSED, NewsroomPackage::query()->findOrFail($id)->status);
     }

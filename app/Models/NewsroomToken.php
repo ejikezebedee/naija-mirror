@@ -84,6 +84,51 @@ class NewsroomToken extends Model
         return in_array($scope, $this->scopes ?? [], true);
     }
 
+    /**
+     * The duty roles (config newsroom_api.token_roles) whose duty scopes a scope list touches. stories:read is shared by
+     * every role and is not a duty.
+     *
+     * @param  list<string>  $scopes
+     * @return list<string>
+     */
+    public static function dutiesOf(array $scopes): array
+    {
+        $duties = [];
+        foreach ((array) config('newsroom_api.token_roles') as $role => $roleScopes) {
+            $dutyScopes = array_diff((array) $roleScopes, ['stories:read']);
+            if (array_intersect($scopes, $dutyScopes) !== []) {
+                $duties[] = (string) $role;
+            }
+        }
+
+        return $duties;
+    }
+
+    /**
+     * Why a scope list breaks the separation of duties (submitting, verifying and publishing must be held by three
+     * different tokens), or null when it does not.
+     *
+     * @param  list<string>  $scopes
+     */
+    public static function scopeConflict(array $scopes): ?string
+    {
+        $duties = self::dutiesOf($scopes);
+
+        return count($duties) > 1 ? 'the scopes combine the duties of '.implode(' and ', $duties).', which must be held by separate tokens' : null;
+    }
+
+    /** The token's role: research, verify or publish; "read-only" for stories:read alone; "mixed" for a forbidden combination. */
+    public function role(): string
+    {
+        $duties = self::dutiesOf($this->scopes ?? []);
+
+        return match (count($duties)) {
+            0 => 'read-only',
+            1 => $duties[0],
+            default => 'mixed',
+        };
+    }
+
     /** Null when the token may be used now; otherwise why not. */
     public function refusal(): ?string
     {
@@ -92,6 +137,10 @@ class NewsroomToken extends Model
         }
         if ($this->expires_at !== null && $this->expires_at->isPast()) {
             return 'token expired';
+        }
+        // A token made before the separation of duties was enforced (or edited in the database) is never usable.
+        if (($conflict = self::scopeConflict($this->scopes ?? [])) !== null) {
+            return $conflict;
         }
 
         return null;

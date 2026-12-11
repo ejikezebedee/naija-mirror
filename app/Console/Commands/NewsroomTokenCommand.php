@@ -6,18 +6,26 @@ use App\Models\NewsroomToken;
 use App\Services\AuditLogger;
 use App\Services\Newsroom\NewsroomAccount;
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Tokens for the automated newsroom API. Created and revoked only here, on the server, by the owner. The secret is
- * printed once at creation and stored only as a sha256 hash; `list` never shows it.
+ * printed once at creation and stored only as a sha256 hash; `list` never shows it, and it is never logged or audited.
+ *
+ * Separation of duties: `--role=research|verify|publish` gives exactly that role's scopes (config
+ * newsroom_api.token_roles). A token whose scopes combine two roles' duties (submitting, verifying, publishing) is
+ * refused. `--plain` prints the secret alone on standard output (messages go to standard error), for piping into the
+ * token file.
  */
 class NewsroomTokenCommand extends Command
 {
     protected $signature = 'newsroom:token
         {action : create, list or revoke}
         {name? : the token name (create, revoke)}
-        {--scopes= : comma-separated scopes for create (see config newsroom_api.scopes)}
-        {--days=90 : days until the token expires (0 = never)}';
+        {--role= : research, verify or publish: the scopes of that role (create)}
+        {--scopes= : comma-separated scopes for create, instead of --role (see config newsroom_api.scopes)}
+        {--days=90 : days until the token expires (0 = never)}
+        {--plain : create only: print the secret alone on standard output, nothing else}';
 
     protected $description = 'Create, list or revoke automated newsroom API tokens';
 
@@ -40,11 +48,26 @@ class NewsroomTokenCommand extends Command
         if (NewsroomToken::query()->where('name', $name)->exists()) {
             return $this->failWith('A token with that name already exists. Revoke it or choose another name.');
         }
-        $scopes = array_values(array_unique(array_filter(array_map('trim', explode(',', (string) $this->option('scopes'))))));
+        $roles = (array) config('newsroom_api.token_roles');
+        $role = $this->option('role');
+        if ($role !== null && $this->option('scopes') !== null) {
+            return $this->failWith('Give either --role or --scopes, not both.');
+        }
+        if ($role !== null) {
+            if (! isset($roles[$role])) {
+                return $this->failWith('--role must be one of: '.implode(', ', array_keys($roles)).'.');
+            }
+            $scopes = array_values((array) $roles[$role]);
+        } else {
+            $scopes = array_values(array_unique(array_filter(array_map('trim', explode(',', (string) $this->option('scopes'))))));
+        }
         $known = (array) config('newsroom_api.scopes');
         $unknown = array_diff($scopes, $known);
         if ($scopes === [] || $unknown !== []) {
-            return $this->failWith('Give --scopes as a comma-separated list of: '.implode(', ', $known).'.');
+            return $this->failWith('Give --role ('.implode(', ', array_keys($roles)).') or --scopes as a comma-separated list of: '.implode(', ', $known).'.');
+        }
+        if (($conflict = NewsroomToken::scopeConflict($scopes)) !== null) {
+            return $this->failWith('Refused: '.$conflict.'. Create one token per role with --role=research, --role=verify and --role=publish.');
         }
         $days = (int) $this->option('days');
         if ($days < 0 || $days > 3650) {
@@ -52,9 +75,15 @@ class NewsroomTokenCommand extends Command
         }
 
         [$token, $secret] = NewsroomToken::issue($name, $scopes, $days > 0 ? $days : null);
-        $audit->record('newsroom.token_created', 'Newsroom token #'.$token->id, ['name' => $name, 'scopes' => implode(',', $scopes), 'days' => $days], $account->find());
+        // The audit entry names the token, never its secret.
+        $audit->record('newsroom.token_created', 'Newsroom token #'.$token->id, ['name' => $name, 'role' => $token->role(), 'scopes' => implode(',', $scopes), 'days' => $days], $account->find());
 
-        $this->info('Token "'.$name.'" created with scopes: '.implode(', ', $scopes).'.'.($token->expires_at ? ' It expires on '.$token->expires_at->toDateString().'.' : ' It never expires.'));
+        if ($this->option('plain')) {
+            $this->output->writeln($secret, OutputInterface::OUTPUT_RAW);
+
+            return self::SUCCESS;
+        }
+        $this->info('Token "'.$name.'" ('.$token->role().') created with scopes: '.implode(', ', $scopes).'.'.($token->expires_at ? ' It expires on '.$token->expires_at->toDateString().'.' : ' It never expires.'));
         $this->line('Copy it now into the token file on the newsroom PC. It is shown only this once and cannot be recovered:');
         $this->line($secret);
 
@@ -64,10 +93,10 @@ class NewsroomTokenCommand extends Command
     private function listTokens(): int
     {
         $rows = NewsroomToken::query()->orderBy('id')->get()->map(fn (NewsroomToken $t) => [
-            $t->id, $t->name, implode(',', $t->scopes ?? []), $t->expires_at?->toDateString() ?? 'never',
+            $t->id, $t->name, $t->role(), implode(',', $t->scopes ?? []), $t->expires_at?->toDateString() ?? 'never',
             $t->last_used_at?->toDateTimeString() ?? 'never', $t->revoked_at ? 'revoked '.$t->revoked_at->toDateString() : ($t->refusal() ?? 'active'),
         ])->all();
-        $this->table(['#', 'Name', 'Scopes', 'Expires', 'Last used', 'State'], $rows);
+        $this->table(['#', 'Name', 'Role', 'Scopes', 'Expires', 'Last used', 'State'], $rows);
 
         return self::SUCCESS;
     }
@@ -89,7 +118,12 @@ class NewsroomTokenCommand extends Command
 
     private function failWith(string $message): int
     {
-        $this->error($message);
+        // With --plain, standard output carries only a secret; messages go to standard error.
+        if ($this->option('plain')) {
+            $this->output->getErrorStyle()->error($message);
+        } else {
+            $this->error($message);
+        }
 
         return self::FAILURE;
     }

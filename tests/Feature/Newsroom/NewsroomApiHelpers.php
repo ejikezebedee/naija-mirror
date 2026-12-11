@@ -27,9 +27,13 @@ trait NewsroomApiHelpers
 
     protected string $verifySecret;
 
+    protected string $publishSecret;
+
     protected NewsroomToken $researchToken;
 
     protected NewsroomToken $verifyToken;
+
+    protected NewsroomToken $publishToken;
 
     /** @var array<string, list<string>> host => fake DNS answer (default: one public address) */
     protected array $dns = [];
@@ -40,8 +44,10 @@ trait NewsroomApiHelpers
         $this->app->instance(SafeFetcher::class, new SafeFetcher(fn (string $host) => $this->dns[$host] ?? ['93.184.216.34']));
         $this->desk = app(NewsroomAccount::class)->ensure();
         Category::firstOrCreate(['slug' => 'business'], ['name' => 'Business', 'description' => 'Business news.']);
+        // Separation of duties: three tokens, one per role (config newsroom_api.token_roles), as `newsroom:token --role` makes them.
         [$this->researchToken, $this->researchSecret] = NewsroomToken::issue('research-pc', ['stories:submit', 'media:submit', 'stories:read'], 90);
-        [$this->verifyToken, $this->verifySecret] = NewsroomToken::issue('verify-publish-pc', ['stories:verify', 'stories:publish', 'stories:correct', 'stories:unpublish', 'stories:read'], 90);
+        [$this->verifyToken, $this->verifySecret] = NewsroomToken::issue('verify-pc', ['stories:verify', 'stories:read'], 90);
+        [$this->publishToken, $this->publishSecret] = NewsroomToken::issue('publish-pc', ['stories:publish', 'stories:correct', 'stories:unpublish', 'stories:read'], 90);
         Setting::put('newsroom.ai_enabled', true);
     }
 

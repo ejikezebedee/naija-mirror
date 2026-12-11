@@ -34,6 +34,15 @@ return [
         'stories:read', 'stories:submit', 'media:submit', 'stories:verify', 'stories:publish', 'stories:correct', 'stories:unpublish',
     ],
 
+    // Separation of duties: the three token roles (`newsroom:token create --role=...`). A token may hold the duty scopes
+    // (everything but stories:read) of ONE role only; the command refuses, and authentication rejects, any token that
+    // combines two roles' duties. Every package needs three different tokens: submitter, verifier and publisher.
+    'token_roles' => [
+        'research' => ['stories:read', 'stories:submit', 'media:submit'],
+        'verify' => ['stories:read', 'stories:verify'],
+        'publish' => ['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish'],
+    ],
+
     // Story kinds the automated desk may publish (fact checks need a human sign-off; opinion is never automated).
     'kinds' => ['news', 'analysis', 'explainer'],
 

@@ -170,16 +170,19 @@ class NewsroomController
             'content_hash' => ['required', 'string', 'size:64'],
         ]);
 
-        if ((int) $package->newsroom_token_id === (int) $token->id) {
-            $this->audit->record('newsroom.verification_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => 'same_token'], $this->user($request));
+        $refuse = function (int $status, string $code, string $message) use ($request, $package, $token): JsonResponse {
+            $this->audit->record('newsroom.verification_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => $code], $this->user($request));
 
-            return AuthenticateNewsroomToken::error(403, 'same_token', 'A package must be verified with a different token from the one that submitted it.');
+            return AuthenticateNewsroomToken::error($status, $code, $message);
+        };
+        if ((int) $package->newsroom_token_id === (int) $token->id) {
+            return $refuse(403, 'same_token', 'A package must be verified with a different token from the one that submitted it.');
         }
         if ($package->status !== NewsroomPackage::SUBMITTED) {
-            return AuthenticateNewsroomToken::error(409, 'wrong_status', 'Only a submitted package can be verified; this one is '.$package->status.'.');
+            return $refuse(409, 'wrong_status', 'Only a submitted package can be verified; this one is '.$package->status.'.');
         }
         if (! hash_equals($package->content_hash, strtolower($data['content_hash']))) {
-            return AuthenticateNewsroomToken::error(409, 'hash_mismatch', 'The content_hash does not match the package: the verifier did not read this version.');
+            return $refuse(409, 'hash_mismatch', 'The content_hash does not match the package: the verifier did not read this version.');
         }
 
         $unsupported = array_values(array_filter(array_map('trim', $data['unsupported_statements']), fn ($s) => $s !== ''));
@@ -199,6 +202,7 @@ class NewsroomController
                 $data['verdict'] !== 'pass' ? 'the verifier\'s verdict is fail' : 'the verifier listed '.count($unsupported).' unsupported statement(s)',
             ]];
             $package->forceFill([
+                'verified_by_token_id' => $token->id,
                 'status' => $passed ? NewsroomPackage::VERIFIED : NewsroomPackage::REFUSED,
                 'gate_report' => $report,
                 'reason' => $passed ? null : 'G6: '.$report['verification']['reasons'][0],
@@ -223,15 +227,26 @@ class NewsroomController
         if ($package === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
         }
-        if ((int) $package->newsroom_token_id === (int) $token->id) {
+        // Separation of duties: three different tokens submit, verify and publish each package.
+        $verifiers = array_filter([(int) $package->verified_by_token_id, (int) $package->verifications()->value('newsroom_token_id')]);
+        $sameToken = match (true) {
+            (int) $package->newsroom_token_id === (int) $token->id => 'The token that submitted a package may not publish it.',
+            in_array((int) $token->id, $verifiers, true) => 'The token that verified a package may not publish it.',
+            default => null,
+        };
+        if ($sameToken !== null) {
             $this->audit->record('newsroom.publish_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => 'same_token'], $this->user($request));
 
-            return AuthenticateNewsroomToken::error(403, 'same_token', 'The token that submitted a package may not publish it.');
+            return AuthenticateNewsroomToken::error(403, 'same_token', $sameToken);
         }
 
         try {
             $result = $this->publisher->publish($package, $token);
         } catch (NewsroomRefusal $e) {
+            if ($e->status < 500) {
+                $this->audit->record('newsroom.publish_refused', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => $e->reason], $this->user($request));
+            }
+
             return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
         }
         $package = $result['package'];

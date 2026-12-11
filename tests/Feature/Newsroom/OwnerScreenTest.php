@@ -52,7 +52,7 @@ class OwnerScreenTest extends TestCase
 
         $this->put(route('admin.newsroom-desk.settings'), ['enabled' => '1', 'daily_limit' => 30, 'gap_seconds' => 0]);
         $id = $this->verifiedPackage();
-        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article.id'));
+        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
 
         $desk->pause('checking a complaint');
         $this->get(route('admin.newsroom-desk.index'))->assertOk()->assertSee('checking a complaint');
@@ -74,7 +74,7 @@ class OwnerScreenTest extends TestCase
         $public = $this->published($this->staff(), null, ['slug' => 'public-story']);
         $draft = $this->article($this->staff(), null, ['slug' => 'someone-s-draft']);
         $id = $this->verifiedPackage();
-        $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk();
+        $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk();
 
         $stories = collect($this->api('GET', '/stories?since='.urlencode(now()->subDay()->toIso8601String()), [], $this->researchSecret)->assertOk()->json('stories'));
         $this->assertTrue($stories->contains('id', $public->id));
@@ -88,7 +88,7 @@ class OwnerScreenTest extends TestCase
     public function test_reader_notice_mentions_staff_edits(): void
     {
         $id = $this->verifiedPackage();
-        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article.id'));
+        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
         $this->get(route('article', $article->slug))->assertSee('written by AI')->assertDontSee('later edited by our staff');
 
         $human = $this->published($this->staff(), null, ['slug' => 'human-story']);

@@ -82,7 +82,7 @@ class SystemAccountTest extends TestCase
         foreach (['/stories/'.$human->id.'/corrections' => ['type' => 'correction', 'note' => 'An injected correction note.'],
             '/stories/'.$human->id.'/unpublish' => ['reason' => 'An injected reason to unpublish.'],
             '/stories/'.$human->id.'/restore' => ['revision_id' => 1]] as $path => $data) {
-            $this->api('POST', $path, $data, $this->verifySecret)->assertForbidden()->assertJsonPath('error.code', 'forbidden');
+            $this->api('POST', $path, $data, $this->publishSecret)->assertForbidden()->assertJsonPath('error.code', 'forbidden');
         }
         $this->assertSame(3, AuditLog::query()->where('event', 'newsroom.forbidden')->count());
         $this->assertSame(0, Correction::query()->count());
@@ -91,35 +91,35 @@ class SystemAccountTest extends TestCase
     public function test_corrections_unpublish_and_restore_of_its_own_story(): void
     {
         $id = $this->verifiedPackage();
-        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article.id'));
+        $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
         $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
 
-        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->verifySecret)
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->publishSecret)
             ->assertCreated()->assertJsonPath('correction.type', 'correction')->assertJsonPath('desk_paused', false);
         $this->assertSame(1, $article->corrections()->count());
         $this->get(route('article', $article->slug))->assertOk()->assertSee('An earlier version gave the wrong meeting day.');
 
         // Restore: roll back to the first snapshot, as a new revision (status and address unchanged).
-        $restored = $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->verifySecret)->assertOk();
+        $restored = $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)->assertOk();
         $this->assertGreaterThan($article->revision, $restored->json('article.revision'));
         $this->assertSame('published', $restored->json('article.status'));
         $this->assertTrue(AuditLog::query()->where('event', 'article.restored')->exists());
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.restored')->exists());
 
-        $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'Duplicate of an earlier story.'], $this->verifySecret)
+        $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'Duplicate of an earlier story.'], $this->publishSecret)
             ->assertOk()->assertJsonPath('article.status', 'archived')->assertJsonPath('desk_paused', false);
         $this->get('/news/'.$article->slug)->assertStatus(410);
         $log = AuditLog::query()->where('event', 'newsroom.unpublished')->firstOrFail();
         $this->assertSame('Duplicate of an earlier story.', $log->context['reason']);
-        $this->assertSame((string) $this->verifyToken->id, (string) $log->context['token']);
+        $this->assertSame((string) $this->publishToken->id, (string) $log->context['token']);
     }
 
     public function test_a_retraction_of_an_ai_story_pauses_the_desk(): void
     {
         $id = $this->verifiedPackage();
-        $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->verifySecret)->assertOk()->json('article');
+        $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article');
 
-        $this->api('POST', '/stories/'.$article['id'].'/unpublish', ['reason' => 'The figures were wrong; story retracted.', 'retraction' => true], $this->verifySecret)
+        $this->api('POST', '/stories/'.$article['id'].'/unpublish', ['reason' => 'The figures were wrong; story retracted.', 'retraction' => true], $this->publishSecret)
             ->assertOk()->assertJsonPath('desk_paused', true);
         $this->assertStringContainsString('retraction published on AI story #'.$article['id'], (string) app(NewsroomDesk::class)->pausedReason());
         $this->assertSame('retraction', Correction::query()->firstOrFail()->type);

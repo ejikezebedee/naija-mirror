@@ -42,7 +42,7 @@ class TokenAuthIdempotencyTest extends TestCase
         $this->api('GET', '/status', [], $this->researchSecret)->assertUnauthorized()->assertJsonPath('error.message', 'This token cannot be used: token revoked.');
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.token_revoked')->exists());
 
-        $this->api('GET', '/status', [], $this->verifySecret)->assertOk()->assertJsonPath('token.name', 'verify-publish-pc')
+        $this->api('GET', '/status', [], $this->verifySecret)->assertOk()->assertJsonPath('token.name', 'verify-pc')
             ->assertJsonPath('desk.enabled', true)->assertJsonPath('desk.daily_limit', 30)->assertJsonPath('desk.min_gap_seconds', 120);
         $this->assertNotNull($this->verifyToken->fresh()->last_used_at);
     }
@@ -100,6 +100,58 @@ class TokenAuthIdempotencyTest extends TestCase
         $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'bad', '--scopes' => 'stories:everything'])->assertFailed();
         $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'new-pc', '--scopes' => 'stories:read'])->assertFailed();
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.token_created')->exists());
+    }
+
+    public function test_token_roles_keep_submitting_verifying_and_publishing_apart(): void
+    {
+        foreach (config('newsroom_api.token_roles') as $role => $scopes) {
+            $this->artisan('newsroom:token', ['action' => 'create', 'name' => $role.'-token', '--role' => $role])->assertSuccessful();
+            $token = NewsroomToken::query()->where('name', $role.'-token')->firstOrFail();
+            $this->assertSame($scopes, $token->scopes);
+            $this->assertSame($role, $token->role());
+        }
+        $this->assertSame(['stories:read', 'stories:submit', 'media:submit'], config('newsroom_api.token_roles.research'));
+        $this->assertSame(['stories:read', 'stories:verify'], config('newsroom_api.token_roles.verify'));
+        $this->assertSame(['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish'], config('newsroom_api.token_roles.publish'));
+
+        // Any token combining the duties of two roles is refused.
+        foreach (['stories:submit,stories:verify', 'media:submit,stories:publish', 'stories:submit,stories:correct', 'media:submit,stories:unpublish',
+            'stories:verify,stories:publish', 'stories:verify,stories:correct', 'stories:verify,stories:unpublish', 'stories:read,stories:submit,stories:verify,stories:publish'] as $i => $scopes) {
+            $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'mixed-'.$i, '--scopes' => $scopes])
+                ->expectsOutputToContain('must be held by separate tokens')->assertFailed();
+        }
+        $this->assertFalse(NewsroomToken::query()->where('name', 'like', 'mixed-%')->exists());
+        $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'both-options', '--role' => 'verify', '--scopes' => 'stories:verify'])->assertFailed();
+        $this->artisan('newsroom:token', ['action' => 'create', 'name' => 'bad-role', '--role' => 'everything'])->assertFailed();
+
+        // The list shows each token's role.
+        Artisan::call('newsroom:token', ['action' => 'list']);
+        $this->assertMatchesRegularExpression('/publish-token\s*\|\s*publish\s*\|/', Artisan::output());
+    }
+
+    public function test_a_token_that_combines_duties_cannot_be_used(): void
+    {
+        // Made before separation of duties was enforced, or edited in the database.
+        [$legacy, $secret] = NewsroomToken::issue('legacy-verify-publish', ['stories:verify', 'stories:publish', 'stories:read'], 30);
+        $this->assertSame('mixed', $legacy->role());
+        $this->api('GET', '/status', [], $secret)->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
+        $this->assertStringContainsString('verify and publish', (string) $this->api('GET', '/stories', [], $secret)->json('error.message'));
+    }
+
+    public function test_plain_option_prints_the_secret_alone_and_never_logs_it(): void
+    {
+        $exit = Artisan::call('newsroom:token', ['action' => 'create', 'name' => 'piped', '--role' => 'publish', '--plain' => true]);
+        $output = Artisan::output();
+        $this->assertSame(0, $exit);
+        $this->assertMatchesRegularExpression('/\Anmr_[A-Za-z0-9]{48}\R?\z/', $output, 'standard output carries the secret and nothing else');
+        $secret = trim($output);
+        $this->api('GET', '/status', [], $secret)->assertOk()->assertJsonPath('token.name', 'piped');
+        $this->assertStringNotContainsString($secret, json_encode(AuditLog::query()->get()->toArray()));
+        $this->assertSame('publish', AuditLog::query()->where('event', 'newsroom.token_created')->latest('id')->firstOrFail()->context['role']);
+
+        // A refusal prints no secret.
+        Artisan::call('newsroom:token', ['action' => 'create', 'name' => 'piped-2', '--scopes' => 'stories:submit,stories:publish', '--plain' => true]);
+        $this->assertDoesNotMatchRegularExpression('/nmr_/', Artisan::output());
     }
 
     public function test_every_post_needs_an_idempotency_key(): void

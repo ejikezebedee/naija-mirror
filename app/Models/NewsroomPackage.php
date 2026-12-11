@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $newsroom_token_id
+ * @property int|null $verified_by_token_id the token that sent the verification (never the submitting token)
  * @property string $status
  * @property string $content_hash
  * @property array<string, mixed> $payload
@@ -42,11 +43,11 @@ class NewsroomPackage extends Model
 
     public const PUBLISHED = 'published';
 
-    protected $fillable = ['newsroom_token_id', 'status', 'content_hash', 'payload', 'gate_report', 'reason', 'article_id', 'published_at'];
+    protected $fillable = ['newsroom_token_id', 'verified_by_token_id', 'status', 'content_hash', 'payload', 'gate_report', 'reason', 'article_id', 'published_at'];
 
     protected function casts(): array
     {
-        return ['payload' => 'array', 'gate_report' => 'array', 'published_at' => 'datetime'];
+        return ['payload' => 'array', 'gate_report' => 'array', 'published_at' => 'datetime', 'newsroom_token_id' => 'integer', 'verified_by_token_id' => 'integer'];
     }
 
     /**

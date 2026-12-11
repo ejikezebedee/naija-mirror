@@ -320,8 +320,9 @@ class EditorialGates
 
     /**
      * G6 accuracy and neutrality: a verification record that passed (verdict "pass", no unsupported statement), made by
-     * a token other than the submitting one, bound to the package's current content hash; the publishing token is not
-     * the submitting token either; politics and accountability stories carry the full neutrality checklist.
+     * a token other than the submitting one, bound to the package's current content hash; the publishing token is
+     * neither the submitting nor the verifying token (three tokens per story); politics and accountability stories
+     * carry the full neutrality checklist.
      */
     public function g6Verification(NewsroomPackage $package, int $publishingTokenId): GateResult
     {
@@ -333,6 +334,9 @@ class EditorialGates
         } else {
             if ((int) $verification->newsroom_token_id === (int) $package->newsroom_token_id) {
                 $reasons[] = 'the verification came from the submitting token';
+            }
+            if ($publishingTokenId === (int) $verification->newsroom_token_id || $publishingTokenId === (int) $package->verified_by_token_id) {
+                $reasons[] = 'the verifying token may not publish the package it verified';
             }
             if (! hash_equals($package->content_hash, $verification->content_hash) || ! hash_equals($package->content_hash, NewsroomPackage::hashPayload($package->payload))) {
                 $reasons[] = 'the verification does not match the package content';

@@ -84,20 +84,21 @@
 
 <section class="panel table-scroll" id="tokens">
     <h2>API tokens</h2>
-    <p class="muted">Tokens are created and revoked on the server with <code>php artisan newsroom:token</code>. Their secrets are never stored or shown here.</p>
+    <p class="muted">Tokens are created and revoked on the server with <code>php artisan newsroom:token create &lt;name&gt; --role=research|verify|publish</code>. Each story needs three different tokens: one submits it (research), one checks it (verify) and one publishes it (publish). A token that mixes these duties cannot be used. Their secrets are never stored or shown here.</p>
     <table>
-        <thead><tr><th scope="col">Name</th><th scope="col">Scopes</th><th scope="col">Expires</th><th scope="col">Last used (UTC)</th><th scope="col">State</th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Scopes</th><th scope="col">Expires</th><th scope="col">Last used (UTC)</th><th scope="col">State</th></tr></thead>
         <tbody>
         @forelse($tokens as $token)
             <tr>
                 <td>{{ $token->name }}</td>
+                <td>{{ $token->role() }}</td>
                 <td>{{ implode(', ', $token->scopes ?? []) }}</td>
                 <td>{{ $token->expires_at?->format('Y-m-d') ?? 'never' }}</td>
                 <td>{{ $token->last_used_at?->format('Y-m-d H:i') ?? 'never' }}</td>
                 <td>{{ $token->refusal() ?? 'active' }}</td>
             </tr>
         @empty
-            <tr><td colspan="5">No tokens yet.</td></tr>
+            <tr><td colspan="6">No tokens yet.</td></tr>
         @endforelse
         </tbody>
     </table>
