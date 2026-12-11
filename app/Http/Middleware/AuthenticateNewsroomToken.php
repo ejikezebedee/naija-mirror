@@ -34,17 +34,12 @@ class AuthenticateNewsroomToken
         $request->headers->set('Accept', 'application/json');
         $secret = (string) $request->bearerToken();
         $token = $secret === '' ? null : NewsroomToken::findBySecret($secret);
-        $refusal = $token === null ? 'A valid newsroom token is required.' : (($why = $token->refusal()) === null ? null : 'This token cannot be used: '.$why.'.');
-        if ($refusal !== null) {
-            $failures = 'newsroom-auth-failed:'.$request->ip();
-            if (RateLimiter::tooManyAttempts($failures, 20)) {
-                return self::error(429, 'rate_limited', 'Too many failed authentications from this address.')->header('Retry-After', (string) RateLimiter::availableIn($failures));
-            }
-            RateLimiter::hit($failures, 60);
-
-            return self::error(401, 'unauthenticated', $refusal);
+        if ($token === null) {
+            return $this->failed($request, 'A valid newsroom token is required.');
         }
-        /** @var NewsroomToken $token */
+        if (($refusal = $token->refusal()) !== null) {
+            return $this->failed($request, 'This token cannot be used: '.$refusal.'.');
+        }
 
         $key = 'newsroom-token:'.$token->id;
         $limit = (int) config('newsroom_api.rate_limit_per_minute');
@@ -69,6 +64,18 @@ class AuthenticateNewsroomToken
         $request->setUserResolver(fn () => $desk);
 
         return $next($request);
+    }
+
+    /** A failed authentication: counted per address; 429 once the address is over the limit, otherwise 401. */
+    private function failed(Request $request, string $message): JsonResponse
+    {
+        $failures = 'newsroom-auth-failed:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($failures, 20)) {
+            return self::error(429, 'rate_limited', 'Too many failed authentications from this address.')->header('Retry-After', (string) RateLimiter::availableIn($failures));
+        }
+        RateLimiter::hit($failures, 60);
+
+        return self::error(401, 'unauthenticated', $message);
     }
 
     public static function error(int $status, string $code, string $message): JsonResponse
