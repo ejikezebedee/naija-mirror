@@ -125,6 +125,18 @@ class PublishFlowTest extends TestCase
         $this->assertSame(0, app(NewsroomDesk::class)->refusals());
     }
 
+    public function test_the_neutrality_checklist_must_be_booleans_with_the_known_keys(): void
+    {
+        $keys = 'claims_attributed, sides_represented, no_loaded_language, facts_separate_from_analysis';
+        foreach ([['claims_attributed' => 'yes'], ['claims_attributed' => 1], ['claims_attributed' => 'true']] as $neutrality) {
+            $response = $this->api('POST', '/packages', $this->validPackage(['neutrality' => $neutrality]), $this->researchSecret)->assertStatus(422);
+            $this->assertStringContainsString('exactly these keys: '.$keys, $response->json('errors')['neutrality.claims_attributed'][0]);
+        }
+        $response = $this->api('POST', '/packages', $this->validPackage(['neutrality' => ['balanced' => true]]), $this->researchSecret)->assertStatus(422);
+        $this->assertStringContainsString('only these keys, each true or false: '.$keys, $response->json('errors')['neutrality'][0]);
+        $this->assertSame(0, NewsroomPackage::query()->count());
+    }
+
     public function test_verification_with_unsupported_statements_refuses_the_package(): void
     {
         $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();

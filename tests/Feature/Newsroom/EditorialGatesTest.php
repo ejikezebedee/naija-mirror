@@ -395,7 +395,7 @@ class EditorialGatesTest extends TestCase
         $this->assertStringContainsString('headline has 9 characters', $reasons(['headline' => 'Too short']));
         $this->assertStringContainsString('the summary has', $reasons(['summary' => str_repeat('a', 201)]));
         $this->assertStringContainsString('section "made-up" does not exist', $reasons(['section' => 'made-up']));
-        $this->assertStringContainsString('kind must be one of', $reasons(['kind' => 'opinion']));
+        $this->assertStringContainsString('its headline must start with "Editorial:"', $reasons(['kind' => 'opinion']));
         $this->assertStringContainsString('kind must be one of', $reasons(['kind' => 'fact-check']));
         $this->assertStringContainsString('lower-case letters', $reasons(['slug' => 'Not A Slug']));
         $this->assertStringContainsString('the body has', $reasons(['body' => 'Too short a body.']));
@@ -439,6 +439,35 @@ class EditorialGatesTest extends TestCase
         $this->assertTrue($this->gates->needsNeutrality(['section' => 'politics']));
         $this->assertTrue($this->gates->needsNeutrality(['section' => 'elections']));
         $this->assertFalse($this->gates->needsNeutrality(['section' => 'business']));
+    }
+
+    public function test_opinion_is_a_labelled_editorial_with_the_neutrality_checklist(): void
+    {
+        $all = ['claims_attributed' => true, 'sides_represented' => true, 'no_loaded_language' => true, 'facts_separate_from_analysis' => true];
+        $reasons = fn (array $p) => implode(' | ', $this->gates->g7Metadata($this->validPackage($p))->reasons);
+        $editorial = ['kind' => 'opinion', 'headline' => 'Editorial: The CBN must explain its rate rise'];
+
+        $this->assertSame('', $reasons($editorial + ['neutrality' => $all]));
+        $this->assertStringContainsString('its headline must start with "Editorial:"', $reasons(['kind' => 'opinion', 'neutrality' => $all]));
+        $this->assertStringContainsString('not confirmed: claims_attributed, sides_represented, no_loaded_language, facts_separate_from_analysis', $reasons($editorial));
+        $this->assertStringContainsString('not confirmed: sides_represented', $reasons($editorial + ['neutrality' => ['sides_represented' => false] + $all]));
+        foreach (['fact-check', 'live', 'sponsored', 'podcast'] as $kind) {
+            $this->assertStringContainsString('kind must be one of: news, analysis, explainer, opinion', $reasons(['kind' => $kind, 'neutrality' => $all]), $kind);
+        }
+        $this->assertTrue($this->gates->needsNeutrality(['kind' => 'opinion', 'section' => 'business']));
+    }
+
+    public function test_politics_needs_the_whole_neutrality_checklist_at_submission(): void
+    {
+        Category::firstOrCreate(['slug' => 'politics'], ['name' => 'Politics', 'description' => 'Politics.']);
+        Category::firstOrCreate(['slug' => 'accountability'], ['name' => 'Accountability', 'description' => 'Accountability.']);
+        $all = ['claims_attributed' => true, 'sides_represented' => true, 'no_loaded_language' => true, 'facts_separate_from_analysis' => true];
+        foreach (['politics', 'accountability'] as $section) {
+            $this->assertFalse($this->gates->g7Metadata($this->validPackage(['section' => $section]))->pass);
+            $this->assertFalse($this->gates->g7Metadata($this->validPackage(['section' => $section, 'neutrality' => ['no_loaded_language' => false] + $all]))->pass);
+            $this->assertTrue($this->gates->g7Metadata($this->validPackage(['section' => $section, 'neutrality' => $all]))->pass, $section);
+        }
+        $this->assertTrue($this->gates->g7Metadata($this->validPackage(['section' => 'business']))->pass);
     }
 
     public function test_text_checks_ported_from_story_checks(): void

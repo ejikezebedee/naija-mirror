@@ -436,19 +436,16 @@ class EditorialGates
         if ($publishingTokenId === (int) $package->newsroom_token_id) {
             $reasons[] = 'the submitting token may not publish its own package';
         }
-        if ($this->needsNeutrality($package->payload)) {
-            foreach ((array) config('newsroom_api.gates.neutrality_checklist') as $field) {
-                if (($package->payload['neutrality'][$field] ?? null) !== true) {
-                    $reasons[] = 'the neutrality checklist item "'.$field.'" is not confirmed (required for this section)';
-                }
-            }
+        foreach ($this->unconfirmedNeutrality($package->payload) as $field) {
+            $reasons[] = 'the neutrality checklist item "'.$field.'" is not confirmed (required for this section or kind)';
         }
 
         return GateResult::from($reasons);
     }
 
     /**
-     * G7 SEO and metadata: headline and summary lengths, an existing section, an allowed kind, a free slug (current or
+     * G7 SEO and metadata: headline and summary lengths, an existing section, an allowed kind (an opinion headline starts
+     * "Editorial:"), the full neutrality checklist where needed (needsNeutrality), a free slug (current or
      * earlier addresses of any story), body length, and a body that embeds nothing (no images, charts or videos) and,
      * as rendered by the site's Markdown renderer, links only to the package's own sources or to this site; script and
      * data addresses are named and refused.
@@ -470,6 +467,14 @@ class EditorialGates
         }
         if (! in_array($p['kind'] ?? null, (array) config('newsroom_api.kinds'), true)) {
             $reasons[] = 'kind must be one of: '.implode(', ', (array) config('newsroom_api.kinds'));
+        }
+        $prefix = (string) config('newsroom_api.opinion_headline_prefix');
+        if (($p['kind'] ?? null) === 'opinion' && ! str_starts_with(trim((string) ($p['headline'] ?? '')), $prefix)) {
+            $reasons[] = 'an opinion piece is a house editorial: its headline must start with "'.$prefix.'"';
+        }
+        if (($missing = $this->unconfirmedNeutrality($p)) !== []) {
+            $reasons[] = 'this section or kind needs the full neutrality checklist, every item true ('
+                .implode(', ', (array) config('newsroom_api.gates.neutrality_checklist')).'); not confirmed: '.implode(', ', $missing);
         }
         if (filled($p['slug'] ?? null)) {
             $slug = ArticleSlug::normalise((string) $p['slug']);
@@ -543,9 +548,33 @@ class EditorialGates
         return GateResult::from($reasons);
     }
 
-    /** @param array<string, mixed> $p */
+    /**
+     * The neutrality checklist items not confirmed (not exactly true) in a package that needs the checklist.
+     *
+     * @param  array<string, mixed>  $p
+     * @return list<string>
+     */
+    private function unconfirmedNeutrality(array $p): array
+    {
+        if (! $this->needsNeutrality($p)) {
+            return [];
+        }
+        $given = is_array($p['neutrality'] ?? null) ? $p['neutrality'] : [];
+
+        return array_values(array_filter((array) config('newsroom_api.gates.neutrality_checklist'), fn (string $field) => ($given[$field] ?? null) !== true));
+    }
+
+    /**
+     * Whether a package needs the full neutrality checklist: every opinion piece, and stories in a neutrality section
+     * (config gates.neutrality_sections) or one of its sub-sections.
+     *
+     * @param  array<string, mixed>  $p
+     */
     public function needsNeutrality(array $p): bool
     {
+        if (($p['kind'] ?? null) === 'opinion') {
+            return true;
+        }
         $category = Category::query()->where('slug', (string) ($p['section'] ?? ''))->first();
         if ($category === null) {
             return false;

@@ -25,6 +25,8 @@ final class PackageRules
     public static function validate(array $input): array
     {
         $max = (int) config('newsroom_api.gates.max_sources');
+        /** @var list<string> $keys */
+        $keys = (array) config('newsroom_api.gates.neutrality_checklist');
         $data = Validator::make($input, [
             'headline' => ['required', 'string', 'max:300'],
             'summary' => ['required', 'string', 'max:600'],
@@ -55,15 +57,18 @@ final class PackageRules
             'quotes.*.source_id' => ['required', 'string', self::ID],
             'quotes.*.speaker' => ['required', 'string', 'max:160'],
             'image_media_id' => ['nullable', 'integer', 'min:1'],
-            'neutrality' => ['nullable', 'array:'.implode(',', (array) config('newsroom_api.gates.neutrality_checklist'))],
-            'neutrality.*' => ['boolean'],
+            'neutrality' => ['nullable', 'array:'.implode(',', $keys)],
+            'neutrality.*' => [function (string $attribute, mixed $value, \Closure $fail) use ($keys): void {
+                if (! is_bool($value)) {
+                    $fail($attribute.' must be true or false (a JSON boolean). The neutrality checklist has exactly these keys: '.implode(', ', $keys).'.');
+                }
+            }],
+        ], [
+            'neutrality.array' => 'neutrality must be an object with only these keys, each true or false: '.implode(', ', $keys).'.',
         ])->validate();
 
         foreach ($data['claims'] as $i => $claim) {
             $data['claims'][$i]['consequential'] = filter_var($claim['consequential'], FILTER_VALIDATE_BOOLEAN);
-        }
-        foreach ((array) ($data['neutrality'] ?? []) as $field => $value) {
-            $data['neutrality'][$field] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
         }
         $data['image_media_id'] = isset($data['image_media_id']) ? (int) $data['image_media_id'] : null;
         $data['quotes'] = array_values((array) ($data['quotes'] ?? []));

@@ -43,8 +43,11 @@ return [
         'publish' => ['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish'],
     ],
 
-    // Story kinds the automated desk may publish (fact checks need a human sign-off; opinion is never automated).
-    'kinds' => ['news', 'analysis', 'explainer'],
+    // Story kinds the automated desk may publish. Opinion only as a labelled house editorial (headline starts
+    // "Editorial:", neutrality checklist required, every gate applies). Fact checks need a human sign-off; live
+    // coverage, sponsored content and podcasts are never automated.
+    'kinds' => ['news', 'analysis', 'explainer', 'opinion'],
+    'opinion_headline_prefix' => 'Editorial:',
 
     'gates' => [
         // G1: fetch each source (through SafeFetcher) and require its excerpt in the page's visible text. On in
@@ -76,7 +79,8 @@ return [
         'summary' => ['min' => 70, 'max' => 200],
         'slug_max' => 60,
         'body_words' => ['min' => 150, 'max' => 2000],
-        // G6: sections (slug, and their sub-sections) whose stories need the full neutrality checklist.
+        // G7 (submission) and G6 (publication): sections (slug, and their sub-sections) whose stories, and every opinion
+        // piece, need the full neutrality checklist, every item true.
         'neutrality_sections' => ['politics', 'accountability'],
         'neutrality_checklist' => ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'],
         // Duplicate detection window and title similarity (Jaccard of word sets).
