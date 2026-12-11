@@ -365,7 +365,17 @@ class EditorialGates
             $excerpts[] = $source['excerpt'];
         }
 
-        $figure = TextChecks::unsupportedFigure(implode("\n\n", $this->readerTexts($p)), $excerpts);
+        // The package's own dates (event_date and each source's published_at, both checked by G2) may be named in the
+        // story ("reported on 11 December") though no excerpt states them. They are written as dates ("11 December
+        // 2026"), so they back only date figures: "11 members" still needs an excerpt.
+        $dated = $excerpts;
+        foreach ([$p['event_date'] ?? null, ...array_map(fn (array $s) => $s['published_at'] ?? null, $byId)] as $value) {
+            if (($date = $this->date($value)) !== null) {
+                $dated[] = $date->format('j F Y');
+                $dated[] = $date->copy()->utc()->format('j F Y');
+            }
+        }
+        $figure = TextChecks::unsupportedFigure(implode("\n\n", $this->readerTexts($p)), $dated);
         if ($figure !== null) {
             $reasons[] = 'figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80).'"';
         }

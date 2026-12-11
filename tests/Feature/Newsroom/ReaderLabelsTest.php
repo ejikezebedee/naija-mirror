@@ -196,6 +196,29 @@ class ReaderLabelsTest extends TestCase
     }
 
     /** SIMULATION: every source address answers this HTML (read when the request is made). */
+    /**
+     * Trial run 4: a date the story takes from the package's own dates (the event date, a source's publication date, both
+     * checked by G2) is not an unsupported figure, though no excerpt states it. A plain number is still held to the
+     * excerpts, and a date no package date or excerpt has is still refused.
+     */
+    public function test_g4_dates_from_the_packages_own_dates_are_not_unsupported_figures(): void
+    {
+        $p = $this->validPackage([
+            'event_date' => '2026-12-10',
+            'sources' => array_map(fn (array $s) => ['published_at' => '2026-12-11T09:15:00+01:00'] + $s, $this->validPackage()['sources']),
+        ]);
+        $p['body'] = self::BODY."\n\nThe committee met on 10 December 2026, and Premium Times reported the decision on 11 December.";
+        $this->assertSame([], array_values(array_filter($this->gates->g4Traceability($p)->reasons, fn (string $r) => str_contains($r, 'figure or quantity'))));
+
+        $plain = $p;
+        $plain['body'] = self::BODY."\n\nThe committee has 11 members.";
+        $this->assertStringContainsString('figure or quantity not found in any source excerpt: "11"', implode(' ', $this->gates->g4Traceability($plain)->reasons));
+
+        $other = $p;
+        $other['body'] = self::BODY."\n\nThe committee will meet again on 14 December.";
+        $this->assertStringContainsString('figure or quantity not found in any source excerpt: "14"', implode(' ', $this->gates->g4Traceability($other)->reasons));
+    }
+
     private function webWith(\Closure $html): void
     {
         Http::swap(new HttpFactory);

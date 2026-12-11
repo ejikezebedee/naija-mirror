@@ -430,8 +430,9 @@ class EditorialGatesTest extends TestCase
         $result = $this->gates->g4Traceability($this->validPackage(['body' => $closing]));
         $this->assertTrue($result->pass, implode(' | ', $result->reasons));
 
-        // A figure in the link text still counts.
-        $this->assertFalse($this->gates->g4Traceability($this->validPackage(['body' => self::BODY."\n\nRead the [2026 budget plan](https://nbs.gov.ng/news/inflation-november)."]))->pass);
+        // A figure in the link text still counts. (A year that is in the package's own dates, the event date or a
+        // source's publication date, is backed by them; 2031 is not.)
+        $this->assertFalse($this->gates->g4Traceability($this->validPackage(['body' => self::BODY."\n\nRead the [2031 budget plan](https://nbs.gov.ng/news/inflation-november)."]))->pass);
 
         // Hyphenated scales read like spaced ones.
         $p = $this->validPackage(['body' => self::BODY."\n\nThe bank also set aside N4.5-billion for small lenders and a 5-billion naira fund."]);
