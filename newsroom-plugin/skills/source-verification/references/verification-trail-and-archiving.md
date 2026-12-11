@@ -12,7 +12,7 @@
 - Name/account:
 - Platform:
 - Date first seen:
-- URL (archived):
+- URL (archived): (evidence trail only; Naija Mirror packages cite the original page, never this archive copy)
 
 **Verification steps taken:**
 
@@ -122,7 +122,7 @@ def archive_url(url: str, perma_cc_api_key: str | None = None) -> dict:
     return results
 ```
 
-Run on every primary-source URL the moment you decide it might appear in the story. Pages disappear, get edited, or go behind paywalls. An archive captured at the moment of reporting is the difference between a defensible quote and one that evaporates before publication.
+Run on every primary-source URL the moment you decide it might appear in the story. Pages disappear, get edited, or go behind paywalls. An archive captured at the moment of reporting is the difference between a defensible quote and one that evaporates before publication. (Naija Mirror newsroom: the automated stages have no shell and do not run this snippet; an archive link, if you have one, stays in the trail and is never a package source.)
 
 ### Screenshot documentation
 

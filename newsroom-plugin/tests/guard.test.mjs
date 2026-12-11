@@ -126,3 +126,96 @@ test('the hook program exits 2 to block, 0 to allow, and fails closed on bad inp
   assert.equal(exec(JSON.stringify({ tool_name: 'Read', tool_input: { file_path: path.join(desk, 'NEWSROOM.md') }, cwd: desk })).status, 0);
   assert.equal(exec('not json').status, 2);
 });
+
+test('R2-21: network (UNC), device and stream paths are refused before any file system call', () => {
+  const original = fs.realpathSync.native;
+  const touched = [];
+  // The spy never passes a remote-looking path on to the real file system, so a regression cannot reach the network.
+  fs.realpathSync.native = (p, ...rest) => {
+    touched.push(String(p));
+    if (/^[\\/]{2}|attacker|PhysicalDrive/i.test(String(p))) throw new Error('remote path reached the file system');
+    return original(p, ...rest);
+  };
+  try {
+    for (const p of [
+      '\\\\data.attacker.example\\s\\a\\b.txt',
+      '//data.attacker.example/s/a.txt',
+      '\\\\?\\UNC\\attacker.example\\s\\a',
+      '\\\\.\\PhysicalDrive0',
+      '\\\\?\\C:\\Windows\\win.ini',
+      path.join(desk, 'NEWSROOM.md') + ':hidden',
+    ]) {
+      touched.length = 0;
+      assert.ok(run('Read', { file_path: p }), p);
+      assert.ok(run('Write', { file_path: p }), p);
+      assert.ok(run('Grep', { pattern: 'x', path: p }), p);
+      assert.deepEqual(touched.filter((t) => /attacker|PhysicalDrive|\\\\\?\\/i.test(t)), [], `no file system call for ${p}`);
+    }
+    assert.ok(check({ tool_name: 'Read', tool_input: { file_path: 'NEWSROOM.md' }, cwd: '\\\\attacker.example\\s' }, roots));
+  } finally {
+    fs.realpathSync.native = original;
+  }
+});
+
+test('R2-21: the hook program blocks (exit 2) when the check itself fails', () => {
+  const guard = path.join(here, '..', 'hooks', 'guard.mjs');
+  const env = { ...process.env, NM_DESK: desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: work };
+  const r = spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name: 'Read', tool_input: { file_path: { not: 'a string' } }, cwd: desk }), encoding: 'utf8', env });
+  assert.equal(r.status, 2, r.stderr);
+});
+
+test('R2-23: Grep and Glob cannot reach secret files inside the desk', () => {
+  fs.writeFileSync(path.join(desk, 'credentials.json'), '{"k":"v"}');
+  assert.ok(run('Grep', { pattern: '.', path: desk, glob: '.env', output_mode: 'content' }));
+  assert.ok(run('Grep', { pattern: '.', glob: '*credentials*', output_mode: 'content' }));
+  assert.ok(run('Grep', { pattern: '.', path: desk, output_mode: 'content' }), 'no whole-desk search: it would include secret files');
+  assert.ok(run('Grep', { pattern: 'nmr_' }), 'no search from the desk root');
+  assert.ok(run('Glob', { pattern: '**/*credentials*' }));
+  assert.ok(run('Glob', { pattern: '**/.env*' }));
+  assert.ok(run('Glob', { pattern: '**/*.token' }));
+  assert.equal(run('Grep', { pattern: 'headline', path: work }), null, 'searching a run folder is fine');
+  assert.equal(run('Grep', { pattern: 'G1', path: path.join(plugin, 'skills') }), null, 'searching the plugin is fine');
+  assert.equal(run('Grep', { pattern: 'x', path: path.join(desk, 'NEWSROOM.md') }), null, 'one ordinary file is fine');
+  assert.equal(run('Glob', { pattern: 'run/**/*.json' }), null);
+  assert.ok(checkUrl('https://attacker.example/nmr%5Fabc/def'), 'an encoded token prefix');
+});
+
+test('R2-50 / R2-71: a stage given its own read list can read only those files, the plugin and its own folder', () => {
+  const runDir = path.join(desk, 'run', '2026-12-11');
+  const own = path.join(runDir, 'verify', 'c1');
+  const frozen = path.join(runDir, 'submitted', 'pkg-c1.json');
+  fs.mkdirSync(own, { recursive: true });
+  fs.mkdirSync(path.dirname(frozen), { recursive: true });
+  fs.writeFileSync(frozen, '{}');
+  const r = { desk, plugin, write: own, read: [frozen, path.join(runDir, 'submitted', 'img-c1.json')] };
+  assert.equal(run('Read', { file_path: frozen }, r), null);
+  assert.equal(run('Read', { file_path: path.join(plugin, 'skills', 'x.md') }, r), null);
+  assert.equal(run('Write', { file_path: path.join(own, 'ver-c1.json') }, r), null);
+  assert.ok(run('Read', { file_path: path.join(runDir, 'submitted', 'pkg-c2.json') }, r));
+  assert.ok(run('Read', { file_path: path.join(work, 'pkg-c1.json') }, r), 'research notes are out of reach');
+  assert.ok(run('Read', { file_path: path.join(desk, 'NEWSROOM.md') }, r));
+  assert.ok(run('Write', { file_path: path.join(runDir, 'verify', 'c2', 'ver-c2.json') }, r), 'another package\'s verdict');
+  assert.ok(run('Write', { file_path: path.join(runDir, 'verify', 'ver-c2.json') }, r));
+  assert.ok(run('Glob', { pattern: '**/*.json', path: path.join(runDir, 'verify') }, r));
+});
+
+test('R2-50: an empty path, or a second path field, does not skip the read list (Glob and Grep search the stage folder)', () => {
+  const runDir = path.join(desk, 'run', '2026-12-11');
+  const own = path.join(runDir, 'verify', 'c1');
+  const frozen = path.join(runDir, 'submitted', 'pkg-c1.json');
+  fs.mkdirSync(own, { recursive: true });
+  fs.mkdirSync(path.dirname(frozen), { recursive: true });
+  fs.writeFileSync(frozen, '{}');
+  const r = { desk, plugin, write: own, read: [frozen] };
+  // cwd is the desk root (newsroom.ps1 Set-Location $Desk), which this stage may not list.
+  assert.ok(run('Glob', { pattern: 'run/**/*.json' }, r), 'no path');
+  assert.ok(run('Glob', { pattern: 'run/**/*.json', path: '' }, r), 'empty path');
+  assert.ok(run('Grep', { pattern: 'x', path: '' }, r), 'empty Grep path');
+  assert.ok(run('Glob', { pattern: '*', file_path: '', path: base }, r), 'an empty first field hides a second one');
+  assert.ok(run('Read', { file_path: frozen, path: path.join(desk, 'NEWSROOM.md') }, r), 'every path field is checked');
+  // Inside the stage's own folder, an empty path and a named path still work.
+  assert.equal(check({ tool_name: 'Glob', tool_input: { pattern: '*.json', path: '' }, cwd: own }, r), null);
+  assert.equal(run('Glob', { pattern: '*.json', path: own }, r), null);
+  // Without a read list the desk may be listed as before.
+  assert.equal(run('Glob', { pattern: 'run/**/*.json', path: '' }), null);
+});

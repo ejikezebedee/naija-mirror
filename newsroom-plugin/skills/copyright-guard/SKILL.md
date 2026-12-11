@@ -8,7 +8,7 @@ description: Copyright, plagiarism and image-licensing rules for The Naija Mirro
 ## Text
 * Write every article in your own words and your own structure. Reorganise, do not paraphrase sentence by sentence.
 * No run of 12 or more consecutive words may match any source (the server checks against the excerpts; the verifier checks the pages).
-* Direct quotes: at most one per source, at most 14 words, in quotation marks, attributed to the speaker and the outlet that reported it. Every quoted passage anywhere in the story (headline and summary included, any quote marks, and single-quoted phrases of 3 or more words) must be listed in the package's `quotes` and appear in that source's excerpt. Do not put words in quotation marks for emphasis or for "so-called" terms; write them plainly instead.
+* Direct quotes: at most one per source, at most 14 words, in quotation marks, attributed to the speaker and the outlet that reported it. Every quoted passage anywhere in the story (headline and summary included, any quote marks, and single-quoted phrases of 3 or more words) must be listed in the package's `quotes` and appear in that source's excerpt. Do not put words in quotation marks for emphasis or for "so-called" terms; write them plainly instead. A Markdown block quote (`> ...`) counts as a quotation too.
 * Facts are free to report; expression is not. Headlines, intros and analysis from other outlets are expression: never reuse them.
 * Credit every source at the end of the body.
 
@@ -17,5 +17,6 @@ description: Copyright, plagiarism and image-licensing rules for The Naija Mirro
 * Never use photos from news sites, agencies (AFP, Reuters, AP, Getty), social media or Google Images — even with credit.
 * Credit line: "Photo: <author>, <licence>, via Wikimedia Commons". The server writes it from the file page; it must agree with what you saw.
 * Alt text describes the picture itself. A file photo of a person or place is fine and is described as such; a photo of a different event must never be presented as this event.
+* Alt text and caption are plain text without quotation marks; the caption states no figure except the year the photo was taken (see the `image-rights` agent for the exact forms).
 * Logos and trademarks only to identify the organisation, never edited.
 * No suitable free image → `{ "none": true }`: the site's branded illustration is used.

@@ -9,6 +9,9 @@
 #  * The AI stages (claude -p) run without tokens, without any shell, with an allowlist guard (hooks/guard.mjs),
 #    and each can write only inside its own stage folder. Research, verification and corrections are separate
 #    Claude processes, so a web page read during research cannot steer the verification.
+#  * Verification runs as ONE Claude process per package: it can read only that package's frozen copy (and photo
+#    facts) and the plugin, and write only run\<date>\verify\<id>\ (review R2-71). Each proposed correction is
+#    checked the same way by its own process before the runner files it (review R2-22).
 param(
   [string]$Desk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom"),
   [string]$Plugin = (Join-Path $PSScriptRoot ".."),
@@ -21,6 +24,7 @@ param(
 $ErrorActionPreference = "Continue"
 $Plugin = (Resolve-Path -ErrorAction Stop $Plugin).Path
 $Desk = (Resolve-Path -ErrorAction Stop $Desk).Path
+. (Join-Path $Plugin "runner\stage-output.ps1")
 Set-Location $Desk
 $log = Join-Path $Desk "newsroom-runs.log"
 $runner = Join-Path $Plugin "bin\nm-run.mjs"
@@ -39,30 +43,49 @@ function Read-Token([string]$role) {
 
 function Clear-Tokens { foreach ($n in "NM_TOKEN_RESEARCH", "NM_TOKEN_VERIFY", "NM_TOKEN_PUBLISH") { Remove-Item "env:$n" -ErrorAction SilentlyContinue } }
 
-# Runs one step of the fixed runner program with only the tokens that step needs.
+# Runs one step of the fixed runner program with only the tokens that step needs. A step that fails is logged loudly
+# (review R2-51); the run goes on, because later steps (withdraw, report) must still happen.
 function Invoke-Runner([string]$step, [string[]]$roles) {
+  $code = 1
   try {
     foreach ($r in $roles) { Set-Item "env:NM_TOKEN_$($r.ToUpper())" (Read-Token $r) }
     $env:NM_API_BASE = $ApiBase
     $out = & node $runner $step --desk $Desk --date $Date 2>&1 | Out-String
     $code = $LASTEXITCODE
+  } catch {
+    $out = "could not start: $($_.Exception.Message)"
   } finally { Clear-Tokens }
   Write-Log "runner $step (exit $code)`n$out"
+  if ($code -ne 0 -and $code -ne 10) { Write-Log "!!!! RUNNER STEP FAILED: $step (exit $code). See the lines above; the rest of the run continues." }
   return $code
 }
 
-# Runs one AI stage: no tokens in the environment, no shell, writes only into run\<date>\<writeFolder>.
-function Invoke-Stage([string]$command, [string]$writeFolder) {
+# Lists from the runner (no tokens): ids to verify, or "<story id> <check folder>" pairs. Only well-formed lines count.
+function Get-RunnerList([string]$step) {
+  Clear-Tokens
+  $lines = & node $runner $step --desk $Desk --date $Date 2>&1
+  $code = $LASTEXITCODE
+  Write-Log "runner $step (exit $code)`n$($lines | Out-String)"
+  if ($code -ne 0) { Write-Log "!!!! RUNNER STEP FAILED: $step (exit $code)"; return @() }
+  return @($lines | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^([a-z0-9][a-z0-9-]{0,39}|[0-9]+ [0-9]+-[0-9a-f]{12})$' })
+}
+
+# Runs one AI stage: no tokens in the environment, no shell, writes only into run\<date>\<writeFolder>. With
+# $readRoots, the stage may read only those files, the plugin and its own write folder (not the whole desk).
+function Invoke-Stage([string]$command, [string]$writeFolder, [string]$arguments = $Date, [string[]]$readRoots = @()) {
   Clear-Tokens
   $env:NM_DESK = $Desk
   $env:NM_PLUGIN_ROOT = $Plugin
   $env:NM_WRITE_ROOT = Join-Path $runDir $writeFolder
+  if ($readRoots.Count -gt 0) { $env:NM_READ_ROOTS = ($readRoots -join ';') } else { Remove-Item env:NM_READ_ROOTS -ErrorAction SilentlyContinue }
   New-Item -ItemType Directory -Force -Path $env:NM_WRITE_ROOT | Out-Null
-  $prompt = "/naija-mirror-newsroom:$command $Date"
-  $out = & claude -p $prompt --plugin-dir $Plugin --settings $settings --setting-sources project --strict-mcp-config --permission-mode dontAsk 2>&1 | Out-String
+  $prompt = "/naija-mirror-newsroom:$command $arguments"
+  $out = & claude -p $prompt --output-format json --plugin-dir $Plugin --settings $settings --setting-sources project --strict-mcp-config --permission-mode dontAsk 2>&1 | Out-String
   $code = $LASTEXITCODE
-  Write-Log "stage $command (exit $code)`n$out"
-  if ($out -match 'Failed to authenticate|claude auth login|authentication_failed') {
+  Remove-Item env:NM_READ_ROOTS -ErrorAction SilentlyContinue
+  Write-Log "stage $command $arguments (exit $code)`n$(Get-StageText $out)"
+  # Only the CLI's own output is examined, never the model's text (review R2-24).
+  if (Test-SignInProblem -Output $out -ExitCode $code) {
     Write-Log "!!!! SIGN-IN PROBLEM: open a terminal and run 'claude auth login', then run the task again."
     throw "Claude sign-in problem"
   }
@@ -81,15 +104,29 @@ try {
   Invoke-Stage "revise" "work" | Out-Null          # one revision round for packages the server's check refused
   Invoke-Runner "prepare" @("research") | Out-Null
   Invoke-Runner "submit" @("research") | Out-Null
-  Invoke-Stage "verify" "verify" | Out-Null         # separate Claude process: independent verification
+  # Independent verification: a separate Claude process for each package, one at a time.
+  $submitted = Join-Path $runDir "submitted"
+  foreach ($id in (Get-RunnerList "to-verify")) {
+    Invoke-Stage "verify" "verify\$id" "$Date $id" @((Join-Path $submitted "pkg-$id.json"), (Join-Path $submitted "img-$id.json")) | Out-Null
+  }
   Invoke-Runner "publish" @("verify", "publish") | Out-Null
   Invoke-Stage "corrections" "corrections" | Out-Null
+  # Independent check of each proposed correction (its own Claude process) before the runner files it.
+  foreach ($pair in (Get-RunnerList "corrections-to-check")) {
+    $storyId, $folder = $pair -split ' '
+    if (-not $folder) { continue }
+    Invoke-Stage "check-correction" "corrections-check\$folder" "$Date $storyId $folder" @(
+      (Join-Path $runDir "runner\corrections\corr-$storyId.json"), (Join-Path $runDir "runner\recent-ai-stories.json")) | Out-Null
+  }
   Invoke-Runner "corrections" @("publish") | Out-Null
 } catch {
   Write-Log "!!!! run failed: $($_.Exception.Message)"
   $exit = 1
 } finally {
   Clear-Tokens
+  # Take back every package of this run that was not published, so it does not block tomorrow's research as an open
+  # duplicate (contract change 5). Then write the owner's log.
+  if (Test-Path (Join-Path $runDir "runner\state.json")) { Invoke-Runner "withdraw" @("research") | Out-Null }
   Invoke-Runner "report" @() | Out-Null
   Write-Log "==== newsroom v2 run for $Date ended (exit $exit)"
 }

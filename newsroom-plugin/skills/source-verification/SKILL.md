@@ -5,7 +5,7 @@ description: Verify sources, claims, images, video, documents, interviews, and s
 
 > **Provenance:** adopted from jamditis/claude-skills-journalism @ a3571988d7be4e9d70e677006e313e72fe4e8328,
 > `journalism-core/skills/source-verification/`, MIT licence, (c) 2025 Joe Amditis (see `THIRD_PARTY_NOTICES.md`).
-> Security-reviewed 2026-12-11 (NM-NEWS-P1), text only. Changes: this note and the Naija Mirror section at the end.
+> Security-reviewed 2026-12-11 (NM-NEWS-P1), text only. Changes: this note, the Naija Mirror section at the end, and short newsroom notes (archive links stay in the evidence trail) in `references/resources.md` and `references/verification-trail-and-archiving.md`.
 
 # Source verification
 
@@ -108,5 +108,6 @@ Complete verification only when the trail identifies the claim, evidence, proven
 
 - Publication: the Owner decided on 2026-12-11 that publishing is automatic. In this newsroom, "authority to publish" means a package that passed the server gates G1–G8 and the independent verifier (see `newsroom-package`). Nothing here permits any other route to publish.
 - Contacting sources, creating accounts, uploading evidence or bypassing access controls stays forbidden for the automated newsroom.
+- Archives (Wayback Machine, Archive.today / archive.ph, Perma.cc) and the "URL (archived)" field are for the evidence trail only. A newsroom package cites the outlet's own page at its final address; the website refuses archive, cache, translation, AMP and reader copies, addresses that redirect to another website, and PDF files (see `newsroom-package`, G1).
 - The skills `social-media-intelligence`, `web-archiving` and `fact-check-workflow` named above are not installed. Use `verification-protocol` for claim-by-claim review.
 - Results "unresolved", "contradicted" or "inauthentic" mean the claim is dropped from the story, or the story is dropped.

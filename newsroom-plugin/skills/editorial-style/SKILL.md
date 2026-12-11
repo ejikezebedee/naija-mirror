@@ -30,6 +30,7 @@ description: The Naija Mirror house style — professional news writing, headlin
 End every AI story body with:
 "Sources: [Outlet](url), [Outlet](url)"
 "This report was prepared with AI assistance and checked against the sources listed."
+The Sources line holds only the links, nothing else: the website skips it in its figure and copying checks only when it is made of links alone. Each link goes to the same address as that source in the package.
 
 ## Corrections
 * Correction: "An earlier version of this report said X. It was Y." Update: "Update (11 December): ...". Retraction: state plainly that the report did not meet our standards and why.

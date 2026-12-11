@@ -13,7 +13,7 @@ Read first: `NEWSROOM.md` (the owner's standing editorial instructions), `run/$A
 
 1. **Discovery.** Use the `discovery-editor` agent → `run/$ARGUMENTS/work/candidates.json`. No more candidates than `remaining_today` + 5.
 2. **Reporting.** For each candidate use the `reporter` agent (at most 4 at a time) → `work/pkg-<id>.json` or `work/dropped-<id>.json`.
-3. **Photos.** For each package use the `image-rights` agent → `work/img-<id>.json`.
+3. **Photos.** For each package use the `image-rights` agent → `work/img-<id>.json`. Afterwards, if two stories chose the same Commons file with different alt text or caption, keep it for the first and replace the other's file with `{ "none": true, "reason": "photo already used by <id>" }`: the site refuses the same photo with different text.
 4. **Finish.** Write `work/research-summary.md`: candidates, packages written, dropped and why, any `injection_seen` pages.
 
 Follow `untrusted-content` at all times. Never invent anything. If a tool is blocked, do not look for another way: note it and move on.

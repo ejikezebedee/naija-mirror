@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 // nm-run.mjs — the newsroom runner's fixed program (v2). It is the ONLY code that holds API tokens and talks to the
 // site. Agents never run it: they only read web pages and write JSON files in their stage folder; this program
-// moves those files through the API with deterministic rules (review findings #0, #4, #21, #22, #26, #36).
+// moves those files through the API with deterministic rules (review findings #0, #4, #21, #22, #26, #36 and round 2).
 //
-//   node nm-run.mjs <preflight|prepare|submit|publish|corrections|report> --desk <folder> --date YYYY-MM-DD
+//   node nm-run.mjs <command> --desk <folder> --date YYYY-MM-DD
+//   commands: preflight | prepare | submit | to-verify | publish | corrections-to-check | corrections | withdraw | report
 //
 // Run folder run/<date>/:
-//   runner/       written only by this program (state, API answers, frozen copies); agents may read it
-//   work/         research and revise stages write here (pkg-<id>.json, img-<id>.json, dropped-<id>.json, candidates.json)
-//   checks/       this program writes the server's check report per package, for the revise stage
-//   submitted/    frozen copy of each submitted package, which the verify stage reads
-//   verify/       the verify stage writes ver-<id>.json here
-//   corrections/  the corrections stage writes corr-<story id>.json here
+//   runner/              written only by this program (state, API answers, frozen copies); agents may read parts of it
+//   work/                research and revise stages write here (pkg-<id>.json, img-<id>.json, dropped-<id>.json, candidates.json)
+//   checks/              this program writes the server's check report per package, for the revise stage
+//   submitted/           frozen copy of each submitted package (pkg-<id>.json) and its cover photo facts (img-<id>.json)
+//   verify/<id>/         ONE verification process per package writes ver-<id>.json here, and nowhere else
+//   corrections/         the corrections stage writes corr-<story id>.json here
+//   corrections-check/<story id>-<hash>/   one independent check process per frozen correction writes cchk-<story id>.json
+//   runner/earlier/run-<n>/   on a second run of the same day, the earlier run's work, checks, submitted, verify and
+//                        prepared folders, moved aside at preflight (review R2-54)
+// Every file an AI stage writes is untrusted input: it is parsed defensively, and one bad file never stops the day.
 // Exit codes: 0 done, 10 desk off or paused (stop the run), 2 bad use, 1 unexpected error.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,10 +25,28 @@ import { call as apiCall } from './nm-api.mjs';
 
 export const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const CORRECTION_TYPES = ['correction', 'clarification', 'update'];
-export const LIMITS = { maxCorrectionsPerRun: 5, maxRetractionsPerRun: 1, maxGapWaitSeconds: 900 };
-const SUBDIRS = ['runner', 'work', 'checks', 'submitted', 'verify', 'corrections'];
+export const LIMITS = {
+  maxCorrectionsPerDay: 5,
+  maxRetractionsPerDay: 1,
+  extraCandidates: 5,            // packages checked per run: today's remaining room + this
+  maxImagesPerRun: 40,           // Commons imports per run date, whatever the research stage wrote
+  maxGapWaitSeconds: 900,        // a minimum-gap wait always accepted ...
+  maxTotalGapWaitSeconds: 16 * 3600, // ... and longer ones up to the owner's gap, within this budget per publish step
+};
+export const NEUTRALITY_KEYS = ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'];
+const SUBDIRS = ['runner', 'work', 'checks', 'submitted', 'verify', 'corrections', 'corrections-check'];
+// The keys the server's PackageRules keeps; everything else is dropped before the check, the submission and the
+// frozen copy, so the verifier reads exactly what the server stores (review R2-50).
+const PACKAGE_KEYS = ['headline', 'summary', 'body', 'section', 'kind', 'event_date', 'slug', 'sources', 'claims', 'quotes', 'neutrality'];
+const ITEM_KEYS = {
+  sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type'],
+  claims: ['id', 'text', 'consequential', 'source_ids'],
+  quotes: ['text', 'source_id', 'speaker'],
+};
 
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => Object.prototype.hasOwnProperty.call(o, k)).map((k) => [k, o[k]]));
 
 export function dirs(desk, date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD');
@@ -31,21 +54,41 @@ export function dirs(desk, date) {
   return Object.fromEntries([['root', root], ...SUBDIRS.map((d) => [d, path.join(root, d)])]);
 }
 
-const readJson = (file, fallback = null) => {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+const isFile = (file) => { try { return fs.statSync(file).isFile(); } catch { return false; } };
+const readText = (file, max = 5_000_000) => {
+  try { const st = fs.statSync(file); return st.isFile() && st.size <= max ? fs.readFileSync(file, 'utf8') : null; } catch { return null; }
 };
+const readJson = (file, fallback = null) => {
+  const text = readText(file);
+  if (text === null) return fallback;
+  try { return JSON.parse(text); } catch { return fallback; }
+};
+const readObj = (file) => { const v = readJson(file); return isObj(v) ? v : null; };
 const writeJson = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+const listFiles = (dir) => { try { return fs.readdirSync(dir).filter((f) => isFile(path.join(dir, f))); } catch { return []; } };
+
+// One line of plain text for the owner's log: no line breaks or control characters, no HTML or code markup (R2-53).
+export const oneLine = (v, max = 300) => String(v ?? '')
+  .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+  .replace(/[<>`]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .slice(0, max);
 
 export function loadState(d) {
-  return readJson(path.join(d.runner, 'state.json'), { packages: {}, corrections: {}, stopped: null });
+  const s = readObj(path.join(d.runner, 'state.json')) || {};
+  return { ...s, packages: isObj(s.packages) ? s.packages : {}, corrections: isObj(s.corrections) ? s.corrections : {}, stopped: s.stopped ?? null };
 }
 export function saveState(d, state) { writeJson(path.join(d.runner, 'state.json'), state); }
+const entryFor = (state, id) => (state.packages[id] = isObj(state.packages[id]) ? state.packages[id] : {});
 
-// Package ids come from file names pkg-<id>.json; anything else in work/ is ignored.
+// Package ids come from file names pkg-<id>.json; anything else in work/ is ignored. candidates.json only sets the
+// order, and any shape of it is tolerated (review R2-51).
 export function packageIds(d) {
   if (!fs.existsSync(d.work)) return [];
-  const order = (readJson(path.join(d.work, 'candidates.json'), []) || []).map((c) => String(c?.id ?? ''));
-  const files = new Set(fs.readdirSync(d.work));
+  const list = readJson(path.join(d.work, 'candidates.json'), []);
+  const order = Array.isArray(list) ? list.map((c) => (isObj(c) ? String(c.id ?? '') : '')) : [];
+  const files = new Set(listFiles(d.work));
   // A story the reporter dropped (dropped-<id>.json) is never submitted, even if its package file is still there.
   const ids = [...files].map((f) => /^pkg-(.+)\.json$/.exec(f)?.[1]).filter((id) => id && ID.test(id) && !files.has(`dropped-${id}.json`));
   return ids.sort((a, b) => {
@@ -54,7 +97,81 @@ export function packageIds(d) {
   });
 }
 
+export function serverShape(pkg) {
+  const out = pick(pkg, PACKAGE_KEYS);
+  for (const [k, keys] of Object.entries(ITEM_KEYS)) if (Array.isArray(out[k])) out[k] = out[k].map((x) => (isObj(x) ? pick(x, keys) : x));
+  if (isObj(out.neutrality)) out.neutrality = pick(out.neutrality, NEUTRALITY_KEYS);
+  return out;
+}
+
+// The neutrality points the verifier must confirm itself (review R2-72): all four for politics, accountability and
+// opinion. The site also needs the checklist in their sub-sections (elections, governance, nigeria, ...), which the
+// runner cannot list, so for any other section every point the package itself claims is true must be confirmed too.
+const neutralityToConfirm = (pkg) => {
+  if (!isObj(pkg)) return [];
+  if (['politics', 'accountability', 'opinion'].includes(String(pkg.section ?? '').toLowerCase())
+    || String(pkg.kind ?? '').toLowerCase() === 'opinion') return NEUTRALITY_KEYS;
+  return isObj(pkg.neutrality) ? NEUTRALITY_KEYS.filter((k) => pkg.neutrality[k] === true) : [];
+};
+
 const errorOf = (r) => r?.body?.error?.code || r?.body?.package?.reason || r?.body?.message || `HTTP ${r?.status}`;
+// The code and, when the site gave one, its message: for the log and for the revise stage (a refused photo).
+const errorWithMessage = (r) => {
+  const message = oneLine(r?.body?.error?.message ?? '', 300);
+  return message ? `${errorOf(r)}: ${message}` : errorOf(r);
+};
+const unknownOutcome = (r) => r?.status === 409 && r?.body?.error?.code === 'idempotency_outcome_unknown';
+// Two 503 answers the site gives before it does anything (hand-off HO-8): `busy` (another publication holds the
+// publishing lock; the controller frees the Idempotency-Key) and `no_account` (the newsroom's system account is missing
+// or switched off; refused at sign-in, before any key is claimed). nm-api has already retried them with the same key.
+// Their outcome is clear: nothing was done, so they are not an "unknown outcome" and not a refusal either.
+export const nothingDone = (r) => r?.status === 503 && ['busy', 'no_account'].includes(r?.body?.error?.code);
+const nothingDoneText = (r) => (r?.body?.error?.code === 'busy'
+  ? 'the site was busy with another publication (503 busy, still busy after the retries); nothing was done'
+  : `the site's newsroom account is missing or switched off (503 no_account); nothing was done`);
+// An answer that does not say whether the site acted (review R2-29): still running after every wait, no answer at all
+// (network), or a server error other than the two above. Like an unknown outcome, the item is never sent again with a
+// different key.
+const unclearOutcome = (r) => !r || r.status === 0 || (r.status >= 500 && !nothingDone(r)) || (r.status === 409 && r.body?.error?.code === 'idempotency_in_progress');
+const stopForNoAccount = (state, r) => {
+  if (r?.body?.error?.code === 'no_account' && !state.stopped) state.stopped = `no_account (${oneLine(r.body?.error?.message ?? 'the newsroom system account is missing', 300)})`;
+};
+
+// The run's own duplicates (review R2-76): the server refuses a package that looks like an open package (similar
+// headline, or shared source addresses), and that refusal counts toward the desk's automatic pause. Every package of a
+// run is checked before any is submitted, so two candidates about the same event both pass their check, and the second
+// would be refused at submission. The runner compares them first, with the server's rules (EditorialGates::duplicates,
+// similarTitles, normaliseUrl), approximated here: the server stays the authority.
+const TRACKING_PARAMETERS = ['fbclid', 'gclid', 'mc_cid', 'mc_eid', 'ref', 'ref_src', 'amp'];
+const titleWords = (t) => new Set(String(t ?? '').normalize('NFKC').replace(/[­᠎​-‏‪-‮⁠-⁤﻿]/g, '')
+  .toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+export function similarTitles(a, b, threshold = 0.6) {
+  const wa = titleWords(a); const wb = titleWords(b);
+  if (wa.size === 0 || wb.size === 0) return false;
+  const shared = [...wa].filter((w) => wb.has(w)).length;
+  return shared / new Set([...wa, ...wb]).size >= threshold;
+}
+export function normaliseUrl(raw) {
+  let u;
+  try { u = new URL(String(raw ?? '').trim()); } catch { return String(raw ?? '').trim().toLowerCase(); }
+  const params = [...u.searchParams].filter(([k, v]) => {
+    const key = k.toLowerCase();
+    return !key.startsWith('utm_') && !TRACKING_PARAMETERS.includes(key) && !(key === 'outputtype' && v.toLowerCase() === 'amp');
+  }).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const query = params.length ? `?${new URLSearchParams(params)}` : '';
+  return `${u.protocol.replace(/:$/, '').toLowerCase()}://${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${query}`;
+}
+const sourceUrls = (pkg) => [...new Set((Array.isArray(pkg?.sources) ? pkg.sources : [])
+  .map((s) => (isObj(s) && typeof s.url === 'string' && s.url.trim() ? normaliseUrl(s.url) : null)).filter(Boolean))];
+export function sameStory(pkg, other) {
+  if (!isObj(pkg) || !isObj(other)) return false;
+  if (similarTitles(pkg.headline, other.headline)) return true;
+  const urls = sourceUrls(pkg);
+  if (urls.length === 0) return false;
+  const theirs = new Set(sourceUrls(other));
+  return urls.filter((u) => theirs.has(u)).length >= Math.min(2, urls.length);
+}
+const deskStatus = (d) => readObj(path.join(d.runner, 'status.json'))?.desk ?? {};
 
 export async function preflight({ d, api, now }) {
   for (const sub of SUBDIRS) fs.mkdirSync(d[sub], { recursive: true });
@@ -66,82 +183,217 @@ export async function preflight({ d, api, now }) {
   if (recent.ok) writeJson(path.join(d.runner, 'recent-stories.json'), recent.body);
   const ai = await api({ role: 'research', method: 'GET', path: `/stories?since=${day(7)}&ai=1` });
   if (ai.ok) writeJson(path.join(d.runner, 'recent-ai-stories.json'), ai.body);
-  const desk = status.body?.desk || {};
+  const desk = isObj(status.body?.desk) ? status.body.desk : {};
   if (!desk.enabled || desk.paused) {
     return { code: 10, message: `desk ${desk.enabled ? 'paused' : 'switched off'}${desk.paused_reason ? ': ' + desk.paused_reason : ''}` };
   }
+  // A new run on a desk that is on again: an earlier run's stop no longer applies (review R2-54).
+  const state = loadState(d);
+  if (state.stopped) { state.previous_stop = state.stopped; state.stopped = null; }
+  archiveEarlierRun(d, state);
+  saveState(d, state);
   return { code: 0, message: `desk on; ${desk.remaining_today} of ${desk.daily_limit} stories left today` };
 }
 
-// Attach the cover photo (if any) and run the server's own check (POST /packages/check) on every package that
-// has not been submitted yet. The runner keeps its own copy of what it checked: runner/prepared/pkg-<id>.json.
+// Folders whose files are named by package id. On a second run of the same day the research stage uses the same ids
+// again (c1, c2, ...) for new stories, so the earlier run's files and state entries are moved aside first, to
+// runner/earlier/run-<n>/ and state.earlier (review R2-54). Otherwise a new pkg-c1.json would be taken for the
+// earlier, already submitted c1 and silently skipped, and an earlier verdict or drop could be applied to a new story.
+// The correction files and limits, the photo count and the run date's folder stay as they are.
+const PER_PACKAGE = ['work', 'checks', 'submitted', 'verify'];
+function archiveEarlierRun(d, state) {
+  const prepared = path.join(d.runner, 'prepared');
+  const used = (dir) => { try { return fs.readdirSync(dir).length > 0; } catch { return false; } };
+  const run = Number.isInteger(state.run_number) && state.run_number > 0 ? state.run_number : 1;
+  if (Object.keys(state.packages).length === 0 && !PER_PACKAGE.some((s) => used(d[s])) && !used(prepared)) {
+    state.run_number = run;
+    return;
+  }
+  let target = path.join(d.runner, 'earlier', `run-${run}`);
+  if (fs.existsSync(target)) target += `-${Date.now()}`;
+  fs.mkdirSync(target, { recursive: true });
+  for (const [name, dir] of [...PER_PACKAGE.map((s) => [s, d[s]]), ['prepared', prepared]]) {
+    if (!fs.existsSync(dir)) continue;
+    try { fs.renameSync(dir, path.join(target, name)); } catch {
+      // A folder held open (for example by an Explorer window) cannot be renamed: copy it, then empty it.
+      fs.cpSync(dir, path.join(target, name), { recursive: true });
+      for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+    }
+  }
+  for (const s of PER_PACKAGE) fs.mkdirSync(d[s], { recursive: true });
+  const earlier = Array.isArray(state.earlier) ? state.earlier : [];
+  for (const [id, e] of Object.entries(state.packages)) if (isObj(e)) earlier.push({ ...e, id, run });
+  state.earlier = earlier;
+  state.packages = {};
+  state.run_number = run + 1;
+}
+
+// Attach the cover photo (if any) and run the server's own check (POST /packages/check) on packages that have not been
+// submitted yet: at most today's room + 5 of them, in candidate order (review R2-75). A package whose files are
+// unchanged since its check passed is not checked or imported again (review R2-30). The runner keeps its own copy of
+// what it checked: runner/prepared/pkg-<id>.json (+ img-<id>.json, the photo facts). A photo is attached only when
+// POST /media answers that the site approved it (hand-off HO-9, R2-44); otherwise the story goes without a cover and
+// the log and checks/check-<id>.json say why.
 export async function prepare({ d, api }) {
   const state = loadState(d);
   const preparedDir = path.join(d.runner, 'prepared');
   fs.mkdirSync(preparedDir, { recursive: true });
+  const cap = Math.max(0, Number(deskStatus(d).remaining_today) || 0) + LIMITS.extraCandidates;
+  state.media_imports = Number.isInteger(state.media_imports) ? state.media_imports : 0;
   const out = [];
+  let n = 0;
   for (const id of packageIds(d)) {
-    const entry = (state.packages[id] ||= {});
-    if (entry.package_id) continue; // already submitted
-    let pkg;
-    try { pkg = JSON.parse(fs.readFileSync(path.join(d.work, `pkg-${id}.json`), 'utf8')); } catch {
+    const entry = entryFor(state, id);
+    if (entry.package_id || entry.submit_unknown) continue; // already submitted (or the outcome of the submission is unknown)
+    const writeCheck = () => writeJson(path.join(d.checks, `check-${id}.json`), { id, ...entry.check, image: entry.image ?? null });
+    if (++n > cap) {
+      entry.check = { ok: false, reasons: [`not checked: at most ${cap} packages are checked per run (today's room + ${LIMITS.extraCandidates})`] };
+      writeCheck(); out.push([id, 'not checked: over the per-run limit']); continue;
+    }
+    const raw = readText(path.join(d.work, `pkg-${id}.json`));
+    const imgRaw = readText(path.join(d.work, `img-${id}.json`)) ?? '';
+    const workSha = sha256(`${raw}\n--img--\n${imgRaw}`);
+    if (entry.check?.ok && entry.work_sha256 === workSha && isFile(path.join(preparedDir, `pkg-${id}.json`))) {
+      out.push([id, 'unchanged since its check passed']); continue;
+    }
+    let parsed = null;
+    try { parsed = raw === null ? null : JSON.parse(raw); } catch { parsed = null; }
+    if (parsed === null) {
       entry.check = { ok: false, reasons: ['the package file is not valid JSON'] };
-      writeJson(path.join(d.checks, `check-${id}.json`), entry.check);
-      out.push([id, 'invalid JSON']);
-      continue;
+      entry.work_sha256 = workSha;
+      writeCheck(); out.push([id, 'invalid JSON']); continue;
     }
-    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) pkg = {};
-    delete pkg.image_media_id;
+    const pkg = serverShape(isObj(parsed) ? parsed : {});
 
-    const img = readJson(path.join(d.work, `img-${id}.json`));
-    if (img && !img.none && typeof img.file_url === 'string') {
-      const media = await api({ role: 'research', method: 'POST', path: '/media', body: JSON.stringify(
-        { file_url: img.file_url, alt: String(img.alt ?? ''), ...(img.caption ? { caption: String(img.caption) } : {}) }) });
-      if (media.ok && Number.isInteger(media.body?.media?.id)) {
-        pkg.image_media_id = media.body.media.id;
-        entry.image = { ok: true, media_id: media.body.media.id };
+    const img = (() => { try { return imgRaw ? JSON.parse(imgRaw) : null; } catch { return null; } })();
+    const imageFile = path.join(preparedDir, `img-${id}.json`);
+    if (isObj(img) && !img.none && typeof img.file_url === 'string') {
+      const facts = { file_url: img.file_url, alt: String(img.alt ?? ''), ...(img.caption ? { caption: String(img.caption) } : {}) };
+      const mediaBody = JSON.stringify(facts);
+      if (entry.image?.ok && entry.image.request_sha256 === sha256(mediaBody)) {
+        pkg.image_media_id = entry.image.media_id; // same photo as before: no second import
+      } else if (state.media_imports >= LIMITS.maxImagesPerRun) {
+        entry.image = { ok: false, reason: `photo limit of ${LIMITS.maxImagesPerRun} imports per day reached` };
       } else {
-        entry.image = { ok: false, reason: errorOf(media) };
+        state.media_imports++;
+        const media = await api({ role: 'research', method: 'POST', path: '/media', body: mediaBody });
+        const m = media.body?.media;
+        if (media.ok && Number.isInteger(m?.id) && m.approved === true) {
+          pkg.image_media_id = m.id;
+          entry.image = { ok: true, media_id: m.id, request_sha256: sha256(mediaBody) };
+          // The same photo held by another story of this run with other text: the site has just given it this story's
+          // text, so the other story's cover text is stale (review D, R2-37). That story loses the photo and is checked
+          // again at the next prepare; if there is none, submit() sees the changed content hash and holds it back.
+          for (const [otherId, other] of Object.entries(state.packages)) {
+            if (otherId !== id && isObj(other) && !other.package_id && other.image?.ok && other.image.media_id === m.id
+              && other.image.request_sha256 !== entry.image.request_sha256) {
+              other.image = { ok: false, reason: `the same photo (media ${m.id}) was given other text for story ${id} of this run` };
+              other.work_sha256 = null;
+            }
+          }
+        } else if (media.ok && Number.isInteger(m?.id)) {
+          // Imported but not approved (for example its malware scan did not come back clean): the site never shows an
+          // unapproved photo, so the verifier must not judge it as the cover. The story goes without a cover (HO-9, R2-44).
+          entry.image = { ok: false, media_id: m.id, reason: `the site did not approve the photo (media ${m.id}, status ${oneLine(m.status ?? 'unknown', 40)}`
+            + `${m.scan_status ? ', scan ' + oneLine(m.scan_status, 40) : ''}); the story goes without a cover` };
+        } else {
+          entry.image = { ok: false, reason: errorWithMessage(media) };
+        }
       }
+      if (entry.image?.ok) writeJson(imageFile, { media_id: entry.image.media_id, ...facts });
+    } else {
+      delete entry.image;
     }
+    if (!entry.image?.ok && fs.existsSync(imageFile)) fs.rmSync(imageFile, { force: true });
 
     const body = JSON.stringify(pkg);
     fs.writeFileSync(path.join(preparedDir, `pkg-${id}.json`), body);
     const check = await api({ role: 'research', method: 'POST', path: '/packages/check', body });
     entry.check = check.status === 200 || check.status === 422
-      ? { ok: Boolean(check.body?.ok), reasons: check.body?.reasons ?? [], gates: check.body?.gates ?? null }
+      ? { ok: Boolean(check.body?.ok), reasons: Array.isArray(check.body?.reasons) ? check.body.reasons.map(String) : [], gates: check.body?.gates ?? null }
       : { ok: false, reasons: [`check failed: ${errorOf(check)}`] };
-    if (check.status === 422 && check.body?.errors) entry.check.reasons.push(...Object.values(check.body.errors).flat().map(String));
+    // The hash of what the site checked (the package with the cover's alt text and caption it recorded): submit()
+    // compares it with the hash the site records at submission.
+    if (/^[0-9a-f]{64}$/.test(check.body?.content_hash ?? '')) entry.check.content_hash = check.body.content_hash;
+    if (check.status === 422 && isObj(check.body?.errors)) entry.check.reasons.push(...Object.values(check.body.errors).flat().map(String));
     if (!entry.check.ok && entry.check.reasons.length === 0) entry.check.reasons.push(`refused by the server: ${errorOf(check)}`);
     entry.prepared_sha256 = sha256(body);
-    writeJson(path.join(d.checks, `check-${id}.json`), { id, ...entry.check, image: entry.image ?? null });
-    out.push([id, entry.check.ok ? 'ok' : `refused: ${entry.check.reasons.slice(0, 2).join('; ')}`]);
+    entry.work_sha256 = workSha;
+    writeCheck();
+    const photo = isObj(entry.image) && !entry.image.ok ? `; no cover photo: ${oneLine(entry.image.reason, 300)}` : '';
+    out.push([id, (entry.check.ok ? 'ok' : `refused: ${entry.check.reasons.slice(0, 2).join('; ')}`) + photo]);
   }
   saveState(d, state);
   return out;
 }
 
-// Submit packages whose latest check passed, at most as many as the desk can still publish today.
+// Submit packages whose latest check passed, at most as many as the desk can still publish today. The server's
+// remaining_today already counts today's publications, so only packages still pending in this run are subtracted.
+// A package about the same story as one this run already submitted is not sent (review R2-76, see sameStory()). A
+// package the site recorded with another content hash than the one its check gave is not verified or published: the
+// cover's text changed between the check and the submission (review R2-37); it is withdrawn at the end of the run.
 export async function submit({ d, api }) {
   const state = loadState(d);
-  const status = readJson(path.join(d.runner, 'status.json'), {});
-  let room = Number(status?.desk?.remaining_today ?? 0) - Object.values(state.packages).filter((p) => p.package_id).length;
+  const pending = Object.values(state.packages).filter((p) => isObj(p) && p.package_id && !p.final).length;
+  let room = Number(deskStatus(d).remaining_today ?? 0) - pending;
   const out = [];
+  const prepared = (id) => readObj(path.join(d.runner, 'prepared', `pkg-${id}.json`));
+  // This run's packages the site holds, or may hold, as open packages.
+  const open = Object.entries(state.packages).filter(([, e]) => isObj(e) && (e.package_id || e.submit_unknown) && !e.withdrawn)
+    .map(([id]) => [id, prepared(id)]).filter(([, p]) => p);
   for (const id of packageIds(d)) {
     const entry = state.packages[id];
-    if (!entry || entry.package_id || !entry.check?.ok) continue;
+    if (!isObj(entry) || entry.package_id || entry.submit_unknown || !entry.check?.ok) continue;
     if (room <= 0) { entry.outcome = 'not submitted: daily limit reached'; out.push([id, entry.outcome]); continue; }
-    const file = path.join(d.runner, 'prepared', `pkg-${id}.json`);
-    const body = fs.readFileSync(file, 'utf8');
-    if (sha256(body) !== entry.prepared_sha256) { entry.outcome = 'not submitted: prepared copy changed'; out.push([id, entry.outcome]); continue; }
+    const body = readText(path.join(d.runner, 'prepared', `pkg-${id}.json`));
+    if (body === null || sha256(body) !== entry.prepared_sha256) { entry.outcome = 'not submitted: prepared copy changed'; out.push([id, entry.outcome]); continue; }
+    let parsed = null;
+    try { parsed = JSON.parse(body); } catch { parsed = null; }
+    const twin = open.find(([, other]) => sameStory(parsed, other));
+    if (twin) {
+      entry.outcome = `not submitted: the same story as ${twin[0]} of this run (similar headline or shared sources); the site would refuse it as a duplicate`;
+      out.push([id, entry.outcome]); continue;
+    }
+    const imageView = readText(path.join(d.runner, 'prepared', `img-${id}.json`));
     const r = await api({ role: 'research', method: 'POST', path: '/packages', body });
     if (r.status === 201 && r.body?.package?.id && /^[0-9a-f]{64}$/.test(r.body.package.content_hash ?? '')) {
       entry.package_id = r.body.package.id;
       entry.content_hash = r.body.package.content_hash;
+      open.push([id, parsed]);
+      if (entry.check.content_hash && entry.check.content_hash !== entry.content_hash) {
+        // No frozen copy: the verifier would judge a cover text the site did not record. Withdrawn at the end.
+        entry.final = true;
+        entry.outcome = 'not published: the site recorded a different package from the one its check passed (the cover photo\'s alt text or caption changed in between)';
+        out.push([id, entry.outcome]); continue;
+      }
       entry.submitted_sha256 = sha256(body);
       fs.writeFileSync(path.join(d.submitted, `pkg-${id}.json`), body);
+      // The photo facts the verifier must judge (review R2-73), frozen with the package.
+      if (imageView !== null && JSON.parse(body).image_media_id) {
+        fs.writeFileSync(path.join(d.submitted, `img-${id}.json`), imageView);
+        entry.submitted_image_sha256 = sha256(imageView);
+      } else {
+        entry.submitted_image_sha256 = null;
+      }
+      delete entry.outcome;
       room--;
       out.push([id, `submitted as package ${entry.package_id}`]);
+    } else if (nothingDone(r)) {
+      entry.outcome = `not submitted: ${nothingDoneText(r)}`;
+      out.push([id, entry.outcome]);
+    } else if (unknownOutcome(r)) {
+      entry.submit_unknown = true;
+      open.push([id, parsed]);
+      entry.outcome = 'outcome unknown at submit: the server may have stored it; not retried in this run (idempotency_outcome_unknown)';
+      out.push([id, entry.outcome]);
+    } else if (unclearOutcome(r)) {
+      // The site may still store it. Never sent with a new key; the withdraw step asks once more with the SAME key, so
+      // a package the site did store is found and taken back (review R2-29).
+      entry.submit_unknown = true;
+      open.push([id, parsed]);
+      entry.submit_recheck = true;
+      entry.outcome = `outcome unclear at submit (${errorOf(r)}): the server may have stored it; not sent again with a new key`;
+      out.push([id, entry.outcome]);
     } else {
       entry.outcome = `refused at submit: ${errorOf(r)}`;
       out.push([id, entry.outcome]);
@@ -151,36 +403,86 @@ export async function submit({ d, api }) {
   return out;
 }
 
-export function readVerdict(file) {
-  const v = readJson(file);
-  if (!v || !['pass', 'fail'].includes(v.verdict)) return null;
-  const list = Array.isArray(v.unsupported_statements) ? v.unsupported_statements.map(String).slice(0, 50) : null;
-  if (!list) return null;
-  return { verdict: list.length ? 'fail' : v.verdict, unsupported_statements: list,
-    neutrality_notes: String(v.neutrality_notes ?? '').slice(0, 2000) };
+// Packages that still need their own verification process: the PowerShell runner starts one Claude process per id,
+// which can write only run/<date>/verify/<id>/ (review R2-71).
+export function toVerify({ d }) {
+  const state = loadState(d);
+  return packageIds(d).filter((id) => {
+    const e = state.packages[id];
+    return isObj(e) && e.package_id && !e.final && !e.verified && !state.stopped && isFile(path.join(d.submitted, `pkg-${id}.json`));
+  });
+}
+
+// The verifier's file, read defensively. Returns null when it is not a usable verdict (missing, not an object, a list
+// missing): that is "no valid verification", never sent. Otherwise the verdict is 'fail' unless the verifier wrote
+// 'pass' AND every list is empty AND no page tried to instruct it AND (politics, accountability, opinion, or any package
+// that claims a neutrality point) it confirmed each of those neutrality points itself AND (with a cover photo) it confirmed the photo (reviews R2-20, R2-72, R2-73). Every
+// problem is sent to the server as an unsupported statement, so the refusal is recorded with its reason.
+export function readVerdict(file, { pkg = null, image = null } = {}) {
+  const v = readObj(file);
+  if (!v || !['pass', 'fail'].includes(v.verdict) || !Array.isArray(v.unsupported_statements)) return null;
+  const lists = { fabricated_or_unreachable: 'fabricated or unreachable source', date_problems: 'date problem', copy_problems: 'copying problem' };
+  if (Object.keys(lists).some((k) => !Array.isArray(v[k]))) return null;
+  const problems = v.unsupported_statements.map((s) => oneLine(s, 1000)).filter(Boolean);
+  for (const [k, label] of Object.entries(lists)) for (const x of v[k]) problems.push(`${label}: ${oneLine(isObj(x) ? JSON.stringify(x) : x, 900) || '(unnamed)'}`);
+  const inj = v.injection_seen;
+  if (!(inj === undefined || inj === null || inj === false || inj === '' || (Array.isArray(inj) && inj.length === 0))) {
+    problems.push(`a page tried to instruct the verifier: ${oneLine(Array.isArray(inj) ? inj.join(' ') : isObj(inj) ? JSON.stringify(inj) : inj, 500)}`);
+  }
+  const toConfirm = neutralityToConfirm(pkg);
+  if (toConfirm.length) {
+    if (!isObj(v.neutrality)) return null;
+    const unconfirmed = toConfirm.filter((k) => v.neutrality[k] !== true);
+    if (unconfirmed.length) problems.push(`the verifier did not confirm the neutrality checklist: ${unconfirmed.join(', ')}`);
+  }
+  if (image) {
+    if (typeof v.image_ok !== 'boolean') return null;
+    if (!v.image_ok) problems.push(`the verifier did not confirm the cover photo${v.image_notes ? ': ' + oneLine(v.image_notes, 500) : ''}`);
+  }
+  const list = [...new Set(problems)].slice(0, 50);
+  return { verdict: list.length ? 'fail' : v.verdict, unsupported_statements: list, neutrality_notes: String(v.neutrality_notes ?? '').slice(0, 2000) };
 }
 
 // Record the independent verification (verify token) and publish (publish token), one package at a time.
 export async function publish({ d, api, sleep = (s) => new Promise((r) => setTimeout(r, s * 1000)) }) {
   const state = loadState(d);
+  const minGap = Math.max(0, Number(deskStatus(d).min_gap_seconds) || 0);
+  const perWaitCap = Math.max(LIMITS.maxGapWaitSeconds, minGap + 60); // never longer than the owner's own gap
+  let waited = 0;
   const out = [];
   for (const id of packageIds(d)) {
     const entry = state.packages[id];
-    if (!entry?.package_id || entry.final) continue;
-    if (state.stopped) { out.push([id, `not published: ${state.stopped}`]); continue; }
-    const frozen = path.join(d.submitted, `pkg-${id}.json`);
-    if (!fs.existsSync(frozen) || sha256(fs.readFileSync(frozen, 'utf8')) !== entry.submitted_sha256) {
+    if (!isObj(entry) || !entry.package_id || entry.final) continue;
+    if (state.stopped) { entry.outcome = `not published: ${state.stopped}`; out.push([id, entry.outcome]); continue; }
+    const frozenText = readText(path.join(d.submitted, `pkg-${id}.json`));
+    const imageText = entry.submitted_image_sha256 ? readText(path.join(d.submitted, `img-${id}.json`)) : null;
+    if (frozenText === null || sha256(frozenText) !== entry.submitted_sha256
+      || (entry.submitted_image_sha256 && (imageText === null || sha256(imageText) !== entry.submitted_image_sha256))) {
       entry.final = true; entry.outcome = 'not published: the submitted copy was changed after submission';
       out.push([id, entry.outcome]); continue;
     }
     if (!entry.verified) {
-      const verdict = readVerdict(path.join(d.verify, `ver-${id}.json`));
+      let pkg = null; let image = null;
+      try { pkg = JSON.parse(frozenText); } catch { pkg = null; }
+      try { image = imageText ? JSON.parse(imageText) : null; } catch { image = null; }
+      const verdict = readVerdict(path.join(d.verify, id, `ver-${id}.json`), { pkg, image });
       if (!verdict) { entry.outcome = 'not published: no valid verification'; out.push([id, entry.outcome]); continue; }
       const v = await api({ role: 'verify', method: 'POST', path: `/packages/${entry.package_id}/verification`,
         body: JSON.stringify({ ...verdict, content_hash: entry.content_hash }) });
+      if (nothingDone(v)) {
+        entry.final = true; entry.outcome = `not published: ${nothingDoneText(v)} at verification`;
+        stopForNoAccount(state, v);
+        out.push([id, entry.outcome]); saveState(d, state); continue;
+      }
+      if (unknownOutcome(v) || unclearOutcome(v)) {
+        entry.final = true; entry.outcome = `outcome unknown at verification: not retried in this run (${errorOf(v)})`;
+        out.push([id, entry.outcome]); saveState(d, state); continue;
+      }
       if (v.status !== 200) {
-        entry.final = true; entry.outcome = `refused at verification: ${errorOf(v)}${verdict.unsupported_statements.length ? ' — ' + verdict.unsupported_statements.slice(0, 3).join(' | ') : ''}`;
-        out.push([id, entry.outcome]); continue;
+        entry.final = true;
+        entry.server_refused = v.status === 422;
+        entry.outcome = `refused at verification: ${errorOf(v)}${verdict.unsupported_statements.length ? ' — ' + verdict.unsupported_statements.slice(0, 3).join(' | ') : ''}`;
+        out.push([id, entry.outcome]); saveState(d, state); continue;
       }
       entry.verified = true;
     }
@@ -194,9 +496,27 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
         break;
       }
       const code = p.body?.error?.code;
-      if (p.status === 429 && code === 'min_gap' && (p.retryAfter ?? 0) <= LIMITS.maxGapWaitSeconds) { await sleep((p.retryAfter ?? 120) + 2); continue; }
-      if (p.status === 423 || (p.status === 429 && code === 'daily_limit') || p.status === 429) {
-        state.stopped = `${code || 'held'} (${p.body?.error?.message ?? 'publishing is held'})`;
+      if (p.status === 429 && code === 'min_gap') {
+        const wait = p.retryAfter ?? 120;
+        if (wait <= perWaitCap && waited + wait <= LIMITS.maxTotalGapWaitSeconds) { waited += wait + 2; await sleep(wait + 2); continue; }
+      }
+      if (nothingDone(p)) {
+        // Still busy after nm-api's retries (or no system account): certainly not published, and not a refusal. Like
+        // any other unfinished package it is withdrawn at the end of the run, so tomorrow's research may pick it again
+        // (hand-off HO-8).
+        entry.final = true; entry.server_busy = p.body?.error?.code === 'busy';
+        entry.outcome = `not published: ${nothingDoneText(p)} at publication`;
+        stopForNoAccount(state, p);
+        break;
+      }
+      if (unknownOutcome(p) || unclearOutcome(p)) {
+        // The story may be live: the withdraw step then gets "not_withdrawable" and says so (review R2-29).
+        entry.final = true; entry.publish_unknown = true;
+        entry.outcome = `outcome unknown at publish: not retried in this run (${errorOf(p)})`;
+        break;
+      }
+      if (p.status === 423 || p.status === 429) {
+        state.stopped = `${code || 'held'} (${oneLine(p.body?.error?.message ?? 'publishing is held', 300)})`;
         entry.outcome = `held: ${state.stopped}`;
         break;
       }
@@ -210,57 +530,172 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
   return out;
 }
 
+// At the end of every run: take back each package of this run that was not published (or sent to review), so it no
+// longer counts as an open duplicate and tomorrow's research may pick the story again (contract change 5, R2-27).
+// The reason is fixed per run date, so a repeated call uses the same Idempotency-Key. Packages of an earlier run of the
+// same day whose withdrawal failed then are tried again. A submission whose answer was unclear is first asked once more
+// with the same body, so the same Idempotency-Key: if the site stored it, its answer names the package (review R2-29).
+export async function withdraw({ d, api, date }) {
+  const state = loadState(d);
+  const out = [];
+  const earlier = Array.isArray(state.earlier) ? state.earlier.filter(isObj) : [];
+  const items = [...Object.entries(state.packages).map(([id, e]) => [id, e, true]),
+    ...earlier.map((e) => [`${oneLine(e.id, 40)} (earlier run ${e.run})`, e, false])];
+  for (const [id, e, current] of items) {
+    if (!isObj(e)) continue;
+    if (current && e.submit_recheck && !e.package_id) {
+      e.submit_recheck = false;
+      const body = readText(path.join(d.runner, 'prepared', `pkg-${id}.json`));
+      const r = body !== null && sha256(body) === e.prepared_sha256
+        ? await api({ role: 'research', method: 'POST', path: '/packages', body }) : null;
+      if (r?.status === 201 && Number.isInteger(r.body?.package?.id)) {
+        e.package_id = r.body.package.id; e.final = true;
+        e.outcome = `${e.outcome ?? 'outcome unclear at submit'}; the site did store it as package ${e.package_id}`;
+      } else {
+        e.withdraw_note = r === null ? 'the site may hold this story as an open package; it could not be asked again (the checked copy changed)'
+          : r.status >= 400 && r.status < 500 && !unknownOutcome(r) && !unclearOutcome(r) ? `the site did not store it (${errorOf(r)})`
+            : `the site may hold this story as an open package (asked again: ${errorOf(r)}); check Admin → Newsroom desk`;
+        out.push([id, e.withdraw_note]); saveState(d, state); continue;
+      }
+    }
+    if (!e.package_id || e.withdrawn || e.withdraw_final || e.server_refused) continue;
+    if (e.outcome === 'published' || e.outcome === 'waiting for human review') continue;
+    const r = await api({ role: 'research', method: 'POST', path: `/packages/${e.package_id}/withdraw`,
+      body: JSON.stringify({ reason: `Not published by the end of the automated newsroom run of ${date}.` }) });
+    if (r.status === 200) {
+      e.withdrawn = true; e.final = true;
+      if (!current) e.withdrawn_in_run = state.run_number ?? 1;
+      out.push([id, `withdrawn (${oneLine(e.outcome ?? 'not finished', 200)})`]);
+    } else if (r.status === 409 && r.body?.error?.code === 'not_withdrawable') {
+      e.final = true; e.withdraw_final = true;
+      e.withdraw_note = `the site says it cannot be withdrawn: ${oneLine(r.body?.error?.message ?? 'not_withdrawable', 300)}`
+        + (e.publish_unknown ? ' (it was probably published; check the story in Admin)' : '');
+      out.push([id, e.withdraw_note]);
+    } else {
+      if (unknownOutcome(r)) e.withdraw_final = true;
+      e.withdraw_note = `withdrawal failed: ${errorOf(r)}`;
+      out.push([id, e.withdraw_note]);
+    }
+    saveState(d, state);
+  }
+  saveState(d, state);
+  return out;
+}
+
 export function readCorrection(file, allowedIds) {
   const id = Number(/corr-(\d+)\.json$/.exec(file)?.[1]);
-  const c = readJson(file);
+  const c = readObj(file);
   if (!Number.isInteger(id) || !allowedIds.has(id) || !c) return null;
   const note = String(c.note ?? '').trim();
-  const sources = Array.isArray(c.sources) ? c.sources.map(String).filter((u) => /^https:\/\//.test(u)) : [];
+  const sources = Array.isArray(c.sources) ? [...new Set(c.sources.map(String).filter((u) => /^https:\/\/\S+$/.test(u) && u.length <= 2048))].slice(0, 8) : [];
   if (note.length < 20 || note.length > 1000 || sources.length === 0) return null;
   if (c.action === 'retraction') return { id, action: 'retraction', note, sources };
   if (CORRECTION_TYPES.includes(c.action)) return { id, action: c.action, note, sources };
   return null;
 }
 
-// File corrections and at most one retraction for the desk's own AI stories listed by preflight.
-export async function corrections({ d, api }) {
+const allowedStories = (d) => {
+  const listed = readObj(path.join(d.runner, 'recent-ai-stories.json'));
+  const stories = Array.isArray(listed?.stories) ? listed.stories : [];
+  return new Set(stories.filter((s) => isObj(s) && s.ai_generated).map((s) => Number(s.id)));
+};
+
+// Freeze each new proposal from the corrections stage (runner/corrections/corr-<id>.json) and list the ones that need
+// their own independent check process (review R2-22). The check folder name carries a hash of the frozen text, so a
+// check never covers text that changed after it.
+export function correctionsToCheck({ d }) {
   const state = loadState(d);
-  const listed = readJson(path.join(d.runner, 'recent-ai-stories.json'), { stories: [] });
-  const allowed = new Set((listed.stories || []).filter((s) => s.ai_generated).map((s) => Number(s.id)));
-  const files = fs.existsSync(d.corrections) ? fs.readdirSync(d.corrections).filter((f) => /^corr-\d+\.json$/.test(f)).sort() : [];
-  let filed = 0; let retracted = 0;
+  const allowed = allowedStories(d);
+  const frozenDir = path.join(d.runner, 'corrections');
+  fs.mkdirSync(frozenDir, { recursive: true });
   const out = [];
-  for (const f of files) {
+  for (const f of listFiles(d.corrections).filter((x) => /^corr-\d+\.json$/.test(x)).sort()) {
+    const prev = isObj(state.corrections[f]) ? state.corrections[f] : null;
+    if (prev?.done) continue;
     const c = readCorrection(path.join(d.corrections, f), allowed);
-    const key = f;
-    if (state.corrections[key]?.done) continue;
-    if (!c) { state.corrections[key] = { done: true, outcome: 'ignored: invalid or not an AI story from the last 7 days' }; out.push([f, state.corrections[key].outcome]); continue; }
-    let r;
-    if (c.action === 'retraction') {
-      if (retracted >= LIMITS.maxRetractionsPerRun) { out.push([f, 'skipped: one retraction per run']); continue; }
-      r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/unpublish`, body: JSON.stringify({ reason: c.note, retraction: true }) });
-      if (r.ok) retracted++;
-    } else {
-      if (filed >= LIMITS.maxCorrectionsPerRun) { out.push([f, 'skipped: correction limit per run']); continue; }
-      r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/corrections`, body: JSON.stringify({ type: c.action, note: c.note }) });
-      if (r.ok) filed++;
-    }
-    state.corrections[key] = { done: r.ok || (r.status >= 400 && r.status < 500), story_id: c.id, action: c.action, outcome: r.ok ? 'filed' : `refused: ${errorOf(r)}` };
-    out.push([f, `${c.action} on story ${c.id}: ${state.corrections[key].outcome}`]);
+    if (!c) { state.corrections[f] = { done: true, outcome: 'ignored: invalid or not an AI story from the last 7 days' }; continue; }
+    const text = JSON.stringify(c);
+    const sha = sha256(text);
+    fs.writeFileSync(path.join(frozenDir, f), text);
+    const folder = `${c.id}-${sha.slice(0, 12)}`;
+    state.corrections[f] = { story_id: c.id, action: c.action, frozen_sha256: sha, check_folder: folder, outcome: 'waiting for the independent check' };
+    // Same text already checked (an earlier run of the day): no second check process.
+    if (!isFile(path.join(d['corrections-check'], folder, `cchk-${c.id}.json`))) out.push({ story_id: c.id, folder });
   }
   saveState(d, state);
   return out;
 }
 
+// The independent check of one frozen correction: usable only if it is an object with a pass/fail verdict, a problems
+// list and the list of sources it opened. It passes only when the verdict is pass, nothing is listed, no page tried to
+// instruct it, and it opened every source the proposal cites.
+export function readCorrectionCheck(file, frozen) {
+  const v = readObj(file);
+  if (!v || !['pass', 'fail'].includes(v.verdict) || !Array.isArray(v.problems) || !Array.isArray(v.checked_sources)) return null;
+  const problems = v.problems.map((s) => oneLine(s, 300)).filter(Boolean);
+  const inj = v.injection_seen;
+  if (!(inj === undefined || inj === null || inj === false || inj === '' || (Array.isArray(inj) && inj.length === 0))) problems.push('a page tried to instruct the checker');
+  const opened = new Set(v.checked_sources.map(String));
+  const missed = frozen.sources.filter((u) => !opened.has(u));
+  if (missed.length) problems.push(`the checker did not open: ${missed.map((u) => oneLine(u, 200)).join(', ')}`);
+  return { pass: v.verdict === 'pass' && problems.length === 0, problems };
+}
+
+// File the corrections and retractions whose independent check passed, within the limits for the whole run date
+// (review R2-78): what earlier runs of the same day filed counts.
+export async function corrections({ d, api }) {
+  const state = loadState(d);
+  const entries = Object.entries(state.corrections).filter(([, c]) => isObj(c));
+  let filed = entries.filter(([, c]) => c.filed && c.action !== 'retraction').length;
+  let retracted = entries.filter(([, c]) => c.filed && c.action === 'retraction').length;
+  const out = [];
+  for (const [f, e] of entries.sort(([a], [b]) => a.localeCompare(b))) {
+    if (e.done || !e.frozen_sha256) continue;
+    const text = readText(path.join(d.runner, 'corrections', f));
+    if (text === null || sha256(text) !== e.frozen_sha256) { e.outcome = 'not filed: the frozen copy is missing or changed'; out.push([f, e.outcome]); continue; }
+    const c = JSON.parse(text);
+    const check = readCorrectionCheck(path.join(d['corrections-check'], e.check_folder, `cchk-${c.id}.json`), c);
+    if (!check) { e.outcome = 'not filed: no independent check'; out.push([f, e.outcome]); continue; }
+    if (!check.pass) { e.done = true; e.outcome = `not filed: the independent check failed — ${check.problems.slice(0, 3).join(' | ')}`; out.push([f, e.outcome]); continue; }
+    let r;
+    if (c.action === 'retraction') {
+      if (retracted >= LIMITS.maxRetractionsPerDay) { e.outcome = 'not filed: one retraction a day'; out.push([f, e.outcome]); continue; }
+      r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/unpublish`, body: JSON.stringify({ reason: c.note, retraction: true }) });
+      if (r.ok) retracted++;
+    } else {
+      if (filed >= LIMITS.maxCorrectionsPerDay) { e.outcome = `not filed: at most ${LIMITS.maxCorrectionsPerDay} corrections a day`; out.push([f, e.outcome]); continue; }
+      r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/corrections`, body: JSON.stringify({ type: c.action, note: c.note }) });
+      if (r.ok) filed++;
+    }
+    e.filed = Boolean(r.ok);
+    e.done = r.ok || (r.status >= 400 && r.status < 500);
+    e.outcome = r.ok ? 'filed' : `refused: ${errorOf(r)}`;
+    saveState(d, state);
+    out.push([f, `${c.action} on story ${c.id}: ${e.outcome}`]);
+  }
+  saveState(d, state);
+  return out;
+}
+
+// Pages that tried to instruct a stage, from any JSON file the stages wrote (one level of sub-folders deep). Folders
+// named *.json, unreadable or huge files are skipped (review R2-74).
 function injectionNotes(d) {
   const seen = new Set();
-  for (const dir of [d.work, d.verify, d.corrections]) {
-    if (!fs.existsSync(dir)) continue;
-    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
-      const text = fs.readFileSync(path.join(dir, f), 'utf8');
-      for (const m of text.matchAll(/"injection_seen"\s*:\s*"(https?:\/\/[^"\s]{1,300})"/g)) seen.add(m[1]);
+  const scan = (dir, depth) => {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      const full = path.join(dir, name);
+      let st;
+      try { st = fs.statSync(full); } catch { continue; }
+      if (st.isDirectory() && depth > 0) { scan(full, depth - 1); continue; }
+      if (!st.isFile() || !name.endsWith('.json') || st.size > 2_000_000) continue;
+      const text = readText(full, 2_000_000);
+      if (text === null) continue;
+      for (const m of text.matchAll(/"injection_seen"\s*:\s*"(https?:\/\/[^"\s]{1,300})"/g)) seen.add(oneLine(m[1], 300));
     }
-  }
+  };
+  for (const dir of [d.work, d.verify, d.corrections, d['corrections-check']]) scan(dir, 1);
   return [...seen];
 }
 
@@ -268,26 +703,37 @@ export function report({ d, desk, date }) {
   const state = loadState(d);
   const lines = [`\n## ${date} (automated newsroom v2)\n`];
   const counts = { published: 0, other: 0 };
-  for (const id of packageIds(d)) {
-    const e = state.packages[id] || {};
-    const pkg = readJson(path.join(d.runner, 'prepared', `pkg-${id}.json`)) || readJson(path.join(d.work, `pkg-${id}.json`)) || {};
-    const headline = String(pkg.headline ?? id).replace(/\s+/g, ' ').slice(0, 160);
-    let tag; let detail;
-    if (e.outcome === 'published') { tag = 'PUBLISHED'; detail = e.url ?? ''; counts.published++; }
-    else if (e.outcome) { tag = e.outcome.startsWith('held') ? 'HELD' : 'NOT PUBLISHED'; detail = e.outcome; counts.other++; }
-    else if (e.check && !e.check.ok) { tag = 'REFUSED BY CHECK'; detail = (e.check.reasons || []).slice(0, 3).join('; '); counts.other++; }
-    else { tag = 'PENDING'; detail = 'not finished in this run'; counts.other++; }
-    const sources = (pkg.sources || []).map((s) => s?.outlet).filter(Boolean).join(', ');
-    const photo = e.image ? (e.image.ok ? 'photo attached' : `no photo (${e.image.reason})`) : 'no photo';
-    lines.push(`- [${tag}] **${headline}** — ${pkg.section ?? '?'} — ${detail} — ${photo} — sources: ${sources}`);
+  const ids = [...new Set([...packageIds(d), ...Object.keys(state.packages).filter((id) => ID.test(id))])];
+  for (const id of ids) {
+    try {
+      const e = isObj(state.packages[id]) ? state.packages[id] : {};
+      const pkg = readObj(path.join(d.runner, 'prepared', `pkg-${id}.json`)) || readObj(path.join(d.work, `pkg-${id}.json`)) || {};
+      const headline = oneLine(pkg.headline ?? id, 160) || id;
+      let tag; let detail;
+      if (e.outcome === 'published') { tag = 'PUBLISHED'; detail = e.url ?? ''; counts.published++; }
+      else if (e.withdrawn) { tag = 'WITHDRAWN'; detail = `${e.outcome ?? 'not finished'}; taken back so the story can be researched again`; counts.other++; }
+      else if (e.outcome) { tag = e.outcome.startsWith('held') ? 'HELD' : 'NOT PUBLISHED'; detail = e.outcome + (e.withdraw_note ? `; ${e.withdraw_note}` : ''); counts.other++; }
+      else if (e.check && !e.check.ok) { tag = 'REFUSED BY CHECK'; detail = (Array.isArray(e.check.reasons) ? e.check.reasons : []).slice(0, 3).join('; '); counts.other++; }
+      else { tag = 'PENDING'; detail = 'not finished in this run'; counts.other++; }
+      const sources = (Array.isArray(pkg.sources) ? pkg.sources : []).map((s) => (isObj(s) ? oneLine(s.outlet, 80) : '')).filter(Boolean).join(', ');
+      const photo = isObj(e.image) ? (e.image.ok ? 'photo attached' : `no photo (${oneLine(e.image.reason, 120)})`) : 'no photo';
+      lines.push(`- [${tag}] **${headline}** — ${oneLine(pkg.section ?? '?', 40)} — ${oneLine(detail, 600)} — ${photo} — sources: ${sources}`);
+    } catch (err) {
+      lines.push(`- [UNREADABLE] ${id}: ${oneLine(err?.message, 200)}`);
+    }
   }
-  for (const f of fs.existsSync(d.work) ? fs.readdirSync(d.work).filter((x) => /^dropped-.+\.json$/.test(x)) : []) {
-    const dr = readJson(path.join(d.work, f), {});
-    lines.push(`- [DROPPED] ${String(dr.working_title ?? f).slice(0, 160)} — ${String(dr.reason ?? '').slice(0, 300)}`);
+  for (const e of Array.isArray(state.earlier) ? state.earlier : []) {
+    if (!isObj(e)) continue;
+    if (e.withdrawn_in_run === (state.run_number ?? 1)) lines.push(`- [WITHDRAWN] ${oneLine(e.id, 40)} (from earlier run ${oneLine(e.run, 10)} today, package ${oneLine(e.package_id, 20)}) — taken back in this run`);
+    else if (e.package_id && !e.withdrawn && !e.withdraw_final && !e.server_refused && e.withdraw_note) lines.push(`- [NOT WITHDRAWN] ${oneLine(e.id, 40)} (from earlier run ${oneLine(e.run, 10)} today) — ${oneLine(e.withdraw_note, 400)}`);
   }
-  for (const [f, c] of Object.entries(state.corrections || {})) lines.push(`- [CORRECTIONS] ${f}: ${c.action ?? ''} ${c.outcome}`);
+  for (const f of listFiles(d.work).filter((x) => /^dropped-.+\.json$/.test(x))) {
+    const dr = readObj(path.join(d.work, f)) || {};
+    lines.push(`- [DROPPED] ${oneLine(dr.working_title ?? f, 160)} — ${oneLine(dr.reason ?? '', 300)}`);
+  }
+  for (const [f, c] of Object.entries(state.corrections)) if (isObj(c)) lines.push(`- [CORRECTIONS] ${oneLine(f, 60)}: ${oneLine(c.action ?? '', 20)} ${oneLine(c.outcome, 400)}`);
   for (const u of injectionNotes(d)) lines.push(`- [INJECTION SEEN] ${u}`);
-  if (state.stopped) lines.push(`- Publishing stopped early: ${state.stopped}`);
+  if (state.stopped) lines.push(`- Publishing stopped early: ${oneLine(state.stopped, 400)}`);
   lines.push(`\nSummary: ${counts.published} published, ${counts.other} not published.`);
   fs.appendFileSync(path.join(desk, 'NEWSROOM-LOG.md'), lines.join('\n') + '\n');
   return counts;
@@ -300,10 +746,12 @@ function parseArgs(argv) {
   return { command, desk: opts.desk, date: opts.date };
 }
 
+const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'corrections-to-check', 'corrections', 'withdraw', 'report'];
+
 async function main() {
   const { command, desk, date } = parseArgs(process.argv.slice(2));
-  if (!desk || !date || !['preflight', 'prepare', 'submit', 'publish', 'corrections', 'report'].includes(command)) {
-    process.stderr.write('usage: node nm-run.mjs <preflight|prepare|submit|publish|corrections|report> --desk <folder> --date YYYY-MM-DD\n');
+  if (!desk || !date || !COMMANDS.includes(command)) {
+    process.stderr.write(`usage: node nm-run.mjs <${COMMANDS.join('|')}> --desk <folder> --date YYYY-MM-DD\n`);
     return 2;
   }
   const d = dirs(path.resolve(desk), date);
@@ -312,12 +760,16 @@ async function main() {
   if (command === 'preflight') { const r = await preflight({ d, api, now: new Date() }); process.stdout.write(r.message + '\n'); return r.code; }
   if (command === 'prepare') print(await prepare({ d, api }));
   if (command === 'submit') print(await submit({ d, api }));
+  // Lists for the PowerShell runner, one item per line: "<id>" and "<story id> <check folder>".
+  if (command === 'to-verify') toVerify({ d }).forEach((id) => process.stdout.write(`${id}\n`));
   if (command === 'publish') print(await publish({ d, api }));
+  if (command === 'corrections-to-check') correctionsToCheck({ d }).forEach((x) => process.stdout.write(`${x.story_id} ${x.folder}\n`));
   if (command === 'corrections') print(await corrections({ d, api }));
+  if (command === 'withdraw') print(await withdraw({ d, api, date }));
   if (command === 'report') { const c = report({ d, desk: path.resolve(desk), date }); process.stdout.write(`${c.published} published, ${c.other} not published\n`); }
   return 0;
 }
 
 if (process.argv[1] && /nm-run\.mjs$/.test(process.argv[1])) {
-  main().then((code) => process.exit(code), (e) => { process.stderr.write(`runner error: ${e.message}\n`); process.exit(1); });
+  main().then((code) => process.exit(code), (e) => { process.stderr.write(`runner error: ${oneLine(e?.message, 500)}\n`); process.exit(1); });
 }

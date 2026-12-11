@@ -11,31 +11,49 @@ The Windows scheduled task "Naija Mirror newsroom" runs `newsroom-plugin\runner\
 |---|---|---|---|
 | preflight | runner program (`nm-run.mjs`), research key | read desk status and recent stories | — |
 | research | Claude (separate process) | search and read the web, write files in `run\<date>\work` | use a shell, hold any key, reach the website, write anywhere else |
-| prepare | runner program, research key | import Commons photos, ask the site to check each story (`/packages/check`) | — |
+| prepare | runner program, research key | import Commons photos, ask the site to check each story (`/packages/check`); at most today's remaining stories + 5 are checked, and at most 40 photos are imported a day | attach a photo the site refused or did not approve (the story then goes without a cover, and the log says why) |
 | revise | Claude (separate process) | fix stories the check refused, in `run\<date>\work` | as for research |
-| submit | runner program, research key | submit stories that passed the check, up to today's limit; keep a frozen copy | — |
-| verify | Claude (separate process, fresh agent per story) | read the frozen story and its sources, write a verdict in `run\<date>\verify` | as for research; it never sees the research notes |
-| publish | runner program, verify key then publish key | send the verdict, then publish | publish a story without a passing verdict from the verify key |
+| submit | runner program, research key | submit stories that passed the check, up to today's limit; keep a frozen copy of exactly what it sent, and of the cover photo's details | send a second story about the same event as one already submitted in the run (similar headline or shared sources), which the site would refuse as a duplicate; pass on to verification a story the site recorded differently from what its check passed |
+| verify | Claude, **one separate process per story** | read that one frozen story and its photo details, open its sources and the photo page, write a verdict in `run\<date>\verify\<id>` | as for research; it cannot read the research notes, other stories or other verdicts, and cannot write another story's verdict |
+| publish | runner program, verify key then publish key | send the verdict, then publish | publish a story unless the verdict is "pass" with no listed problem (no fabricated or unreachable source, date or copying problem, or page that tried to instruct the verifier), the verifier confirmed the neutrality checklist (politics, accountability, opinion and their sub-sections such as elections; in any other section, every point the story itself claims) and the cover photo |
 | corrections | Claude (separate process) | propose corrections for the desk's own stories of the last 7 days | as for research |
-| corrections | runner program, publish key | file at most 5 corrections and 1 retraction a day | touch stories written by people |
+| correction check | Claude, **one separate process per proposal** | open the story and every source the proposal cites, write pass or fail | as for research; it cannot change the proposal |
+| corrections | runner program, publish key | file only proposals whose check passed: at most 5 corrections and 1 retraction a day (all runs of that day together) | touch stories written by people |
+| withdraw | runner program, research key | take back every story submitted in this run that was not published (and any of an earlier run that day whose withdrawal failed) | — |
 | report | runner program | append the day's results to `NEWSROOM-LOG.md` | — |
 
 The website re-checks everything (gates G1–G8 in `ARCHITECTURE.md`). The three keys are separate: the research key cannot verify or publish, the verify key cannot publish, and the publish key cannot submit.
+
+**Stories that are not published are withdrawn.** At the end of every run the runner withdraws each story it submitted that day but did not publish: held by the daily limit, stopped because the desk was paused, a minimum gap it could not wait out, no valid verdict, the site still busy with another publication after the retries (`503 busy`), or an unclear answer from the site. When the site gave no clear answer to a submission (still busy, no connection or a server error), the runner never sends that story again under a different request key; at the withdraw step it asks once more with the same key, and if the site did store it, the answer names the story, which is then withdrawn too. A withdrawn story no longer counts as an open duplicate, so the next day's research can pick it up again and write it afresh. Nothing is carried over to the next day by itself. `NEWSROOM-LOG.md` marks these stories `[WITHDRAWN]`.
+
+**Minimum gap between stories.** The runner waits out the gap set in Admin → Newsroom desk, also when it is longer than 15 minutes, for up to 16 hours of waiting in one run. A long gap therefore keeps the run (and the PC) busy through the day: with a 30-minute gap, 20 stories take about 10 hours. Stories that still could not be published when the waiting budget is used up are withdrawn as above.
+
+**Running the task again the same day** (by hand, after a sign-in problem or after resuming a paused desk) starts a fresh round in the same day's folder: the earlier run's story files are first moved to `run\<date>\runner\earlier\run-<n>`, so the new research can reuse the names `c1`, `c2` ... for new stories, and every new story is checked, verified and published on its own. An earlier stop no longer applies; stories published or withdrawn earlier that day are not touched again (a withdrawal that failed earlier is tried again); the daily limit and the correction limits count what was published and filed earlier that day. `NEWSROOM-LOG.md` gets a separate section for each run.
 
 ## One-time setup (at release, by the owner)
 
 1. Release the newsroom API to production (owner approval) and switch the desk on in **Admin → Newsroom desk** (or `NEWSROOM_AI_ENABLED=true`).
 2. Create the newsroom's system account on the server: `php artisan newsroom:account` (or convert the existing account with `--convert=2 --confirm`, owner approval).
-3. On the PC, run `newsroom-plugin\runner\install-tokens.ps1` in PowerShell. It creates the three keys on the server and saves them encrypted (Windows DPAPI) in `%USERPROFILE%\.naija-mirror\tokens`. The keys are never shown.
+3. On the PC, run `newsroom-plugin\runner\install-tokens.ps1` in PowerShell. It creates the three keys on the server and saves them encrypted (Windows DPAPI) in `%USERPROFILE%\.naija-mirror\tokens`. The keys are never shown. It prints the key names and the date by which to renew them.
 4. Create the desk folder `%USERPROFILE%\NaijaMirrorNewsroom` containing `NEWSROOM.md` (standing instructions) and `NEWSROOM-LOG.md`. It must not contain code, `.env` files or anything secret.
 5. Point the scheduled task at the v2 runner:
    `powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "<repo>\newsroom-plugin\runner\newsroom.ps1"`
+   In the task's settings, allow it to run for up to 23 hours (a long minimum gap keeps the run open through the day).
 6. Run the task once by hand and read `newsroom-runs.log` and `NEWSROOM-LOG.md` in the desk folder.
+
+## Renewing the keys (every 90 days)
+
+The keys expire 90 days after they are made (all three on the same day). About a week before (`install-tokens.ps1` printed the date; the **Expires** column in Admin → Newsroom desk shows it too):
+
+1. Run `install-tokens.ps1` again. It makes three new keys with new names and replaces the saved ones. It works more than once on the same day.
+2. Revoke the old keys on the server: `php artisan newsroom:token list` shows the names, then `php artisan newsroom:token revoke <old name>` for each of the three old ones.
+
+If the keys have already expired, every run stops at preflight with `status check failed: unauthenticated` (see below); do the same two steps.
 
 ## Stopping and resuming
 
 * **Stop at once:** Admin → Newsroom desk → switch off. Every publish is then refused (423) until switched on.
-* **Automatic pause:** after 5 refused packages in a row, or any retraction. Resume in Admin → Newsroom desk, or `php artisan newsroom:resume`.
+* **Automatic pause:** after 5 refusals in a row at one stage (submission, verification or publication); only a success at the same stage (an accepted story, a passing verification, a publication) sets that stage's count back to 0. Also after any retraction. Resume in Admin → Newsroom desk, or `php artisan newsroom:resume`.
 * **Take a story down:** Admin → Newsroom desk → unpublish (the page answers 410 and the takedown is audited).
 * **Revoke the keys:** `php artisan newsroom:token revoke <name>`; then run `install-tokens.ps1` again for new ones.
 
@@ -43,11 +61,31 @@ The website re-checks everything (gates G1–G8 in `ARCHITECTURE.md`). The three
 
 | Symptom in `newsroom-runs.log` | Meaning | Action |
 |---|---|---|
-| `SIGN-IN PROBLEM` | the Claude sign-in on the PC expired | run `claude auth login` (or set up a long-lived token with `claude setup-token`) |
+| `SIGN-IN PROBLEM` | the Claude sign-in on the PC expired | run `claude auth login` (or set up a long-lived token with `claude setup-token`), then run the task again |
 | `token is not installed` | the encrypted key files are missing | run `install-tokens.ps1` |
+| `status check failed: unauthenticated` | a key has expired (after 90 days) or was revoked | renew the keys (see "Renewing the keys") |
 | `desk is switched off or paused` | the desk is off or paused | read the reason in Admin → Newsroom desk; resume if appropriate |
-| `held: daily_limit` | today's limit was reached | nothing; the rest wait for tomorrow |
+| `held: daily_limit` | today's limit was reached | nothing; the stories left over are withdrawn at the end of the run, and the next day's research may pick them again |
+| `held: min_gap` | the gap between stories could not be waited out within the run's waiting budget | nothing; as above. If it happens often, shorten the gap in Admin → Newsroom desk |
+| `outcome unknown` or `outcome unclear` (`idempotency_outcome_unknown`, `idempotency_in_progress`, `network`, a server error other than `busy` and `no_account`) | the connection broke, the site was still busy after every wait, or the site had an error while handling a request, so the runner cannot tell whether it went through; it never repeats it under a new request key that day (a submission is asked about once more with the same key at the withdraw step) | nothing; after a server error the site keeps that request blocked for 24 hours so it can never happen twice. If the log says `the site may hold this story as an open package` or `it was probably published`, check the story in Admin → Newsroom desk |
+| `the site was busy with another publication (503 busy ...)` | another publication (for example an editor publishing at the same moment) held the site's publishing lock through every retry; nothing was published | nothing; the story is withdrawn at the end of the run like any unfinished story, and the next day's research may pick it again. If it happens on most runs, report it |
+| `no_account` | the newsroom's system account on the server is missing or switched off (for example after `newsroom:before-rollback`); nothing was done, and publishing stops for that run | run `php artisan newsroom:account` on the server if the rollback is not going ahead (see "Rolling the website back") |
+| `not submitted: the same story as c1 of this run` | two of the day's stories are about the same event (similar headline or the same sources); only the first is sent | nothing; the site would have refused the second as a duplicate, and that refusal would count toward the automatic pause |
+| `recorded a different package from the one its check passed` | the cover photo's caption or alt text changed between the check and the submission (another story of the run used the same photo) | nothing; the story is not verified or published and is withdrawn at the end of the run |
+| `RUNNER STEP FAILED` | one runner step stopped with an error (the line above it says why); the rest of the run carried on | read the error; if it repeats on the next run, report it |
 | many `REFUSED BY CHECK` lines | stories failed the site's checks | read the reasons in `NEWSROOM-LOG.md`; if one rule refuses good stories, adjust it in a reviewed change |
+| `not filed: no independent check` or `independent check failed` | a proposed correction was not confirmed by the separate check | nothing; a correction that cannot be confirmed is not published |
+| `title_not_found` or `outlet_not_found` in a refusal | a source's title is not the page's own headline, or its outlet is not named by the page or its address (both are shown to readers in the story's source list) | nothing if rare; the revise step copies the headline exactly. If honest stories keep failing, report it |
+| photo `text_refused` or `image_in_use` | the photo's caption or alt text broke a rule (no figures except the year, no quotes, no links), or the same photo is already used by another story with different text, or was given other text in the last 24 hours (another story of the same run) | nothing; the story is published without that photo |
+| `no cover photo: the site did not approve the photo` | the photo was imported but not approved, usually because its malware scan did not come back clean (scanner down) | nothing; the story is published without that photo. If it happens every day, check the malware scanner on the server |
+
+## Rolling the website back to an older version
+
+Before starting a website image older than the newsroom API release (for example `sha-dd125820138a`), run on the server:
+
+1. `php artisan newsroom:before-rollback` (shows what it would do), then `php artisan newsroom:before-rollback --confirm`. Older images do not know the newsroom's system account; this hands the account back (a converted account gets its former role back, a created one is switched off). From then on the newsroom API answers `no_account`.
+2. Roll the image back as usual.
+3. If the rollback is not done after all, undo step 1: `php artisan newsroom:account` (a created account), or `php artisan newsroom:account --convert=<id> --confirm` (a converted one).
 
 ## Where things are
 

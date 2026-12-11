@@ -81,3 +81,41 @@ test('bad use is refused before any network call', async () => {
   await assert.rejects(call({ role: 'research', method: 'POST', path: '/packages', body: 'not json', env, fetchImpl }));
   assert.equal(calls.length, 0);
 });
+
+test('R2-29: "still running" (409 idempotency_in_progress) is retried with the same key, about 5 s apart, at most 6 tries', async () => {
+  const inProgress = { status: 409, body: { error: { code: 'idempotency_in_progress' } } };
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); };
+  const a = stub([inProgress, inProgress, { status: 201, body: { package: { id: 7 } } }]);
+  const r = await call({ role: 'research', method: 'POST', path: '/packages', body: '{"x":1}', env, fetchImpl: a.fetchImpl, sleep });
+  assert.equal(r.status, 201);
+  assert.equal(a.calls.length, 3);
+  assert.equal(new Set(a.calls.map((c) => c.opts.headers['Idempotency-Key'])).size, 1);
+  assert.deepEqual(waits, [5000, 5000]);
+  const b = stub(Array.from({ length: 10 }, () => inProgress));
+  const r2 = await call({ role: 'research', method: 'POST', path: '/packages', body: '{"x":1}', env, fetchImpl: b.fetchImpl, sleep: noSleep });
+  assert.equal(r2.status, 409);
+  assert.equal(b.calls.length, 6);
+});
+
+test('R2-29: an unknown outcome (409 idempotency_outcome_unknown) is returned at once and never re-sent', async () => {
+  const { calls, fetchImpl } = stub([{ status: 409, body: { error: { code: 'idempotency_outcome_unknown' } } }, { status: 201 }]);
+  const r = await call({ role: 'research', method: 'POST', path: '/packages', body: '{"x":1}', env, fetchImpl, sleep: noSleep });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error.code, 'idempotency_outcome_unknown');
+  assert.equal(calls.length, 1);
+});
+
+test('R2-30: a per-token rate limit (429 rate_limited) is waited out per Retry-After and retried a few times', async () => {
+  const waits = [];
+  const { calls, fetchImpl } = stub([{ status: 429, retryAfter: '7', body: { error: { code: 'rate_limited' } } }, { status: 200, body: { ok: true } }]);
+  const r = await call({ role: 'research', method: 'POST', path: '/packages/check', body: '{"x":1}', env, fetchImpl, sleep: async (ms) => { waits.push(ms); } });
+  assert.equal(r.status, 200);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(waits, [8000]);
+  const limited = { status: 429, retryAfter: '1', body: { error: { code: 'rate_limited' } } };
+  const b = stub([limited, limited, limited, limited, limited]);
+  const r2 = await call({ role: 'research', method: 'GET', path: '/status', env, fetchImpl: b.fetchImpl, sleep: noSleep });
+  assert.equal(r2.status, 429);
+  assert.equal(b.calls.length, 4);
+});

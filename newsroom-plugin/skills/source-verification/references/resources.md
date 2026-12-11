@@ -15,6 +15,8 @@
 | OCCRP Aleph | Document and entity search | `aleph.occrp.org` |
 | FotoForensics | Image error-level analysis | `fotoforensics.com` |
 
+**Naija Mirror newsroom (local addition).** Wayback Machine and Archive.today links belong only in the evidence trail, never in a package's `sources`: the website refuses archive, cache, translation and AMP copies. Cite the outlet's own page at its final address (see `newsroom-package`, G1).
+
 **About CrowdTangle.** Meta sunset CrowdTangle on August 14, 2024. The replacement, the Meta Content Library, requires institutional affiliation (qualifying academic, journalist with a verified .edu/.org/.gov institution) and offers slower, less-feature-rich access. Skill content elsewhere on the web that still treats CrowdTangle as available is out of date.
 
 **About Media Bias/Fact Check.** This site is one observer's editorial classification, not a peer-reviewed authority. Use it as one input among several when assessing an unfamiliar outlet, not as a definitive ruling.

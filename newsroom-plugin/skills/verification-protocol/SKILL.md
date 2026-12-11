@@ -9,6 +9,8 @@ description: Claim-level verification for Naija Mirror stories — source authen
 * Open it yourself. The page must exist, be on the outlet's real domain (check spelling: `punchng.com`, not `punch-ng.news`), carry a date and, ideally, a byline.
 * Independent means a different organisation that did its own reporting. Two sites republishing the same wire story or the same press release count as ONE source. Say "according to a statement from X" when everyone quotes the same statement.
 * Primary first: the official statement, court judgment, gazette, INEC result sheet, CBN circular, company filing, or the person's own verified account, then reputable outlets.
+* A source in a package is the outlet's own page at its final address (after redirects; no shortener, and no archive, cache, translation, AMP or reader copy such as web.archive.org, archive.ph or Google cache): the website refuses those. Archive copies may go in your research notes, never in the package.
+* A source in a package must be a web page, not a PDF file: the website's check cannot read PDFs and refuses the story. Read a primary PDF to understand the facts if you like, but cite the official web page or press release that states them, or reputable reporting of the document.
 * Satire, anonymous blogs, content farms, AI-generated sites and unverified social posts are never sources. A viral claim can be reported only as "a claim circulating online" when a reputable outlet has reported on the claim itself.
 
 ## 2. Dates
