@@ -14,7 +14,8 @@ use Illuminate\Support\Str;
  *
  * - kill switch: `newsroom.ai_enabled` (off by default);
  * - daily limit (default 30) and minimum gap between publications (default 120 s), counted from published packages;
- * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5), or any retraction of an
+ * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5; failed verifications:
+ *   `refusals_to_pause_verification`, default 25), or any retraction of an
  *   AI story; only the owner (screen or `php artisan newsroom:resume`) lifts it. Each stage (submit, verification,
  *   publish) keeps its own count, set back to 0 only by a success at that same stage (an accepted submission, a passing
  *   verification, a publication). So the verification pass that comes just before each publish cannot clear the count of
@@ -151,14 +152,16 @@ class NewsroomDesk
 
     /**
      * One more server refusal at a stage (submit, verification or publish); pauses the desk when that stage has had
-     * `refusals_to_pause` in a row. Only a success at the same stage (resetRefusals) breaks the run.
+     * `refusals_to_pause` in a row (`refusals_to_pause_verification` for failed verifications). Only a success at the same stage (resetRefusals) breaks the run.
      */
     public function recordRefusal(string $stage, string $what): void
     {
         $refusals = $this->refusals($stage) + 1;
         $this->put('refusals_'.$stage, $refusals);
-        $limit = (int) config('newsroom_api.refusals_to_pause');
-        if ($refusals >= $limit) {
+        $limit = $this->stage($stage) === 'verification'
+            ? (int) config('newsroom_api.refusals_to_pause_verification', 25)
+            : (int) config('newsroom_api.refusals_to_pause');
+        if ($refusals >= max(1, $limit)) {
             $this->pause($limit.' server refusals in a row at the '.$stage.' stage (last: '.$what.')');
         }
     }

@@ -15,8 +15,12 @@ return [
     'daily_limit' => (int) env('NEWSROOM_AI_DAILY_LIMIT', 30),
     'min_gap_seconds' => (int) env('NEWSROOM_AI_MIN_GAP_SECONDS', 120),
 
-    // Server refusals in a row that pause the desk until the owner resumes it.
+    // Server refusals in a row that pause the desk until the owner resumes it (submission and publication stages).
     'refusals_to_pause' => 5,
+    // Failed verifications in a row that pause it. Higher: a failed verification is the safety check doing its job (the
+    // local end-to-end trial saw most first drafts refused for small, fixable problems); only a long unbroken run, about a
+    // whole day without one pass, points to a broken pipeline.
+    'refusals_to_pause_verification' => (int) env('NEWSROOM_AI_VERIFICATION_REFUSALS_TO_PAUSE', 25),
 
     // Requests per minute per token.
     'rate_limit_per_minute' => 60,

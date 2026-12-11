@@ -145,6 +145,7 @@ class PackageLifecycleTest extends TestCase
      */
     public function test_accepted_submissions_do_not_clear_the_count_of_failed_verifications(): void
     {
+        config(['newsroom_api.refusals_to_pause_verification' => 5]); // the counting rule, at a small limit
         $desk = app(NewsroomDesk::class);
         $headlines = [
             'Lagos port congestion eases as new clearance system starts work',
@@ -174,6 +175,25 @@ class PackageLifecycleTest extends TestCase
         $this->verifiedPackage(['headline' => 'Abuja residents welcome repairs on the airport road', 'sources' => $this->otherSources('vf-pass')]);
         $this->assertSame(0, $desk->refusals('verification'));
         $this->assertSame(1, $desk->refusals('publish'));
+    }
+
+    /** Failed verifications pause only after refusals_to_pause_verification (default 25) in a row; the other stages still at 5. */
+    public function test_failed_verifications_pause_at_their_own_higher_limit(): void
+    {
+        $desk = app(NewsroomDesk::class);
+        $this->assertSame(25, (int) config('newsroom_api.refusals_to_pause_verification'));
+        for ($i = 1; $i <= 24; $i++) {
+            $desk->recordRefusal('verification', 'fail '.$i);
+        }
+        $this->assertNull($desk->pausedReason(), '24 failed verifications in a row do not pause');
+        $desk->recordRefusal('verification', 'fail 25');
+        $this->assertStringContainsString('25 server refusals in a row at the verification stage', (string) $desk->pausedReason());
+
+        $this->assertTrue($desk->resume());
+        for ($i = 1; $i <= 5; $i++) {
+            $desk->recordRefusal('publish', 'refused '.$i);
+        }
+        $this->assertStringContainsString('5 server refusals in a row at the publish stage', (string) $desk->pausedReason());
     }
 
     public function test_a_stale_settings_cache_cannot_hide_a_pause(): void
