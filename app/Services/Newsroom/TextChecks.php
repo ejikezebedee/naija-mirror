@@ -149,19 +149,41 @@ final class TextChecks
     }
 
     /**
-     * The quotations in a text (straight or curly double quotes, inside one paragraph), without the marks.
+     * Quotation patterns for quotations(), each capturing the quoted words. Double quotes: straight, curly, low-9
+     * („…“ or „…”) and guillemets. Single quotes (curly or straight) only around three or more words, opening after
+     * the start, a space or an opening bracket or dash, and closing before a space, punctuation or the end, so
+     * apostrophes ("Nigeria's", "farmers' union") are not read as quotation marks; an apostrophe followed by a letter
+     * may appear inside ("'Nigeria's best days'").
+     */
+    private const QUOTATION_PATTERNS = [
+        '/"([^"\n]+)"/u',
+        '/“([^“”\n]+)”/u',
+        '/„([^„“”\n]+)[“”]/u',
+        '/«([^«»\n]+)»/u',
+        '/(?<![\p{L}\p{N}])‘((?:[^‘’\n]|’(?=\p{L}))+)’(?![\p{L}\p{N}])/u',
+        '/(?:^|(?<=[\s(\[–—-]))\'((?:[^\'\n]|\'(?=\p{L}))+?)\'(?=[\s\p{P}]|$)/mu',
+    ];
+
+    /** Single-quoted spans count as quotations only from this many words. */
+    private const SINGLE_QUOTE_MIN_WORDS = 3;
+
+    /**
+     * The quotations in a text, inside one paragraph each, without the marks (see QUOTATION_PATTERNS).
      *
      * @return list<string>
      */
     public static function quotations(string $text): array
     {
         $found = [];
-        foreach (preg_split('/\n[ \t\r]*\n/', $text) ?: [$text] as $paragraph) {
-            preg_match_all(self::QUOTATION, $paragraph, $matches);
-            foreach ($matches[0] as $quotation) {
-                $inner = trim(mb_substr($quotation, 1, mb_strlen($quotation) - 2));
-                if ($inner !== '') {
-                    $found[] = $inner;
+        foreach (preg_split('/\n[ \t\r]*\n/', self::clean($text)) ?: [$text] as $paragraph) {
+            foreach (self::QUOTATION_PATTERNS as $index => $pattern) {
+                preg_match_all($pattern, $paragraph, $matches);
+                foreach ($matches[1] as $quotation) {
+                    $inner = trim($quotation);
+                    $single = $index >= 4;
+                    if ($inner !== '' && (! $single || self::wordCount($inner) >= self::SINGLE_QUOTE_MIN_WORDS)) {
+                        $found[] = $inner;
+                    }
                 }
             }
         }

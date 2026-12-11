@@ -302,9 +302,11 @@ class EditorialGates
 
     /**
      * G5 copyright and image rights: no run of `copy_run_words` words shared with any excerpt (outside attributed
-     * quotations); at most `max_quotes_per_source` quote per source, each under 15 words, found in that source's excerpt
-     * and with a speaker; every quotation in the body is a declared quote; the image (if any) belongs to this desk, is
-     * not rejected, carries an allowed licence, a credit and alt text.
+     * quotations); every declared quote is under 15 words, found in its source's excerpt and has a speaker; every quoted
+     * span in the headline, summary or body (TextChecks::quotations: straight, curly, low-9 and guillemet double quotes,
+     * single quotes around 3+ words) is under 15 words and part of a declared quote or found in a source's excerpt,
+     * where it counts as a quote of that source; at most `max_quotes_per_source` quote per source; the image (if any)
+     * belongs to this desk, is not rejected, carries an allowed licence, a credit and alt text.
      *
      * @param  array<string, mixed>  $p
      */
@@ -343,16 +345,40 @@ class EditorialGates
                 $reasons[] = $label.' is not in the excerpt of source '.$sourceId;
             }
         }
+        // Every quoted span in the headline, summary and body: under the word limit, and either part of a declared quote
+        // or found in a source's excerpt (then it counts as one quote of that source, once however often it appears).
+        $inline = [];
+        foreach (['headline', 'summary', 'body'] as $field) {
+            foreach (TextChecks::quotations((string) $p[$field]) as $quotation) {
+                $normalised = TextChecks::normalised($quotation);
+                if ($normalised === '') {
+                    continue;
+                }
+                if (TextChecks::wordCount($quotation) > $maxWords) {
+                    $reasons[] = 'the '.$field.' quotes '.TextChecks::wordCount($quotation).' words; quotes must be under '.($maxWords + 1).' words';
+                }
+                if (array_filter($declared, fn (string $d) => $d !== '' && str_contains(' '.$d.' ', ' '.$normalised.' ')) !== []) {
+                    continue;
+                }
+                $from = null;
+                foreach ($byId as $sourceId => $source) {
+                    if (str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')) {
+                        $from = (string) $sourceId;
+                        break;
+                    }
+                }
+                if ($from === null) {
+                    $reasons[] = 'the '.$field.' quotes words that are not a declared quote or in a source excerpt: "'.mb_substr($quotation, 0, 80).'"';
+                } elseif (! isset($inline[$normalised])) {
+                    $inline[$normalised] = true;
+                    $perSource[$from] = ($perSource[$from] ?? 0) + 1;
+                }
+            }
+        }
         $maxQuotes = (int) config('newsroom_api.gates.max_quotes_per_source');
         foreach ($perSource as $sourceId => $count) {
             if ($count > $maxQuotes) {
                 $reasons[] = 'source '.$sourceId.' is quoted '.$count.' times; at most '.$maxQuotes.' quote per source';
-            }
-        }
-        foreach (TextChecks::quotations((string) $p['body']) as $quotation) {
-            $normalised = TextChecks::normalised($quotation);
-            if ($normalised !== '' && ! in_array($normalised, $declared, true)) {
-                $reasons[] = 'the body quotes words that are not a declared quote: "'.mb_substr($quotation, 0, 80).'"';
             }
         }
 

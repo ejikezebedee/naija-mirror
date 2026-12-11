@@ -298,6 +298,36 @@ class EditorialGatesTest extends TestCase
         $this->assertStringContainsString('not a declared quote', $reasons($this->validPackage(['body' => self::BODY."\n\nThe governor said \"we will cut rates soon\" in Abuja."])));
     }
 
+    public function test_g5_quote_rules_cover_every_quote_style_and_the_headline_and_summary(): void
+    {
+        $reasons = fn (array $p) => implode(' | ', $this->gates->g5Rights($this->validPackage($p))->reasons);
+        $invented = 'we will cut interest rates again soon';
+
+        // Every quotation style, in the body, the headline or the summary, must be a declared quote or in an excerpt.
+        foreach (['"%s"', '“%s”', '„%s“', '«%s»', '« %s »', '‘%s’', "'%s'"] as $style) {
+            $quoted = sprintf($style, $invented);
+            $this->assertStringContainsString('not a declared quote', $reasons(['body' => self::BODY."\n\nThe governor said ".$quoted.' in Abuja.']), $style);
+            $this->assertStringContainsString('the headline quotes', $reasons(['headline' => 'CBN governor: '.$quoted]), $style);
+            $this->assertStringContainsString('the summary quotes', $reasons(['summary' => 'The governor told reporters '.$quoted.' as the committee raised the benchmark rate.']), $style);
+        }
+        // Apostrophes and short single-quoted terms are not quotations.
+        $this->assertTrue($this->gates->g5Rights($this->validPackage(['body' => self::BODY."\n\nNigeria's central bank and the farmers' union disagree about the 'tight policy' stance."]))->pass);
+        $this->assertSame(["Nigeria's best days are ahead"], TextChecks::quotations("He said 'Nigeria's best days are ahead' today."));
+        $this->assertSame(['Nigeria’s best days are ahead'], TextChecks::quotations('He said ‘Nigeria’s best days are ahead’ today.'));
+
+        // A quoted span from a source excerpt is allowed, and counts as that source's one quote.
+        $fromExcerpt = 'raised its benchmark interest rate';
+        $this->assertTrue($this->gates->g5Rights($this->validPackage(['headline' => 'CBN “raised its benchmark interest rate” to 27.5 per cent']))->pass);
+        $declared = ['text' => 'eased to 24.2 percent in November', 'source_id' => 'S2', 'speaker' => 'NBS'];
+        $this->assertTrue($this->gates->g5Rights($this->validPackage(['quotes' => [$declared], 'body' => self::BODY."\n\nThe bureau said prices «eased to 24.2 percent» and the bank “".$fromExcerpt."”."]))->pass);
+        $twice = ['quotes' => [['text' => 'the monetary policy committee said', 'source_id' => 'S1', 'speaker' => 'CBN']], 'body' => self::BODY."\n\nThe bank said it “".$fromExcerpt."”."];
+        $this->assertStringContainsString('source S1 is quoted 2 times', $reasons($twice));
+
+        // Every quoted span is under 15 words, wherever it is.
+        $long = '"The Central Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday"';
+        $this->assertStringContainsString('quotes must be under 15 words', $reasons(['summary' => 'The committee said '.$long.' after its meeting in Abuja this week.']));
+    }
+
     public function test_g5_image_licence_and_ownership(): void
     {
         $nc = $this->media(['license' => 'CC BY-NC 4.0']);
