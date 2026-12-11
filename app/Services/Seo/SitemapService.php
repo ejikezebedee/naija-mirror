@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\Coverage;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
 
@@ -80,11 +81,25 @@ class SitemapService
             $latest = Article::query()->indexable()
                 ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast')))
                 ->max('publish_at');
-            if ($latest) {
+            // The Autonomist Movements hub is listed once, below.
+            if ($latest && $category->url() !== route('movements')) {
                 yield ['loc' => $category->url(), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
             }
         }
-        // Topic pages are listed only when they have enough reporting to be useful (thin-page guard).
+        // The Autonomist Movements hub carries its reference list even before it has stories; its per-country story
+        // lists follow the thin-page guard below (global coverage).
+        yield ['loc' => route('movements')];
+        $movements = Category::query()->where('slug', Coverage::MOVEMENTS_SECTION)->whereNull('parent_id')->value('id');
+        if ($movements) {
+            foreach (array_keys(Coverage::movementGroups()) as $country) {
+                if (Coverage::hasMovementFilter($country) && Article::query()->indexable()->where('category_id', $movements)
+                    ->whereHas('tags', fn ($q) => $q->where('slug', $country))->count() >= 3) {
+                    yield ['loc' => route('movements.country', $country)];
+                }
+            }
+        }
+        // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). A topic named
+        // after a place the site follows is listed as its country page (Tag::url()).
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
             if ($tag->articles_count >= 3) {
                 yield ['loc' => $tag->url()];

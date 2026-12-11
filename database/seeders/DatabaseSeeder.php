@@ -6,6 +6,8 @@ class DatabaseSeeder extends Seeder {
  public function run(): void {
  $names=['Politics','Business','Technology','Africa','World','Education','Science','Health','Culture','Entertainment','Sports','Opinion'];
  foreach($names as $i=>$name){Category::firstOrCreate(['slug'=>strtolower($name)],['name'=>$name,'description'=>'Reporting, context and perspectives on '.$name.'.','position'=>$i]);}
+ // Global coverage: on a new database the migration ran before World existed, so Asia and Americas start at the top level; put them under World.
+ Category::query()->whereIn('slug',['asia','americas'])->whereNull('parent_id')->update(['parent_id'=>Category::where('slug','world')->value('id')]);
  $politics=Category::where('slug','politics')->firstOrFail();foreach(['Nigeria','African Politics','European Politics','International Politics','Elections','Governance','Geopolitics','Investigations','Fact Check','Public Policy'] as $i=>$name){$slug=\Illuminate\Support\Str::slug($name);Category::firstOrCreate(['slug'=>$slug],['name'=>$name,'description'=>'Political coverage: '.$name.'.','position'=>20+$i,'parent_id'=>$politics->id]);}
  if(!app()->environment('local','testing')||config('site.indexable'))return;
  $author=User::firstOrCreate(['email'=>'demo-author@example.invalid'],['name'=>'Sample Editorial Desk','password'=>\Illuminate\Support\Str::random(64),'role'=>'reader']);

@@ -61,8 +61,12 @@ class SectionController
         return $this->listing($request, $this->articles()->whereIn('category_id', $ids), $category->name, $category);
     }
 
-    public function tag(Request $request, Tag $tag): View
+    public function tag(Request $request, Tag $tag): View|\Illuminate\Http\RedirectResponse
     {
+        // A topic named after a place the site follows has its country page (global coverage).
+        if ($tag->url() !== route('tag', $tag->slug)) {
+            return redirect()->to($tag->url(), 301);
+        }
         $query = $this->articles()->whereHas('tags', fn ($q) => $q->whereKey($tag->id));
 
         return $this->listing($request, $query, $tag->name, null, $tag->description ?: 'Reporting on '.$tag->name.' from The Naija Mirror.', thinUnder: 3);

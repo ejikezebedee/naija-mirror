@@ -44,6 +44,10 @@ class Category extends Model
         if ($this->slug === 'podcast' && $this->parent_id === null) {
             return route('podcast');
         }
+        // The Autonomist Movements section has its own hub with the reference list of movements (global coverage).
+        if ($this->slug === \App\Support\Coverage::MOVEMENTS_SECTION && $this->parent_id === null) {
+            return route('movements');
+        }
         // The Accountability section is the Government Accountability Centre's hub.
         if ($this->slug === 'accountability' && $this->parent_id === null) {
             return route('accountability');
