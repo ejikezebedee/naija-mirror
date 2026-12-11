@@ -36,7 +36,7 @@ class PublishFlowTest extends TestCase
     public function test_simulated_full_flow_publishes_an_ai_story_through_the_workflow(): void
     {
         $cacheBefore = app(ContentCache::class)->version();
-        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
         $submitted->assertJsonPath('package.status', 'submitted')->assertJsonPath('package.gates.submission.passed', true);
         $id = (int) $submitted->json('package.id');
 
@@ -83,7 +83,7 @@ class PublishFlowTest extends TestCase
 
     public function test_verification_needs_a_different_token_and_the_current_content_hash(): void
     {
-        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
         $verification = fn (array $p) => ['verdict' => 'pass', 'unsupported_statements' => [], 'content_hash' => $p['package']['content_hash']];
 
@@ -176,7 +176,7 @@ class PublishFlowTest extends TestCase
 
     public function test_verification_with_unsupported_statements_refuses_the_package(): void
     {
-        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
 
         $this->api('POST', '/packages/'.$id.'/verification', [
@@ -190,7 +190,7 @@ class PublishFlowTest extends TestCase
 
     public function test_unauthorized_publish_attempts_are_refused(): void
     {
-        $submitted = $this->api('POST', '/packages', $package, $this->researchSecret)->assertCreated();
+        $submitted = $this->api('POST', '/packages', $this->validPackage(), $this->researchSecret)->assertCreated();
         $id = (int) $submitted->json('package.id');
 
         // Not yet verified.
