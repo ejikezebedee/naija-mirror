@@ -1,0 +1,157 @@
+// End-to-end dry run of the server runner with REAL child processes: newsroom-run.mjs starts the real bin/nm-run.mjs
+// against a local stub of the newsroom API (http://127.0.0.1:8000, one of nm-api.mjs's allowed addresses), and a fake
+// `claude` program that records its arguments and environment and writes what a stage would write. SIMULATION: no
+// real site, no real Claude. It proves the step order, that a story goes from research through submit, verification
+// and publication, that each key reaches only its own API calls, and that no AI stage process ever holds a key.
+//
+// Run as root on Linux with NM_E2E_UIDS=<runner uid>,<stage uid>,<group> (the CI job runs it inside the image), the
+// stages and runner steps also run as those separate users, and the test checks the stage user cannot read the keys.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runDesk } from '../runner/linux/newsroom-run.mjs';
+
+const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DATE = new Date().toISOString().slice(0, 10);
+const KEYS = { research: 'nmr_e2e_research_aaaaaaaaaaaaaaaaaaaa', verify: 'nmr_e2e_verify_bbbbbbbbbbbbbbbbbbbbbb', publish: 'nmr_e2e_publish_cccccccccccccccccccc' };
+const CLAUDE_KEY = 'sk-ant-api03-e2e-dddddddddddddddddddddddddd';
+const uidMode = process.env.NM_E2E_UIDS && process.platform === 'linux' && process.getuid?.() === 0;
+const ids = uidMode ? (([r, s, g]) => ({ runnerUid: r, stageUid: s, gid: g }))(process.env.NM_E2E_UIDS.split(',').map(Number)) : null;
+
+// The fake claude: one file, run with node. It writes a record of each call into <desk>/fake-calls.jsonl.
+const FAKE_CLAUDE = `
+import fs from 'node:fs';
+import path from 'node:path';
+const args = process.argv.slice(2);
+const prompt = args[args.indexOf('-p') + 1] || '';
+const [, command, rest = ''] = /^\\/naija-mirror-newsroom:([a-z-]+) ?(.*)$/.exec(prompt) || [];
+const desk = process.env.NM_DESK;
+const write = process.env.NM_WRITE_ROOT;
+let canReadKeys = null;
+// The test's secrets folder is <root>/secrets, beside <root>/data/desks/main.
+try { fs.readdirSync(path.join(desk, '..', '..', '..', 'secrets')); canReadKeys = true; } catch (e) { canReadKeys = e.code === 'EACCES' ? false : 'error:' + e.code; }
+fs.appendFileSync(path.join(desk, 'fake-calls.jsonl'), JSON.stringify({ command, rest, args, env: process.env, uid: process.getuid ? process.getuid() : null, canReadKeys }) + '\\n');
+const date = rest.split(' ')[0];
+if (command === 'research') {
+  fs.writeFileSync(path.join(write, 'pkg-c1.json'), JSON.stringify({ headline: 'Lagos opens a new rail line', summary: 'A rail line opened.', body: 'The line opened today, officials said.', section: 'business', kind: 'news', event_date: date, sources: [{ id: 's1', url: 'https://example.ng/a', outlet: 'Example Times', title: 'Rail', published_at: date }, { id: 's2', url: 'https://example2.ng/b', outlet: 'Example Post', title: 'Rail line', published_at: date }], claims: [] }));
+}
+if (command === 'verify') {
+  const id = rest.split(' ')[1];
+  fs.writeFileSync(path.join(write, 'ver-' + id + '.json'), JSON.stringify({ verdict: 'pass', unsupported_statements: [], fabricated_or_unreachable: [], date_problems: [], copy_problems: [] }));
+}
+process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: command + ' done' }) + '\\n');
+`;
+
+function stubApi() {
+  const requests = [];
+  let nextPackage = 700;
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer /, '');
+      const role = Object.entries(KEYS).find(([, v]) => v === token)?.[0] ?? 'unknown';
+      const p = req.url.replace(/^\/api\/newsroom\/v1/, '');
+      requests.push({ method: req.method, path: p, role });
+      const send = (status, obj) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      if (role === 'unknown') return send(401, { error: { code: 'unauthenticated' } });
+      if (p === '/status') return send(200, { desk: { enabled: true, paused: false, remaining_today: 5, daily_limit: 30, min_gap_seconds: 0, next_publish_after: null }, token: { name: role, expires_at: null }, sections: {} });
+      if (p.startsWith('/stories')) return send(200, { stories: [] });
+      if (p === '/packages/check') return send(200, { ok: true, reasons: [] });
+      if (p === '/packages' && req.method === 'POST') { const id = nextPackage++; return send(201, { package: { id, content_hash: 'a'.repeat(64) } }); }
+      if (/^\/packages\/\d+\/verification$/.test(p)) return send(200, { package: { status: 'verified' } });
+      if (/^\/packages\/\d+\/publish$/.test(p)) return send(200, { outcome: 'published', article: { id: 9, url: 'https://thenaijamirror.com/news/lagos-rail' } });
+      if (/^\/packages\/\d+\/withdraw$/.test(p)) return send(200, { package: { status: 'withdrawn' } });
+      return send(404, { error: { code: 'not_found' } });
+    });
+  });
+  return { server, requests };
+}
+
+async function listen(server) {
+  return new Promise((resolve) => {
+    server.once('error', () => resolve(false));
+    server.listen(8000, '127.0.0.1', () => resolve(true));
+  });
+}
+
+function prepareDirs() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-e2e-'));
+  const dataRoot = path.join(root, 'data');
+  const secretsDir = path.join(root, 'secrets');
+  const configDir = path.join(root, 'config');
+  for (const d of [dataRoot, configDir]) fs.mkdirSync(d, { recursive: true });
+  fs.mkdirSync(secretsDir, { mode: 0o700 });
+  for (const [r, v] of Object.entries(KEYS)) fs.writeFileSync(path.join(secretsDir, `${r}.token`), v, { mode: 0o400 });
+  fs.writeFileSync(path.join(secretsDir, 'anthropic_api_key'), CLAUDE_KEY, { mode: 0o400 });
+  fs.writeFileSync(path.join(configDir, 'NEWSROOM.md'), '# Standing instructions (test)\n');
+  const fake = path.join(root, 'fake-claude.mjs');
+  fs.writeFileSync(fake, FAKE_CLAUDE, { mode: 0o755 });
+  if (ids) {
+    // The layout the image creates: shared desk folders for the two users, a home for the stage user.
+    fs.chmodSync(root, 0o755);
+    fs.mkdirSync(path.join(dataRoot, 'desks'), { recursive: true });
+    fs.chownSync(path.join(dataRoot, 'desks'), 0, ids.gid);
+    fs.chmodSync(path.join(dataRoot, 'desks'), 0o3775);
+    fs.mkdirSync(path.join(dataRoot, 'stage-home'));
+    fs.chownSync(path.join(dataRoot, 'stage-home'), ids.stageUid, ids.gid);
+  }
+  return { root, dataRoot, secretsDir, configDir, fake };
+}
+
+test('SR-E2E: real nm-run steps against a stub API; a story goes from research to publication; stages never hold a key', async (t) => {
+  const { server, requests } = stubApi();
+  if (!(await listen(server))) { t.skip('port 8000 is in use on this machine'); return; }
+  try {
+    const { dataRoot, secretsDir, configDir, fake } = prepareDirs();
+    const r = await runDesk({
+      dataRoot, secretsDir, configDir, statusDir: path.join(dataRoot, 'status'), plugin, date: DATE,
+      apiBase: 'http://127.0.0.1:8000/api/newsroom/v1',
+      claudeCmd: [process.execPath, fake],
+      ids, requireIdentity: !!ids,
+      stderr: () => {},
+    });
+    const desk = path.join(dataRoot, 'desks', 'main');
+    const log = fs.readFileSync(path.join(desk, 'newsroom-runs.log'), 'utf8');
+    assert.equal(r.exit, 0, log);
+    // Step order, as newsroom.ps1, read back from the run log.
+    const steps = [...log.matchAll(/^\S+ \S+ (runner|stage) ([a-z-]+)/gm)].map((m) => `${m[1]}:${m[2]}`);
+    assert.deepEqual(steps, ['runner:preflight', 'stage:research', 'runner:movements-desk', 'runner:prepare', 'stage:revise', 'runner:prepare',
+      'runner:submit', 'runner:to-verify', 'stage:verify', 'runner:publish', 'runner:post-verify-prepare', 'runner:post-verify-pending',
+      'stage:corrections', 'runner:corrections-to-check', 'runner:corrections', 'runner:withdraw', 'runner:report'], log);
+    assert.match(log, /c1: submitted as package 700/);
+    assert.match(log, /1 published, 0 not published/);
+    assert.match(fs.readFileSync(path.join(desk, 'NEWSROOM-LOG.md'), 'utf8'), /\[PUBLISHED\] \*\*Lagos opens a new rail line\*\*/);
+    // Each key reached only its own calls: research for reading and filing, verify for the verdict, publish to publish.
+    assert.ok(requests.length > 5);
+    for (const q of requests) {
+      const expected = /\/verification$/.test(q.path) ? 'verify' : /\/publish$/.test(q.path) ? 'publish' : 'research';
+      assert.equal(q.role, expected, `${q.method} ${q.path}`);
+    }
+    assert.ok(requests.some((q) => q.role === 'verify') && requests.some((q) => q.role === 'publish'));
+    // The AI stage processes: no newsroom key, nothing of the runner's own environment, the right folders.
+    const stageCalls = fs.readFileSync(path.join(desk, 'fake-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(stageCalls.map((c) => c.command), ['research', 'revise', 'verify', 'corrections']);
+    for (const c of stageCalls) {
+      assert.deepEqual(Object.keys(c.env).filter((k) => /^NM_TOKEN_/.test(k)), [], `${c.command}: no key variable`);
+      for (const v of Object.values(KEYS)) assert.ok(!JSON.stringify(c.env).includes(v), `${c.command}: no key value`);
+      assert.equal(c.env.ANTHROPIC_API_KEY, CLAUDE_KEY);
+      assert.ok(!c.args.includes('--bare'));
+      if (ids) {
+        assert.equal(c.uid, ids.stageUid, `${c.command} ran as the stage user`);
+        assert.equal(c.canReadKeys, false, `${c.command}: the stage user cannot read the key folder`);
+      }
+    }
+    assert.equal(stageCalls.find((c) => c.command === 'verify').env.NM_WRITE_ROOT, path.join(desk, 'run', DATE, 'verify', 'c1'));
+    const status = JSON.parse(fs.readFileSync(path.join(dataRoot, 'status', 'desk-main.json'), 'utf8'));
+    assert.equal(status.result, 'ok');
+    assert.equal(status.summary, '1 published, 0 not published');
+    for (const v of [...Object.values(KEYS), CLAUDE_KEY]) assert.ok(!log.includes(v), 'no key in the run log');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

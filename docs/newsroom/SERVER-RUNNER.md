@@ -1,0 +1,270 @@
+# The newsroom on the server (server runner)
+
+Owner's request, 2026-12-12, in his words: "i will like this automatic publishing my agent to be able to be running on
+the background even if my computer is off, that nothing will make it fail if my system is offline, and i dont need to be
+sign in before thing should be done, so build your own direct connection into the platform to carry on with your task
+without any human around".
+
+## In short
+
+Today the newsroom runs on your PC every morning at 07:00. If the PC is off, asleep or signed out, nothing is published.
+
+The server runner does the same daily run on the server (kvm4) instead, in its own sealed box (a Docker container). Your
+PC can then be off. Nobody needs to be signed in. It uses the same steps, the same safety checks and the same website
+rules as the PC.
+
+**State today: built and tested on the PC only. It is NOT on the server and NOTHING has been switched on.** Putting it on
+the server needs your approval first (see "What you approve").
+
+## What it does each day
+
+1. At 07:00 Lagos time the server's clock starts the run of the main desk.
+2. The run does exactly what the PC does, in the same order: it checks the desk is on, researches stories, (if your
+   Movements desk switch is on) runs the movements desk, checks and fixes packages, files them, has each one checked by a
+   separate verifier, publishes those that pass, gives refused stories one second chance, looks for corrections, takes
+   back anything unpublished, and writes the daily log.
+3. If something goes wrong, you get an email at newsroom@ from the server's existing health watch (the same one that
+   tells you when the website is down). No new outside service is used.
+
+The beat desks (africa, asia, americas, europe-mideast, nigeria, igbo) can run on the server too, but they are switched
+off until you decide (see "Beat desks").
+
+## What it costs
+
+Running Claude on the server needs a Claude credential on the server. You choose one of two kinds:
+
+| | B: Anthropic API key (recommended) | A: your subscription token (cheaper, fallback) |
+|---|---|---|
+| Extra money | Yes, pay per use. Measured from the PC's own runs: about $12 to $30 per daily run, so about $350 to $900 a month for the main desk (around $450 for a typical month). Each beat desk running daily adds about as much again (estimate). You set a hard monthly limit. | No extra charge: it uses your Claude subscription's allowance. |
+| Can it stop working? | Only if the money or the limit you set runs out. The key does not expire. | It expires after one year: you renew it. It shares your subscription's limits with your own Claude work, so a heavy day of your own work can stop that morning's run. |
+| Rules | Anthropic's normal route for automated services. | Anthropic's terms expect subscriptions to be used for "ordinary, individual usage"; a daily automated publishing service is a grey area. |
+
+The server itself is already paid for. The runner is limited to 3 GB of memory and 1.5 of the server's 4 processors, so
+the website keeps priority.
+
+You can switch between A and B at any time by swapping one file (see "Renewing the Claude credential"). The runner never
+switches to paid use by itself: if both files are present it refuses to run until you remove one.
+
+## How it stays safe
+
+* **The keys stay with you.** You create every key yourself and put it into a folder on the server that only the
+  server's administrator account (root) can open. Nobody else sees them: not the agent, not the chat, not git, not the
+  logs. The runner never prints a key; the self-test shows only how many characters each key has.
+* **Three separate users inside the box.** The part that reads your key files hands each key only to the one small
+  fixed program step that needs it. The AI writing and checking stories runs as a different user that the operating
+  system itself stops from reading the key folder, even if every other safety check failed. Before every run the
+  runner tests this; if the AI's user could read the keys, the run does not start.
+* **Same guard as on the PC.** The AI has no command line, may read only its desk and the plugin, may write only its own
+  stage folder, and can never call the website's newsroom API. The website still checks every story (gates G1 to G8,
+  daily limit, duplicates, automatic pause), exactly as for the PC.
+* **Sealed box.** The container has its own network, no access to Docker or Coolify, a read-only system, and only the two
+  permissions it needs to switch users.
+* **No crash loops.** Each desk can start at most once a day by the clock (the start is written down before it begins), so
+  a crash or restart can never make it run again and use up money or allowance. At most two runs at once.
+* **Off by default.** Installing it publishes nothing until you switch it on.
+
+## What you approve
+
+Nothing below happens until you say so in chat:
+
+1. **Putting the runner on the production server kvm4** (a new container next to the website). This is a production
+   change.
+2. **Option B only: paid API use**, with a monthly limit you choose.
+3. **The alert line in the health watch** (a one-line change to `/root/bin/naija-mirror-watch`, a server setting).
+4. Your decisions: how long the newsroom keys last (90 days today), and whether the beat desks run daily on the server.
+
+## What you do (step by step, once approved)
+
+You type these yourself. Each box is copy and paste. Steps 3, 4 and 5 handle keys: do them yourself, never paste a key
+into chat, email or a file on your PC.
+
+**1. Open the server and make the folders**
+
+```bash
+ssh kvm4
+install -d -m 700 /root/newsroom-runner/secrets
+install -d -m 755 /root/newsroom-runner/config
+```
+
+**2. Copy your standing instructions (NEWSROOM.md) from the PC to the server.** In PowerShell on the PC:
+
+```powershell
+scp "$env:USERPROFILE\NaijaMirrorNewsroom\NEWSROOM.md" kvm4:/root/newsroom-runner/config/NEWSROOM.md
+```
+
+When you change NEWSROOM.md later, copy it again the same way. Every run reads it fresh.
+
+**3. The Claude credential. Choose B or A.**
+
+*B (API key, recommended).* In your web browser, at platform.claude.com: create a workspace called
+`naija-mirror-newsroom`, set its monthly spend limit to the amount you chose, add credit, then create an API key in that
+workspace and copy it. On the server:
+
+```bash
+umask 077; read -rs K; printf %s "$K" > /root/newsroom-runner/secrets/anthropic_api_key; unset K
+chmod 400 /root/newsroom-runner/secrets/anthropic_api_key; wc -c /root/newsroom-runner/secrets/anthropic_api_key
+```
+
+After `read -rs K` nothing is shown: paste the key and press Enter. The last command shows only the length.
+
+*A (subscription token, instead of B).* On the PC run `claude setup-token`, approve it in the browser and copy the token
+it prints. On the server:
+
+```bash
+umask 077; read -rs T; printf %s "$T" > /root/newsroom-runner/secrets/claude_oauth_token; unset T
+chmod 400 /root/newsroom-runner/secrets/claude_oauth_token; wc -c /root/newsroom-runner/secrets/claude_oauth_token
+```
+
+Put a reminder in your calendar 11 months from today to renew it.
+
+**4. The three newsroom keys for the server** (new keys, separate from the PC's). On the server:
+
+```bash
+umask 077
+for r in research verify publish; do
+  docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token create "server-$r-$(date +%Y%m%d-%H%M%S)" --role=$r --days=90 --plain > /root/newsroom-runner/secrets/$r.token
+  chmod 400 /root/newsroom-runner/secrets/$r.token; wc -c /root/newsroom-runner/secrets/$r.token
+done
+```
+
+The keys go straight into the files; only their lengths are shown (each should be more than 20).
+
+**5. Get the code and start the box** (the approved version; the commit is named in the approval):
+
+```bash
+git clone https://github.com/ejikezebedee/naija-mirror.git /root/newsroom-runner/src
+cd /root/newsroom-runner/src && git checkout <approved commit>
+docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build
+```
+
+**6. Self-test.** The first one checks everything offline; the second also asks the website and Claude once (a few
+cents with option B):
+
+```bash
+docker exec newsroom-runner newsroom-run --check
+docker exec newsroom-runner newsroom-run --check --online
+```
+
+Every line must start with `ok`. If one says `FAIL`, it says what to fix.
+
+**7. Alerts** (only after you approved step 3 of "What you approve"):
+
+```bash
+install -m 755 /root/newsroom-runner/src/deploy/newsroom-runner/newsroom-runner-checks /root/bin/newsroom-runner-checks
+cp /root/bin/naija-mirror-watch /root/bin/naija-mirror-watch.bak-$(date +%Y%m%d)
+```
+
+Then add this one line to `/root/bin/naija-mirror-watch`, directly under the line that mentions `glp1clearly-checks`:
+
+```bash
+while IFS= read -r l; do [ -n "$l" ] && problems+=("$l"); done < <(/root/bin/newsroom-runner-checks)
+```
+
+**8. Switch on, then switch the PC task off** (so the two never run the same desk on the same day):
+
+```bash
+docker exec newsroom-runner newsroom-ctl on
+```
+
+```powershell
+schtasks /Change /TN "Naija Mirror newsroom" /DISABLE
+```
+
+Switching on takes effect from the next 07:00. If 07:00 has already passed today, the server waits until tomorrow, so a
+day the PC already ran is never run twice. To run today anyway: `docker exec newsroom-runner newsroom-ctl run main`.
+
+## The PC and the server must never both run the same desk on the same day
+
+Two ways were considered:
+
+1. **A simple rule (recommended, works today):** the server is off until you switch it on, and when you switch it on you
+   switch the PC task off (step 8). To go back to the PC: `newsroom-ctl off` on the server, then
+   `schtasks /Change /TN "Naija Mirror newsroom" /ENABLE` on the PC. The server also never catches up a run whose time had
+   already passed when you switched it on.
+2. **A claim on the website (not built):** both runners would ask the website "may I run desk X today?" before starting,
+   and the website would say yes only once a day. That needs a change to the website and a release, so it was not built.
+   Even if both did run, the website's duplicate check and daily limit still stop double publishing; the risk is wasted
+   money or allowance, not wrong stories.
+
+## Daily use
+
+* **Did it run?** `ssh kvm4 docker exec newsroom-runner newsroom-ctl status` shows the timetable, what is running, and the
+  last run of each desk with its result (for example `ok (2 published, 5 not published)`) and any problems.
+* **The day's log for you:** `ssh kvm4 docker exec newsroom-runner cat /var/lib/newsroom/desks/main/NEWSROOM-LOG.md`
+* **The detailed run log:** `ssh kvm4 docker exec newsroom-runner tail -n 100 /var/lib/newsroom/desks/main/newsroom-runs.log`
+* **Emails** come from the health watch when: a run failed; a step failed (`RUNNER STEP FAILED`); the Claude credential
+  was refused or has run out of credit or allowance; the desk was paused automatically; the newsroom keys expire within
+  14 days; no run started in the last 26 hours; or the box stopped reporting. You get one more email when it is fine
+  again.
+* **Stop publishing at once:** as always, Admin, Newsroom desk, switch off. That stops the server and the PC alike.
+
+## Start, stop, update, roll back
+
+| To | Do (on the server) |
+|---|---|
+| Pause the timetable (a running run finishes) | `docker exec newsroom-runner newsroom-ctl off` |
+| Resume | `docker exec newsroom-runner newsroom-ctl on` |
+| Run one desk now | `docker exec newsroom-runner newsroom-ctl run main` (or a beat name) |
+| Stop the box | `cd /root/newsroom-runner/src && docker compose -f deploy/newsroom-runner/docker-compose.yml stop` (a running run withdraws its unpublished stories first; allow up to 3 minutes) |
+| Update to a new approved version | `docker tag naija-mirror-newsroom-runner:local naija-mirror-newsroom-runner:previous`, then `git fetch && git checkout <commit>` and `docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build` |
+| Roll back an update | `docker tag naija-mirror-newsroom-runner:previous naija-mirror-newsroom-runner:local` and `docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --no-build` |
+| Remove it completely | `newsroom-ctl off`, then `docker compose -f deploy/newsroom-runner/docker-compose.yml down` (the data volume with the desk logs stays; add `-v` to delete it), delete `/root/newsroom-runner/secrets`, revoke the three server keys (`php artisan newsroom:token revoke <name>`), delete the API key in the Console, remove the alert line, and switch the PC task back on |
+
+Nothing on the website changes when you start, stop or remove the runner.
+
+## Renewing the newsroom keys
+
+They last 90 days. The runner emails you 14 days before. Do step 4 again (it replaces the three files), then revoke the
+old ones: `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token list` shows the names; revoke each old
+`server-...` name with `php artisan newsroom:token revoke <name>`.
+
+## Renewing the Claude credential
+
+* B: create a new key in the Console workspace, do step 3 B again, then delete the old key in the Console.
+* A: once a year (or when an email says "Claude sign-in refused"), do step 3 A again.
+* Switching from A to B or back: put the new file in, then delete the other one
+  (`rm /root/newsroom-runner/secrets/claude_oauth_token` or `.../anthropic_api_key`). With both present the runner
+  refuses to run, on purpose.
+
+## Beat desks
+
+The runner knows the same six beats as the PC (africa, asia, americas, europe-mideast, nigeria, igbo), each in its own
+folder beside the main desk, with its own log and lock. A beat run needs the beat-desk version of the plugin (branch
+`feature/newsroom-beats`); with an older plugin a beat run is refused and nothing starts. Movement stories and
+corrections stay with the main desk.
+
+They are switched off in the timetable. To switch some on, copy `deploy/newsroom-runner/schedule.example.json` to
+`/root/newsroom-runner/config/schedule.json`, set `"enabled": true` for the beats you want and keep `max_parallel` at 2.
+Each beat adds roughly the cost of one daily run with option B.
+
+## What is not done, and limits
+
+* **Not installed, not switched on.** Everything in "What you do" is waiting for your approval.
+* **Checked only on the PC so far:** the tests run the real runner program against a pretend website and a pretend
+  Claude; they prove the order of the steps and that the AI never holds a key. The separate-users protection and the
+  image build could not be tried on the PC (no Docker here); a GitHub check (`.github/workflows/newsroom-runner.yml`)
+  builds the image and repeats the test inside it as the three users once the branch is on GitHub. Until that check is
+  green, treat the users protection as untested.
+* **Not checked:** that the box can reach thenaijamirror.com through the server's own public address (the self-test
+  `--check --online` shows it); how much memory Claude uses per run on Linux.
+* **Same server as the website.** The runner reads web pages chosen by an AI on the same machine as the website, Coolify
+  and the mail server. It is sealed off as far as Docker allows. A further protection, a firewall rule that stops the
+  box reaching the server's private addresses, is recommended and would need your approval (a server setting).
+* **The health watch runs on the same server**, so it cannot tell you if the whole server is down. An outside check
+  remains open (it would be a new outside service, so your decision).
+* **Covers for live stories** (`covers.ps1`, branch `feature/newsroom-covers`) are a separate PC script and are not part
+  of the server runner yet.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `newsroom-plugin/runner/linux/newsroom-run.mjs` | the run, step for step as `newsroom.ps1`; also the self-test |
+| `newsroom-plugin/runner/linux/scheduler.mjs` | the clock and the `newsroom-ctl` commands |
+| `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and credit problems (as `stage-output.ps1`) |
+| `newsroom-plugin/runner/linux/desk-lock.mjs` | one run per desk at a time |
+| `deploy/newsroom-runner/Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml` | the box |
+| `deploy/newsroom-runner/newsroom-runner-checks` | the health-watch check |
+| `deploy/newsroom-runner/schedule.example.json` | the timetable (same as the built-in one) |
+| `newsroom-plugin/tests/server-runner.test.mjs`, `server-runner-e2e.test.mjs` | the tests |
+| `.github/workflows/newsroom-runner.yml` | the GitHub check (build and test only, never publishes an image) |

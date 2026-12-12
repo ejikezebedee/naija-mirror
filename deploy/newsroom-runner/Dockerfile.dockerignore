@@ -1,0 +1,7 @@
+# Build context for deploy/newsroom-runner/Dockerfile (BuildKit reads this file instead of the repository's
+# .dockerignore). Only the newsroom plugin (without its tests) and this folder's scripts go into the image.
+*
+!newsroom-plugin
+newsroom-plugin/tests
+!deploy/newsroom-runner/bin
+!deploy/newsroom-runner/schedule.example.json

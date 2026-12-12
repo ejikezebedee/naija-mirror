@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# newsroom-runner-checks - problems of the newsroom server runner, for the server's existing health watch
+# (/root/bin/naija-mirror-watch). Prints one line per problem and nothing when all is well; always exits 0.
+# The watch already turns each printed line into an email to newsroom@ when it is seen on two runs in a row, and sends
+# the "recovered" email when it goes away. Hook it in with ONE line in naija-mirror-watch, next to the existing
+# glp1clearly-checks line (needs the owner's approval: it is a server configuration change):
+#   while IFS= read -r l; do [ -n "$l" ] && problems+=("$l"); done < <(/root/bin/newsroom-runner-checks)
+#
+# It reads only the status files the runner container writes (no secrets in them) in
+# /var/lib/newsroom-runner/status: scheduler.json (heartbeat, written every 30 s) and desk-<desk>.json (last run).
+# Lines stay the same from one check to the next (dates, no clock times), so the watch's two-runs rule works.
+set -u
+S="${NEWSROOM_STATUS_DIR:-/var/lib/newsroom-runner/status}"
+NOW="${NEWSROOM_CHECK_NOW:-$(date +%s)}"
+DAY=$((26 * 3600))
+[ -d "$S" ] || exit 0                       # the runner is not installed: nothing to check
+command -v jq >/dev/null 2>&1 || { echo "newsroom runner: jq is missing, so its status cannot be read"; exit 0; }
+
+clean() { tr -cd '[:print:]' | cut -c1-220; }
+
+hb="$S/scheduler.json"
+enabled=false
+since=0
+if [ -f "$hb" ]; then
+  enabled=$(jq -r 'if .enabled == true then "true" else "false" end' "$hb" 2>/dev/null || echo false)
+  beat=$(jq -r '.heartbeat_epoch // 0' "$hb" 2>/dev/null || echo 0)
+  since=$(jq -r '.enabled_since_epoch // 0' "$hb" 2>/dev/null || echo 0)
+  case "$beat" in ''|*[!0-9]*) beat=0 ;; esac
+  case "$since" in ''|*[!0-9]*) since=0 ;; esac
+  if [ "$enabled" = true ] && [ $((NOW - beat)) -gt 900 ]; then
+    echo "newsroom runner: the scheduler has not reported for over 15 minutes (is the newsroom-runner container running?)"
+  fi
+  tp=$(jq -r '.timetable_problem // empty' "$hb" 2>/dev/null | clean)
+  [ -n "$tp" ] && echo "newsroom runner: $tp"
+fi
+
+# The last run of each desk: its problems, for 26 hours after it ended.
+for f in "$S"/desk-*.json; do
+  [ -e "$f" ] || continue
+  desk=$(jq -r '.desk // "?"' "$f" 2>/dev/null | clean)
+  date=$(jq -r '.date // "?"' "$f" 2>/dev/null | clean)
+  ended=$(jq -r '.ended_epoch // .started_epoch // 0' "$f" 2>/dev/null || echo 0)
+  case "$ended" in ''|*[!0-9]*) ended=0 ;; esac
+  [ $((NOW - ended)) -le "$DAY" ] || continue
+  jq -r '.problems[]? // empty' "$f" 2>/dev/null | while IFS= read -r p; do
+    p=$(printf '%s' "$p" | clean)
+    [ -n "$p" ] && echo "newsroom $desk desk ($date): $p"
+  done
+done
+
+# Each desk switched on in the timetable must have started within 26 hours, once the timetable has been on that long.
+if [ "$enabled" = true ] && [ -f "$hb" ] && [ "$since" -gt 0 ] && [ $((NOW - since)) -gt "$DAY" ]; then
+  jq -r '.desks_scheduled[]?.desk // empty' "$hb" 2>/dev/null | clean | while IFS= read -r desk; do
+    case "$desk" in main|africa|asia|americas|europe-mideast|nigeria|igbo) ;; *) continue ;; esac
+    f="$S/desk-$desk.json"
+    started=0
+    [ -f "$f" ] && started=$(jq -r '.started_epoch // 0' "$f" 2>/dev/null || echo 0)
+    case "$started" in ''|*[!0-9]*) started=0 ;; esac
+    [ $((NOW - started)) -gt "$DAY" ] && echo "newsroom $desk desk: no run started in the last 26 hours"
+  done
+fi
+exit 0

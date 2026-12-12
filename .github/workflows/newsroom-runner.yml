@@ -1,0 +1,67 @@
+name: Newsroom server runner
+# Tests the newsroom plugin and the server runner (docs/newsroom/SERVER-RUNNER.md), builds the runner image and runs
+# its self-test and the end-to-end dry run INSIDE the image as the three separate users. The image is never pushed
+# and nothing is deployed: installing the runner on the server is the owner's decision.
+on:
+  pull_request:
+    paths: ['newsroom-plugin/**', 'deploy/newsroom-runner/**', '.github/workflows/newsroom-runner.yml']
+  push:
+    branches: [main]
+    paths: ['newsroom-plugin/**', 'deploy/newsroom-runner/**', '.github/workflows/newsroom-runner.yml']
+
+permissions:
+  contents: read
+
+# Actions are pinned to full commit SHAs (release in the trailing comment); update pins deliberately.
+jobs:
+  plugin:
+    name: Plugin and runner tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: node --test newsroom-plugin/tests/*.test.mjs
+      - run: node newsroom-plugin/bin/nm-coverage.mjs check
+      - name: Shell scripts
+        run: shellcheck deploy/newsroom-runner/newsroom-runner-checks deploy/newsroom-runner/bin/newsroom-run deploy/newsroom-runner/bin/newsroom-ctl
+
+  image:
+    name: Runner image (build and test, no push)
+    needs: plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build
+        run: docker build -f deploy/newsroom-runner/Dockerfile -t newsroom-runner:ci .
+      - name: Dummy secrets and config (test values only, never real keys)
+        run: |
+          sudo install -d -o root -g root -m 700 /tmp/nm-ci/secrets
+          for r in research verify publish; do printf 'nmr_ci_%s_aaaaaaaaaaaaaaaaaaaaaaaa' "$r" | sudo tee "/tmp/nm-ci/secrets/$r.token" >/dev/null; done
+          printf 'sk-ant-api03-ci-test-value-not-a-key-xxxxxxxx' | sudo tee /tmp/nm-ci/secrets/anthropic_api_key >/dev/null
+          sudo chmod 400 /tmp/nm-ci/secrets/*
+          sudo install -d -m 755 /tmp/nm-ci/config /tmp/nm-ci/status
+          echo '# Standing instructions (CI)' | sudo tee /tmp/nm-ci/config/NEWSROOM.md >/dev/null
+      - name: Self-test inside the image (users, key isolation, Claude Code version)
+        run: |
+          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+            --tmpfs /tmp -v nm-ci-data:/var/lib/newsroom \
+            -v /tmp/nm-ci/secrets:/run/newsroom-secrets:ro -v /tmp/nm-ci/config:/etc/newsroom-runner:ro -v /tmp/nm-ci/status:/var/lib/newsroom-status \
+            newsroom-runner:ci newsroom-run --check
+      - name: End-to-end dry run inside the image, as the separate runner and stage users
+        run: |
+          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+            --tmpfs /tmp -v "$PWD/newsroom-plugin:/src/newsroom-plugin:ro" -e NM_E2E_UIDS=10001,10002,10000 \
+            newsroom-runner:ci node --test /src/newsroom-plugin/tests/server-runner-e2e.test.mjs
+      - name: The clock starts and reports healthy, switched off
+        run: |
+          docker run -d --name nm-ci-clock --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+            --tmpfs /tmp -v nm-ci-data:/var/lib/newsroom \
+            -v /tmp/nm-ci/secrets:/run/newsroom-secrets:ro -v /tmp/nm-ci/config:/etc/newsroom-runner:ro -v /tmp/nm-ci/status:/var/lib/newsroom-status \
+            newsroom-runner:ci
+          sleep 5
+          docker exec nm-ci-clock newsroom-ctl health
+          docker exec nm-ci-clock newsroom-ctl status | tee /tmp/nm-ci/ctl.txt
+          grep -q 'Timetable: OFF' /tmp/nm-ci/ctl.txt
+          docker rm -f nm-ci-clock

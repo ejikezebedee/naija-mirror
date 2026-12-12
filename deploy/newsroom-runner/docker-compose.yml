@@ -1,0 +1,75 @@
+# The Naija Mirror newsroom server runner (docs/newsroom/SERVER-RUNNER.md). NOT installed: putting it on the server is
+# a production change that needs the owner's approval first.
+#
+# Plain `docker compose`, like the mail server (not Coolify): it is not a website and must not join Coolify's network.
+# Run from the repository root on the server:
+#   docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build
+#
+# Host folders (made by the owner; see SERVER-RUNNER.md):
+#   /root/newsroom-runner/secrets   root-only (700): research.token, verify.token, publish.token and ONE of
+#                                   anthropic_api_key / claude_oauth_token (each 400). Mounted read-only.
+#   /root/newsroom-runner/config    NEWSROOM.md (the owner's standing instructions), optional schedule.json. Read-only.
+#   /var/lib/newsroom-runner/status written by the runner (no secrets); read by /root/bin/newsroom-runner-checks.
+name: naija-mirror-newsroom-runner
+
+services:
+  runner:
+    build:
+      context: ../..
+      dockerfile: deploy/newsroom-runner/Dockerfile
+    image: naija-mirror-newsroom-runner:local
+    container_name: newsroom-runner
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt:
+      - no-new-privileges:true
+    # Fits beside the site: about 6.6 GB of the server's 16 GB were free on 2026-12-12.
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 1.5
+    pids_limit: 512
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    environment:
+      NM_API_BASE: https://thenaijamirror.com/api/newsroom/v1
+    volumes:
+      - type: volume
+        source: newsroom-data
+        target: /var/lib/newsroom
+      - type: bind
+        source: /root/newsroom-runner/secrets
+        target: /run/newsroom-secrets
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /root/newsroom-runner/config
+        target: /etc/newsroom-runner
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /var/lib/newsroom-runner/status
+        target: /var/lib/newsroom-status
+        bind:
+          create_host_path: true
+    networks: [newsroom-egress]
+    # A run that is going when the container stops is asked to withdraw its unpublished stories and write its log.
+    stop_grace_period: 3m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  newsroom-data:
+
+networks:
+  # Its own network: no Docker socket, no Coolify network, no other site's containers. It reaches the newsroom API by
+  # its public address, like the PC does.
+  newsroom-egress:
+    driver: bridge

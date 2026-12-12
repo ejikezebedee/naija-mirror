@@ -1,0 +1,3 @@
+#!/bin/sh
+# One run of a desk, or the self-test (--check [--online]). See docs/newsroom/SERVER-RUNNER.md.
+exec node /opt/newsroom/plugin/runner/linux/newsroom-run.mjs "$@"

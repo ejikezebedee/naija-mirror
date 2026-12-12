@@ -1,0 +1,3 @@
+#!/bin/sh
+# on | off | status | run <desk> | health. See docs/newsroom/SERVER-RUNNER.md.
+exec node /opt/newsroom/plugin/runner/linux/scheduler.mjs "$@"
