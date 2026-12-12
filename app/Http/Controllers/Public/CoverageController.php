@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Public;
 
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\Tag;
+use App\Services\ContentCache;
 use App\Support\Coverage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,9 +16,11 @@ use Illuminate\View\View;
  * Global coverage pages (owner's request of 2026-12-11):
  *  - /countries/<slug>: the stories tagged with a place the site follows (config/coverage.php), in any section;
  *    (the hub and its per-country lists include the section's sub-sections)
- *  - /autonomist-movements: the Autonomist Movements hub, its latest stories, its editorial rules and the reference
- *    list of movements by country (config/autonomist_movements.php);
- *  - /autonomist-movements/<country>: the section's stories tagged with that country.
+ *  - /autonomist-movements: the Autonomist Movements hub: only its stories, newest first, with a plain filter by
+ *    country (the countries that have stories). Owner's decision of 2026-12-12 (MV-9): only news on these pages; the
+ *    reference list of movements, its descriptions, the rules box and the source credit are no longer shown
+ *    (config/autonomist_movements.php stays, for the server's movement rules);
+ *  - /autonomist-movements/<country>: the section's stories tagged with that country, news only.
  * Only visible stories are listed, as everywhere else on the site.
  */
 class CoverageController
@@ -48,40 +52,79 @@ class CoverageController
 
     public function movements(Request $request): View
     {
-        $category = Category::query()->where('slug', Coverage::MOVEMENTS_SECTION)->whereNull('parent_id')->first();
-        $articles = $this->paginate($request, $category ? $this->articles()->whereIn('category_id', $this->sectionIds($category)) : $this->articles()->whereRaw('1 = 0'));
+        $category = $this->movementsCategory();
+        $articles = $this->paginate($request, $this->movementStories($category));
 
         return view('coverage.movements', [
-            'category' => $category,
             'articles' => $articles,
-            'groups' => Coverage::movementGroups(),
-            'outside' => Coverage::outsideAfrica(),
-            'count' => Coverage::movementCount(),
-            'source' => Coverage::movementsSource(),
+            'title' => 'Autonomist Movements',
+            'canonical' => route('movements'),
+            'filters' => $this->movementFilters($category),
+            'current' => null,
+            'noindex' => $articles->total() === 0,
         ]);
     }
 
     public function movementsCountry(Request $request, string $slug): View
     {
         abort_unless(Coverage::hasMovementFilter($slug), 404);
-        $category = Category::query()->where('slug', Coverage::MOVEMENTS_SECTION)->whereNull('parent_id')->first();
-        $query = $category ? $this->tagged($this->articles()->whereIn('category_id', $this->sectionIds($category)), $slug) : $this->articles()->whereRaw('1 = 0');
-        $articles = $this->paginate($request, $query);
-        $group = Coverage::movementGroups()[$slug];
-        $names = array_map(fn (array $m) => $m['name'], $group['movements']);
+        $category = $this->movementsCategory();
+        $articles = $this->paginate($request, $category ? $this->tagged($this->movementStories($category), $slug) : $this->movementStories(null));
 
-        return view('listing', [
+        return view('coverage.movements', [
             'articles' => $articles,
-            'title' => 'Autonomist movements: '.$group['name'],
-            'description' => 'Our reporting on movements in '.$group['name'].' that the reference list names: '.implode(', ', $names).'. Inclusion is not endorsement.',
-            'note' => null,
-            'kicker' => 'Autonomist Movements',
-            'kickerUrl' => route('movements'),
-            'category' => null,
+            'title' => 'Autonomist Movements: '.Coverage::name($slug),
+            'canonical' => route('movements.country', $slug),
+            'filters' => $this->movementFilters($category),
+            'current' => $slug,
             'noindex' => $articles->total() < self::THIN_UNDER,
-            'isSearch' => false,
-            'placement' => null,
         ]);
+    }
+
+    private function movementsCategory(): ?Category
+    {
+        return Category::query()->where('slug', Coverage::MOVEMENTS_SECTION)->whereNull('parent_id')->first();
+    }
+
+    /** The section's visible stories (sub-sections included), newest first; none when the section does not exist. */
+    private function movementStories(?Category $category): Builder
+    {
+        return $category ? $this->articles()->whereIn('category_id', $this->sectionIds($category)) : $this->articles()->whereRaw('1 = 0');
+    }
+
+    /**
+     * The plain country filter over the section's stories: the places with a movement story list (Coverage::hasMovementFilter)
+     * that have at least one visible story, by name. One query for the country topics of the section's visible stories
+     * (review round 1, finding 16), cached with ContentCache, whose version every publish, unpublish and edit bumps.
+     *
+     * @return list<array{slug: string, name: string, url: string}>
+     */
+    private function movementFilters(?Category $category): array
+    {
+        if ($category === null) {
+            return [];
+        }
+        $sectionIds = $this->sectionIds($category);
+
+        return app(ContentCache::class)->remember('movements:filters:'.implode(',', $sectionIds), function () use ($sectionIds): array {
+            $places = array_values(array_filter(array_keys(Coverage::movementGroups()), fn (string $slug) => Coverage::hasMovementFilter($slug)));
+            $slugs = array_merge($places, array_map(fn (string $slug) => $slug.Coverage::CLASH_SUFFIX, $places));
+            $tags = Tag::query()->whereIn('slug', $slugs === [] ? [''] : $slugs)
+                ->whereIn('id', fn ($q) => $q->select('tag_id')->from('article_tag')
+                    ->whereIn('article_id', Article::query()->visible()->whereIn('category_id', $sectionIds)->select('id')))
+                ->get(['id', 'name', 'slug']);
+            $found = [];
+            foreach ($tags as $tag) {
+                $slug = Coverage::countryOfTag($tag);
+                if ($slug !== null && Coverage::hasMovementFilter($slug)) {
+                    $found[$slug] = ['slug' => $slug, 'name' => (string) Coverage::name($slug), 'url' => route('movements.country', $slug)];
+                }
+            }
+            $found = array_values($found);
+            usort($found, fn (array $a, array $b) => strcmp($a['name'], $b['name']));
+
+            return $found;
+        });
     }
 
     /** Stories tagged with the topic(s) that stand for the place (Coverage::countryTagIds). */

@@ -87,12 +87,15 @@ class SitemapService
                 yield ['loc' => $category->url(), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
             }
         }
-        // The Autonomist Movements hub carries its reference list even before it has stories; its per-country story
-        // lists follow the thin-page guard below (global coverage).
-        yield ['loc' => route('movements')];
+        // The Autonomist Movements hub shows only news (owner's decision of 2026-12-12, MV-9): it is listed once it has a
+        // story, dated by its latest one; its per-country story lists follow the thin-page guard below (global coverage).
         $movements = Category::query()->where('slug', Coverage::MOVEMENTS_SECTION)->whereNull('parent_id')->first();
         if ($movements) {
             $sectionIds = $movements->children()->pluck('id')->push($movements->id)->all();
+            $latest = Article::query()->indexable()->whereIn('category_id', $sectionIds)->max('publish_at');
+            if ($latest) {
+                yield ['loc' => route('movements'), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
+            }
             foreach (array_keys(Coverage::movementGroups()) as $country) {
                 if (Coverage::hasMovementFilter($country) && $this->countryStories($country)->whereIn('category_id', $sectionIds)->count() >= 3) {
                     yield ['loc' => route('movements.country', $country)];
