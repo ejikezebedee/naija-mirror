@@ -51,6 +51,14 @@ class IgboDeskTest extends TestCase
         $this->assertStringContainsString('writes no editorials in section "igbo-culture"', implode(' ', $opinion['gates']['G7']['reasons']));
     }
 
+    public function test_an_opinion_piece_cannot_reach_a_news_only_igbo_page_through_also_in(): void
+    {
+        $this->assertSame([], DeskSections::problems(['section' => 'politics', 'kind' => 'news', 'also_in' => ['igbo']]));
+        $reasons = DeskSections::problems(['section' => 'politics', 'kind' => 'opinion', 'also_in' => ['igbo-culture']]);
+        $this->assertNotSame([], $reasons);
+        $this->assertStringContainsString('no editorials', implode(' ', $reasons));
+    }
+
     public function test_also_in_is_checked_and_needs_neutrality_for_igbo_politics(): void
     {
         $this->api('POST', '/packages/check', $this->validPackage(['also_in' => ['business']]), $this->researchSecret)

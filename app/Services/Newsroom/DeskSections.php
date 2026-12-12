@@ -145,7 +145,18 @@ final class DeskSections
         if ($movement && self::movementsOpen() && ($p['movement'] ?? null) !== true) {
             $reasons[] = $what.': set "movement": true so the movement rules apply openly';
         }
-        $noOpinion = $movement || array_intersect($names, (array) config('newsroom_api.sections.no_opinion', [])) !== [];
+        // Pages that also list the story (`also_in`, Igbo pages) carry their own rules: closed and news-only apply too.
+        $listed = [];
+        foreach ((array) ($p['also_in'] ?? []) as $extra) {
+            if (is_string($extra) && ($extraRoot = self::root($extra)) !== null) {
+                $listed = [...$listed, $extra, $extraRoot];
+            }
+        }
+        $listed = array_values(array_unique($listed));
+        if (array_intersect($listed, self::closed()) !== []) {
+            $reasons[] = 'a page in "also_in" is closed to the automated desk until the owner switches it on';
+        }
+        $noOpinion = $movement || array_intersect([...$names, ...$listed], (array) config('newsroom_api.sections.no_opinion', [])) !== [];
         if (($p['kind'] ?? null) === 'opinion' && $noOpinion) {
             $reasons[] = 'the automated desk writes no editorials '.($movement ? 'about separatist or autonomist movements' : 'in section "'.$slug.'"').': use news, analysis or explainer';
         }
