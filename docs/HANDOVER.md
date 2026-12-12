@@ -1,16 +1,16 @@
 # Handover — start here
 
-Last updated: **2026-12-12, releases of PRs #38, #39 and #40** (see 5f). Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-12 evening, releases of PRs #38 to #46** (see 5f). Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-db83a7a2c500`** (PR #40, Igbo section and grouped menu, released 2026-12-12). Rollback targets in order: `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a` — read 5b/5e/5f before rolling back |
-| Staging | https://staging.thenaijamirror.com (password-protected, `noindex`), same image |
-| Code | `main` = `db83a7a` (PR #40). Everything up to PR #40 merged and released; PR #35 (reader comments) still open |
-| Content | Two stories published by the owner (now at `/news/apcs-campaign-strategies-may-be-unintentionally` and `/news/2027-elections-nigerian-opposition-parties-agree-hold-joint`; old `/article/...` links forward). No podcast episode yet |
+| Live site | https://thenaijamirror.com, image **`sha-1ebcde4a4263`** (PRs #43 to #46, released 2026-12-12). Rollback target: **`sha-42a4634195c1`** (PR #42), then `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a` — read 5b/5e/5f before rolling back |
+| Staging | https://staging.thenaijamirror.com (password-protected, `noindex`); the release script sends each image there first |
+| Code | `main` = `1ebcde4` (PR #46). Everything up to PR #46 merged and released. Open: PR #35 (reader comments), PR #41 (this handover), PR #47 (server runner, not installed) |
+| Content | Stories by the owner and by the AI newsroom (22 AI stories went live on 2026-12-12, see 5f); old `/article/...` links forward. No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
 | Monitoring | Health watch every 5 min emails `newsroom@`; nightly local backups; restore drill passed |
@@ -134,25 +134,35 @@ The owner asked to turn the site into an enterprise news platform following `Mas
 
 ## 5f. Releases and newsroom changes on 2026-12-12
 
-**Releases** (all with `ssh kvm4 /root/bin/naija-mirror-deploy`, staging first, then production; smoke test 5/5 on each):
+**Releases** (all with `ssh kvm4 /root/bin/naija-mirror-deploy`, staging first, then production). The morning releases (1 to 3) passed the smoke test 5/5 on each; for the afternoon releases (4 and 5) the results are in `/var/log/naija-mirror-deploy.log` on the server.
 
 | Order | Pull request | Merge commit | Image |
 |---|---|---|---|
 | 1 | #38 hotfix: movements hub shows news only | `0acdaa6` | `sha-0acdaa6668aa` |
 | 2 | #39 movements desk | `1239f0a` | `sha-1239f0af4100` |
-| 3 | #40 Igbo section and grouped menu | `db83a7a` | `sha-db83a7a2c500` (**current production**) |
+| 3 | #40 Igbo section and grouped menu | `db83a7a` | `sha-db83a7a2c500` |
+| 4 | #42 front page in blocks and two-row header (owner: "Yes, release it") | `42a4634` | `sha-42a4634195c1` |
+| 5 | #43 regional beat desks, #44 excerpt and writing rules, #45 link previews and short `/s/` share links, #46 covers for live stories (Commons download fix, section cards) (owner: "Yes, release both") | `1ebcde4` | `sha-1ebcde4a4263` (**current production**) |
 
-Rollback targets, newest first: `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a`. The newsroom rollback step in section 3 still applies.
+Release 5 added one migration, `newsroom_cover_proposals` (a new table only; older images do not use it).
 
-**Daily AI newsroom on the owner's PC:** the Windows task "Naija Mirror newsroom" (daily at 07:00, time limit 23 hours) runs the v2 runner `newsroom-plugin/runner/newsroom.ps1` from the main checkout (switched 2026-12-12). Log: `%USERPROFILE%\NaijaMirrorNewsroom\newsroom-runs.log`. **Never `tail -F` that log**: it locks the file and the runner loses log lines.
+Rollback target: **`sha-42a4634195c1`**. Older ones, newest first: `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a`. The newsroom rollback step in section 3 still applies.
 
-**Movements desk:** released but **off** until the owner ticks "Switch the movements desk on" at `/admin/newsroom-desk`. A lawyer's review is still recommended before it is switched on.
+**Daily AI newsroom on the owner's PC:** the Windows task "Naija Mirror newsroom" (daily at 07:00, time limit 23 hours) runs the v2 runner `newsroom-plugin/runner/newsroom.ps1` from the main checkout (switched 2026-12-12). Log: `%USERPROFILE%\NaijaMirrorNewsroom\newsroom-runs.log`. **Never `tail -F` that log**: it locks the file and the runner loses log lines. Since PR #43 the regional beat desks (`runner/newsroom-beats.ps1`) run alongside it, each in `%USERPROFILE%\NaijaMirrorNewsroom\beats\<beat>` with its own log.
+
+**Newsroom on 2026-12-12:**
+- **22 AI stories went live** on 2026-12-12. The PC desk logs for that day's runs list 15 of them: main desk 1, beats africa 4, americas 5, asia 1, europe-mideast 2, nigeria 2, igbo 0. The other 7 are not in those logs; check Admin before quoting a breakdown.
+- **Movements desk switched on** from the server on the owner's instruction (audit log entry 766). The lawyer's review is still recommended.
+- **Publish key renewed** with the new scope `stories:cover` (key `pc-publish-20261212-135528`); the old key `pc-publish-20261211-230745` is revoked.
+- **Covers for live stories without a photo:** the backfill run attached 4 covers (stories 59, 63, 68 and 113); 13 stayed without one because the independent check refused the photo or none was found. Story 56 got library media #20 (the API refuses a photo a person added to the library, so it is attached outside the API).
+- **Server runner** (PR #47, runs the newsroom on the server on the owner's Max subscription): built and reviewed, **not installed**. It needs the owner's own `claude setup-token` token, placed on the server by him (`deploy/newsroom-runner/OWNER-STEPS.md` on that branch), and his go-ahead.
+- **Lesson:** run the newsroom desks from the main checkout, never from a `.claude\worktrees\...` folder. The guard (`newsroom-plugin/hooks/guard-rules.mjs`) treats any path containing `.claude` as secret, so from a worktree it blocks the plugin's own reference files.
 
 **Open items:**
 - PR #35 reader comments: waiting for the owner to approve the privacy text.
-- BBC-style front page: branch `feature/front-page-layout`, in progress.
+- PR #47 server runner: waiting for the owner's `claude setup-token` and his go-ahead to install it on the server.
 - Google Alerts RSS input for the Igbo beat: needs the owner's feed links.
-- Standing release authorization: draft in `docs/release/STANDING-RELEASE-AUTHORIZATION-DRAFT.md`, **not approved**. Until the owner approves the exact text in chat, the release rule in section 6 stands.
+- Standing release authorization: draft in `docs/release/STANDING-RELEASE-AUTHORIZATION-DRAFT.md`, **DRAFT – NOT APPROVED**, owner authorization line empty. Until the owner approves the exact text in chat, the release rule in section 6 stands.
 
 ## 6. Working rules for this project
 
