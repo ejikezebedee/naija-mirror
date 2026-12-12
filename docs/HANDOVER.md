@@ -1,15 +1,15 @@
 # Handover — start here
 
-Last updated: **2026-12-01, Stage 3 release**. Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-12, releases of PRs #38, #39 and #40** (see 5f). Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-dd125820138a`** (enterprise Stage 3, PRs #27–#31). Rollback: `sha-eefbf9ba1012` (Stage 2), before that `sha-730dce7e7d03` — read 5b/5e before rolling back |
+| Live site | https://thenaijamirror.com, image **`sha-db83a7a2c500`** (PR #40, Igbo section and grouped menu, released 2026-12-12). Rollback targets in order: `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a` — read 5b/5e/5f before rolling back |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`), same image |
-| Code | `main` = `dd12582` (PR #31). Everything up to PR #31 merged and released |
+| Code | `main` = `db83a7a` (PR #40). Everything up to PR #40 merged and released; PR #35 (reader comments) still open |
 | Content | Two stories published by the owner (now at `/news/apcs-campaign-strategies-may-be-unintentionally` and `/news/2027-elections-nigerian-opposition-parties-agree-hold-joint`; old `/article/...` links forward). No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
@@ -72,7 +72,7 @@ Mistakes worth remembering: three false "Server problem" emails while building t
 - Coolify 2FA; hPanel firewall as a second layer; pin GitHub Actions in `ci.yml`.
 
 **AI newsroom v2 (branch `feature/newsroom-api`, not released):**
-- The daily AI newsroom moves from root SSH to a checked newsroom API with three separate keys. Built and tested locally (commit `3d6d0c4`); **not deployed**. The Windows task still runs v1 until the owner switches it.
+- The daily AI newsroom moves from root SSH to a checked newsroom API with three separate keys. Built and tested locally (commit `3d6d0c4`); **not deployed**. (Status as written on 2026-12-01. Since 2026-12-12 the owner's Windows task runs the v2 runner: see 5f.)
 - Read: `docs/newsroom/DEPLOYMENT-READINESS.md` (release order, rollback, open owner decisions), `docs/newsroom/TEST-EVIDENCE.md` (what was tested and what was not), `docs/newsroom/SECURITY-ASSESSMENT.md` (controls and remaining risks), `docs/newsroom/OPERATIONS.md` (daily running).
 - Release needs the owner's words to merge the named pull request and a separate yes for production.
 
@@ -131,6 +131,28 @@ The owner asked to turn the site into an enterprise news platform following `Mas
 - **Release record**: staging, then production, each with a fresh backup; 4 migrations; on both, inside the app container: FFmpeg conversion, metadata removal, poster and the crafted-file refusal, real Meilisearch rebuild and search (production: 2 stories, typo tolerance), all new screens 200 as the owner.
 - **Rolling back to Stage 2** (`sha-eefbf9ba1012`): the new tables stay (harmless); set `SEARCH_DRIVER=database` first; stories containing `[chart:N]` or `[video:N]` would show those lines as text. The compose additions can stay (the old image ignores them); previous server copies: `/root/naija-mirror-*-compose.yml.bak-20261201-stage3`.
 - Not yet tried for real: sign-in with a passkey on a phone or security key; a video uploaded through the browser; a real dataset and chart in a story.
+
+## 5f. Releases and newsroom changes on 2026-12-12
+
+**Releases** (all with `ssh kvm4 /root/bin/naija-mirror-deploy`, staging first, then production; smoke test 5/5 on each):
+
+| Order | Pull request | Merge commit | Image |
+|---|---|---|---|
+| 1 | #38 hotfix: movements hub shows news only | `0acdaa6` | `sha-0acdaa6668aa` |
+| 2 | #39 movements desk | `1239f0a` | `sha-1239f0af4100` |
+| 3 | #40 Igbo section and grouped menu | `db83a7a` | `sha-db83a7a2c500` (**current production**) |
+
+Rollback targets, newest first: `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a`. The newsroom rollback step in section 3 still applies.
+
+**Daily AI newsroom on the owner's PC:** the Windows task "Naija Mirror newsroom" (daily at 07:00, time limit 23 hours) runs the v2 runner `newsroom-plugin/runner/newsroom.ps1` from the main checkout (switched 2026-12-12). Log: `%USERPROFILE%\NaijaMirrorNewsroom\newsroom-runs.log`. **Never `tail -F` that log**: it locks the file and the runner loses log lines.
+
+**Movements desk:** released but **off** until the owner ticks "Switch the movements desk on" at `/admin/newsroom-desk`. A lawyer's review is still recommended before it is switched on.
+
+**Open items:**
+- PR #35 reader comments: waiting for the owner to approve the privacy text.
+- BBC-style front page: branch `feature/front-page-layout`, in progress.
+- Google Alerts RSS input for the Igbo beat: needs the owner's feed links.
+- Standing release authorization: draft in `docs/release/STANDING-RELEASE-AUTHORIZATION-DRAFT.md`, **not approved**. Until the owner approves the exact text in chat, the release rule in section 6 stands.
 
 ## 6. Working rules for this project
 
