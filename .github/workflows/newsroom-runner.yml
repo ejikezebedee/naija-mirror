@@ -40,7 +40,8 @@ jobs:
           sudo install -d -o root -g root -m 700 /tmp/nm-ci/secrets
           for r in research verify publish; do printf 'nmr_ci_%s_aaaaaaaaaaaaaaaaaaaaaaaa' "$r" | sudo tee "/tmp/nm-ci/secrets/$r.token" >/dev/null; done
           printf 'sk-ant-oat01-ci-test-value-not-a-real-token-xxxxxxxx' | sudo tee /tmp/nm-ci/secrets/claude_oauth_token >/dev/null
-          sudo chmod 400 /tmp/nm-ci/secrets/*
+          # The folder is root-only, so the glob must be expanded by root's shell, not by this (unprivileged) one.
+          sudo sh -c 'chmod 400 /tmp/nm-ci/secrets/*'
           sudo install -d -m 755 /tmp/nm-ci/config /tmp/nm-ci/status
           echo '# Standing instructions (CI)' | sudo tee /tmp/nm-ci/config/NEWSROOM.md >/dev/null
       - name: Self-test inside the image (users, key isolation, Claude Code version)
