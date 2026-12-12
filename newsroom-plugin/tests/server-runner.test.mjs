@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url';
 import {
   runDesk, parseArgs, parseIds, BEATS, TOKEN_ENV, readClaudeToken, readToken, beatsSupported, keyExpiry, deskRoom, localDate, LIST_LINE,
   runProcess, signalChild, DEFAULTS, paidAccessProblems, PAID_ENV, selfCheck,
-  pathProblem, deskLayoutProblems, runnerStateProblems, appendNoFollow, installCopy, WRITE_FOLDER_HELPER, WRITE_PROBE, stageMustNotWrite,
+  pathProblem, deskLayoutProblems, runnerStateProblems, appendNoFollow, installCopy, WRITE_PROBE, stageMustNotWrite,
+  STAGE_FOLDER, KEY_PROBE, PRUNE_CODE, sealedFolderProblems, readJsonNoFollow,
 } from '../runner/linux/newsroom-run.mjs';
+import { openStageFolder, sealStageFolder } from '../runner/linux/stage-folder.mjs';
 import { testSignInProblem, testCreditProblem, stageText } from '../runner/linux/stage-output.mjs';
 import { due, validateSchedule, DEFAULT_SCHEDULE, claim, claimedToday, paths as schedPaths, health, markInterrupted, finishCandidates } from '../runner/linux/scheduler.mjs';
 import * as deskLock from '../runner/linux/desk-lock.mjs';
@@ -836,11 +838,6 @@ test('SEC-1a: runner state that the stage user owns or the work group may write 
 });
 
 test('SEC-1b/2b: the stage write folder helper and the write probe are what runDesk runs as the separate users', () => {
-  // Only the last folder is opened to the work group; links and other users' folders stop it (exit 3).
-  assert.match(WRITE_FOLDER_HELPER, /lstatSync/);
-  assert.match(WRITE_FOLDER_HELPER, /isSymbolicLink\(\)\|\|!st\.isDirectory\(\)\|\|\(process\.getuid&&st\.uid!==process\.getuid\(\)\)\)process\.exit\(3\)/);
-  assert.match(WRITE_FOLDER_HELPER, /fs\.chmodSync\(d,0o770\)/);
-  assert.doesNotMatch(WRITE_FOLDER_HELPER, /recursive/);
   const t = stageMustNotWrite('/v/desks/main', '/v/desks/main/run/2026-12-12');
   for (const p of ['/v/desks/main', '/v/desks/main/run', '/v/desks/main/newsroom-runs.log', '/v/desks/main/NEWSROOM.md', '/v/desks/main/NEWSROOM-LOG.md']) assert.ok(t.includes(path.join(p)) || t.includes(p), p);
   assert.ok(t.some((p) => /runner[\\/]state\.json$/.test(p)) && t.some((p) => /submitted$/.test(p)));
@@ -918,9 +915,14 @@ test('SEC-2e: root\'s log and NEWSROOM.md are never written through a link', { s
 
 const linux = process.platform !== 'win32' && typeof process.getuid === 'function';
 
-test('SEC-1c: folders and files are made so that only their owner may write them; the stage folder is 0770 (Linux)', { skip: !linux && 'file modes are a Linux check' }, async () => {
+test('SEC-1c: folders and files are made so that only their owner may write them; the stage folder is 0770 during the stage and closed after it (Linux)', { skip: !linux && 'file modes are a Linux check' }, async () => {
   const s = setup();
-  const { exec } = fakeExec({ lists: FULL_LISTS });
+  const modesSeen = {};
+  const { exec } = fakeExec({ lists: FULL_LISTS, onCall: (c) => {
+    if (c.kind !== 'stage') return;
+    modesSeen[c.env.NM_WRITE_ROOT] = fs.lstatSync(c.env.NM_WRITE_ROOT).mode & 0o7777;
+    fs.writeFileSync(path.join(c.env.NM_WRITE_ROOT, `out-${c.step}.json`), '{}', { mode: 0o660 });
+  } });
   const r = await runDesk({ ...s, exec, strictPermissions: true });
   assert.equal(r.exit, 0, r.problems.join('\n'));
   const desk = path.join(s.dataRoot, 'desks', 'main');
@@ -929,8 +931,12 @@ test('SEC-1c: folders and files are made so that only their owner may write them
   assert.equal(mode(path.join(desk, 'run')), 0o755);
   for (const f of ['newsroom-runs.log', 'NEWSROOM.md']) assert.equal(mode(path.join(desk, f)), 0o644, f);
   assert.equal(mode(path.join(desk, 'run', DATE, 'runner', 'state.json')) & 0o022, 0, 'runner state: no group or other write (was umask 002)');
-  assert.equal(mode(path.join(desk, 'run', DATE, 'work')), 0o770, 'the stage write folder: owner and work group');
-  assert.equal(mode(path.join(desk, 'run', DATE, 'verify', 'c1')), 0o770);
+  assert.equal(modesSeen[path.join(desk, 'run', DATE, 'work')], 0o770, 'the stage write folder during the stage: owner and work group');
+  assert.equal(modesSeen[path.join(desk, 'run', DATE, 'verify', 'c1')], 0o770);
+  // After each stage its folder is taken back: closed, and its files the runner's with no group write.
+  for (const f of ['work', path.join('verify', 'c1'), path.join('verify', 'c2'), 'corrections']) assert.equal(mode(path.join(desk, 'run', DATE, f)), 0o755, f);
+  assert.equal(mode(path.join(desk, 'run', DATE, 'work', 'out-research.json')), 0o644);
+  assert.equal(mode(path.join(desk, 'run', DATE, 'verify', 'c1', 'out-verify.json')), 0o644);
   assert.equal(mode(path.join(desk, 'run', DATE, 'verify')), 0o755, 'the folder above it stays the runner\'s');
 });
 
@@ -942,7 +948,9 @@ test('SEC-1d: runner state the work group could change stops the run before the 
   assert.equal(r.exit, 1);
   assert.ok(r.problems.some((p) => /runner state could be changed by another user .*state\.json can be written/.test(p)), r.problems.join('\n'));
   assert.ok(!calls.some((c) => c.step === 'prepare' || c.step === 'submit'), 'no runner step trusted the state');
-  assert.deepEqual(calls.slice(-2).map((c) => c.step), ['withdraw', 'report']);
+  // Review of 2026-12-12: not even withdraw (research key) or report run on the state that was just refused.
+  assert.ok(!calls.some((c) => c.step === 'withdraw' || c.step === 'report'), calls.map((c) => c.step).join());
+  assert.ok(r.problems.some((p) => /unpublished stories were NOT taken back: the runner state could have been changed/.test(p)), r.problems.join('\n'));
 });
 
 test('SEC-1e: runProcess gives the child its own file mask and puts the runner\'s back (Linux)', { skip: !linux && 'file modes are a Linux check' }, async () => {
@@ -980,4 +988,250 @@ test('SR-24: the clock starts nothing while an API key is in its environment, an
     assert.ok(!out.includes('starting the'), out);
     assert.ok(!out.includes(API_KEY) && !fs.readFileSync(hb, 'utf8').includes(API_KEY), 'the value is never printed');
   } finally { child.kill('SIGTERM'); }
+});
+
+// ---- security review of 2026-12-12, second round: a stage could write every earlier stage's folder (all stages run as
+// one user and own their files); final steps ran on refused state; root followed links reading status.json; API key
+// file detection by name; untested isolation failure paths.
+
+const runCli = (...args) => spawnSync(process.execPath, [STAGE_FOLDER, ...args], { encoding: 'utf8' });
+
+test('SEC-3a: stage-folder open makes the folder one level at a time and refuses links, files and bad names on the way', () => {
+  const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-sf-'));
+  fs.mkdirSync(path.join(desk, 'run'));
+  assert.equal(runCli('open', desk, 'run', DATE, 'verify', 'c1').status, 0);
+  assert.ok(fs.lstatSync(path.join(desk, 'run', DATE, 'verify', 'c1')).isDirectory());
+  if (linux) {
+    assert.equal(fs.lstatSync(path.join(desk, 'run', DATE, 'verify', 'c1')).mode & 0o7777, 0o770, 'only the last folder is opened');
+    assert.equal(fs.lstatSync(path.join(desk, 'run', DATE, 'verify')).mode & 0o7777, 0o755);
+  }
+  // A link planted on the way: exit 3, nothing made in its target.
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-outside-'));
+  linkDir(outside, path.join(desk, 'run', DATE, 'verify-r2'));
+  const r = runCli('open', desk, 'run', DATE, 'verify-r2', 'c1');
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /verify-r2 is a symbolic link/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  // A file where a folder should be: exit 3. A bad name: exit 2. No folder at all: exit 2.
+  fs.writeFileSync(path.join(desk, 'run', DATE, 'corrections'), 'x');
+  assert.equal(runCli('open', desk, 'run', DATE, 'corrections').status, 3);
+  assert.equal(runCli('open', desk, 'run', '..', 'x').status, 2);
+  assert.equal(runCli('open', desk).status, 2);
+  assert.equal(runCli('nonsense', desk, 'run').status, 2);
+  assert.throws(() => openStageFolder(desk, ['run', 'a/b']), (e) => e.exitCode === 2);
+});
+
+test('SEC-3b: stage-folder seal turns the stage\'s output into the runner\'s own copies, drops links without following them, and closes the folder', () => {
+  const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-sf-'));
+  fs.mkdirSync(path.join(desk, 'run'));
+  const dir = openStageFolder(desk, ['run', DATE, 'work']);
+  // What a stage leaves: files, a nested folder, a link to a folder elsewhere.
+  fs.writeFileSync(path.join(dir, 'pkg-c1.json'), '{"headline":"a"}', { mode: 0o660 });
+  fs.mkdirSync(path.join(dir, 'notes', 'deep'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'notes', 'deep', 'n.txt'), 'deep note');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-outside-'));
+  fs.writeFileSync(path.join(outside, 'precious.txt'), 'precious');
+  linkDir(outside, path.join(dir, 'escape'));
+  const before = fs.lstatSync(path.join(dir, 'pkg-c1.json')).ino;
+  const r = runCli('seal', desk, 'run', DATE, 'work');
+  assert.equal(r.status, 0, r.stderr);
+  const summary = JSON.parse(r.stdout);
+  assert.equal(summary.files, 2);
+  assert.deepEqual(summary.dropped, ['escape']);
+  assert.equal(fs.readFileSync(path.join(dir, 'pkg-c1.json'), 'utf8'), '{"headline":"a"}', 'content kept');
+  assert.equal(fs.readFileSync(path.join(dir, 'notes', 'deep', 'n.txt'), 'utf8'), 'deep note');
+  assert.ok(!fs.existsSync(path.join(dir, 'escape')), 'the link is gone');
+  assert.equal(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8'), 'precious', 'its target untouched');
+  assert.deepEqual(fs.readdirSync(path.join(desk, 'run', DATE)).filter((n) => n.startsWith('.nm-seal')), [], 'nothing left aside');
+  if (linux) {
+    assert.notEqual(fs.lstatSync(path.join(dir, 'pkg-c1.json')).ino, before, 'a new file, not the stage\'s');
+    assert.equal(fs.lstatSync(dir).mode & 0o7777, 0o755, 'closed');
+    assert.equal(fs.lstatSync(path.join(dir, 'notes')).mode & 0o7777, 0o755);
+    assert.equal(fs.lstatSync(path.join(dir, 'pkg-c1.json')).mode & 0o7777, 0o644);
+    assert.deepEqual(sealedFolderProblems(dir, { strict: true }), []);
+    // Opened again for the next stage of the same folder (revise after research): writable by the work group again.
+    openStageFolder(desk, ['run', DATE, 'work']);
+    assert.equal(fs.lstatSync(dir).mode & 0o7777, 0o770);
+    assert.equal(fs.lstatSync(path.join(dir, 'pkg-c1.json')).mode & 0o7777, 0o660);
+    assert.equal(fs.lstatSync(path.join(dir, 'notes')).mode & 0o7777, 0o770);
+    assert.match(sealedFolderProblems(dir, { strict: true }).join(), /can be written by the work group/, 'root\'s check sees an open folder');
+  }
+  // A folder that is not there is nothing to seal; a link on the way is refused.
+  assert.equal(runCli('seal', desk, 'run', DATE, 'verify', 'c9').status, 0);
+  linkDir(outside, path.join(desk, 'run', DATE, 'verify-r2'));
+  assert.equal(runCli('seal', desk, 'run', DATE, 'verify-r2').status, 3);
+});
+
+test('SEC-3c: stage-folder seal of a FIFO does not block, and output the runner user cannot read stops it (Linux, not root)', { skip: (!linux || process.getuid?.() === 0) && 'needs Linux as a normal user' }, () => {
+  const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-sf-'));
+  fs.mkdirSync(path.join(desk, 'run'));
+  const dir = openStageFolder(desk, ['run', DATE, 'verify']);
+  if (spawnSync('mkfifo', [path.join(dir, 'pipe')]).status === 0) {
+    const r = spawnSync(process.execPath, [STAGE_FOLDER, 'seal', desk, 'run', DATE, 'verify'], { encoding: 'utf8', timeout: 20000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).dropped, ['pipe']);
+  }
+  openStageFolder(desk, ['run', DATE, 'verify']);
+  fs.writeFileSync(path.join(dir, 'secret.json'), '{}');
+  fs.chmodSync(path.join(dir, 'secret.json'), 0o000);
+  assert.equal(runCli('seal', desk, 'run', DATE, 'verify').status, 5);
+});
+
+// runDesk with separate users configured, its child processes scripted: the isolation probes answer as told, the folder
+// helper really runs (as this user). SIMULATION of the users; the real users run in server-runner-e2e.test.mjs.
+// The layout the image makes for the runner user (desk/run, desk/NEWSROOM-LOG.md); here made by this user.
+function idsSetup() {
+  const s = setup();
+  const desk = path.join(s.dataRoot, 'desks', 'main');
+  fs.mkdirSync(path.join(desk, 'run'), { recursive: true });
+  fs.writeFileSync(path.join(desk, 'NEWSROOM-LOG.md'), '');
+  return s;
+}
+function idsExec({ probe = {}, seal = null, lists = FULL_LISTS, stageWrites = true } = {}) {
+  const base = fakeExec({ lists, onCall: (c) => { if (c.kind === 'stage' && stageWrites) fs.writeFileSync(path.join(c.env.NM_WRITE_ROOT, `out-${c.step}.json`), '{}'); } });
+  const probes = [];
+  const exec = async (cmd, args, opts) => {
+    if (opts.kind !== 'probe') return base.exec(cmd, args, opts);
+    probes.push({ step: opts.step, uid: opts.uid, args });
+    if (opts.step in probe) return probe[opts.step];
+    if (opts.step === 'seal-folder' && seal) return seal;
+    if (opts.step === 'open-folder' || opts.step === 'seal-folder') return runProcess(cmd, args, { env: opts.env, cwd: opts.cwd, timeoutMs: 60000 });
+    if (opts.step.startsWith('stop-')) return { code: 124, out: '' };
+    return { code: 0, out: '' };
+  };
+  return { exec, calls: base.calls, probes };
+}
+
+test('SEC-3d: with separate users the runner user opens each stage folder before the stage and takes it back after it', async () => {
+  const s = idsSetup();
+  const { exec, calls, probes } = idsExec();
+  const r = await runDesk({ ...s, ids: IDS, exec, strictPermissions: false });
+  assert.equal(r.exit, 0, r.problems.join('\n'));
+  assert.deepEqual(probes.slice(0, 6).map((p) => p.step), ['runner', 'stop-runner', 'stage', 'stop-stage', 'stage-write', 'prune']);
+  assert.deepEqual(probes.filter((p) => p.step === 'runner' || p.step === 'stop-runner').map((p) => p.uid), [IDS.runnerUid, IDS.runnerUid]);
+  assert.deepEqual(probes.filter((p) => p.step === 'stage' || p.step === 'stop-stage' || p.step === 'stage-write' || p.step === 'prune').map((p) => p.uid), Array(4).fill(IDS.stageUid));
+  const folder = probes.filter((p) => /-folder$/.test(p.step));
+  assert.ok(folder.every((p) => p.uid === IDS.runnerUid && p.args[0] === STAGE_FOLDER), 'the folder helper runs as the runner user');
+  assert.equal(folder.length, 2 * calls.filter((c) => c.kind === 'stage').length, 'one open and one seal per stage');
+  assert.deepEqual(folder.slice(0, 2).map((p) => p.args.slice(1).join(' ')), [`open ${path.join(s.dataRoot, 'desks', 'main')} run ${DATE} work`, `seal ${path.join(s.dataRoot, 'desks', 'main')} run ${DATE} work`]);
+  assert.ok(calls.filter((c) => c.kind === 'stage').every((c) => fs.existsSync(path.join(c.env.NM_WRITE_ROOT, `out-${c.step}.json`))), 'the stages\' output is kept');
+});
+
+test('SEC-3e: a stage folder that cannot be taken back stops the run before any runner step reads it', async () => {
+  const s = idsSetup();
+  const { exec, calls } = idsExec({ seal: { code: 5, out: 'stage folder: /x cannot be read by the runner user (EACCES)' } });
+  const r = await runDesk({ ...s, ids: IDS, exec, strictPermissions: false });
+  assert.equal(r.exit, 1);
+  assert.ok(r.problems.some((p) => /folder work could not be taken back after the stage \(exit 5\): the run was stopped/.test(p)), r.problems.join('\n'));
+  assert.deepEqual(calls.map((c) => `${c.kind}:${c.step}`), ['runner:preflight', 'stage:research', 'runner:withdraw', 'runner:report'], 'nothing read the stage\'s output; the runner state itself is safe, so stories are still taken back');
+});
+
+test('SEC-1f: each isolation self-check that fails stops the run before any stage (finding: failure paths were untested)', async () => {
+  for (const [step, answer, why] of [
+    ['runner', { code: 3, out: '' }, /key isolation self-check failed: the runner user can reach the secrets folder \(exit 3\)/],
+    ['stage', { code: 3, out: '' }, /key isolation self-check failed: the stage user can reach the secrets folder \(exit 3\)/],
+    ['stop-stage', { code: 0, out: '' }, /stop self-check failed: the runner cannot stop a process of the stage user/],
+    ['stop-runner', { code: 125, out: '', stillRunning: true }, /stop self-check failed: the runner cannot stop a process of the runner user/],
+    ['stage-write', { code: 3, out: '' }, /folder isolation self-check failed: the stage user can write the desk/],
+    ['open-folder', { code: 3, out: 'stage folder: x is a symbolic link' }, /write folder .*could not be made safely \(exit 3: stage folder: x is a symbolic link\)/],
+  ]) {
+    const s = idsSetup();
+    const { exec, calls } = idsExec({ probe: { [step]: answer } });
+    const r = await runDesk({ ...s, ids: IDS, exec, strictPermissions: false });
+    assert.equal(r.exit, 1, step);
+    assert.ok(r.problems.some((p) => why.test(p)), `${step}: ${r.problems.join('\n')}`);
+    assert.ok(!calls.some((c) => c.kind === 'stage'), `${step}: no AI stage started`);
+  }
+});
+
+test('SEC-1g: the write probe reports a file this user may write; the prune removes only old session records', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-probe-'));
+  const f = path.join(dir, 'log.md');
+  fs.writeFileSync(f, 'keep');
+  const probe = (...targets) => spawnSync(process.execPath, ['-e', WRITE_PROBE, ...targets], { encoding: 'utf8' }).status;
+  assert.equal(probe(f), 3, 'a writable file is reported');
+  assert.equal(fs.readFileSync(f, 'utf8'), 'keep', 'and not changed');
+  if (process.getuid?.() !== 0) { fs.chmodSync(f, 0o444); assert.equal(probe(f), 0, 'a read-only file is not'); fs.chmodSync(f, 0o644); }
+  // KEY_PROBE: exit 3 when this user can read a key file.
+  assert.equal(spawnSync(process.execPath, ['-e', KEY_PROBE, f], { encoding: 'utf8' }).status, 3);
+  // Prune: records older than 30 days go, newer ones stay.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-home-'));
+  const proj = path.join(home, '.claude', 'projects', 'p');
+  fs.mkdirSync(proj, { recursive: true });
+  fs.writeFileSync(path.join(proj, 'old.jsonl'), 'x'); fs.writeFileSync(path.join(proj, 'new.jsonl'), 'x');
+  const old = new Date(Date.now() - 40 * 86400000);
+  fs.utimesSync(path.join(proj, 'old.jsonl'), old, old);
+  assert.equal(spawnSync(process.execPath, ['-e', PRUNE_CODE, home]).status, 0);
+  assert.deepEqual(fs.readdirSync(proj), ['new.jsonl']);
+});
+
+test('SEC-1h: a finish-only run checks the runner state too, and withdraws nothing on state that is not safe', async () => {
+  const s = setup();
+  const runner = path.join(s.dataRoot, 'desks', 'main', 'run', DATE, 'runner');
+  fs.mkdirSync(runner, { recursive: true });
+  fs.writeFileSync(path.join(runner, 'state.json'), '{"packages":{"c1":{"package_id":1}}}');
+  linkDir(fs.mkdtempSync(path.join(os.tmpdir(), 'nm-outside-')), path.join(runner, 'prepared'));
+  const { exec, calls } = fakeExec();
+  const r = await runDesk({ ...s, exec, finish: true });
+  assert.equal(r.exit, 1);
+  assert.deepEqual(calls, [], 'neither withdraw nor report ran');
+  assert.ok(r.problems.some((p) => /runner state could be changed by another user .*prepared is a symbolic link/.test(p)), r.problems.join('\n'));
+  assert.ok(r.problems.some((p) => /unpublished stories were NOT taken back/.test(p)));
+  // With safe state the same finish-only run withdraws and reports.
+  fs.rmSync(path.join(runner, 'prepared'), { recursive: true, force: true });
+  const ok = fakeExec();
+  assert.equal((await runDesk({ ...s, exec: ok.exec, finish: true })).exit, 0);
+  assert.deepEqual(ok.calls.map((c) => c.step), ['withdraw', 'report']);
+});
+
+test('SEC-4: root reads the runner\'s status.json without following links, blocking on a FIFO or reading without limit', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-json-'));
+  const f = path.join(dir, 'status.json');
+  fs.writeFileSync(f, JSON.stringify({ token: { expires_at: '2027-01-01T00:00:00Z' }, desk: { remaining_today: 3 } }));
+  assert.equal(readJsonNoFollow(f).desk.remaining_today, 3);
+  assert.equal(readJsonNoFollow(f, 10), null, 'too large');
+  assert.equal(readJsonNoFollow(dir), null, 'a folder');
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-run-'));
+  linkDir(dir, path.join(runDir, 'runner'));
+  assert.equal(keyExpiry(runDir), null, 'runner/ that is a link is not read through');
+  assert.equal(deskRoom(runDir), null);
+  if (fileLinksWork) {
+    const l = path.join(dir, 'linked.json');
+    fs.symlinkSync(f, l);
+    assert.equal(readJsonNoFollow(l), null, 'a file link is not followed');
+    const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-run-'));
+    fs.mkdirSync(path.join(r2, 'runner'));
+    fs.symlinkSync(f, path.join(r2, 'runner', 'status.json'));
+    assert.equal(keyExpiry(r2), null);
+    assert.equal(deskRoom(r2), null);
+  }
+  if (linux && spawnSync('mkfifo', [path.join(dir, 'fifo.json')]).status === 0) {
+    assert.equal(readJsonNoFollow(path.join(dir, 'fifo.json')), null, 'a FIFO returns at once');
+  }
+});
+
+test('SEC-5: copies of the owner\'s token file are not API key files; an API key under any name is found by its content', () => {
+  const dir = secretsDir({ claude: { claude_oauth_token: CLAUDE_TOKEN, 'claude_oauth_token.bak': CLAUDE_TOKEN, 'claude_oauth_token.old': CLAUDE_TOKEN, '.claude_oauth_token.swp': 'vim swap', 'claude_oauth_token~': CLAUDE_TOKEN } });
+  assert.deepEqual(paidAccessProblems({}, dir), [], 'backups and editor files of the subscription token are fine');
+  const keyed = secretsDir({ claude: { claude_oauth_token: CLAUDE_TOKEN, 'anthropic.key': API_KEY, 'notes.txt': `the key: ${API_KEY}` } });
+  const p = paidAccessProblems({}, keyed);
+  assert.equal(p.length, 2, p.join('\n'));
+  assert.match(p.join('\n'), /anthropic\.key in the secrets folder holds an Anthropic API key/);
+  assert.match(p.join('\n'), /notes\.txt in the secrets folder holds an Anthropic API key/);
+  assert.ok(!p.join('\n').includes(API_KEY), 'the value is never printed');
+  // Names that look like key files are still refused, and so is an API key put in the token file itself.
+  assert.match(paidAccessProblems({}, secretsDir({ claude: { claude_oauth_token: CLAUDE_TOKEN, anthropic_auth_token: 'x'.repeat(30) } })).join(), /anthropic_auth_token .*looks like an API key file/);
+  assert.match(paidAccessProblems({}, secretsDir({ claude: { claude_oauth_token: API_KEY } })).join(), /claude_oauth_token in the secrets folder holds an Anthropic API key/);
+});
+
+test('SEC-6: the owner\'s pages promise no extra bill only with the plan\'s extra usage off, and clear the copied token', () => {
+  const steps = read(repo, 'deploy', 'newsroom-runner', 'OWNER-STEPS.md');
+  const doc = read(repo, 'docs', 'newsroom', 'SERVER-RUNNER.md');
+  for (const page of [steps, doc]) {
+    assert.match(page, /extra usage/i);
+    assert.doesNotMatch(page, /No extra bill\.(?! as long)/, 'no unconditional promise');
+  }
+  assert.match(steps, /Set-Clipboard/);
+  assert.match(steps, /Win\s*\+\s*V/);
+  assert.match(doc, /holds an Anthropic API key/, 'the API key check is described as the code does it');
 });

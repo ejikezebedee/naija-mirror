@@ -29,7 +29,7 @@ the server needs your approval first (see "What you approve").
 The beat desks (africa, asia, americas, europe-mideast, nigeria, igbo) can run on the server too, but they are switched
 off until you decide (see "Beat desks").
 
-## What it uses (no extra bill)
+## What it uses (no extra bill while your plan's extra usage is off)
 
 Your decision of 2026-12-12: "make use of my already Anthropic subscription ... don't put extra bill on me while am
 using Anthropic Max subscription".
@@ -37,8 +37,16 @@ using Anthropic Max subscription".
 * **Claude: only your own Claude Max subscription.** You make a token for it yourself with `claude setup-token` on your
   PC and put it on the server yourself (`deploy/newsroom-runner/OWNER-STEPS.md`). There is no API key, no pay-per-use,
   no Console workspace and no new paid service.
-* **It refuses pay-per-use.** If an Anthropic API key (or another pay-per-use setting) is ever found in the box's
-  settings or in the key folder, nothing starts and you get an email. It never switches to paid use by itself.
+* **Your plan's "extra usage" must stay off.** Claude plans can have an "extra usage" setting (claude.ai, Settings,
+  Usage) that keeps your account working past the plan's limits and charges you for it. The runner cannot see or
+  change it. While it is off, a run that reaches the limit stops with "usage limit reached" and nothing is charged;
+  if it were on, the runs could go on and be charged to you without any email. Check it is off before switching the
+  runner on (OWNER-STEPS.md, step 0).
+* **It refuses pay-per-use.** Nothing starts, and you get an email, if the box's settings hold ANTHROPIC_API_KEY,
+  ANTHROPIC_AUTH_TOKEN or a cloud provider switch, or if the key folder holds a file whose name looks like an API key
+  file (for example `anthropic_api_key`) or any file that holds an Anthropic API key (`sk-ant-api...`), whatever its
+  name. Copies of your own token file (`claude_oauth_token.bak` and the like) are not taken for API keys. It never
+  switches to paid use by itself.
 * **Things to know.** The token lasts about a year; you renew it. The runs share your plan's usage limits with your own
   Claude work, so on a heavy day of your own use the morning run can stop with "usage limit reached" (you get an email;
   the next run tries again).
@@ -56,10 +64,11 @@ using Anthropic Max subscription".
   system itself stops from reading the key folder, even if every other safety check failed. Only the AI steps get the
   Claude token; the program that talks to the website never does. Before every run the runner tests this; if the AI's
   user could read the keys, the run does not start.
-* **The AI can write only its own folder.** The desk folder, the run log and your instructions belong to root; the
-  runner program's own records belong to its user. The AI's user may write only the one folder of the step it is doing,
-  so it cannot change what the runner program later trusts. Before every run the runner checks this too (see
-  "Folders").
+* **The AI can write only its own folder, and only while its step runs.** The desk folder, the run log and your
+  instructions belong to root; the runner program's own records belong to its user. The AI's user may write only the
+  one folder of the step it is doing. As soon as the step ends, the runner program takes that folder back (every file in
+  it becomes the runner program's own copy, and the folder is closed), so a later AI step cannot change an earlier
+  step's work, for example a verifier's verdict. Before every run the runner checks this too (see "Folders").
 * **Same guard as on the PC.** The AI has no command line, may read only its desk and the plugin, may write only its own
   stage folder, and can never call the website's newsroom API. The website still checks every story (gates G1 to G8,
   daily limit, duplicates, automatic pause), exactly as for the PC.
@@ -234,9 +243,14 @@ root later trusts. Inside the box's data volume (`/var/lib/newsroom`):
 | `<desk>/newsroom-runs.log`, `<desk>/NEWSROOM.md` | root | root only (never written through a link) |
 | `<desk>/run/` and everything the runner program makes in it | the runner user | the runner user only |
 | `<desk>/NEWSROOM-LOG.md` (your daily log) | the runner user | the runner user only |
-| `<desk>/run/<date>/<the step's folder>` (for example `work`, `verify/<story>`) | the runner user | the runner user and the AI's user |
+| `<desk>/run/<date>/<the step's folder>` (for example `work`, `verify/<story>`) | the runner user | the runner user, and the AI's user only while that step runs |
 | `stage-home/` | the AI's user | the AI's user only |
 | `state/` (timetable switch, locks) | root | root only |
+
+After each AI step the runner user takes its folder back (`stage-folder.mjs seal`): every file the AI wrote is replaced by
+the runner user's own copy, links and other special files the AI made are removed (never followed), and the folder is
+closed again. Root then checks that the AI's user owns nothing there; if that fails the run stops. Without this, every
+AI step, which all run as the same user, could still change every earlier step's files.
 
 The image makes these folders for the main desk and all six beat desks. Before every run the runner checks them (a
 folder that is a link, belongs to the wrong user or can be written by others stops the run before anything starts) and
@@ -273,8 +287,18 @@ on makes it likelier that your plan's usage limit is reached.
 * **Not checked:** that the box can reach thenaijamirror.com through the server's own public address (the self-test
   `--check --online` shows it); how much memory Claude uses per run on Linux.
 * **Same server as the website.** The runner reads web pages chosen by an AI on the same machine as the website, Coolify
-  and the mail server. It is sealed off as far as Docker allows. A further protection, a firewall rule that stops the
-  box reaching the server's private addresses, is recommended and would need your approval (a server setting).
+  and the mail server. It is sealed off as far as Docker allows, but its network is a plain Docker network: the AI's web
+  reading could reach the server itself through the network's gateway address and any service listening on the server.
+  The guard refuses private addresses written as such, but not a public name that points to a private address (review
+  of 2026-12-12, not tested in a container). A firewall rule that stops the box reaching the server's private addresses
+  is recommended and would need your approval (a server setting); it is not part of this change.
+* **Two desks at the same time.** Up to two desks can run at once, and their AI steps run as the same user. While one
+  desk's AI step has its folder open, an AI step of the other desk could in principle write into it (the folders of
+  finished steps are closed). Separate AI users per desk would remove this; not built.
+* **The guard's web-address check does not recognise the Claude token's format** (review of 2026-12-12). The AI steps
+  hold the subscription token (the Claude program needs it), and the guard stops them reading their own environment;
+  the web-address check, a second line against careless leaks, catches newsroom keys but not `sk-ant-` tokens. The fix
+  (one line in `hooks/guard-rules.mjs`) belongs to the branch that owns the guard and is not in this change.
 * **The health watch runs on the same server**, so it cannot tell you if the whole server is down. An outside check
   remains open (it would be a new outside service, so your decision).
 * **Covers for live stories** (`covers.ps1`, branch `feature/newsroom-covers`) are a separate PC script and are not part
@@ -288,6 +312,7 @@ on makes it likelier that your plan's usage limit is reached.
 | `newsroom-plugin/runner/linux/scheduler.mjs` | the clock and the `newsroom-ctl` commands |
 | `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and usage-limit problems (as `stage-output.ps1`) |
 | `newsroom-plugin/runner/linux/desk-lock.mjs` | one run per desk at a time |
+| `newsroom-plugin/runner/linux/stage-folder.mjs` | opens an AI step's folder before the step and takes it back after it |
 | `deploy/newsroom-runner/Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml` | the box |
 | `deploy/newsroom-runner/newsroom-runner-checks` | the health-watch check |
 | `deploy/newsroom-runner/schedule.example.json` | the timetable (same as the built-in one) |

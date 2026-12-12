@@ -58,7 +58,8 @@ RUN chown -R root:root /opt/newsroom /usr/local/bin/newsroom-run /usr/local/bin/
  && chmod -R u=rwX,go=rX /opt/newsroom \
  && chmod 755 /usr/local/bin/newsroom-run /usr/local/bin/newsroom-ctl \
  && node --check /opt/newsroom/plugin/runner/linux/newsroom-run.mjs \
- && node --check /opt/newsroom/plugin/runner/linux/scheduler.mjs
+ && node --check /opt/newsroom/plugin/runner/linux/scheduler.mjs \
+ && node --check /opt/newsroom/plugin/runner/linux/stage-folder.mjs
 
 # The data volume's starting layout. Docker copies it, with owners and modes, into a new named volume. Root has no
 # CHOWN at run time, so the folders of the runner user are made here, for the main desk and every beat desk

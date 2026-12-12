@@ -56,6 +56,13 @@ if (fs.existsSync(path.join(path.dirname(process.argv[1]), 'probe-writes'))) {
   attempt('newsroomMd', () => fs.appendFileSync(path.join(desk, 'NEWSROOM.md'), ''));
   attempt('dailyLog', () => fs.appendFileSync(path.join(desk, 'NEWSROOM-LOG.md'), ''));
   attempt('swapLog', () => fs.renameSync(path.join(desk, 'newsroom-runs.log'), path.join(desk, 'swapped.log')));
+  // Review of 2026-12-12: an earlier stage's folder, taken back after that stage, is closed to every later stage.
+  if (command !== 'research' && command !== 'revise') {
+    attempt('earlierPackage', () => fs.appendFileSync(path.join(run, 'work', 'pkg-c1.json'), ''));
+    attempt('earlierPackageChmod', () => fs.chmodSync(path.join(run, 'work', 'pkg-c1.json'), 0o666));
+    attempt('earlierFolder', () => fs.writeFileSync(path.join(run, 'work', 'planted.json'), 'x', { flag: 'wx' }));
+  }
+  if (command === 'corrections') attempt('earlierVerdict', () => fs.appendFileSync(path.join(run, 'verify', 'c1', 'ver-c1.json'), ''));
 }
 fs.appendFileSync(path.join(write, 'fake-call-' + command + '.json'), JSON.stringify({ command, rest, args, env: process.env, uid: process.getuid ? process.getuid() : null, canReadKeys, tries }) + '\\n');
 if (command === 'research') {
@@ -188,8 +195,9 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
         assert.equal(c.uid, ids.stageUid, `${c.command} ran as the stage user`);
         assert.equal(c.canReadKeys, false, `${c.command}: the stage user cannot read the key folder`);
         // Findings 1 and 2: the stage user can change nothing of root's or the runner's.
-        for (const [what, result] of Object.entries(c.tries)) assert.equal(result, 'EACCES', `${c.command}: the stage user could not touch ${what} (${result})`);
-        assert.equal(Object.keys(c.tries).length, 10, `${c.command}: every write was tried`);
+        for (const [what, result] of Object.entries(c.tries)) assert.ok(result === 'EACCES' || (what === 'earlierPackageChmod' && result === 'EPERM'), `${c.command}: the stage user could not touch ${what} (${result})`);
+        const expected = 10 + (c.command === 'verify' ? 3 : c.command === 'corrections' ? 4 : 0);
+        assert.equal(Object.keys(c.tries).length, expected, `${c.command}: every write was tried`);
       }
     }
     if (ids) {
@@ -200,10 +208,14 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
       for (const p of [path.join(runDir, 'runner'), path.join(runDir, 'runner', 'state.json'), path.join(runDir, 'submitted'), path.join(runDir, 'submitted', 'pkg-c1.json')]) {
         assert.equal(st(p).uid, ids.runnerUid, p); assert.equal(st(p).mode & 0o022, 0, `${p}: no group or other write`);
       }
-      for (const p of [path.join(runDir, 'work'), path.join(runDir, 'verify', 'c1')]) { assert.equal(st(p).uid, ids.runnerUid, p); assert.equal(st(p).mode & 0o7777, 0o770, p); }
+      // Each stage's folder was taken back after the stage: the runner user's, closed, its files the runner's copies.
+      for (const p of [path.join(runDir, 'work'), path.join(runDir, 'verify', 'c1'), path.join(runDir, 'corrections')]) { assert.equal(st(p).uid, ids.runnerUid, p); assert.equal(st(p).mode & 0o7777, 0o755, p); }
       assert.equal(st(path.join(runDir, 'verify')).mode & 0o7777, 0o755);
-      const owner = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(require("fs").lstatSync(process.argv[1]).uid))', path.join(runDir, 'work', 'pkg-c1.json')], { uid: ids.runnerUid, gid: ids.gid, encoding: 'utf8' }).stdout;
-      assert.equal(Number(owner), ids.stageUid, 'the stage wrote its own folder');
+      for (const f of [path.join(runDir, 'work', 'pkg-c1.json'), path.join(runDir, 'verify', 'c1', 'ver-c1.json'), path.join(runDir, 'work', 'fake-call-research.json')]) {
+        assert.equal(st(f).uid, ids.runnerUid, `${f}: the runner's copy, no longer the stage's`);
+        assert.equal(st(f).mode & 0o7777, 0o644, f);
+      }
+      assert.ok(!fs.existsSync(path.join(runDir, 'work', 'planted.json')));
       assert.ok(!fs.existsSync(path.join(desk, 'planted.txt')) && !fs.existsSync(path.join(desk, 'swapped.log')));
     }
     assert.equal(stageCalls.find((c) => c.command === 'verify').env.NM_WRITE_ROOT, path.join(desk, 'run', DATE, 'verify', 'c1'));
