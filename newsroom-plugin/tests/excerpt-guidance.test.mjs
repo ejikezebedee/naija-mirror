@@ -98,3 +98,31 @@ test('the photo desk can list the run\'s other photo files (Glob in its tools, a
   assert.match(read(plugin, 'hooks', 'guard-rules.mjs'), /'Glob'/);
   assert.ok(JSON.parse(read(plugin, 'runner', 'run-settings.json')).permissions.allow.includes('Glob'));
 });
+
+test('the reporter rules do not contradict each other or verification-protocol (review of 2026-12-12)', () => {
+  const protocol = read(plugin, 'skills', 'verification-protocol', 'SKILL.md');
+  const reporter = read(plugin, 'agents', 'reporter.md');
+  const honest = section(pkg, 'Reaching 150 words honestly');
+  const selfCheck = section(pkg, 'Self-check before you write the file');
+  // Traceability: the old "every source ... proves it" wording is reconciled with the excerpt rule both skills give.
+  assert.match(section(protocol, '4. Traceability'), /cited page itself/);
+  assert.match(honest, /verification-protocol` section 4/);
+  // Conflicting figures: attribute each (protocol section 3) or leave out; never a comment that reports differ.
+  assert.match(protocol, /report the range and attribute each/);
+  assert.match(honest, /verification-protocol` section 3/);
+  assert.doesNotMatch(honest, /say that reports differ/);
+  assert.doesNotMatch(reporter, /a disputed figure is left out, never/);
+  // A rewritten press release is the same source as the release itself (protocol section 1).
+  assert.match(protocol, /same press release count as ONE source/);
+  assert.match(section(read(plugin, 'skills', 'source-intelligence', 'SKILL.md'), 'Finding the second source'), /even rewritten in the outlet's own words/);
+  // Self-check: the movement single-statement exception and the server's quotation exemption from the copy margin.
+  assert.match(selfCheck, /\*\*G1\*\*[^\n]*movement statement alone/);
+  assert.match(selfCheck, /\*\*G5\*\*[^\n]*outside declared quotations/);
+  assert.match(textChecks, /outside quotations attributed to a\s+\*?\s*speaker/, 'the server exempts attributed quotations');
+  // G4: a vague quantity is backed or removed, never reworded; a relative day sets event_date only for the main event.
+  const numbers = section(pkg, 'Numbers, number words and quantities (G4)');
+  assert.match(numbers, /leave the quantity out/);
+  assert.doesNotMatch(numbers, /Write around them/);
+  assert.match(pkg, /only when that day is the day of the story's main event/);
+  assert.match(numbers, /Never publish such a fact unattributed/);
+});

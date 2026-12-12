@@ -23,7 +23,7 @@ description: Claim-level verification for Naija Mirror stories — source authen
 * Unconfirmed reports are attributed and described as unconfirmed, or left out.
 
 ## 4. Traceability
-* Every factual sentence in the body maps to a claim; every claim to source ids; every source carries a ≤ 25-word exact excerpt that proves it. Numbers and dates in the body must appear in an excerpt.
+* Every factual sentence in the body maps to a claim; every claim to source ids whose pages state it; every source carries a ≤ 25-word exact excerpt from its page that proves the key fact it is cited for. Numbers, dates and quantities in the story must appear in an excerpt. A package has at most 8 source entries, so the excerpts cannot hold every detail: a claim's other details are proved by the cited page itself, which the independent verifier opens and checks. A sentence no opened page states is cut.
 
 ## 5. Accountability and investigative stories
 * Only documented facts from court records, official audits, regulator actions, or at least two independent reputable investigations. Name a person as accused only when a formal accusation, charge or official finding exists, and say so precisely ("charged with", "alleged in a petition", "denied the allegation").

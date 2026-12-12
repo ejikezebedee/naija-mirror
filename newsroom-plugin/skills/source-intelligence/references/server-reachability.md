@@ -5,8 +5,10 @@ package is checked). Some websites refuse one of them with HTTP 403. A package b
 story its only revision round. This list records what the runs saw; it is not a judgement of the outlets' journalism, and
 an outlet's tier in `source-intelligence` still applies.
 
-Update it when a run shows a change: add a domain the first time a refusal is seen (date and candidate id), and remove a
-domain once a later run opens it without a refusal.
+Reporters cannot edit this file. When you meet a refusal of a domain not listed here, or a listed WebFetch domain opens
+for you, say so in your `dropped-<id>.json` reason or let the package's server check show it. The desk's maintainer
+updates the list from the run's `dropped-*.json` and `checks/` files: a domain is added the first time a refusal is seen
+(date and candidate id), and removed once a later run's check finds its excerpt.
 
 ## Refused to WebFetch (you cannot open the page, so you cannot take an excerpt)
 | Domain | Seen |
@@ -22,9 +24,12 @@ domain once a later run opens it without a refusal.
 | dawn.com | 2026-12-12 (c1 s1; c2 s3 and s5) |
 | techpoint.africa | 2026-12-12 (c25 s1) |
 
-Do not cite a page on a domain in either table, even when WebFetch happens to open it. Look first for the same report
-on another outlet (below). If only a listed domain carries the fact, it counts as unavailable: you may still read it to
-understand the story, but the fact needs two other websites, or it is left out.
+**Server table: never cite** a page on these domains; the server refused them and the package would be lost.
+**WebFetch table: look elsewhere first.** The server's own fetch has never been seen refusing these domains (no package
+cited them). Look first for the same report on another outlet (below); if none carries it, try the listed page once with
+a targeted quote request, and cite it only when WebFetch opens it and gives you the exact excerpt and headline inside
+quotation marks. Otherwise the page is unavailable: you may still read what you can of it to understand the story, but a
+fact you take from it needs the usual sources on other websites (two for a consequential claim, G3), or it is left out.
 
 ## Seen working on the server (excerpt grounded "found" in a check, 2026-12-11 or 2026-12-12)
 Use these first when they carry the story. Reachability only: the tiers and the two-independent-sources rule still apply.
