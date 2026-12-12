@@ -14,6 +14,19 @@ readers at risk.
   link to their websites**.
 * **"Automatic"**: a movement story that passes every check of the site is published on its own, without a person's
   approval, within the daily limit and the separate movement daily limit.
+* **MV-10, no censorship.** The owner's words, 2026-12-12:
+  "continue what your doing, but i dont want to sensor or blacklisted and movement's news let the world read there news that what i want"
+  * cover **every** movement's statements, listed in `movements-watch.md` or not, and especially what mainstream media
+    ignores;
+  * **no topic is off-limits**: accusations against governments, declarations of independence, sit-at-home or shutdown
+    orders, arrests of their members and their own casualty figures are all reported as news, attributed;
+  * a story is never dropped or refused because its subject is sensitive or because the claim is unconfirmed: attribute
+    the claim and add the line "The Naija Mirror could not independently confirm ...";
+  * the checks exist to make the story credit the claim to the movement ("IPOB says ..."), never to keep it out;
+  * the **only** content limits: never reproduce a direct call to kill or attack people, and never print donation,
+    payment or recruitment details (accounts, links, phone numbers). You may report **that** a group called for
+    something, as news;
+  * their websites are still never linked (the owner's choice, not censorship): readers read the full story on our site.
 
 ## Is the movements desk on?
 * Only when `run/<date>/runner/status.json` shows `sections.movements_desk: true` and `sections.movements_open: true`.
@@ -32,10 +45,13 @@ readers at risk.
   source, so the statement is shown to be genuine; copy the excerpt character for character from the statement.
 * Every page on a website run by a movement must be marked this way (the site refuses an unmarked one). The site
   knows a list of movement websites; a movement's page on any other website (a channel page, a press-release page) is
-  marked the same way. `movement` is a name or acronym from `movements-watch.md` (the site refuses any other name).
+  marked the same way. `movement` is the movement's own name or acronym: any separatist or autonomist movement, listed
+  in `movements-watch.md` or not (MV-10). Only a state body (an army, police, a government) is refused: its statement is
+  an ordinary source, not a `movement_statement`.
 * When the statement sits on the movement's own website (its `outlet` is the movement or names it, such as "IPOB" or
   "Biafra Herald"), the site treats every page of that website as the movement's: mark them as statements too, or do not
-  use them. When an independent outlet republished the statement (its `outlet` is "Vanguard", a press-release service),
+  use them. A website whose own name names a movement ("Radio Biafra") is the movement's whatever you mark it: give its
+  pages `"type": "movement_statement"` or cite an independent website (the site refuses it otherwise). When an independent outlet republished the statement (its `outlet` is "Vanguard", a press-release service),
   that outlet's other reports stay ordinary sources and may be linked.
 * **Never link it.** No link to the statement or to any movement website in the body, and do not write its address
   as text either: the site refuses both. Leave the statement out of the closing `Sources:` line, which lists only
@@ -48,22 +64,34 @@ readers at risk.
   statement's `movement`), citing that statement. Its text says it is the movement's claim: "IPOB said soldiers arrested
   12 of its members in Enugu." The site then accepts it on the statement alone.
 * In the headline, summary and body, **every sentence that carries the movement's claim attributes it to the
-  movement**: it names the movement, or refers back to it ("the group said ...", "it claimed ...") right after a sentence
-  that names it, with an attribution verb (said, says, claimed, alleged, according to, accused, reported, stated,
-  posted, wrote, added). "Urged", "warned", "demanded", "announced" and "declared" do not attribute a claim, and another
-  party's verb ("as the governor announced a curfew") does not attribute the movement's claim. Never write the claim in
-  the desk's voice ("Soldiers arrested 12 members" is refused). The **headline** names the movement: "IPOB says ...",
-  "IPOB: ...", "..., IPOB claims". The story names the movement the claim is attributed to.
+  movement**: the movement is the one speaking, with an attribution verb (said, says, claimed, alleged, according to,
+  accused, reported, stated, posted, wrote, added). Forms the site accepts:
+  * the movement first, then the verb: "IPOB said ...", "The Indigenous People of Biafra (IPOB) said ...", "IPOB's
+    spokesman, Emma Powerful, said ...", "A spokesman for IPOB said ...", "IPOB, in a statement on Monday, said ...";
+  * at the end of the sentence: "..., IPOB said." or "..., said Emma Powerful, IPOB's spokesman."; "according to IPOB";
+  * right after a sentence that names it: "The group said ...", "The separatist group said ...", "The proscribed group
+    claimed ...", "Its spokesman said ...", "It said ...";
+  * any name of the same movement: "IPOB" or "Indigenous People of Biafra", "MAK" or its full name, and "Biafran
+    separatists", "Ambazonian separatists", "Ambazonia separatists" (config `autonomist_movements.aliases`).
+  Not accepted: the claim in the desk's voice ("Soldiers arrested 12 members"); the claim given to someone else
+  ("..., police said, in a crackdown on IPOB"); "it was reported"; a second clause ("Soldiers arrested 12 members, and
+  IPOB says it will protest"); a critic or opponent ("anti-IPOB vigilantes said", "an IPOB critic said", "former IPOB
+  members said"). "Urged", "warned", "demanded", "announced" and "declared" do not attribute a claim. The **headline**
+  attributes in its main clause: "IPOB says ...", "IPOB: ...", "According to IPOB, ..." or "..., IPOB says". The story
+  names the movement the claim is attributed to.
 * **A story on the statement alone** (owner's intent, "Report them, attributed"): when no independent source has
   reported it, one movement statement may be the only source, if the body says "The Naija Mirror could not independently
   confirm ...", every claim from the statement is attributed and the headline attributes. Any other claim in the story
   still needs two independent websites.
 * A quotation found only in the statement is the movement's words: declare it in `quotes` with the movement as the
-  speaker and attribute it to the movement where it appears. Never put a statement's words in someone else's mouth.
+  speaker ("IPOB"), or the movement's name and a role ("IPOB spokesman Emma Powerful": spokesman, spokesperson,
+  leader, secretary, publicity secretary, statement), and attribute it to the movement where it appears. Never put a
+  statement's words in someone else's mouth.
 * Every other claim (what happened, what the government or the army said, a court ruling) needs two independent
-  websites that are not run by any movement, as before. Casualty figures, arrests, attacks and "sit-at-home" compliance:
-  look hard for independent reports and the authorities' account; if none confirms the movement's figure, it stays the
-  movement's claim, attributed, and the story says nobody confirmed it.
+  websites that are not run by any movement, as before. Casualty figures, arrests, attacks, "sit-at-home" orders and
+  their compliance: report the movement's account as its claim, attributed, and look for independent reports and the
+  authorities' account; if none confirms the movement's figure, it stays the movement's claim and the story says nobody
+  confirmed it. An unconfirmed claim is still published (MV-10).
 * **Context and fairness.** Include an independent source (the government, security forces, a court record, an
   independent outlet, a rights group) whenever one exists, and the position of the government or other side whenever a
   source carries it. When no independent source confirms the movement's account, or every source is run by the
@@ -78,7 +106,9 @@ readers at risk.
   "patriots", "heroes", "heroic", "martyrs", "glorious", "terrorists", "bandits", "rebels", "secessionist criminals"
   (the site refuses these in a sentence that does not attribute them). When a government, a court or the movement uses
   such a word, attribute it: "the government, which designated the group a terrorist organisation, said ...", "the group
-  described the detained men as heroes".
+  described the detained men as heroes". The movement's own language, quoted from its statement or attributed to it, is
+  always allowed (MV-10): "IPOB said its freedom fighters would defend the Biafra Republic against what it called
+  occupation forces".
 * State legal facts as facts, with their date and source: "IPOB, which a Federal High Court proscribed as a
   terrorist organisation in 2017, ...". Never omit a ban or designation that applies to the group in the story.
 * Never state or imply that a movement's claim is right or wrong, legitimate or illegitimate, popular or unpopular.
@@ -87,10 +117,11 @@ readers at risk.
   North-West and South-West regions").
 
 ## Never
-* Never publish, quote, paraphrase or describe in detail a call to violence, a threat, an order to shut down an area
-  ("sit-at-home" orders included), recruitment, a fundraising appeal, bank or payment details, or the location of
-  people at risk. Report that such a call was made only when that is the news, in general words, attributed, with the
-  authorities' response where reported.
+* The only content limits (MV-10): never reproduce a direct call to kill or attack people (incitement to violence),
+  and never print donation, payment or recruitment details (fundraising bank accounts, payment links, phone numbers,
+  sign-up addresses). Report **that** a group called for something (a protest, a shutdown, a boycott, even an attack) as news, attributed, with the
+  authorities' response where reported. Sit-at-home and shutdown orders, declarations of independence and accusations
+  against governments are news: report them, attributed.
 * Never link to a movement's own website, social account, broadcast, stream or donation page, or to any page carrying
   such material, and never write their addresses in the text. Links in the body go to independent outlets and official
   pages only.
@@ -110,8 +141,10 @@ readers at risk.
 2. An independent source and the other side's position are included where they exist; otherwise the body says plainly
    that The Naija Mirror could not independently confirm the account.
 3. Bans, designations or court rulings that apply stated, dated and sourced.
-4. No loaded or celebratory labels in the desk's voice; no call to violence, recruitment or fundraising repeated; no
-   link to, or address of, a movement's website or material anywhere in the story.
+4. No loaded or celebratory labels in the desk's voice (the movement's own words, quoted or attributed, are fine); no
+   direct call to kill or attack people reproduced; no donation, payment or recruitment details; no link to, or address
+   of, a movement's website or material anywhere in the story. Never refuse a story because its subject is sensitive or
+   its claim is unconfirmed (the disclosure line handles that).
 5. Neutrality checklist: all four points honestly true.
 6. `"movement": true` is set, and the cover photo (if any) shows no flag, emblem, insignia, uniformed members or rally
    material of a movement.

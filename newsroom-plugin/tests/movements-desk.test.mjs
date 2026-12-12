@@ -16,11 +16,11 @@ const DATE = '2026-12-12';
 const NOW = new Date('2026-12-12T07:00:00Z');
 const hash = (n) => String(n).repeat(64).slice(0, 64);
 
-function setup({ sections = { movements_desk: true, movements_open: true }, movementsLeft = 1, remaining = 10 } = {}) {
+function setup({ sections = { movements_desk: true, movements_open: true }, movementsLeft = 1, remaining = 10, movementLimit = 6 } = {}) {
   const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-mv-'));
   const d = dirs(desk, DATE);
   const calls = [];
-  const script = { publish: [], status: { sections, desk: { enabled: true, paused: false, remaining_today: remaining, daily_limit: 30, movements_remaining_today: movementsLeft, movement_daily_limit: 6 } } };
+  const script = { publish: [], status: { sections, desk: { enabled: true, paused: false, remaining_today: remaining, daily_limit: 30, movements_remaining_today: movementsLeft, movement_daily_limit: movementLimit } } };
   let next = 100;
   const api = async ({ role, method, path: p, body = null }) => {
     calls.push({ role, method, path: p, body: body ? JSON.parse(body) : null });
@@ -118,7 +118,80 @@ test('review round 1, finding 11: movement packages are ordered by their own can
   s = loadState(t.d);
   assert.ok(s.packages.m2.package_id, 'the movement package gets the room kept for it');
   assert.ok(!s.packages.c1.package_id);
-  assert.match(s.packages.c1.outcome, /kept for movement stories/);
+  // Review round 2, finding 8 (changed on purpose): movement packages are submitted first, so the general package is
+  // turned away only because a movement story really took the room.
+  assert.match(s.packages.c1.outcome, /daily limit reached \(movement stories submitted first took the rest\)/);
+});
+
+// Review round 2, findings 8 to 10. A fake /packages that refuses the packages whose headline matches `refuse`.
+const refusing = (t, refuse) => async (req) => {
+  if (req.path === '/packages' && refuse.test(JSON.parse(req.body).headline)) {
+    t.calls.push({ role: req.role, method: req.method, path: req.path, body: JSON.parse(req.body) });
+    return { status: 422, ok: false, body: { error: { code: 'gates_failed', message: 'refused' } } };
+  }
+  return t.api(req);
+};
+
+test('review round 2, finding 8: a reserved movement package that is refused at submit gives its room back', async () => {
+  const t = setup({ movementsLeft: 1, remaining: 1 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'work', 'candidates.json', [{ id: 'c1' }]);
+  write(t.d, 'work', 'movement-candidates.json', [{ id: 'm1' }]);
+  write(t.d, 'work', 'pkg-c1.json', pkg('Ordinary story'));
+  write(t.d, 'work', 'pkg-m1.json', pkg('Movement story one', { section: 'autonomist-movements', movement: true }));
+  await prepare({ d: t.d, api: t.api });
+  await submit({ d: t.d, api: refusing(t, /Movement story one/) });
+  const s = loadState(t.d);
+  assert.match(s.packages.m1.outcome, /refused at submit/);
+  assert.ok(s.packages.c1.package_id, 'the general story gets the slot the movement story did not use');
+});
+
+test('review round 2, finding 8: a movement twin skipped at submit does not keep a slot', async () => {
+  const t = setup({ movementsLeft: 2, remaining: 2 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'work', 'candidates.json', [{ id: 'c1' }]);
+  write(t.d, 'work', 'movement-candidates.json', [{ id: 'm1' }, { id: 'm2' }]);
+  write(t.d, 'work', 'pkg-c1.json', pkg('Ordinary story about the budget'));
+  const same = { section: 'autonomist-movements', movement: true, sources: [{ id: 's1', url: 'https://www.premiumtimesng.com/x', outlet: 'Premium Times' }] };
+  write(t.d, 'work', 'pkg-m1.json', pkg('IPOB says soldiers arrested members in Enugu', same));
+  write(t.d, 'work', 'pkg-m2.json', pkg('IPOB says soldiers arrested members in Enugu city', same));
+  await prepare({ d: t.d, api: t.api });
+  await submit({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  assert.ok(s.packages.m1.package_id);
+  assert.match(s.packages.m2.outcome, /the same story as m1/);
+  assert.ok(s.packages.c1.package_id, 'the slot the twin did not use goes to the general story');
+});
+
+test('review round 2, finding 9: no check slots are kept for movement packages while the switch is off', async () => {
+  const t = setup({ sections: { movements_desk: false, movements_open: false }, movementsLeft: 6, remaining: 1 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  const generals = Array.from({ length: LIMITS.extraCandidates + 1 }, (_, i) => `c${i + 1}`);
+  write(t.d, 'work', 'candidates.json', [...generals, 'r1', 'r2'].map((id) => ({ id })));
+  for (const id of generals) write(t.d, 'work', `pkg-${id}.json`, pkg(`Ordinary story ${id}`));
+  write(t.d, 'work', 'pkg-r1.json', pkg('Research story marked as movement one', { movement: true }));
+  write(t.d, 'work', 'pkg-r2.json', pkg('Research story marked as movement two', { movement: true }));
+  await prepare({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  for (const id of generals) assert.equal(s.packages[id].check.ok, true, `${id} is checked`);
+  for (const id of ['r1', 'r2']) assert.match(s.packages[id].check.reasons[0], /not checked/);
+});
+
+test('review round 2, finding 10: a movement daily limit of 0 keeps no room for movement stories', async () => {
+  const t = setup({ movementsLeft: 2, remaining: 2, movementLimit: 0 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'work', 'candidates.json', [{ id: 'c1' }, { id: 'c2' }]);
+  write(t.d, 'work', 'movement-candidates.json', [{ id: 'm1' }, { id: 'm2' }]);
+  write(t.d, 'work', 'pkg-c1.json', pkg('Senate passes the budget in Abuja'));
+  write(t.d, 'work', 'pkg-c2.json', pkg('Flood closes roads across Lagos'));
+  write(t.d, 'work', 'pkg-m1.json', pkg('Movement story one', { section: 'autonomist-movements', movement: true }));
+  write(t.d, 'work', 'pkg-m2.json', pkg('Movement story two', { section: 'autonomist-movements', movement: true }));
+  await prepare({ d: t.d, api: t.api });
+  await submit({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  assert.ok(s.packages.c1.package_id && s.packages.c2.package_id, 'candidate order: the general stories come first');
+  assert.ok(!s.packages.m1.package_id && !s.packages.m2.package_id);
+  assert.doesNotMatch(s.packages.c1.outcome ?? '', /movement/);
 });
 
 test('the runner script runs the movements stage after research, only when the switch is on, and stays ASCII', () => {
@@ -157,6 +230,31 @@ test('the guardrails, package skill, reporter and verifier carry the new movemen
   assert.match(verifier, /genuine/);
   assert.match(verifier, /not linked/);
   assert.match(read(plugin, 'agents', 'discovery-editor.md'), /movements desk/);
+});
+
+test('MV-10: the owner\'s words are recorded and the plugin text keeps only the two content limits', () => {
+  const words = "i dont want to sensor or blacklisted and movement's news let the world read there news that what i want";
+  const files = {
+    guard: read(plugin, 'skills', 'editorial-style', 'references', 'autonomist-movements.md'),
+    editor: read(plugin, 'agents', 'movements-editor.md'),
+    command: read(plugin, 'commands', 'movements.md'),
+    verifier: read(plugin, 'agents', 'verifier.md'),
+  };
+  for (const [name, text] of Object.entries(files)) {
+    assert.ok(text.includes(words), `${name} quotes the owner`);
+    assert.match(text, /sit-at-home or shutdown\s+orders?/, name);
+  }
+  for (const name of ['guard', 'command', 'verifier']) {
+    assert.match(files[name], /direct call to kill or attack\s+people/, name);
+    assert.match(files[name], /donation,\s+payment\s+or\s+recruitment\s+details/, name);
+  }
+  assert.match(files.verifier, /never fail a movement story because its subject is\s+sensitive/);
+  assert.doesNotMatch(files.guard, /describe in detail a call to violence, a threat, an order to shut down an area/);
+  assert.doesNotMatch(files.editor, /a statement that is only a call to violence, an order to shut down an area/);
+  assert.doesNotMatch(files.command, /hold anything doubtful/);
+  assert.doesNotMatch(files.guard, /the site refuses any other name/);
+  const config = read(plugin, '..', 'config', 'newsroom_api.php');
+  assert.match(config, /NEWSROOM_MOVEMENT_DAILY_LIMIT', 15\)/, 'default movement daily limit 15');
 });
 
 test('the server\'s movement websites carry a citation each in the config', () => {

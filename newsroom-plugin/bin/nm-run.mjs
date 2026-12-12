@@ -210,6 +210,10 @@ const movementsLeft = (d) => {
   const left = deskStatus(d).movements_remaining_today;
   return left !== null && left !== undefined && Number.isFinite(Number(left)) ? Math.max(0, Number(left)) : Infinity;
 };
+// Review round 2, findings 8 to 10: room is kept for movement stories only while the owner's Movements desk switch is
+// on and a separate movement daily limit (above 0) is set; with 0 ("no separate cap") movement and general stories
+// take turns in candidate order, so movement stories never go ahead of general news.
+const keepsMovementRoom = (d) => movementsDeskOn(d) && Number(deskStatus(d).movement_daily_limit) > 0 && Number.isFinite(movementsLeft(d));
 
 export async function preflight({ d, api, now }) {
   for (const sub of SUBDIRS) fs.mkdirSync(d[sub], { recursive: true });
@@ -286,9 +290,9 @@ export async function prepare({ d, api, revisedOnly = false }) {
   const ids = packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))
     .filter((x) => !(isObj(state.packages[x]) && (state.packages[x].package_id || state.packages[x].submit_unknown)));
   // Movements desk (review round 1, finding 11): up to the movement daily limit, the check cap is kept for movement
-  // packages, which come last in the order, so they are checked even on a busy day.
+  // packages, which come last in the order, so they are checked even on a busy day; only while keepsMovementRoom().
   const movementWork = new Set(ids.filter((x) => isMovementPackage(readObj(path.join(d.work, `pkg-${x}.json`)))));
-  const reserve = Math.min(movementWork.size, movementsLeft(d), cap);
+  const reserve = keepsMovementRoom(d) ? Math.min(movementWork.size, movementsLeft(d), cap) : 0;
   for (const id of ids) {
     const entry = entryFor(state, id);
     const writeCheck = () => writeJson(path.join(d.checks, `check-${id}.json`), { id, ...entry.check, image: entry.image ?? null });
@@ -399,26 +403,31 @@ export async function submit({ d, api, revisedOnly = false }) {
   // server, then only the daily limit applies).
   let movementRoom = movementsLeft(d)
     - Object.entries(state.packages).filter(([pid, p]) => isObj(p) && p.package_id && !p.final && isMovementPackage(prepared(pid))).length;
-  // Review round 1, finding 11: room is kept for the movement packages ready to go, up to the movement daily limit.
+  // Review round 1, finding 11, and round 2, finding 8: while keepsMovementRoom(), movement packages are submitted
+  // first (up to their own limit), then general packages take the room left. So general room is cut only by movement
+  // stories the site really stored; a movement package refused, skipped as a twin or not sent keeps no slot.
   const candidates = packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]));
-  let reserved = Math.max(0, Math.min(movementRoom, candidates.filter((x) => {
-    const e = state.packages[x];
-    return isObj(e) && !e.package_id && !e.submit_unknown && e.check?.ok && isMovementPackage(prepared(x));
-  }).length));
+  const order = keepsMovementRoom(d)
+    ? [...candidates.filter((x) => isMovementPackage(prepared(x))), ...candidates.filter((x) => !isMovementPackage(prepared(x)))]
+    : candidates;
+  let movementsStored = 0;
   // This run's packages the site holds, or may hold, as open packages.
   const open = Object.entries(state.packages).filter(([, e]) => isObj(e) && (e.package_id || e.submit_unknown) && !e.withdrawn)
     .map(([id]) => [id, prepared(id)]).filter(([, p]) => p);
-  for (const id of packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))) {
+  for (const id of order) {
     const entry = state.packages[id];
     if (!isObj(entry) || entry.package_id || entry.submit_unknown || !entry.check?.ok) continue;
-    if (room <= 0) { entry.outcome = 'not submitted: daily limit reached'; out.push([id, entry.outcome]); continue; }
+    if (room <= 0) {
+      entry.outcome = movementsStored > 0 && !isMovementPackage(prepared(id))
+        ? 'not submitted: daily limit reached (movement stories submitted first took the rest)' : 'not submitted: daily limit reached';
+      out.push([id, entry.outcome]); continue;
+    }
     const body = readText(path.join(d.runner, 'prepared', `pkg-${id}.json`));
     if (body === null || sha256(body) !== entry.prepared_sha256) { entry.outcome = 'not submitted: prepared copy changed'; out.push([id, entry.outcome]); continue; }
     if (refusedBefore(entry, body)) { entry.outcome = 'not submitted: the same package the verifier refused earlier in this run'; out.push([id, entry.outcome]); continue; }
     let parsed = null;
     try { parsed = JSON.parse(body); } catch { parsed = null; }
     if (isMovementPackage(parsed) && movementRoom <= 0) { entry.outcome = 'not submitted: movement daily limit reached'; out.push([id, entry.outcome]); continue; }
-    if (!isMovementPackage(parsed) && room - reserved <= 0) { entry.outcome = 'not submitted: daily limit reached (the rest is kept for movement stories)'; out.push([id, entry.outcome]); continue; }
     const twin = open.find(([, other]) => sameStory(parsed, other));
     if (twin) {
       entry.outcome = `not submitted: the same story as ${twin[0]} of this run (similar headline or shared sources); the site would refuse it as a duplicate`;
@@ -447,7 +456,7 @@ export async function submit({ d, api, revisedOnly = false }) {
       }
       delete entry.outcome;
       room--;
-      if (isMovementPackage(parsed)) { movementRoom--; reserved = Math.max(0, reserved - 1); }
+      if (isMovementPackage(parsed)) { movementRoom--; movementsStored++; }
       out.push([id, `submitted as package ${entry.package_id}`]);
     } else if (nothingDone(r)) {
       entry.outcome = `not submitted: ${nothingDoneText(r)}`;
