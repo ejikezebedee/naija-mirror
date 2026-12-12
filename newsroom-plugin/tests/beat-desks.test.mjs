@@ -82,7 +82,10 @@ test('guard: the main desk\'s stages cannot reach the beat desks inside it', () 
     path.join(africa, 'run', DATE, 'work', 'pkg-c1.json'),
     path.join(main, 'beats'),
     'beats/asia/NEWSROOM.md',
-    'BEATS\\asia\\NEWSROOM.md',
+    'BEATS/asia/NEWSROOM.md',
+    // A backslash separates folders only on Windows. On Linux (the server runner) it is an ordinary character of a
+    // file name, so this names one file in the main desk itself, outside beats, and the guard rightly lets it through.
+    ...(process.platform === 'win32' ? ['BEATS\\asia\\NEWSROOM.md'] : []),
   ]) assert.ok(run(r, 'Read', { file_path: p }), p);
   assert.ok(run(r, 'Glob', { pattern: '**/*.json', path: path.join(main, 'beats') }));
   assert.ok(run(r, 'Grep', { pattern: 'x', path: path.join(africa, 'run') }));
@@ -309,7 +312,15 @@ test('research and discovery: beat=<beat> narrows places and the number of candi
   assert.match(editor, /Pick at most `remaining_today` \+ 5 candidates/);
 });
 
-const shell = ['powershell.exe', 'pwsh'].find((exe) => spawnSync(exe, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0);
+// On Linux only pwsh counts: under WSL, powershell.exe is the Windows program reached through interop, which cannot
+// use this checkout's Linux paths.
+const shell = (process.platform === 'win32' ? ['powershell.exe', 'pwsh'] : ['pwsh'])
+  .find((exe) => spawnSync(exe, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0);
+// The PowerShell runner is the owner's Windows PC runner (the server runs runner/linux/newsroom-run.mjs instead). Its
+// locks, watchdog and finish step use Windows PowerShell from System32, Win32_Process, hidden windows and %USERPROFILE%,
+// which pwsh on Linux does not have (the GitHub Linux runner has pwsh), so the tests that run them run on Windows only.
+const windowsShell = process.platform === 'win32' && shell;
+const windowsOnly = !windowsShell && (shell ? 'the PowerShell runner\'s process control exists only on Windows' : 'PowerShell not available');
 const ps = (args, opts = {}) => spawnSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...args], { encoding: 'utf8', timeout: 120000, ...opts });
 const q = (s) => s.replace(/'/g, "''");
 
@@ -362,7 +373,7 @@ test('newsroom.ps1 -Beat works in its own folder, with its own logs, and lets th
   assert.equal(read(beatDesk, 'NEWSROOM.md'), 'standing instructions v3');
 });
 
-test('beat lock: a live runner keeps a second one out; a stale lock is taken over', { skip: !shell && 'PowerShell not available' }, () => {
+test('beat lock: a live runner keeps a second one out; a stale lock is taken over', { skip: windowsOnly }, () => {
   const s = sandbox();
   const beatDesk = path.join(s.desk, 'beats', 'nigeria');
   const lockFile = path.join(beatDesk, 'run', DATE, 'runner', 'beat.lock');
@@ -409,7 +420,7 @@ Exit-BeatLock $l '${q(lockFile)}'`]);
   }
 });
 
-test('newsroom.ps1 -Finish only takes back and reports, and is refused without a beat; -MaxHours is checked', { skip: !shell && 'PowerShell not available' }, () => {
+test('newsroom.ps1 -Finish only takes back and reports, and is refused without a beat; -MaxHours is checked', { skip: windowsOnly }, () => {
   const s = sandbox();
   const noBeat = ps(['-File', path.join(plugin, 'runner', 'newsroom.ps1'), '-Finish', '-Desk', s.desk, '-Plugin', plugin, '-TokenDir', s.tokens, '-Date', DATE]);
   assert.equal(noBeat.status, 2, noBeat.stdout + noBeat.stderr);
@@ -438,7 +449,7 @@ test('newsroom.ps1 -Finish only takes back and reports, and is refused without a
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const until = async (cond, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await new Promise((r) => setTimeout(r, 500)); } return cond(); };
 
-test('beat watchdog: a run past its time limit is stopped with the programs it started, then the finish step runs', { skip: !shell && 'PowerShell not available', timeout: 120000 }, async () => {
+test('beat watchdog: a run past its time limit is stopped with the programs it started, then the finish step runs', { skip: windowsOnly, timeout: 120000 }, async () => {
   const s = sandbox();
   const pids = path.join(s.dir, 'pids.txt');
   const log = path.join(s.dir, 'runs.log');
@@ -469,7 +480,7 @@ $w = Start-BeatWatchdog -RunnerPid ${runnerPid} -Seconds 3 -Log '${q(log)}' -Pol
   }
 });
 
-test('beat watchdog: a run that ends in time is left alone and the watchdog exits', { skip: !shell && 'PowerShell not available', timeout: 60000 }, async () => {
+test('beat watchdog: a run that ends in time is left alone and the watchdog exits', { skip: windowsOnly, timeout: 60000 }, async () => {
   const s = sandbox();
   const log = path.join(s.dir, 'runs.log');
   const quick = spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 4'], { stdio: 'ignore' });
@@ -478,6 +489,7 @@ $w = Start-BeatWatchdog -RunnerPid ${quick.pid} -Seconds 600 -Log '${q(log)}' -P
 "WATCHDOG=$($w.Id)"`]);
   assert.equal(w.status, 0, w.stdout + w.stderr);
   const watchdog = Number(/WATCHDOG=(\d+)/.exec(w.stdout)?.[1]);
+  assert.ok(watchdog > 0, `the watchdog started: ${w.stdout}${w.stderr}`);
   try {
     assert.ok(await until(() => !alive(watchdog), 30000), 'the watchdog exits soon after the run ends');
     assert.ok(!fs.existsSync(log), 'nothing written');

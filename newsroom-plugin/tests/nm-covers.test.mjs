@@ -264,7 +264,10 @@ test('the covers runner and its stages keep the newsroom guard pattern', () => {
   for (const step of ['covers-list', 'covers-pending', 'covers-to-check', 'covers-propose', 'covers-verify', 'covers-submit', 'covers-report']) assert.ok(run.includes(`'${step}'`), step);
 });
 
-const shell = ['powershell.exe', 'pwsh'].find((exe) => spawnSync(exe, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0);
+// On Linux only pwsh counts: under WSL, powershell.exe is the Windows program reached through interop, which cannot
+// use this checkout's Linux paths.
+const shell = (process.platform === 'win32' ? ['powershell.exe', 'pwsh'] : ['pwsh'])
+  .find((exe) => spawnSync(exe, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0);
 test('covers.ps1 parses', { skip: !shell && 'PowerShell not available' }, () => {
   const file = path.join(plugin, 'runner', 'covers.ps1').replace(/'/g, "''");
   const r = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command',

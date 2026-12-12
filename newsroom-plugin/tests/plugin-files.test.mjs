@@ -69,7 +69,10 @@ test('R2-27 / R2-31: the operations guide covers withdrawal and key renewal', ()
   assert.match(ops, /Renewing the keys \(every 90 days\)/);
 });
 
-const shell = ['powershell.exe', 'pwsh'].find((exe) => spawnSync(exe, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0);
+// On Linux only pwsh counts: under WSL, powershell.exe is the Windows program reached through interop, which cannot
+// use this checkout's Linux paths.
+const shell = (process.platform === 'win32' ? ['powershell.exe', 'pwsh'] : ['pwsh'])
+  .find((exe) => spawnSync(exe, ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0);
 test('the runner\'s PowerShell scripts parse', { skip: !shell && 'PowerShell not available' }, () => {
   for (const f of ['newsroom.ps1', 'install-tokens.ps1', 'stage-output.ps1']) {
     const file = path.join(plugin, 'runner', f).replace(/'/g, "''");
