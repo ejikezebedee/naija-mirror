@@ -81,7 +81,10 @@ function setup(extra = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-config-'));
   fs.writeFileSync(path.join(configDir, 'NEWSROOM.md'), '# Standing instructions\n');
   const statusDir = path.join(dataRoot, 'status');
-  return { dataRoot, configDir, statusDir, secretsDir: secretsDir(extra.secrets), plugin, date: DATE, ids: null, requireIdentity: false, stderr: () => {}, apiBase: 'http://127.0.0.1:8000/api/newsroom/v1', env: cleanEnv() };
+  // stageProcesses: the scripted users (uid 10002) must never be looked up in the real /proc and stopped there: on a
+  // Linux test machine running the e2e test beside this file, those are real processes (server-runner-seal tests the
+  // stop itself).
+  return { dataRoot, configDir, statusDir, secretsDir: secretsDir(extra.secrets), plugin, date: DATE, ids: null, requireIdentity: false, stderr: () => {}, apiBase: 'http://127.0.0.1:8000/api/newsroom/v1', env: cleanEnv(), stageProcesses: () => [] };
 }
 
 const FULL_LISTS = {

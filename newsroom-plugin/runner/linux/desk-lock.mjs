@@ -25,11 +25,9 @@ export function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-// The pid of the live runner holding this lock file, or 0 when it is missing, unreadable or stale.
-export function holder(file) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8').trim(); } catch { return 0; }
-  const m = /^(\d{1,10})(?: (\d{1,20}))?$/.exec(text);
+// The pid of the live runner that wrote this lock text, or 0 when it is unreadable or stale.
+export function holderOf(text) {
+  const m = /^(\d{1,10})(?: (\d{1,20}))?$/.exec(String(text ?? '').trim());
   if (!m) return 0;
   const pid = Number(m[1]);
   if (!alive(pid)) return 0;
@@ -40,20 +38,41 @@ export function holder(file) {
   return pid;
 }
 
+// The pid of the live runner holding this lock file, or 0 when it is missing, unreadable or stale.
+export function holder(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return 0; }
+  return holderOf(text);
+}
+
 // Takes the lock. Returns true when this process now holds it, false when another live runner does. A stale lock is
-// removed once and taken.
+// moved aside under this process's own name (rename is atomic, so of two runners that both found it stale only one
+// moves it) and read again there: if what was moved is not the stale lock that was seen but a live runner's new lock
+// (it was taken in between), it is put back and this runner does not take the lock. A plain unlink here could delete
+// another runner's fresh lock, and then both would hold it.
 export function acquire(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const me = `${process.pid}${process.platform === 'linux' && processStart(process.pid) ? ' ' + processStart(process.pid) : ''}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = fs.openSync(file, 'wx', 0o644);
       try { fs.writeSync(fd, me); } finally { fs.closeSync(fd); }
       return true;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      if (holder(file) !== 0) return false;
-      try { fs.unlinkSync(file); } catch { return false; }
+      let seen;
+      try { seen = fs.readFileSync(file, 'utf8'); } catch { continue; } // gone meanwhile: try again
+      if (holderOf(seen) !== 0) return false;
+      const aside = `${file}.stale-${process.pid}`;
+      try { fs.renameSync(file, aside); } catch { continue; } // another runner moved it first
+      let moved = '';
+      try { moved = fs.readFileSync(aside, 'utf8'); } catch { /* gone */ }
+      if (moved !== seen && holderOf(moved) !== 0) {
+        try { fs.linkSync(aside, file); } catch { /* a third runner holds it now */ }
+        try { fs.unlinkSync(aside); } catch { /* gone */ }
+        return false;
+      }
+      try { fs.unlinkSync(aside); } catch { /* gone */ }
     }
   }
   return false;

@@ -252,6 +252,18 @@ the runner user's own copy, links and other special files the AI made are remove
 closed again. Root then checks that the AI's user owns nothing there; if that fails the run stops. Without this, every
 AI step, which all run as the same user, could still change every earlier step's files.
 
+Before the take-back, every process of the AI's user is stopped (security review of 2026-12-12): first politely, then
+by force, as that user and by root. If even one is still running after that, the folder is not taken back and the run
+stops with an alert ("could not be stopped"): restart the container. The take-back itself also refuses to go on if
+anything in the folder changes while it works (a folder replaced by a link, a file removed or added): it never follows a
+link, and on Linux it works inside the folders it has opened, so a swapped name cannot send it elsewhere. That also
+stops the run ("changed while it was taken back").
+
+The AI steps of all desks take turns: while one desk's AI step runs (from just before its folder is opened until it has
+been taken back), another desk waits for its own AI step, and the run log says so ("waiting for the AI stage user").
+The runner program's steps (checking, filing, publishing) of two desks can still run at the same time. This is what
+lets the runner stop every process of the AI's user without stopping another desk's AI step.
+
 The image makes these folders for the main desk and all six beat desks. Before every run the runner checks them (a
 folder that is a link, belongs to the wrong user or can be written by others stops the run before anything starts) and
 proves, as the AI's user, that it cannot write the desk, the runner's folders or the logs. The self-test
@@ -292,13 +304,14 @@ on makes it likelier that your plan's usage limit is reached.
   The guard refuses private addresses written as such, but not a public name that points to a private address (review
   of 2026-12-12, not tested in a container). A firewall rule that stops the box reaching the server's private addresses
   is recommended and would need your approval (a server setting); it is not part of this change.
-* **Two desks at the same time.** Up to two desks can run at once, and their AI steps run as the same user. While one
-  desk's AI step has its folder open, an AI step of the other desk could in principle write into it (the folders of
-  finished steps are closed). Separate AI users per desk would remove this; not built.
-* **The guard's web-address check does not recognise the Claude token's format** (review of 2026-12-12). The AI steps
-  hold the subscription token (the Claude program needs it), and the guard stops them reading their own environment;
-  the web-address check, a second line against careless leaks, catches newsroom keys but not `sk-ant-` tokens. The fix
-  (one line in `hooks/guard-rules.mjs`) belongs to the branch that owns the guard and is not in this change.
+* **Two desks at the same time.** Up to two desks can run at once, but their AI steps take turns (see "Folders"), so
+  one desk's AI step never runs beside another's. A desk whose AI step waits for the other desk's takes longer; the
+  23-hour limit of a run still applies while it waits.
+* **The guard's web-address check is a second line, not a wall.** The AI steps hold the subscription token (the Claude
+  program needs it), and the guard stops them reading their own environment. Since the review of 2026-12-12 the
+  web-address and search check refuses anything with the token's `sk-ant-` beginning (however it is written), newsroom
+  keys, and runs of 32 or more random-looking letters and digits (almost always; shorter pieces can pass). Data cut
+  into small pieces would still pass; the real protection is that the AI cannot read the token file or other keys.
 * **The health watch runs on the same server**, so it cannot tell you if the whole server is down. An outside check
   remains open (it would be a new outside service, so your decision).
 * **Covers for live stories** (`covers.ps1`, branch `feature/newsroom-covers`) are a separate PC script and are not part

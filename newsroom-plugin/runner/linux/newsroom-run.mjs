@@ -35,7 +35,9 @@
 //    it (stage-folder.mjs seal: every file becomes the runner user's own copy, the folder is closed to 0755), so no
 //    later stage can change an earlier stage's output (all stages run as the same user). Root never creates or writes a
 //    file in a folder that another user can write, never follows a symbolic link there (lstat checks, O_NOFOLLOW), and
-//    refuses to run when the layout is not as expected.
+//    refuses to run when the layout is not as expected. Before a stage folder is taken back every process of the
+//    stage user is stopped (a survivor stops the run), and the AI stages of all desks take turns (one lock), so no
+//    stage process is alive while a folder is taken back (stopUserProcesses, withStageLock).
 //  * Before every run the users are checked: if a stage user could read the key folder, or write the desk, the runner's
 //    folders or the log, the run does not start.
 //  * Each desk has one runner at a time (lock in the runner's own state folder); beat desks have their own folders,
@@ -484,6 +486,94 @@ export function stageMustNotWrite(desk, runDir = null) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The AI stage user's processes (security review of 2026-12-12, TOCTOU finding in stage-folder.mjs seal). Before a
+// stage's folder is taken back, no process of the stage user may be alive: one that escaped the stage's process group
+// (or another desk's stage, which runs as the same user) could otherwise swap a checked folder for a link while the
+// runner user copies and deletes in it. So (1) every process of the stage user is stopped and the seal is refused if
+// any survives, and (2) the AI stages of all desks take turns: one lock (state/locks/stage-user.lock) is held from just
+// before a stage's folder is opened until it has been taken back, and around every other process run as the stage
+// user (the isolation probes, the session-record prune, the self-test). Separate stage users per desk were the other
+// option; one lock needs no new users in the image and also keeps two desks from spending the plan's usage at once.
+
+// Run as the stage user: sends the signal to every process of that user except itself. kill(-1) is a single call in
+// the kernel, which a process cannot outrun by forking.
+export const KILL_ALL_CODE = "try{process.kill(-1,process.argv[1])}catch(e){if(e.code!=='ESRCH')process.exit(4)}";
+
+// The live processes that have `uid` as their real, effective, saved or file-system user (/proc/<pid>/status). A
+// zombie runs nothing (the container's init reaps it) and is not counted; a process whose status cannot be read for
+// another reason than having ended is counted (unknown is not safe). null when the process list cannot be read.
+export function processesOfUser(uid, { procRoot = '/proc', readdir = fs.readdirSync, readFile = fs.readFileSync } = {}) {
+  let names;
+  try { names = readdir(procRoot); } catch { return null; }
+  const out = [];
+  for (const n of names) {
+    if (!/^\d+$/.test(String(n))) continue;
+    let text;
+    try { text = String(readFile(path.join(procRoot, String(n), 'status'), 'utf8')); } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ESRCH') out.push(Number(n));
+      continue;
+    }
+    const state = /^State:\s+(\S)/m.exec(text)?.[1];
+    if (state === 'Z' || state === 'X') continue;
+    const u = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(text);
+    if (!u || u.slice(1, 5).map(Number).includes(uid)) out.push(Number(n));
+  }
+  return out;
+}
+
+// Root's own SIGKILL for one listed process, after checking once more that it is still that user's (a process id
+// could have been reused meanwhile). Used when the stage user cannot start the kill-all itself (a full process table).
+function rootKill(pid, uid) {
+  try {
+    const u = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
+    if (u && u.slice(1, 5).map(Number).includes(uid)) process.kill(pid, 'SIGKILL');
+  } catch { /* ended */ }
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Stops every process of user `uid`: SIGTERM to all of them (kill(-1) as that user), a grace period, then SIGKILL (as
+// that user, and by root for each one still listed), twice. Returns { found, left }: how many were alive at first and
+// which are still alive at the end (left null: the process list could not be read, so nothing can be promised).
+export async function stopUserProcesses({ uid, gid, exec = runProcess, node = process.execPath, env = baseEnv(), list = (u) => processesOfUser(u), kill = rootKill, pollMs = 200, termGraceMs = 3000, killWaitMs = 3000 } = {}) {
+  const first = list(uid);
+  if (first === null) return { found: 0, left: null };
+  if (first.length === 0) return { found: 0, left: [] };
+  let left = first;
+  for (const [sig, waitMs] of [['SIGTERM', termGraceMs], ['SIGKILL', killWaitMs], ['SIGKILL', killWaitMs]]) {
+    await exec(node, ['-e', KILL_ALL_CODE, sig], { env, cwd: '/', uid, gid, timeoutMs: 30000, kind: 'probe', step: 'kill-stage-user' });
+    if (sig === 'SIGKILL') for (const pid of left) kill(pid, uid);
+    const end = Date.now() + waitMs;
+    for (;;) {
+      left = list(uid);
+      if (left === null) return { found: first.length, left: null };
+      if (left.length === 0) return { found: first.length, left };
+      if (Date.now() >= end) break;
+      await pause(pollMs);
+    }
+  }
+  return { found: first.length, left };
+}
+
+// The one lock for every process run as the stage user (see above). Waits for it (every pollMs, at most maxWaitMs);
+// `check` is called after each wait and may throw to give up (the run is ending). Returns fn's result, or
+// { locked: false, holder } when the lock was not had within maxWaitMs.
+export const STAGE_LOCK = 'stage-user.lock';
+export const stageLockFile = (dataRoot) => path.join(dataRoot, 'state', 'locks', STAGE_LOCK);
+export async function withStageLock(dataRoot, fn, { pollMs = 5000, maxWaitMs = Infinity, onWait = () => {}, check = () => {}, wait = pause } = {}) {
+  const file = stageLockFile(dataRoot);
+  const start = Date.now();
+  let told = false;
+  while (!deskLock.acquire(file)) {
+    if (Date.now() - start >= maxWaitMs) return { locked: false, holder: deskLock.holder(file) };
+    if (!told) { onWait(deskLock.holder(file)); told = true; }
+    await wait(pollMs);
+    check();
+  }
+  try { return await fn(); } finally { deskLock.release(file); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // One run of one desk.
 
 export async function runDesk(input = {}) {
@@ -590,6 +680,37 @@ export async function runDesk(input = {}) {
     function done() { clearTimeout(t); stopRun.signal.removeEventListener('abort', done); resolve(); }
     stopRun.signal.addEventListener('abort', done, { once: true });
   });
+
+  // The stage user's lock (withStageLock above): waits while another desk's AI stage runs; gives up when the run ends.
+  const stageTurn = (fn) => withStageLock(o.dataRoot, fn, {
+    pollMs: o.stageLockPollMs ?? 5000,
+    onWait: (pid) => log(`waiting for the AI stage user: another desk's AI stage is running (process ${pid}); the AI stages of all desks take turns`),
+    check: checkGoing,
+    wait: sleep,
+  });
+
+  // No process of the stage user may be alive when its folder is opened or taken back (stopUserProcesses above). Without
+  // separate users there is no stage user to stop (kill(-1) would hit the runner itself), and the stage could change
+  // the runner's files directly anyway: development only.
+  async function stopStageUser(when) {
+    if (!ids) return;
+    if (process.platform !== 'linux' && !o.stageProcesses) return;
+    const r = await stopUserProcesses({
+      uid: ids.stageUid, gid: ids.gid, exec, node, env: baseEnv(o.env ?? process.env),
+      list: o.stageProcesses ?? ((u) => processesOfUser(u)), kill: o.killProcess ?? rootKill,
+      pollMs: o.stagePollMs ?? 200, termGraceMs: o.stageTermGraceMs ?? 3000, killWaitMs: o.stageKillWaitMs ?? 3000,
+    });
+    if (r.left === null) {
+      problem(`the AI stage user's processes could not be listed ${when} (/proc): the run was stopped`);
+      throw new Error(`the AI stage user's processes could not be listed ${when}`);
+    }
+    if (r.found > 0) log(`${r.found} process(es) of the AI stage user were still running ${when}; they were stopped`);
+    if (r.left.length > 0) {
+      log(`!!!! AI STAGE USER NOT STOPPED ${when}: ${r.left.length} process(es) still running (${r.left.slice(0, 10).join(', ')}). Its folder is not taken back.`);
+      problem(`${r.left.length} process(es) of the AI stage user could not be stopped ${when}: the stage's folder was not taken back and the run was stopped; restart the newsroom-runner container`);
+      throw new Error(`processes of the AI stage user still running ${when}`);
+    }
+  }
 
   // The runner's state must still be the runner's alone before a runner step trusts it (finding 1 of the review of
   // 2026-12-12). If not, the run stops, and withdraw and the report are not run on that state either (they act on the
@@ -700,10 +821,8 @@ export async function runDesk(input = {}) {
     return out.split(/\r?\n/).map((l) => l.trim()).filter((l) => LIST_LINE.test(l));
   }
 
-  // Runs one AI stage: no keys in the environment, no shell, writes only into run/<date>/<writeFolder>. With readRoots,
-  // the stage may read only those files, the plugin and its own write folder (not the whole desk).
-  async function stage(command, writeFolder, args = date, readRoots = []) {
-    checkGoing();
+  // One AI stage, inside its turn (stage() below).
+  async function stageInTurn(command, writeFolder, args, readRoots) {
     // Read again for every stage (the owner may have renewed it); still root-only and still a subscription token.
     const credential = readClaudeToken(o.secretsDir, strict);
     secrets.add(credential.value);
@@ -729,8 +848,23 @@ export async function runDesk(input = {}) {
     const { code, out } = r;
     log(`stage ${command} ${args} (exit ${code})\n${stageText(out)}`);
     checkStopped(`AI stage ${command}`, r);
-    // Taken back before anything else, also after a failed stage: the stage has really ended (runProcess waited).
+    // Taken back before anything else, also after a failed stage: the stage has really ended (runProcess waited), and
+    // now every other process of the stage user is stopped too (a seal with one still alive is refused).
+    await stopStageUser(`after the AI stage ${command}`);
     await sealFolder(writeFolder);
+    return { code, out };
+  }
+
+  // Runs one AI stage: no keys in the environment, no shell, writes only into run/<date>/<writeFolder>. With readRoots,
+  // the stage may read only those files, the plugin and its own write folder (not the whole desk). The AI stages of all
+  // desks take turns (stageTurn), from before the folder is opened until it has been taken back.
+  async function stage(command, writeFolder, args = date, readRoots = []) {
+    checkGoing();
+    const { code, out } = await stageTurn(async () => {
+      checkGoing();
+      await stopStageUser(`before the AI stage ${command}`);
+      return stageInTurn(command, writeFolder, args, readRoots);
+    });
     // Only the CLI's own output is examined, never the model's text (review R2-24).
     if (testSignInProblem(out, code)) {
       log('!!!! SIGN-IN PROBLEM: the owner\'s Claude subscription token was refused or has expired. The owner renews it (deploy/newsroom-runner/OWNER-STEPS.md, "Renewing the token").');
@@ -809,14 +943,15 @@ export async function runDesk(input = {}) {
   let result = finish ? 'finish-only' : 'ok';
   let room = null;
   try {
-    await isolationCheck();
+    // The probes run as the stage user too, so they take the stage user's turn (and stop nothing of another desk's).
+    if (ids) await stageTurn(() => isolationCheck());
     if (finish) {
       // Only the end of a run that was interrupted (container stopped or killed before it ended): the finally block
       // takes back its unpublished packages and writes the owner's log, as newsroom.ps1 -Finish on the PC.
       log(`finish only: taking back the unpublished packages of the ${beat ? `beat ${beat} ` : ''}run of ${date} and writing the owner's log`);
       problem(`the run of ${date} was interrupted before it ended; its unpublished stories were taken back (see the run log)`);
     } else {
-      await pruneStageHome();
+      if (ids) await stageTurn(() => pruneStageHome());
       // The owner's standing instructions, fresh for every run (as beat desks do on the PC).
       // Root's own copy in root's own desk folder, written to a new file and renamed into place (never through a link).
       const newsroomMd = path.join(o.configDir, 'NEWSROOM.md');
@@ -1004,6 +1139,16 @@ export function writeStatus(statusDir, deskName, data) {
 
 export async function selfCheck(input = {}) {
   const o = { ...DEFAULTS, ...input };
+  // The checks run as the AI stage user take its turn (withStageLock), so they never run beside a desk's AI stage
+  // (whose take-back would stop them). If a stage holds the turn for longer than a minute, they are skipped (FAIL).
+  let users = null;
+  try { users = o.ids !== undefined ? o.ids : parseIds(o.env ?? process.env); } catch { /* reported below */ }
+  if (!users) return selfCheckIn(o, { turn: true });
+  const got = await withStageLock(o.dataRoot, () => selfCheckIn(o, { turn: true }), { maxWaitMs: o.stageLockWaitMs ?? 60000, pollMs: 2000 });
+  return got && got.locked === false ? selfCheckIn(o, { turn: false, holder: got.holder }) : got;
+}
+
+async function selfCheckIn(o, { turn, holder = 0 }) {
   const exec = o.exec ?? runProcess;
   const strict = o.strictPermissions ?? process.platform !== 'win32';
   const out = o.stdout ?? ((t) => process.stdout.write(t + '\n'));
@@ -1024,8 +1169,9 @@ export async function selfCheck(input = {}) {
   line(fs.existsSync(path.join(o.plugin, 'bin', 'nm-run.mjs')) && fs.existsSync(path.join(o.plugin, 'hooks', 'guard.mjs')), `plugin at ${o.plugin}`);
   line(true, `beat desks ${beatsSupported(o.plugin) ? 'available' : 'not in this plugin version yet'}`);
   const claude = o.claudeCmd ?? ['claude'];
-  const v = await exec(claude[0], [...claude.slice(1), '--version'], { env: { ...baseEnv(o.env ?? process.env), HOME: path.join(o.dataRoot, 'stage-home'), DISABLE_AUTOUPDATER: '1' }, cwd: o.dataRoot, ...(ids ? { uid: ids.stageUid, gid: ids.gid } : {}), timeoutMs: 60000 });
-  line(v.code === 0, `Claude Code: ${oneLine(v.out, 80)}`);
+  if (!turn) line(false, `an AI stage is running now (process ${holder}): the checks run as the AI stage user were skipped; run the self-test again when it has ended`);
+  const v = !turn ? null : await exec(claude[0], [...claude.slice(1), '--version'], { env: { ...baseEnv(o.env ?? process.env), HOME: path.join(o.dataRoot, 'stage-home'), DISABLE_AUTOUPDATER: '1' }, cwd: o.dataRoot, ...(ids ? { uid: ids.stageUid, gid: ids.gid } : {}), timeoutMs: 60000 });
+  if (v) line(v.code === 0, `Claude Code: ${oneLine(v.out, 80)}`);
   try {
     secretsDirOk(o.secretsDir, strict);
     line(true, `secrets folder ${o.secretsDir} is private`);
@@ -1035,7 +1181,7 @@ export async function selfCheck(input = {}) {
     try { const c = readClaudeToken(o.secretsDir, strict); line(true, `Claude subscription token present (${c.file}, ${c.value.length} characters; made by the owner with claude setup-token)`); } catch (e) { line(false, e.message); }
     if (ids) {
       const targets = [o.secretsDir, ...fs.readdirSync(o.secretsDir).map((f) => path.join(o.secretsDir, f))];
-      for (const [who, uid] of [['runner', ids.runnerUid], ['stage', ids.stageUid]]) {
+      for (const [who, uid] of [['runner', ids.runnerUid], ...(turn ? [['stage', ids.stageUid]] : [])]) {
         const r = await exec(o.nodeCmd ?? process.execPath, ['-e', KEY_PROBE, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', uid, gid: ids.gid, timeoutMs: 60000 });
         line(r.code === 0, `the ${who} user cannot read the secrets folder or any key file`);
         // The runner must be able to stop that user's processes at a time limit (needs the KILL capability).
@@ -1044,8 +1190,8 @@ export async function selfCheck(input = {}) {
         line(k.code === 124 && !k.stillRunning, `the runner can stop a process of the ${who} user${k.stillRunning ? ' (it cannot: is the KILL capability missing?)' : ''}`);
       }
       const desks = [null, ...BEATS].map((beat) => deskPaths({ dataRoot: o.dataRoot, beat }).desk);
-      const w = await exec(o.nodeCmd ?? process.execPath, ['-e', WRITE_PROBE, ...desks.flatMap((d) => stageMustNotWrite(d))], { env: baseEnv(o.env ?? process.env), cwd: '/', uid: ids.stageUid, gid: ids.gid, timeoutMs: 60000 });
-      line(w.code === 0, 'the stage user cannot write the desks, the runner\'s folders or the logs');
+      const w = !turn ? { code: 0 } : await exec(o.nodeCmd ?? process.execPath, ['-e', WRITE_PROBE, ...desks.flatMap((d) => stageMustNotWrite(d))], { env: baseEnv(o.env ?? process.env), cwd: '/', uid: ids.stageUid, gid: ids.gid, timeoutMs: 60000 });
+      if (turn) line(w.code === 0, 'the stage user cannot write the desks, the runner\'s folders or the logs');
     }
   } catch (e) { line(false, e.message); }
   line(fs.existsSync(path.join(o.configDir, 'NEWSROOM.md')), `NEWSROOM.md in ${o.configDir}`);
@@ -1058,6 +1204,7 @@ export async function selfCheck(input = {}) {
     } catch (e) { line(false, `newsroom API: ${e.message}`); }
     try {
       if (paid.length > 0) throw new Error('not asked: pay-per-use access is present (see the FAIL lines above)');
+      if (!turn) throw new Error('not asked: an AI stage is running now (see above)');
       const c = readClaudeToken(o.secretsDir, strict);
       const r = await exec(claude[0], [...claude.slice(1), '-p', 'Reply with the single word OK.', '--output-format', 'json', '--plugin-dir', o.plugin,
         '--settings', path.join(o.plugin, 'runner', 'run-settings.json'), '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-turns', '1'],

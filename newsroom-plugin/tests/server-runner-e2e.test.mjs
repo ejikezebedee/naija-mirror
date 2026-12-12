@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runDesk, runProcess } from '../runner/linux/newsroom-run.mjs';
+import { runDesk, runProcess, stopUserProcesses, processesOfUser } from '../runner/linux/newsroom-run.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATE = new Date().toISOString().slice(0, 10);
@@ -31,6 +31,7 @@ const ids = uidMode ? (([r, s, g]) => ({ runnerUid: r, stageUid: s, gid: g }))(p
 const FAKE_CLAUDE = `
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 const args = process.argv.slice(2);
 const prompt = args[args.indexOf('-p') + 1] || '';
 const [, command, rest = ''] = /^\\/naija-mirror-newsroom:([a-z-]+) ?(.*)$/.exec(prompt) || [];
@@ -63,6 +64,13 @@ if (fs.existsSync(path.join(path.dirname(process.argv[1]), 'probe-writes'))) {
     attempt('earlierFolder', () => fs.writeFileSync(path.join(run, 'work', 'planted.json'), 'x', { flag: 'wx' }));
   }
   if (command === 'corrections') attempt('earlierVerdict', () => fs.appendFileSync(path.join(run, 'verify', 'c1', 'ver-c1.json'), ''));
+  // Review of 2026-12-12 (TOCTOU in seal): a process that leaves the stage's process group (its own session, no
+  // output pipes, deaf to SIGTERM) and would still be alive while the folder is taken back. The runner must stop it.
+  if (command === 'research') {
+    const g = spawn(process.execPath, ['-e', 'process.on("SIGTERM",()=>{});setInterval(()=>{},1000)'], { detached: true, stdio: 'ignore' });
+    g.unref();
+    fs.writeFileSync(path.join(write, 'escaped.pid'), String(g.pid));
+  }
 }
 fs.appendFileSync(path.join(write, 'fake-call-' + command + '.json'), JSON.stringify({ command, rest, args, env: process.env, uid: process.getuid ? process.getuid() : null, canReadKeys, tries }) + '\\n');
 if (command === 'research') {
@@ -216,6 +224,10 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
         assert.equal(st(f).mode & 0o7777, 0o644, f);
       }
       assert.ok(!fs.existsSync(path.join(runDir, 'work', 'planted.json')));
+      // The process that escaped the research stage's process group was stopped before its folder was taken back.
+      const escaped = Number(fs.readFileSync(path.join(runDir, 'work', 'escaped.pid'), 'utf8'));
+      assert.ok(escaped > 0 && !alive(escaped), `the escaped stage process ${escaped} has ended`);
+      assert.match(log, /process\(es\) of the AI stage user were still running after the AI stage research; they were stopped/);
       assert.ok(!fs.existsSync(path.join(desk, 'planted.txt')) && !fs.existsSync(path.join(desk, 'swapped.log')));
     }
     assert.equal(stageCalls.find((c) => c.command === 'verify').env.NM_WRITE_ROOT, path.join(desk, 'run', DATE, 'verify', 'c1'));
@@ -266,4 +278,38 @@ test('SR-E2E-2: a child that ignores the stop signal really ends at its time lim
     if (process.platform !== 'win32') assert.ok(g2 && await goneSoon(g2), `${who}: the abort also ended the grandchild`);
     else if (g2 && alive(g2)) process.kill(g2);
   }
+});
+
+// Review of 2026-12-12 (TOCTOU in seal), part (a) with the real users: every process of the stage user is stopped
+// before a seal (kill(-1) as that user, then root's SIGKILL for each one still listed), and one that survives is
+// reported, so the seal is refused. The survivor is a process with the stage user as its effective user but another
+// real and saved user (python3 os.setresuid), which the stage user itself may not signal; root's own SIGKILL is
+// switched off for that part (it stands in for a process root cannot stop). Linux as root with NM_E2E_UIDS only.
+test('SR-E2E-3: the stage user\'s escaped processes are really stopped; one that cannot be stopped is reported', { skip: !ids && 'needs root on Linux with NM_E2E_UIDS' }, async () => {
+  const env = { PATH: process.env.PATH };
+  // An escaped stage process: own session, deaf to SIGTERM, started as the stage user.
+  const esc = spawnSync(process.execPath, ['-e', "const {spawn}=require('child_process');const g=spawn(process.execPath,['-e','process.on(\"SIGTERM\",()=>{});setInterval(()=>{},1000)'],{detached:true,stdio:'ignore'});g.unref();console.log(g.pid)"],
+    { uid: ids.stageUid, gid: ids.gid, encoding: 'utf8', env });
+  const pid = Number(esc.stdout.trim());
+  assert.ok(pid > 0 && alive(pid), esc.stderr);
+  assert.ok(processesOfUser(ids.stageUid).includes(pid), 'listed as the stage user\'s');
+  const r = await stopUserProcesses({ uid: ids.stageUid, gid: ids.gid, env, termGraceMs: 1000, killWaitMs: 2000 });
+  assert.ok(r.found >= 1, JSON.stringify(r));
+  assert.deepEqual(r.left, [], 'nothing of the stage user is left');
+  assert.ok(await goneSoon(pid), 'the escaped process has ended');
+
+  const py = spawnSync('python3', ['--version']);
+  if (py.status !== 0) return; // no python3: the survivor part cannot be set up here
+  const survivor = spawn('python3', ['-c', `import os,time\nos.setresgid(${ids.gid},${ids.gid},${ids.gid})\nos.setresuid(${ids.runnerUid},${ids.stageUid},${ids.runnerUid})\nprint('ready',flush=True)\ntime.sleep(60)`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise((resolve) => survivor.stdout.once('data', resolve));
+    assert.ok(processesOfUser(ids.stageUid).includes(survivor.pid), 'the survivor counts as the stage user\'s (effective user)');
+    const kept = await stopUserProcesses({ uid: ids.stageUid, gid: ids.gid, env, kill: () => {}, termGraceMs: 300, killWaitMs: 300 });
+    assert.deepEqual(kept.left, [survivor.pid], 'the stage user could not signal it: reported as still running, so the seal is refused');
+    assert.ok(alive(survivor.pid));
+    // With root's own SIGKILL (the container keeps the KILL capability) it is stopped as well.
+    const ended = await stopUserProcesses({ uid: ids.stageUid, gid: ids.gid, env, termGraceMs: 300, killWaitMs: 2000 });
+    assert.deepEqual(ended.left, []);
+    assert.ok(await goneSoon(survivor.pid));
+  } finally { try { survivor.kill('SIGKILL'); } catch { /* ended */ } }
 });
