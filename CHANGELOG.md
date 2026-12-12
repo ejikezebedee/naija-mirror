@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released: getID3 security update (branch `fix/getid3-advisory`, 2026-12-12)
+
+- **Why**: `composer audit` failed on every branch after two getID3 advisories were published on 2026-12-05: GHSA-f3rf-5wmq-2q9p / PKSA-yd7h-5tqb-y3kd (high: a tiny crafted ASF or FLV file can exhaust PHP memory) and GHSA-hvx6-hv4g-2fwr / PKSA-bbb5-vtdh-9tmx (medium: `tags_html` for ASF/WMA/WMV is not HTML-encoded). Both list v1.9.28 as affected.
+- **Change**: `james-heinrich/getid3` v1.9.28 → v1.9.29 (released 2026-12-05; its release notes list both advisories as fixed). Only `composer.lock` changed; no other package moved; `composer.json` still says `^1.9.28`.
+- **Exposure before the update**: getID3 is used only by `App\Services\Media\AudioIngestor` (podcast audio uploads, staff with upload rights), which refuses any file that finfo does not identify as MP3 or M4A before getID3 reads it, and the app never prints `tags_html`. So the exposure was limited, but not proven nil (getID3 picks its parser from the file's own bytes, not finfo's answer).
+- **Checks**: `composer audit` (no advisories), `composer validate --strict`, PHPUnit on SQLite and MariaDB 13.0.2, Larastan (no new baseline entries), `view:cache`/`view:clear`. No new tests (no app code changed). Not deployed.
+
 ## Not released: front page in blocks and two-row header (branch `feature/front-page-layout`, owner's request of 2026-12-12)
 
 - **Owner's words** (2026-12-12, with screenshots of a large news site's front page): "Take a look how news platform is been structured please follow the method". We follow the layout method only: our name, logo, Authority Press fonts and colours, and light/dark/system modes stay; no other site's wording, logos or assets.
