@@ -556,6 +556,10 @@ test('SR-15: container and compose files keep the safety settings', () => {
   assert.equal(runs.length, 3);
   for (const l of runs) assert.match(l, /--cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL /, 'CI runs the image with the same capabilities');
   assert.equal(runs.filter((l) => /--cap-add CHOWN/.test(l)).length, 1, 'CHOWN only for the end-to-end test\'s own folder layout');
+  // An init process reaps what the runner stops (without one, stopped processes stay as zombies that look alive; the
+  // end-to-end test failed that way in CI on 2026-12-12), in the real container and in every CI container.
+  assert.match(compose, /^\s+init: true$/m);
+  for (const l of runs) assert.match(l, /docker run (--rm |-d )--init /, 'CI runs the image with an init process, as docker-compose.yml does');
   assert.match(compose, /no-new-privileges:true/);
   assert.match(compose, /mem_limit: 3g/);
   const settings = compose.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');

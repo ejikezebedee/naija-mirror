@@ -44,9 +44,12 @@ jobs:
           sudo sh -c 'chmod 400 /tmp/nm-ci/secrets/*'
           sudo install -d -m 755 /tmp/nm-ci/config /tmp/nm-ci/status
           echo '# Standing instructions (CI)' | sudo tee /tmp/nm-ci/config/NEWSROOM.md >/dev/null
+      # Every container runs with --init, as docker-compose.yml does (init: true): without an init process the first
+      # program is PID 1 and never reaps the processes it adopts, so stopped stage processes stay as zombies and look
+      # alive (the end-to-end test failed that way on 2026-12-12).
       - name: Self-test inside the image (users, key isolation, Claude Code version)
         run: |
-          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
+          docker run --rm --init --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
             --tmpfs /tmp -v nm-ci-data:/var/lib/newsroom \
             -v /tmp/nm-ci/secrets:/run/newsroom-secrets:ro -v /tmp/nm-ci/config:/etc/newsroom-runner:ro -v /tmp/nm-ci/status:/var/lib/newsroom-status \
             newsroom-runner:ci newsroom-run --check
@@ -54,12 +57,12 @@ jobs:
       # runner never needs it; docker-compose.yml does not grant it).
       - name: End-to-end dry run inside the image, as the separate runner and stage users
         run: |
-          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add CHOWN --security-opt no-new-privileges:true \
+          docker run --rm --init --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add CHOWN --security-opt no-new-privileges:true \
             --tmpfs /tmp -v "$PWD/newsroom-plugin:/src/newsroom-plugin:ro" -e NM_E2E_UIDS=10001,10002,10000 \
             newsroom-runner:ci node --test /src/newsroom-plugin/tests/server-runner-e2e.test.mjs
       - name: The clock starts and reports healthy, switched off
         run: |
-          docker run -d --name nm-ci-clock --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
+          docker run -d --init --name nm-ci-clock --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
             --tmpfs /tmp -v nm-ci-data:/var/lib/newsroom \
             -v /tmp/nm-ci/secrets:/run/newsroom-secrets:ro -v /tmp/nm-ci/config:/etc/newsroom-runner:ro -v /tmp/nm-ci/status:/var/lib/newsroom-status \
             newsroom-runner:ci
