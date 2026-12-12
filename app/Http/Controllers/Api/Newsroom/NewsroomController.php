@@ -18,10 +18,12 @@ use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
 use App\Services\Newsroom\EditorialGates;
+use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
+use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +32,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The automated newsroom API, /api/newsroom/v1 (docs/newsroom/ARCHITECTURE.md §5). Every request is authenticated by
@@ -69,6 +72,13 @@ class NewsroomController
                 'next_publish_after' => $last?->copy()->addSeconds($gap)->toIso8601String(),
                 'independent_approval' => (bool) config('newsroom.independent_approval'),
                 'publish_block' => $this->desk->publishBlock()['code'] ?? null,
+                // The movements desk (owner decisions of 2026-12-12): its own daily cap inside the daily limit (0 = none).
+                'movement_daily_limit' => $movementLimit = $this->desk->movementDailyLimit(),
+                'movements_published_today' => $movementsToday = $this->desk->movementsPublishedToday(),
+                // Round 2, findings 9 and 10: 0 while movement stories are closed; null when there is no separate cap
+                // (0), so the runner keeps no room for movement stories ahead of general news.
+                'movements_remaining_today' => ! \App\Services\Newsroom\DeskSections::movementsOpen() ? 0
+                    : ($movementLimit > 0 ? max(0, min($movementLimit - $movementsToday, $limit - $today)) : null),
             ],
             'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()],
             // Global coverage: where the desk may file, which sections the owner has not switched on (DeskSections).
@@ -365,7 +375,7 @@ class NewsroomController
         return match ($result['outcome']) {
             'published', 'review' => response()->json($body + ['article' => $this->articleJson(Article::query()->findOrFail($package->article_id))], $result['outcome'] === 'published' ? 200 : 202),
             'held' => response()->json($body + ['error' => ['code' => $result['block']['code'] ?? 'held', 'message' => $result['block']['message'] ?? 'held']],
-                in_array($result['block']['code'] ?? '', ['daily_limit', 'min_gap'], true) ? 429 : 423,
+                in_array($result['block']['code'] ?? '', ['daily_limit', 'movement_daily_limit', 'min_gap'], true) ? 429 : 423,
                 ($result['block']['retry_after'] ?? null) !== null ? ['Retry-After' => (string) $result['block']['retry_after']] : []),
             default => response()->json($body, 422),
         };
@@ -382,6 +392,7 @@ class NewsroomController
         if ($refusal !== null) {
             return $refusal;
         }
+        $this->refuseMovementAddress($article, 'note', $data['note']);
 
         $publishedAt = now();
         $correction = Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
@@ -394,6 +405,25 @@ class NewsroomController
             'desk_paused' => $this->desk->pausedReason() !== null], 201);
     }
 
+    /**
+     * Review round 1, finding 4: a correction note is published at once, so it may not name the address of a movement's
+     * own website (config autonomist_movements.movement_domains, or the website of a statement of this story that sits
+     * on the movement's own site), as the gates refuse in the story itself (G7).
+     */
+    private function refuseMovementAddress(Article $article, string $field, string $text): void
+    {
+        $domains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
+        // Round 2, finding 11: only sources marked as on a movement's site (true; not a reprint, not unknown).
+        foreach (ArticleSource::query()->where('article_id', $article->id)->where('on_movement_site', true)->get() as $statement) {
+            if (($domain = RegistrableDomain::ofUrl((string) $statement->url)) !== null) {
+                $domains[] = strtolower($domain);
+            }
+        }
+        if (($domain = MovementChecks::namedAddress($text, array_values(array_unique($domains)))) !== null) {
+            throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers.']);
+        }
+    }
+
     /** POST /stories/{id}/unpublish: archive (the page answers 410) with a reason; a retraction also pauses the desk. */
     public function unpublish(Request $request, int $id): JsonResponse
     {
@@ -404,6 +434,10 @@ class NewsroomController
         [$article, $refusal] = $this->ownStory($request, $id, 'update', true);
         if ($refusal !== null) {
             return $refusal;
+        }
+        if ($request->boolean('retraction')) {
+            // A retraction's reason is published as its note.
+            $this->refuseMovementAddress($article, 'reason', $data['reason']);
         }
         $desk = $this->user($request);
         $token = $this->token($request);

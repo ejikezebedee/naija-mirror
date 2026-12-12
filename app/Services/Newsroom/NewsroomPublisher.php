@@ -63,7 +63,7 @@ class NewsroomPublisher
                 return ['outcome' => 'refused', 'package' => $package];
             }
 
-            $block = $this->desk->publishBlock();
+            $block = $this->desk->publishBlock($package->payload);
             if ($block !== null) {
                 $package->forceFill(['status' => NewsroomPackage::HELD, 'gate_report' => $gateReport, 'reason' => $block['message']])->save();
                 $this->audit->record('newsroom.held', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => $block['code']], $desk);
@@ -72,7 +72,8 @@ class NewsroomPublisher
             }
 
             $p = $package->payload;
-            // Global coverage: a movement story always waits for a person's approval (DeskSections::needsHumanReview).
+            // A movement story waits for a person's approval only while movement_human_review is on (owner decision of
+            // 2026-12-12: automatic by default; DeskSections::needsHumanReview).
             $status = config('newsroom.independent_approval') || DeskSections::needsHumanReview($p) ? ArticleStatus::Review : ArticleStatus::Published;
             $category = Category::query()->where('slug', $p['section'])->firstOrFail();
             $cover = ($p['image_media_id'] ?? null) !== null
@@ -94,13 +95,19 @@ class NewsroomPublisher
                 ]);
 
                 foreach (array_values($p['sources']) as $i => $source) {
+                    // A movement's own statement keeps its address on the server (audit, verification) but is shown to
+                    // readers as "Statement by <movement> (not linked)" (ArticleSource::isMovementStatement).
+                    $statement = DeskSections::isMovementStatement($source);
                     ArticleSource::query()->create([
                         'article_id' => $article->id,
                         'title' => Str::limit((string) $source['title'], 250, ''),
                         'url' => (string) $source['url'],
-                        'publisher' => Str::limit((string) $source['outlet'], 155, ''),
+                        'publisher' => Str::limit((string) ($statement ? ($source['movement'] ?? $source['outlet']) : $source['outlet']), 155, ''),
                         'source_type' => $source['type'] ?? 'media',
                         'accessed_on' => now()->toDateString(),
+                        'published_on' => self::day($source['published_at'] ?? null),
+                        // Round 2, finding 1: a source whose outlet names a movement is on the movement's site too.
+                        'on_movement_site' => $statement ? DeskSections::statementOnMovementSite($source) : (DeskSections::outletNamesMovement($source) ? true : null),
                         'position' => $i + 1,
                     ]);
                 }
@@ -141,6 +148,19 @@ class NewsroomPublisher
         return Cache::lock('newsroom-publish', 120)->block(15, fn () => NewsroomPackage::query()->whereKey($package->id)
             ->whereIn('status', NewsroomPackage::WITHDRAWABLE)
             ->update(['status' => NewsroomPackage::WITHDRAWN, 'reason' => Str::limit('Withdrawn by the submitter: '.$reason, 480), 'updated_at' => now()]) === 1);
+    }
+
+    /** The calendar day of a source's ISO 8601 published_at (already checked by G2), or null. */
+    private static function day(mixed $value): ?string
+    {
+        if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}/', trim($value)) !== 1) {
+            return null;
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse(trim($value))->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** @param array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>} $report */

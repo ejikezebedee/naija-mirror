@@ -51,12 +51,88 @@ return [
         'acronyms' => ['IPOB', 'ESN', 'MASSOB', 'MEND', 'SCNC', 'MAK', 'ONLF', 'MFDC', 'FLEC', 'SADR'],
     ],
 
-    // Websites run by a movement or its government in exile: never a source (gate G1 refuses them in every package,
-    // so they are never linked and never count as an independent website). From the Wikipedia articles on IPOB,
-    // MAK and the Polisario Front (infobox and external links, read 2026-12-11) and the Sahrawi Arab Democratic
-    // Republic's news agency; that each is still run by the movement is not independently confirmed. Add more here.
+    // Other names of the same movement, for the attribution rule only (App\Services\Newsroom\MovementChecks; review
+    // round 2, finding 7): a story may credit a movement's claim to any of its `names` (full name, acronym, short name),
+    // or to one of its `demonyms` followed by a group word ("Biafran separatists", "Ambazonian group"; the group words
+    // are in MovementChecks). Acronyms (all capitals) match case-sensitively. A movement that is not listed here is
+    // matched by its own name only. This list never decides whose news is published (MV-10): any movement's statement
+    // is accepted, listed or not. Rival factions are separate entries, so one faction's claim is never given to another
+    // by name; a demonym ("Ambazonia separatists") can stand for any of them, which is how news reports write it.
+    'aliases' => [
+        ['names' => ['IPOB', 'Indigenous People of Biafra'], 'demonyms' => ['Biafran', 'Biafra']],
+        ['names' => ['Biafra'], 'demonyms' => ['Biafran', 'Biafra']],
+        ['names' => ['MASSOB', 'Movement for the Actualization of the Sovereign State of Biafra'], 'demonyms' => ['Biafran', 'Biafra']],
+        ['names' => ['ESN', 'Eastern Security Network'], 'demonyms' => []],
+        ['names' => ['Nnamdi Kanu', 'Kanu'], 'demonyms' => []],
+        ['names' => ['Simon Ekpa', 'Ekpa'], 'demonyms' => []],
+        ['names' => ['Yoruba Nation'], 'demonyms' => ['Yoruba Nation']],
+        ['names' => ['Sunday Igboho', 'Igboho', 'Sunday Adeyemo'], 'demonyms' => []],
+        ['names' => ['MEND', 'Movement for the Emancipation of the Niger Delta'], 'demonyms' => ['Niger Delta']],
+        ['names' => ['Niger Delta Avengers'], 'demonyms' => ['Niger Delta']],
+        ['names' => ['Ambazonia'], 'demonyms' => ['Ambazonia', 'Ambazonian']],
+        ['names' => ['Ambazonia Governing Council', 'AGovC'], 'demonyms' => ['Ambazonia', 'Ambazonian']],
+        ['names' => ['Interim Government of Ambazonia'], 'demonyms' => ['Ambazonia', 'Ambazonian']],
+        ['names' => ['SCNC', 'Southern Cameroons National Council'], 'demonyms' => ['Southern Cameroons', 'Ambazonia', 'Ambazonian']],
+        ['names' => ['Southern Cameroons'], 'demonyms' => ['Southern Cameroons', 'Ambazonia', 'Ambazonian']],
+        ['names' => ['Bakassi Freedom Fighters'], 'demonyms' => ['Bakassi']],
+        ['names' => ['Bakassi Self-Determination Front'], 'demonyms' => ['Bakassi']],
+        ['names' => ['MAK', 'Movement for the Self-Determination of Kabylie', 'Movement for the Autonomy of Kabylie'], 'demonyms' => ['Kabyle', 'Kabylie', 'Kabylia']],
+        ['names' => ['Provisional Government of Kabylia', 'Anavad'], 'demonyms' => ['Kabyle', 'Kabylie', 'Kabylia']],
+        ['names' => ['Ferhat Mehenni', 'Mehenni'], 'demonyms' => []],
+        ['names' => ['Oromo Liberation Army', 'OLF-Shene'], 'demonyms' => ['Oromo']],
+        ['names' => ['ONLF', 'Ogaden National Liberation Front'], 'demonyms' => ['Ogaden', 'Ogadeni']],
+        ['names' => ['MFDC', 'Movement of Democratic Forces of Casamance'], 'demonyms' => ['Casamance']],
+        ['names' => ['FLEC', 'Front for the Liberation of the Enclave of Cabinda'], 'demonyms' => ['Cabinda', 'Cabindan']],
+        ['names' => ['Polisario', 'Polisario Front', 'Frente Polisario'], 'demonyms' => ['Sahrawi']],
+        ['names' => ['SADR', 'Sahrawi Arab Democratic Republic'], 'demonyms' => ['Sahrawi']],
+        ['names' => ['Mombasa Republican Council', 'Pwani si Kenya'], 'demonyms' => []],
+        ['names' => ['Caprivi Liberation Army'], 'demonyms' => ['Caprivi', 'Caprivian']],
+        ['names' => ['Barotse', 'Barotse National Council'], 'demonyms' => ['Barotse', 'Barotseland']],
+        ['names' => ['Azawad'], 'demonyms' => ['Azawad', 'Azawadi']],
+        ['names' => ['MNLA', 'National Movement for the Liberation of Azawad'], 'demonyms' => ['Azawad', 'Azawadi']],
+        ['names' => ['Cape Independence', 'Cape Independence Party'], 'demonyms' => ['Cape Independence']],
+        ['names' => ['Mthwakazi'], 'demonyms' => ['Mthwakazi']],
+    ],
+
+    // Websites run by a movement or its government in exile. Owner decision of 2026-12-12 ("Report them, attributed"):
+    // in a movement story, while the movements desk is on, a page on one of these sites may be a source of type
+    // `movement_statement` (its excerpt is still fetched and found on the page, so the statement is proven genuine), but
+    // it never counts as an independent website, and it is never linked: readers see "Statement by <movement> (not
+    // linked)". In every other package gate G1 refuses these sites. From the Wikipedia articles on IPOB, MAK and the
+    // Polisario Front (infobox and external links, read 2026-12-11) and the Sahrawi Arab Democratic Republic's news
+    // agency; that each is still run by the movement is not independently confirmed. Add a site here only with a cited
+    // source showing that the movement runs it.
     'movement_domains' => [
         'ipob.org', 'ipobinusa.org', 'radiobiafra.co', 'afraniman.org', 'kabylie-gouv.org', 'frentepolisario.es', 'spsrasd.info',
+        // Added 2026-12-12 (movements desk). Each is the website the English Wikipedia article on the group shows for it,
+        // read on 2026-12-12; that the group still runs it is not independently confirmed.
+        'agovc.org',                         // Ambazonia Governing Council: infobox "Website"
+        'agcfreeambazonia.org',              // Ambazonia Governing Council: External links, "Official website"
+        'statehousebuea.org',                // Interim Government of Ambazonia: External links, "Official site of the Sako Ikome faction"
+        'federalrepublicofambazoniagov.org', // Interim Government of Ambazonia: External links, "Official site of the Marianta Njomia faction"
+        'ambazoniagov.org',                  // Interim Government of Ambazonia: External links, "Official site of the Chris Anu faction"
+        'thebritishsoutherncameroons.org',   // Southern Cameroons National Council: External links, "... Official Website"
+        'cabinda.org',                       // Front for the Liberation of the Enclave of Cabinda article: External links, "Official Government of Republic of Cabinda website"
+        'onlf.org',                          // Ogaden National Liberation Front: infobox "Website"
+        'biafranet.com',                     // MASSOB: infobox "Website" (and massob.biafranet.com, External links, "Official Site of MASSOB")
+        'mnlamov.net',                       // National Movement for the Liberation of Azawad: infobox "Website"
+        'capexitparty.com',                  // Cape Independence Party (a registered party): infobox "Website"
+        // Seen but NOT added (unconfirmed): thescnc.org and ukscnc.co.uk (SCNC article: an archived "parent website" and a
+        // UK branch), cabindanation.net and flecnoticias.com (FLEC article: archived links), capeparty.com (Cape
+        // Independence Party article: not labelled official), biafraland.com (MASSOB article: a forum), oromoliberationfront.org
+        // (Oromo Liberation Front article: only in citations; its External links section was not read). MFDC (Casamance)
+        // and Mombasa Republican Council: no website shown on the pages read; Barotse National Council: page not found.
+    ],
+
+    // Words that take sides when the desk uses them in its own voice (gate G7, every movement story; owner decision of
+    // 2026-12-12: no endorsement or celebratory language). A sentence with one of these words is refused unless the word
+    // is inside a quotation or the sentence attributes it ("said", "according to", "described ... as" ...); a word inside
+    // a watched name ("Bakassi Freedom Fighters") is part of the name. Matched case-insensitively as whole words.
+    'loaded_terms' => [
+        'freedom fighter', 'freedom fighters', 'patriot', 'patriots', 'hero', 'heroes', 'heroic', 'heroically', 'martyr', 'martyrs',
+        'martyrdom', 'valiant', 'gallant', 'glorious', 'long live', 'liberation struggle', 'brave', 'courageous', 'triumph',
+        'triumphant', 'victorious', 'rightful', 'illegitimate', 'bandit', 'bandits', 'terrorists', 'rebel', 'rebels', 'thugs',
+        'miscreants', 'hoodlums', 'secessionist criminals', 'criminal separatists',
     ],
 
     // Groups shown under "Territories of other countries" on the hub (the owner's list: non-African countries with

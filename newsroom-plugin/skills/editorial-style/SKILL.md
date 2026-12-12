@@ -40,5 +40,5 @@ The Sources line holds only the links, nothing else: the website skips it in its
 * Do not name victims of sexual violence or minors in crime stories; no graphic detail of violence; follow the source's restraint or more.
 
 ## Separatist and autonomist movements
-Every story about a separatist, autonomist or self-determination movement, in any section, follows `references/autonomist-movements.md`: neutral wording, the movement's statements attributed and confirmed by an independent source, the other side's position where reported, bans and designations stated, no repetition of calls to violence, recruitment or fundraising, and no links to such material.
+Every story about a separatist, autonomist or self-determination movement, in any section, follows `references/autonomist-movements.md` (owner decisions of 2026-12-12: the movements' own news, "Report them, attributed", never linked, published automatically when every check passes): neutral wording, the movement's statements reported as its attributed claims, an independent source and the other side's position where they exist (otherwise a plain "could not independently confirm" line), bans and designations stated, no repetition of calls to violence, recruitment or fundraising, and no links to a movement's website or such material.
 

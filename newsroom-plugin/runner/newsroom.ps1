@@ -14,6 +14,8 @@
 #    checked the same way by its own process before the runner files it (review R2-22).
 #  * A story refused by the verifier gets one post-verify revision round per run; its new package is verified by a
 #    new process that can write only run\<date>\verify-r2\<id>\.
+#  * The movements desk (separatist and autonomist movements' own news and statements) is its own stage, run only when
+#    the owner's Movements desk switch is on (GET /status: sections.movements_desk).
 param(
   [string]$Desk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom"),
   [string]$Plugin = (Join-Path $PSScriptRoot ".."),
@@ -106,6 +108,13 @@ try {
   if ($pre -ne 0) { throw "preflight failed" }
 
   Invoke-Stage "research" "work" | Out-Null
+  # Movements desk (owner decisions of 2026-12-12): a separate stage, only when the saved status says the owner's
+  # Movements desk switch is on. It writes its own candidates and packages (pkg-m*.json) into work\ like research.
+  if (@(Get-RunnerList "movements-desk").Count -gt 0) {
+    Invoke-Stage "movements" "work" | Out-Null
+  } else {
+    Write-Log "movements desk is off: movements stage skipped"
+  }
   Invoke-Runner "prepare" @("research") | Out-Null
   Invoke-Stage "revise" "work" | Out-Null          # one revision round for packages the server's check refused
   Invoke-Runner "prepare" @("research") | Out-Null
