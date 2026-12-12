@@ -12,8 +12,8 @@ use Tests\TestCase;
 
 /**
  * Igbo News and the grouped header menu (owner's request of 2026-12-12, docs/newsroom/IGBO-DESK.md): the section and
- * its sub-sections, cross-listing through topics, the sub-section filter, the empty state, the sitemap rule, and a
- * menu with accessible sub-menus in which every earlier menu address is still present.
+ * its sub-sections, cross-listing through topics, the sub-section filter, the empty state, the sitemap rule, its
+ * sub-sections in the header's second row, and every earlier menu address still reachable.
  */
 class IgboSectionTest extends TestCase
 {
@@ -120,36 +120,32 @@ class IgboSectionTest extends TestCase
         $this->assertStringNotContainsString('<loc>'.route('section', 'igbo-diaspora').'</loc>', $xml);
     }
 
-    public function test_the_menu_groups_sections_with_accessible_sub_menus(): void
+    /*
+     * The drop-down menu of #40 was replaced the same day by the two-row header (owner: "Take a look how news platform
+     * is been structured please follow the method"). Its two tests are replaced on purpose by the ones below and by
+     * tests/Feature/FrontPageLayoutTest.php: the Igbo sub-sections now sit in the header's second row on Igbo pages.
+     */
+    public function test_igbo_pages_show_the_six_sub_sections_in_the_second_header_row(): void
     {
         $this->seedSections();
-        $html = $this->get('/')->assertOk()->getContent();
-
-        // A short top row: two links, the groups and Opinion.
-        preg_match('/<ul class="nav-list" id="nav-list">(.*?)<\/ul>\s*<\/nav>/s', $html, $m);
-        $this->assertNotEmpty($m);
-        preg_match_all('/<li class="nav-item[^"]*">\s*<a href="[^"]*"[^>]*>([^<]+)<\/a>/', $m[1], $top);
-        $this->assertSame(['Home', 'Politics', 'Igbo News', 'Nigeria &amp; Africa', 'World', 'Business &amp; Tech', 'Life', 'Opinion', 'More'], $top[1]);
-
-        // Each group: a button with aria-expanded and aria-controls naming its (hidden) list; hidden until JavaScript runs.
-        foreach (['igbo', 'nigeria-africa', 'world', 'business-tech', 'life', 'more'] as $key) {
-            $this->assertStringContainsString('<button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-sub-'.$key.'" hidden>', $html);
-            $this->assertStringContainsString('<ul class="nav-sub" id="nav-sub-'.$key.'" hidden>', $html);
+        foreach (['/sections/igbo', '/sections/igbo-culture'] as $path) {
+            $html = $this->get($path)->assertOk()->getContent();
+            preg_match('~<ul class="nav-row nav-secondary"[^>]*data-nav-sub="igbo">(.*?)</ul>~s', $html, $row);
+            $this->assertNotEmpty($row, $path);
+            foreach (array_keys(IgboSection::subsections()) as $slug) {
+                $this->assertStringContainsString('href="'.route('section', $slug).'"', $row[1], $path.' '.$slug);
+            }
+            $this->assertMatchesRegularExpression('~<ul class="nav-row nav-primary">(?:(?!</ul>).)*<a href="'.preg_quote(route('section', 'igbo'), '~').'"\s+class="is-active"~s', $html, $path);
         }
-        $this->assertStringContainsString('class="nav-menu-button" aria-expanded="false" aria-controls="nav-list" hidden>Menu</button>', $html);
-        // Without JavaScript every group's own link goes to a page that lists its sections.
-        $this->assertStringContainsString('<a href="'.route('section', 'igbo').'"', $html);
-        $this->assertStringContainsString('<a href="'.route('sections').'#life"', $html);
-        $sections = $this->get('/sections')->assertOk();
-        $sections->assertSee('id="life"', false)->assertSee('href="'.route('section', 'health').'"', false);
-        // No inline script: the menu runs from site.js under the strict CSP.
+        // No inline script: the header needs no JavaScript under the strict CSP.
         $this->assertDoesNotMatchRegularExpression('/<script(?![^>]*\bsrc=)(?![^>]*application\/(ld\+)?json)[^>]*>/', $html);
     }
 
-    public function test_every_old_menu_address_is_still_in_the_menu_and_new_sections_are_not_lost(): void
+    public function test_every_old_menu_address_is_reachable_and_new_sections_are_not_lost(): void
     {
         $this->seedSections();
-        $html = $this->get('/')->assertOk()->getContent();
+        // Header and footer of the front page, plus the /sections page.
+        $html = $this->get('/')->assertOk()->getContent().$this->get('/sections')->assertOk()->getContent();
         $this->assertStringContainsString('<a href="'.route('home').'"', $html);
         foreach (self::OLD_MENU as $slug) {
             $url = Category::query()->where('slug', $slug)->firstOrFail()->url();
@@ -160,10 +156,11 @@ class IgboSectionTest extends TestCase
             $this->assertStringContainsString('<a href="'.route('section', $slug).'"', $html, $slug);
         }
 
-        // A section an editor adds later appears in "More".
+        // A section an editor adds later appears under "More" (its second row and the /sections page).
         Category::query()->create(['slug' => 'climate', 'name' => 'Climate', 'description' => 'Climate news.', 'position' => 500]);
         app(\App\Services\ContentCache::class)->bump();
-        $html = $this->get('/')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/id="nav-sub-more" hidden>.*'.preg_quote(route('section', 'climate'), '/').'/s', $html);
+        $sections = $this->get('/sections')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('~id="more".*'.preg_quote(route('section', 'climate'), '~').'~s', $sections);
+        $this->assertMatchesRegularExpression('~data-nav-sub="more">.*'.preg_quote(route('section', 'climate'), '~').'~s', $sections);
     }
 }

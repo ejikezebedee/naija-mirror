@@ -1,82 +1,62 @@
 <?php
 
 /*
- * The header "Sections" menu (owner's request of 2026-12-12: "create sub-menu and arrange those menu that is getting
- * too long"). The one source for the menu: App\Support\Navigation builds the header menu, the phone menu and the
- * /sections page from this list and the sections in the database. The footer stays flat.
+ * The header navigation in two rows (owner's request of 2026-12-12: "Take a look how news platform is been
+ * structured please follow the method"; it replaces the drop-down menu of the same day). The one source for the
+ * header, the footer's section row and the /sections page: App\Support\Navigation builds them from this list and the
+ * sections in the database.
  *
- * Each top-level entry is a link (`route`, or `section` = a category slug) or a group with `items`. A group's own link
- * is where its name goes without JavaScript (the first useful page for it; `sections` means its place on the
- * /sections page). An item is a `section` (category slug; skipped while it does not exist), a `country` (slug of
- * config/coverage.php), or `children` => a category slug, which adds that section's sub-sections from the database.
+ * Row 1 lists the main sections, in this order. Row 2 shows the `sub` links of the section the reader is in (on the
+ * front page, the news regions). Each entry links to a `route`, a `section` (category slug) or a `country` (slug of
+ * config/coverage.php); an entry whose target does not exist is left out. A `section` entry also shows that
+ * section's own sub-sections from the database in row 2, after its `sub` links.
  *
- * No page may lose its menu entry: every top-level section that is not named here is added to the last group
- * ("More"), so a section an editor creates later still appears.
+ * No page may lose its place: every top-level section that is not named here is added to the row 2 of the last entry
+ * ("More"), so a section an editor creates later still appears (in the header on /sections, and on the /sections page).
  */
 
 return [
 
-    'top' => [
-        ['label' => 'Home', 'route' => 'home'],
-        ['label' => 'Politics', 'section' => 'politics'],
+    'rows' => [
         [
-            'key' => 'igbo',
-            'label' => 'Igbo News',
-            'link' => ['section' => 'igbo'],
-            'items' => [
-                ['section' => 'igbo', 'label' => 'All Igbo News'],
-                ['children' => 'igbo'],
-            ],
-        ],
-        [
-            'key' => 'nigeria-africa',
-            'label' => 'Nigeria & Africa',
-            'link' => ['sections' => true],
-            'items' => [
+            'key' => 'home',
+            'label' => 'Home',
+            'route' => 'home',
+            'sub' => [
                 ['country' => 'nigeria'],
                 ['section' => 'africa'],
+                ['section' => 'asia'],
+                ['section' => 'americas'],
                 ['section' => 'autonomist-movements'],
+                ['section' => 'accountability'],
             ],
         ],
+        ['key' => 'politics', 'label' => 'Politics', 'section' => 'politics', 'sub' => [['route' => 'politics.data', 'label' => 'Political database']]],
+        ['key' => 'igbo', 'label' => 'Igbo News', 'section' => 'igbo'],
         [
-            'key' => 'world',
-            'label' => 'World',
-            'link' => ['section' => 'world'],
-            'items' => [
-                ['section' => 'world', 'label' => 'All World'],
-                ['children' => 'world'],
-            ],
+            'key' => 'nigeria',
+            'label' => 'Nigeria',
+            'country' => 'nigeria',
+            'sub' => [['section' => 'igbo'], ['section' => 'autonomist-movements'], ['section' => 'accountability']],
         ],
-        [
-            'key' => 'business-tech',
-            'label' => 'Business & Tech',
-            'link' => ['sections' => true],
-            'items' => [
-                ['section' => 'business'],
-                ['section' => 'technology'],
-                ['section' => 'science'],
-            ],
-        ],
-        [
-            'key' => 'life',
-            'label' => 'Life',
-            'link' => ['sections' => true],
-            'items' => [
-                ['section' => 'education'],
-                ['section' => 'health'],
-                ['section' => 'culture'],
-                ['section' => 'entertainment'],
-                ['section' => 'sports'],
-            ],
-        ],
-        ['label' => 'Opinion', 'section' => 'opinion'],
+        ['key' => 'africa', 'label' => 'Africa', 'section' => 'africa', 'sub' => [['country' => 'nigeria'], ['section' => 'autonomist-movements']]],
+        ['key' => 'world', 'label' => 'World', 'section' => 'world'],
+        ['key' => 'business', 'label' => 'Business', 'section' => 'business'],
+        ['key' => 'technology', 'label' => 'Technology', 'section' => 'technology', 'sub' => [['section' => 'science']]],
+        ['key' => 'health', 'label' => 'Health', 'section' => 'health', 'sub' => [['section' => 'education']]],
+        ['key' => 'culture', 'label' => 'Culture', 'section' => 'culture', 'sub' => [['section' => 'entertainment']]],
+        ['key' => 'sport', 'label' => 'Sport', 'section' => 'sports'],
+        ['key' => 'opinion', 'label' => 'Opinion', 'section' => 'opinion'],
         [
             'key' => 'more',
             'label' => 'More',
-            'link' => ['sections' => true],
-            'items' => [
+            'route' => 'sections',
+            'sub' => [
                 ['section' => 'podcast'],
                 ['section' => 'accountability'],
+                ['section' => 'science'],
+                ['section' => 'education'],
+                ['section' => 'entertainment'],
             ],
         ],
     ],

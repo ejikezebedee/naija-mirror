@@ -6,22 +6,36 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Setting;
+use App\Support\IgboSection;
 use App\Support\Podcast;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Builds the newspaper-style front page from what is actually published. Every block is optional:
- * a section with no stories is left out, and "Most read" only appears when real readership exists.
- * No article appears twice on the page.
+ * Builds the front page as blocks (owner's request of 2026-12-12, "follow the method" of big news sites): the lead
+ * story with its top stories beside it, a row of four cards, a row of five headlines, then one block per section
+ * (lead, side list, cards). Every block is optional: a section with no stories is left out. No article appears twice
+ * in these blocks. The numbered list is "Most read" only when real human readership exists (article_views, bot
+ * views subtracted), otherwise "Latest" by time; being a ranking, it may repeat a story shown above.
  */
 class HomePage
 {
     /** Default order of section blocks; the newsroom can change it in Publisher settings. */
-    public const DEFAULT_SECTIONS = ['politics', 'business', 'africa', 'world', 'technology', 'education', 'science', 'health', 'entertainment', 'sports', 'culture', 'opinion'];
+    public const DEFAULT_SECTIONS = ['igbo', 'politics', 'africa', 'world', 'business', 'sports', 'technology', 'education', 'science', 'health', 'entertainment', 'culture', 'opinion'];
 
-    public const SECTION_SIZE = 4;
+    /** A section block: its lead story, up to three beside it and a row of four cards. */
+    public const SECTION_SIZE = 8;
+
+    /** The top block after the lead: three beside it, a row of four cards and a row of five headlines. */
+    public const TOP_SIDE = 3;
+
+    public const TOP_CARDS = 4;
+
+    public const TOP_HEADLINES = 5;
+
+    /** The numbered list (Most read, or Latest when there is no real readership). */
+    public const RANKED_SIZE = 10;
 
     public const TRENDING_DAYS = 7;
 
@@ -50,9 +64,12 @@ class HomePage
         $pinned = $curation['top_ids'] === [] ? collect() : $this->articles()->whereKey($curation['top_ids'])->whereNotIn('id', $this->shown)->get()
             ->sortBy(fn (Article $a) => array_search($a->id, $curation['top_ids'], true))->values();
         $this->take($pinned);
-        $briefing = $pinned->concat($this->take($this->articles()->whereNotIn('id', $this->shown)->limit(max(0, 5 - $pinned->count()))->get()));
-        $featured = $this->take($this->articles()->where('featured', true)->whereNotIn('id', $this->shown)->limit(3)->get());
+        // The top stories: editors' picks first, then the newest. The view splits them into the side list, the card
+        // row and the headline row, in that order.
+        $topSize = self::TOP_SIDE + self::TOP_CARDS + self::TOP_HEADLINES;
+        $briefing = $pinned->concat($this->take($this->articles()->whereNotIn('id', $this->shown)->limit(max(0, $topSize - $pinned->count()))->get()));
         $trending = $this->trending();
+        $latest = $trending->isEmpty() ? $this->articles()->limit(self::RANKED_SIZE)->get() : collect();
 
         $sections = [];
         foreach (self::configuredSections() as $slug) {
@@ -61,10 +78,15 @@ class HomePage
                 continue;
             }
             $ids = $category->children->pluck('id')->push($category->id)->all();
-            $query = $this->articles()->whereNotIn('id', $this->shown)
-                ->where(fn (Builder $q) => $slug === 'opinion'
+            $query = $this->articles()->whereNotIn('id', $this->shown);
+            if (IgboSection::covers($category)) {
+                // Igbo News also carries stories from other sections that have its topics (as on its own page).
+                IgboSection::scope($query, $category, $ids);
+            } else {
+                $query->where(fn (Builder $q) => $slug === 'opinion'
                     ? $q->whereIn('category_id', $ids)->orWhere('kind', ArticleKind::Opinion->value)
                     : $q->whereIn('category_id', $ids));
+            }
             $items = $this->take($query->limit(self::SECTION_SIZE)->get());
             if ($items->isNotEmpty()) {
                 $sections[] = ['category' => $category, 'articles' => $items];
@@ -76,7 +98,7 @@ class HomePage
         // Podcast episodes get their own strip instead of crowding the news blocks above.
         $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
 
-        return compact('live', 'lead', 'briefing', 'featured', 'trending', 'sections', 'more', 'podcasts');
+        return compact('live', 'lead', 'briefing', 'trending', 'latest', 'sections', 'more', 'podcasts');
     }
 
     /** @return list<string> */
@@ -108,7 +130,7 @@ class HomePage
 
     /**
      * Most read in the last week, from the aggregate counter (human views only: bot views are
-     * subtracted). Shown only when at least three articles have real readers.
+     * subtracted). Shown only when at least three articles have real readers; up to ten.
      *
      * @return Collection<int, Article>
      */
@@ -128,7 +150,7 @@ class HomePage
 
         $articles = Article::query()->visible()->whereKey($counts->keys())->with(['category.parent', 'author'])->get()->keyBy('id');
 
-        return $counts->keys()->map(fn ($id) => $articles->get($id))->filter()->take(5)->values();
+        return $counts->keys()->map(fn ($id) => $articles->get($id))->filter()->take(self::RANKED_SIZE)->values();
     }
 
     /**

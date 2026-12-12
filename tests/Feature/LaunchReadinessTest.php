@@ -32,18 +32,20 @@ class LaunchReadinessTest extends TestCase
         $business = $this->category('business');
         $sports = $this->category('sports');
         $this->category('science');
-        foreach (range(1, 6) as $i) {
+        // 2026-12-12 (block front page): the top block now holds the lead plus 12 stories and "Featured" is gone, so
+        // this test publishes 20 stories (was 12) for a section block to remain, and no longer reads 'featured'.
+        foreach (range(1, 10) as $i) {
             $this->published($editor, $business, ['title' => "Business story $i", 'slug' => "business-$i", 'publish_at' => now()->subHours(20 + $i)]);
         }
-        foreach (range(1, 6) as $i) {
+        foreach (range(1, 10) as $i) {
             $this->published($editor, $sports, ['title' => "Sports story $i", 'slug' => "sports-$i", 'publish_at' => now()->subMinutes($i)]);
         }
 
         $data = app(HomePage::class)->build();
-        $ids = collect([$data['lead']])->merge($data['briefing'])->merge($data['featured'])
+        $ids = collect([$data['lead']])->merge($data['briefing'])
             ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['more'])->pluck('id');
         $this->assertSame($ids->count(), $ids->unique()->count(), 'no article appears twice');
-        $this->assertSame(12, $ids->count(), 'every published article has a place');
+        $this->assertSame(20, $ids->count(), 'every published article has a place');
 
         $slugs = collect($data['sections'])->map(fn ($s) => $s['category']->slug)->all();
         $this->assertContains('business', $slugs);
@@ -58,7 +60,8 @@ class LaunchReadinessTest extends TestCase
         $editor = $this->staff();
         foreach (['business', 'sports'] as $slug) {
             $category = $this->category($slug);
-            foreach (range(1, 7) as $i) {
+            // 14 each (was 7): the block front page's top block takes 13 stories before the section blocks.
+            foreach (range(1, 14) as $i) {
                 $this->published($editor, $category, ['slug' => "$slug-$i", 'publish_at' => now()->subMinutes($i + ($slug === 'sports' ? 0 : 100))]);
             }
         }
