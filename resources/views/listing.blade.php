@@ -56,13 +56,15 @@
         @if(request()->filled('q'))<p class="muted" role="status">{{ $articles->total() }} {{ \Illuminate\Support\Str::plural('result', $articles->total()) }}</p>@endif
     @endif
 </header>
-<div class="story-grid">
-    @forelse($articles as $item)
-        @include('partials.card')
-    @empty
+@if($articles->isEmpty())
+    <div class="story-grid">
         <p>{{ $isSearch ? (request()->filled('q') ? 'No articles match your search.' : 'Enter at least two characters to search.') : ($emptyText ?? 'No published articles yet.') }}</p>
-    @endforelse
-</div>
+    </div>
+@elseif($isSearch)
+    <div class="story-grid">@foreach($articles as $item)@include('partials.card')@endforeach</div>
+@else
+    @include('partials.story-listing')
+@endif
 {{ $articles->links() }}
 @include('partials.placement', ['slot' => 'listing-inline'])
 @endsection
