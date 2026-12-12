@@ -105,7 +105,7 @@ Before starting a website image older than the newsroom API release (for example
 
 ## Movements desk (owner decisions of 2026-12-12)
 * **Switch it on or off**: Admin, Newsroom desk, "Switch the movements desk on", then save. Recorded in the audit log (`newsroom.settings_updated`, `movements_desk=true/false`). `NEWSROOM_MOVEMENTS_DESK` is only the starting value until the switch is first saved. Off stops every movement story on the server at once; the next daily run also skips the movements stage.
-* **Daily limit**: "Movement stories per day" on the same screen (default 6, 0 = no separate limit), inside the desk's daily limit. `/status` shows `movements_remaining_today`.
+* **Daily limit**: "Movement stories per day" on the same screen (default 15 since MV-10, 0 = no separate limit, and then movement stories get no room kept for them), inside the desk's daily limit. `/status` shows `movements_remaining_today`.
 * **Human review**: off by default (stories publish automatically). Set `NEWSROOM_MOVEMENT_HUMAN_REVIEW=true` on the server to send movement stories to Review instead.
 * **Taking a story down**: as for any AI story (owner screen, unpublish). A statement's address is kept in `article_sources.url` for staff only and is never shown to readers.
 * **Run log**: the movements stage writes `run\<date>\work\movement-candidates.json` and `movements-summary.md`; its packages have ids `m1`, `m2`, ...

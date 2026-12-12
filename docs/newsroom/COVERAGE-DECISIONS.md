@@ -21,22 +21,35 @@ carry**, not descriptive write-ups. The movements desk is separate from the gene
    approval.
 3. **The public page (MV-9)**: "All this unnessery think that you published here already must be remove only news
    should be here: https://thenaijamirror.com/autonomist-movements".
+4. **No censorship (MV-10, 12 December 2026)**, your words exactly: "continue what your doing, but i dont want to sensor
+   or blacklisted and movement's news let the world read there news that what i want". As built: any movement's news
+   is published, whether or not it is on our list; no topic is off-limits (accusations against governments,
+   declarations of independence, sit-at-home or shutdown orders, arrests of their members, their own casualty figures),
+   always reported as the movement's claim; a story is never refused because its subject is sensitive or its claim is
+   unconfirmed (the "could not independently confirm" line covers that); the movement daily limit starts at 15 and you
+   can change it. Two content limits stay: we never reproduce a direct call to kill or attack people, and never print
+   donation, payment or recruitment details (accounts, links, phone numbers); we may report that a group called for
+   something. Their websites stay unlinked, as you decided before: readers read the full story on our site.
 
 ### The legal risk you accepted
 The risk under Nigeria's **Terrorism (Prevention and Prohibition) Act 2022** was explained to you and you accepted it
 (see "Legal risks" below: section 13 counts spreading "terrorist information" and giving "information or moral
 assistance" as support for a terrorist group, at least 20 years in prison, and **we found no exemption for
 journalism**). Publishing a proscribed group's statements, even attributed and unlinked, is closer to that line than
-reporting about the group. The guardrails below reduce the risk; they do not remove it. This is still not legal advice,
-and our recommendation that a Nigerian media lawyer reads this document before the switch is turned on stands.
+reporting about the group. The guardrails below reduce the risk; they do not remove it. MV-10 widens what is published
+(shutdown orders, declarations of independence and unconfirmed claims of any movement, reported as their claims), which
+moves the desk closer to that line again; only a direct call to kill or attack people and donation, payment or
+recruitment details are left out. This is still not legal advice, and our recommendation that a Nigerian media lawyer
+reads this document before the switch is turned on stands.
 
 ### What is built
 * **The switch is now on your newsroom screen** (Admin, Newsroom desk: "Switch the movements desk on"), saved in the
   database and written to the audit log like the desk's own switch. Only the owner and administrators can change it.
   The old server setting `NEWSROOM_MOVEMENTS_DESK` is now only the starting value until the switch is first saved.
   Off means what it meant before: every movement story is refused, in every section.
-* **A separate daily limit for movement stories** on the same screen ("Movement stories per day", 6 to start, 0 for
-  no separate limit), inside the desk's own daily limit.
+* **A separate daily limit for movement stories** on the same screen ("Movement stories per day", 15 to start since
+  MV-10, 0 for no separate limit), inside the desk's own daily limit. It keeps general news in each run; it is not a
+  limit on the movements' news. With 0, movement stories and general stories simply take turns in the run's order.
 * **No human approval by default**: movement stories that pass every check are published automatically. The setting
   `NEWSROOM_MOVEMENT_HUMAN_REVIEW=true` on the server puts them back in Review for a person.
 * **A movement's own statement can be a source** of a movement story, while the switch is on. The server opens it and
@@ -56,9 +69,10 @@ and our recommendation that a Nigerian media lawyer reads this document before t
 
 ### What the server enforces (the newsroom cannot turn these off)
 * Switch off: every movement story refused, in every section (unchanged).
-* A movement's own page is a source only in a movement story, only while the switch is on, only marked as a
-  movement's statement and naming one of the movements the server watches (by name or acronym; "Nigerian Army" is
-  refused). In every other story websites run by a movement are still refused.
+* A movement's own page is a source only in a movement story, only while the switch is on, and only marked as a
+  movement's statement naming the movement. Since MV-10 that may be **any** separatist or autonomist movement, on our
+  list or not; only a state body ("Nigerian Army", "Government of Cameroon", a police force) is refused, because its
+  statement is an ordinary source. In every other story websites run by a movement are still refused.
 * **One statement can be enough** (your intent, "Report them, attributed", added after the first review on 12
   December): a movement story may rest on a single movement statement when its text says "The Naija Mirror could not
   independently confirm ...", every claim taken from the statement is marked as the movement's claim, and the headline
@@ -68,35 +82,58 @@ and our recommendation that a Nigerian media lawyer reads this document before t
   Herald"), every other page of that website in the same story is the movement's too: it must also be marked as a
   statement, never counts as independent and is never linked, and that address may not be written anywhere readers
   see. When an independent outlet republished the statement (its name is "Vanguard", a press-release service), that
-  outlet's other reports stay ordinary sources and may be linked. This rests on the website's name, so a movement
-  website that calls itself something neutral is not recognised by the server; the verifier is told to check.
+  outlet's other reports stay ordinary sources and may be linked. Since the second review, a website whose own name
+  names a movement ("Radio Biafra") is the movement's in every case, even without a statement from it in the story:
+  the newsroom must mark its pages as statements or cite an independent website. Names match as whole words only
+  ("Amendment Watch" or "Golf Digest" are not caught). This rests on the website's name, so a movement website that
+  calls itself something neutral is not recognised by the server; the verifier is told to check. A statement your staff
+  add by hand counts as being on the movement's own website only when that website is on the server's list; otherwise
+  it is treated as a reprint and the outlet's other reports stay linked.
 * The statement is never a link: the server refuses a story whose text links to a movement's website, or writes the
-  address of one it knows (subdomains such as news.ipob.org, escaped or encoded forms, and every source's title,
-  outlet and movement name included), and shows the statement without its address. Correction notes the newsroom
+  address of one it knows (subdomains such as news.ipob.org, escaped or encoded forms, other full stops such as
+  "ipob。org", invisible characters or accents inside the name, "ipob[.]org" and "ipob dot org", and every source's
+  title, outlet and movement name included), and shows the statement without its address. Correction notes the newsroom
   posts on a story are held to the same address rule.
 * A claim resting on the statement alone must be marked as the movement's claim, its own words must say so ("IPOB
-  said ..."), every sentence of the headline, summary and text that repeats it must attribute it **to the movement**
-  (name it, or refer back to it with "the group" right after a sentence that names it, with a real attribution verb
-  such as said, claimed, alleged, according to, reported; "urged", "warned" or another party's "announced" do not
-  count), the headline must name the movement ("IPOB says ...", "IPOB: ..."), and the story must name the movement. A
-  quotation found only in the statement counts only as the movement's own words, never as someone else's. Every other claim still needs two independent
-  websites that are not run by any movement. Quotation limits are unchanged.
+  said ..."), and every sentence of the headline, summary and text that repeats it must give it **to the movement**
+  (the rule rewritten after the second review). The movement must be the one speaking, with a real attribution verb
+  such as said, claimed, alleged, according to, reported ("urged", "warned" do not count):
+  * accepted: "IPOB said ...", "The Indigenous People of Biafra (IPOB) said ...", "IPOB's spokesman, Emma Powerful,
+    said ...", "A spokesman for IPOB said ...", "..., IPOB said.", "according to IPOB", and right after a sentence
+    naming it "The group said ...", "The separatist group said ...", "The proscribed group claimed ...", "It said ...";
+  * any name of the same movement counts: "IPOB" and "Indigenous People of Biafra", "MAK" and its full name, and
+    "Biafran separatists", "Ambazonian separatists" (a list of other names in `config/autonomist_movements.php`; a
+    movement not on it is matched by its own name);
+  * refused: the claim in our own voice; the claim given to someone else ("..., police said, in a crackdown on IPOB");
+    "it was reported"; a second clause ("Soldiers arrested 12 members, and IPOB says it will protest"); a critic or
+    opponent presented as the movement ("anti-IPOB vigilantes said", "an IPOB critic said", "former IPOB members
+    said").
+  The headline attributes in its main clause ("IPOB says ...", "IPOB: ...", "According to IPOB, ..." or
+  "..., IPOB says"), and the story names the movement. A quotation found only in the statement counts only as the
+  movement's own words: its speaker must be the movement, or its name with a role such as spokesman or leader, never
+  "IPOB critic" or "Not IPOB". When the claim's text carries details of how it was made ("in a statement signed by its
+  spokesman ... on Monday"), only the claim itself is compared with the story's sentences. The movement's own language
+  ("Biafra Republic", "occupation forces", "freedom fighters") is allowed when it is quoted or credited to it (MV-10).
+  Every other claim still needs two independent websites that are not run by any movement. Quotation limits are
+  unchanged.
 * When every source is a movement's, or a movement's claim has no independent source, the text must say "The Naija
   Mirror could not independently confirm ...".
 * No loaded or celebratory words in the desk's own voice (a list of about 30, such as "freedom fighters", "heroes",
   "martyrs", "terrorists", "bandits"); the neutrality checklist and no opinion pieces, as before.
 * The separate daily limit for movement stories.
 
-What these checks **cannot** do: the attribution check looks, in each sentence that repeats the claim's key words, for
-the movement's name (or "the group", "it" right after a sentence naming it) together with an attribution word, so a
-sentence that rewords the claim completely is not caught, and a sentence such as "IPOB members said they were afraid;
-soldiers arrested 12" passes. The loaded-words check only knows its list.
+What these checks **cannot** do: they read words and sentence shapes, not meaning. A sentence that rewords the claim
+completely is not caught; an unusual sentence shape can be refused although it is correct (the newsroom is told the
+accepted forms) or, rarely, accepted although the speaker is someone else ("Police who arrested IPOB members said ..."
+is refused, but not every such shape is foreseen). The loaded-words check only knows its list.
 The server cannot judge whether a story is fair, whether it amplifies a call to violence in other words, or whether a
 statement page really belongs to the movement it names.
 
 ### What only the newsroom's instructions cover (checked by its own verifier, not by the server)
-Including an independent source and the government's side whenever one exists; never repeating calls to violence,
-shutdown ("sit-at-home") orders, recruitment or fundraising; stating bans and designations; checking that a statement
+Including an independent source and the government's side whenever one exists; the two content limits of MV-10
+(never reproducing a direct call to kill or attack people, never printing donation, payment or recruitment details),
+while shutdown ("sit-at-home") orders and other calls are reported as news, attributed; never refusing a story for its
+subject or because its claim is unconfirmed; stating bans and designations; checking that a statement
 is genuine and comes from the movement named; the photo rule (no flags, emblems, insignia, uniformed members or rally
 material); preferring items mainstream media has not carried. These are in
 `newsroom-plugin/skills/editorial-style/references/autonomist-movements.md`, `agents/movements-editor.md` and
