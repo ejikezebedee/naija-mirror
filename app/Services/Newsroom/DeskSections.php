@@ -304,8 +304,9 @@ final class DeskSections
         // Pages that also list the story (`also_in`, Igbo pages) carry their own rules: closed and news-only apply too.
         $listed = [];
         foreach ((array) ($p['also_in'] ?? []) as $extra) {
-            if (is_string($extra) && ($extraRoot = self::root($extra)) !== null) {
-                $listed = [...$listed, $extra, $extraRoot];
+            // Every also_in page is an Igbo page (PackageRules); take the root from config, not from a Category row.
+            if (is_string($extra) && in_array($extra, \App\Support\IgboSection::slugs(), true)) {
+                $listed = [...$listed, $extra, \App\Support\IgboSection::slug()];
             }
         }
         $listed = array_values(array_unique($listed));
