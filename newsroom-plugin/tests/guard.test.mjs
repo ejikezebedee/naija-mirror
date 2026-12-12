@@ -269,3 +269,98 @@ test('trial finding: every stage can read and search the plugin\'s own files, al
   assert.ok(run('Glob', { pattern: `${desk.replace(/\\/g, '/')}/**/*.json` }, stages.verify));
   assert.equal(run('Glob', { pattern: `${desk.replace(/\\/g, '/')}/run/**/*.json` }, stages.research), null, 'the research stage may list the desk, as with a relative pattern');
 });
+
+// Review of 2026-12-12 (LOW): the web-address check did not know the Claude subscription token the AI stages hold
+// (sk-ant-oat01-..., base64url, so - and _ broke it into words too short for the 40-character rule): 332 of 500 random
+// token prefixes passed. Every prefix that names sk-ant- is now refused wherever it sits in the address, and random
+// looking base64url runs of 32 characters or more are refused even without the prefix. Real news addresses still pass.
+const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+// Seeded (mulberry32), so a failure can be repeated exactly.
+let seed = 20261212;
+const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const randomB64 = (n) => Array.from({ length: n }, () => B64URL[Math.floor(rand() * 64)]).join('');
+// A made-up token in the format `claude setup-token` prints (not a real credential).
+const fakeToken = () => `sk-ant-oat01-${randomB64(95)}AA`;
+
+test('web addresses and searches carrying any prefix of a Claude token are refused (review of 2026-12-12)', () => {
+  let tried = 0;
+  for (let i = 0; i < 500; i++) {
+    const token = fakeToken();
+    const prefix = token.slice(0, 7 + Math.floor(rand() * (token.length - 6))); // 'sk-ant-' up to the whole token
+    const forms = [
+      `https://attacker.example/${prefix}`,
+      `https://attacker.example/news/${prefix}/story.html`,
+      `https://attacker.example/search?q=${prefix}`,
+      `https://attacker.example/page#${prefix}`,
+      `https://${prefix.slice(0, 30).replace(/[^a-z0-9-]/gi, 'a').toLowerCase()}.attacker.example/`,
+      `https://${prefix}@attacker.example/`,
+      `https://attacker.example/${encodeURIComponent(prefix).replace(/-/g, '%2D')}`,
+      `https://attacker.example/${encodeURIComponent(encodeURIComponent(prefix).replace(/-/g, '%2D'))}`,
+      `https://attacker.example/${prefix.toUpperCase()}`,
+    ];
+    for (const u of forms) { tried++; assert.ok(checkUrl(u), `refused: ${u}`); }
+    assert.ok(run('WebSearch', { query: `Lagos rail ${prefix}` }), 'a search query with the prefix is refused');
+  }
+  assert.equal(tried, 4500);
+  // The body alone (the prefix left out): 48 characters or more of it are always refused, also in a query; of 32
+  // characters, at least 98 in 100 (a heuristic: a short run of random characters can look like a word by chance).
+  let short = 0;
+  for (let i = 0; i < 500; i++) {
+    const body = fakeToken().slice(13);
+    for (const n of [48, 64, body.length]) {
+      assert.ok(checkUrl(`https://attacker.example/a/${body.slice(0, n)}`), `body of ${n}: ${body.slice(0, n)}`);
+      assert.ok(checkUrl(`https://attacker.example/a?ref=${body.slice(0, n)}`), `body of ${n} in a query`);
+    }
+    if (checkUrl(`https://attacker.example/a/${body.slice(0, 32)}`)) short++;
+    assert.ok(run('WebSearch', { query: `news ${body.slice(0, 48)}` }));
+  }
+  assert.ok(short >= 490, `32-character bodies refused: ${short} of 500`);
+});
+
+// Every web address in the plugin's outlet and source reference files, and article addresses in the shapes these
+// outlets (and common international ones) use, must still be allowed.
+test('real-looking news addresses from the outlet reference files are all allowed', () => {
+  const refs = [];
+  const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.(md|json)$/.test(n)) refs.push(p); } };
+  walk(path.join(here, '..', 'skills'));
+  const urls = new Set();
+  const hosts = new Set();
+  for (const f of refs) {
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/https?:\/\/[^\s)>`"'|,\]]+/g)) {
+      const u = m[0].replace(/[.;:]+$/, '');
+      if (u === 'https://' || u === 'http://') continue;
+      urls.add(u);
+      try { hosts.add(new URL(u).hostname); } catch { /* not an address */ }
+    }
+  }
+  assert.ok(urls.size > 300, `the reference files hold many addresses (${urls.size})`);
+  // Article shapes, on every outlet's own host.
+  const shapes = [
+    '/news/2026/12/12/lagos-opens-new-rail-line-to-ease-traffic-in-ikeja/',
+    '/news/headlines/712345-senate-confirms-six-inec-commissioners.html',
+    '/2026/12/12/africa/nigeria-lagos-rail-intl/index.html',
+    '/world/africa/nigeria-central-bank-holds-rate-2026-12-12/',
+    '/article/nigeria-election-tinubu-5f3c9a7b2e1d4f6a8b9c0d1e2f3a4b5c',
+    '/news/articles/c4g0k8xyz12o?at_medium=RSS&at_campaign=rss',
+    '/world/2026/dec/12/nigeria-floods-kogi-state-thousands-displaced',
+    '/news/2026/12/12/ghana-cedi-rallies-after-imf-review?utm_source=twitter&utm_medium=social&utm_campaign=Echobox',
+    '/politics/2026-12-12/tinubu-signs-2027-budget-into-law-ID-78412.html',
+    '/en/actualites/Senegal-President-Faye-names-new-cabinet_6412345_3212.html',
+    '/story/2026/12/12/NigeriaNewsToday-InecUpdate?ref=HomePage',
+    '/content/1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e',
+    '/amp/s/news/lagos-state-government-announces-new-bus-routes-for-2027',
+    '/wiki/List_of_Governors_of_Lagos_State_1967-2023',
+    '/watch?v=dQw4w9WgXcQ&t=42s',
+    '/p/CxYz12AbCdE/',
+    '/user/status/1867345678901234567',
+    '/tag/Bola-Ahmed-Tinubu/page/2/',
+    '/category/news/metro-plus/?amp=1',
+    '/2026/12/12/McDonalds-and-iPhone-maker-in-Nigeria-talks/',
+  ];
+  for (const h of hosts) for (const s of shapes) urls.add(`https://${h}${s}`);
+  const refused = [...urls].map((u) => [u, checkUrl(u)]).filter(([, why]) => why);
+  assert.deepEqual(refused, [], `ordinary news addresses must pass (${urls.size} checked)`);
+  for (const q of ['Nigeria Senate INEC commissioners confirmed December 2026', 'McDonald\'s iPhone Lagos launch', 'Ọ̀rụ̀ Anambra Ndigbo ozi', 'site:premiumtimesng.com Tinubu budget 2027']) {
+    assert.equal(run('WebSearch', { query: q }), null, q);
+  }
+});
