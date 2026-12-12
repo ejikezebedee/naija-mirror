@@ -33,7 +33,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('comment_id')->constrained()->cascadeOnDelete();
             $table->string('reason', 30);
-            // Keyed code of the reporter's wider network (IPv6 /48): one report per network per comment.
+            // Keyed code of the reporter's network (IPv4 /24, IPv6 /48): one report per network per comment.
             $table->char('reporter_hash', 64)->nullable();
             // False when the report does not count towards hiding the comment (no browser check, or the
             // network sent too many reports today); moderators still see it.

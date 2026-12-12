@@ -7,8 +7,9 @@ check comments in the newsroom. Everything runs on our own server: no outside se
 
 Two switches, both needed:
 
-1. **For the whole site**: Newsroom → Publisher settings → "Allow pre-moderated comments on articles where editors
-   enable them". It is off until you tick it.
+1. **For the whole site**: Newsroom → Publisher settings → "Allow reader comments on articles where editors enable
+   them". It is off until you tick it. A first comment always waits for a moderator; after that, a commenter's
+   comments appear at once unless one needs a check (see "How moderation works").
 2. **For each story**: on the story's page in the newsroom, an editor ticks "Open for moderated comments".
 
 To stop new comments on one story but keep the existing ones visible, an editor or moderator presses
@@ -23,7 +24,7 @@ stories" below). Unticking "Open for moderated comments" hides the whole discuss
 - The **house rules** (respect, stay on topic, no personal information, no impersonation, how moderation works and a
   link to the complaints page).
 - To comment, a reader gives a **display name** (shown), an **email address** (never shown, never stored: we keep only
-  a scrambled code of it, which cannot be turned back into the address, and we never email them) and the comment
+  a scrambled code of it, and we never email them; see "Privacy" for what the code can and cannot do) and the comment
   (plain text, up to 2,000 characters; web addresses become links; no pictures or formatting).
 - A **Report** button under every comment, with a reason (abuse, spam, personal information, deliberately false,
   other).
@@ -42,8 +43,11 @@ stories" below). Unticking "Open for moderated comments" hides the whole discuss
   still caught.
 - When readers on **3 different networks** report a published comment (with the browser check), it is hidden and goes
   back to the queue until a moderator decides. The hiding is recorded in the audit log ("comment.auto_hidden", without
-  anyone's address). One network's reports can hide at most 10 comments a day; further reports are still shown to
-  moderators but do not hide anything.
+  anyone's address). For reports, a "network" is an IPv4 /24 (addresses that differ only in the last number count as
+  one reporter) or an IPv6 /48. One solved browser check makes one report count (a reader opens the page again for
+  the next one). One network's reports can hide at most 10 comments a day. **A comment a moderator has published
+  (including "Keep published") is never hidden by reports again**: new reports put it on the *Reported* list only.
+  Reports that do not count are still shown to moderators.
 - **Who moderates**: the Moderator role and the editors (owner, administrator, Editor-in-Chief, managing editor,
   editor). Permission names: `comments.moderate` (approve, reject, delete, reports, bans) and `comments.close`
   (close or reopen a story's comments).
@@ -56,8 +60,13 @@ stories" below). Unticking "Open for moderated comments" hides the whole discuss
   rejects comments with the same email address, never other readers who share a network address. Banning clears the
   comment's reports, so it leaves the *Reported* list, and the audit log lists every comment the ban rejected with
   its earlier status, so a mistake can be put right by hand.
-- A banned person is not told they are banned: the form answers as if their comment were waiting for a moderator,
-  and nothing is stored. (This stops the form being used to find out whether someone's email address is banned.)
+- **Clearing a flood**: when more than one comment waits from the same wider network, the comment shows "Reject all N
+  waiting comments from this network". It rejects only comments still waiting (never published ones); the audit log
+  ("comment.network_queue_rejected") lists each one, so a genuine reader's comment caught by it can be published again.
+- A banned person is not told they are banned: their comment goes through every check like anyone else's (the same
+  limits and the same answers, also to a second send moments later), the form answers as if it were waiting for a
+  moderator, and nothing is stored. (This stops the form being used to find out whether someone's email address or
+  network is banned.)
 - Moderators never see email or network addresses. A **network address** can be shared by many people (an office,
   a mobile network), so prefer short bans for those.
 - **Every decision is in the audit log** (published, rejected, returned to queue, deleted, banned, ban lifted,
@@ -69,8 +78,8 @@ stories" below). Unticking "Open for moderated comments" hides the whole discuss
 |---|---|---|
 | Speed limit (person) | At most 1 comment every 30 seconds and 10 an hour per email address. Counted the moment a comment arrives, so comments sent at the same instant cannot all get through | `COMMENTS_MIN_INTERVAL` (30), `COMMENTS_PER_HOUR` (10) |
 | Speed limit (shared address) | Many readers can share one address (mobile networks). Above 30 comments an hour from one address, comments wait for a moderator; only above 120 an hour are they refused | `COMMENTS_NETWORK_PER_HOUR` (30), `COMMENTS_NETWORK_MAX_PER_HOUR` (120) |
-| Comment and report form limit | 30 a minute and 600 a day per network (IPv6 /64); the other public forms keep their 5 a minute and 50 a day | in the code |
-| Queue flood protection | At most 30 waiting comments an hour from one wider network (IPv6 /48); when 300 comments are waiting, comments from new commenters are paused (trusted commenters still get through) | `COMMENTS_QUEUE_PER_NETWORK_HOUR` (30), `COMMENTS_QUEUE_STRICT_THRESHOLD` (300; 0 = never) |
+| Comment and report form limit | 30 a minute and 600 a day per network (IPv6 /64), counted under the keyed network code, not the address; the other public forms keep their 5 a minute and 50 a day | in the code |
+| Queue flood protection | One wider network (IPv6 /48, or one IPv4 address) may have at most 10 comments waiting at a time and send at most 30 comments that wait in an hour; when 300 comments are waiting, comments from new commenters are paused (trusted commenters still get through). A flood is cleared with "Reject all waiting comments from this network" | `COMMENTS_QUEUE_PER_NETWORK_PENDING` (10), `COMMENTS_QUEUE_PER_NETWORK_HOUR` (30), `COMMENTS_QUEUE_STRICT_THRESHOLD` (300; 0 = never) |
 | Hidden trap field | A field people cannot see; bots fill it in, and their comment is silently thrown away | always on |
 | Too-fast check | The form carries a signed time stamp; sent sooner than 3 seconds after the page opened = refused | `COMMENTS_MIN_SECONDS` (3) |
 | Form expiry and forgery | A form older than 6 hours, a forged time stamp, one from another story, or a form already sent once = refused ("please send again") | `COMMENTS_TOKEN_MAX_AGE` (360 minutes) |
@@ -80,7 +89,7 @@ stories" below). Unticking "Open for moderated comments" hides the whole discuss
 | Word lists | "Blocked" patterns (spell casters, crypto "recovery", WhatsApp-me spam ...) = refused; "review" patterns (casino, betting tips, loan offer ...) = wait for a moderator | `config/comments.php` |
 | Personal information | Email addresses or phone numbers in a comment = wait for a moderator (protects readers, including young ones) | always on |
 | Bans | By email address, network address or wider network (IPv6 /48), with an end date or permanent | Reader comments → Bans |
-| Reports | The report form carries the page's signed form token and the browser check. 3 counted reports from different networks hide a comment until reviewed; one network's reports count for at most 10 comments a day | `COMMENTS_REPORT_THRESHOLD` (3), `COMMENTS_REPORTS_PER_NETWORK_DAY` (10) |
+| Reports | The report form carries the page's signed form token and the browser check. 3 counted reports from different networks (IPv4 /24, IPv6 /48) hide a comment until reviewed; one counted report per page view; one network's reports count for at most 10 comments a day; a comment a moderator published is not hidden again | `COMMENTS_REPORT_THRESHOLD` (3), `COMMENTS_REPORTS_PER_NETWORK_DAY` (10) |
 | Old stories | Optionally close comments automatically N days after publication; the newsroom shows such stories as closed and a moderator can reopen one | `COMMENTS_CLOSE_AFTER_DAYS` (0 = never) |
 
 Settings with capital-letter names are environment settings in Coolify; changing one needs a restart of the app.
@@ -91,6 +100,13 @@ The word lists are in `config/comments.php` and change with a release.
 - No email address and no network address is stored: only keyed one-way codes (HMAC-SHA256 with a secret
   derived from the app key, or `COMMENTS_HASH_KEY` if set). If that secret changes, existing bans and "trusted
   commenter" status stop matching.
+- The codes are **pseudonymous, not anonymous**. Whoever holds the secret (anyone with access to the server's
+  settings) can check a guessed email address against them, and can recover an IPv4 address by trying all of them
+  (about 4 billion: hours on one computer). Moderators never see the codes or the secret. The privacy notice says
+  this (decided 2026-12-12 after the second review: describe it honestly rather than claim the codes cannot be
+  read). Keep the secret like a password.
+- Story views: the way back to the story from the comment and report forms is not counted as another view (it would
+  otherwise lift a busy discussion in "Most read").
 - Network-address codes on comments and reports are removed after 90 days (`comments:prune`, daily at 03:35),
   and so is the daily code on comments sent through the earlier comment form (`fingerprint`). Expired bans are
   deleted.
@@ -136,6 +152,11 @@ never refuses a comment on its own: the comment waits for a moderator.
   for each new commenter (possible with our mail server, not built).
 - Someone who knows another reader's email address and display name can still learn whether that reader is trusted
   (a trusted comment appears at once). Bans are no longer revealed.
+- Anyone can type someone else's email address into the form, so a waiting comment can appear in that person's
+  record on the moderation screen ("this commenter: ... waiting"). Only confirming emails would prevent this.
+- The new-commenter pause can still be triggered by someone with many different networks (about 30 IPv4 addresses
+  or IPv6 /48s, each with 10 waiting comments). Moderators then clear it network by network with "Reject all
+  waiting comments from this network".
 - Rate limits are counted in the app's cache. With the file cache used today the counting is safe for one server;
   if the site ever runs on several servers, the cache must be shared (for example Redis) for the limits to hold.
 - There are no reader accounts: a reader cannot edit or delete their own comment (they can ask the newsroom).

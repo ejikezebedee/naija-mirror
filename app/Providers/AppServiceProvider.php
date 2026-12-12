@@ -54,10 +54,13 @@ class AppServiceProvider extends ServiceProvider
         ]);
         // Reader comments and reports: grouped by IPv6 /64 so that changing the low address bits does not help, and
         // generous because mobile carriers put many readers behind one address. CommentGuard does the fine limits.
-        RateLimiter::for('comments', fn (Request $request) => [
-            Limit::perMinute(30)->by('comments:'.CommentGuard::network($request->ip())),
-            Limit::perDay(600)->by('comments-day:'.CommentGuard::network($request->ip())),
-        ]);
+        // Keyed by the same keyed code as the comments (CommentGuard::ipHash), never by the address itself, as the
+        // privacy notice says.
+        RateLimiter::for('comments', function (Request $request) {
+            $code = app(CommentGuard::class)->ipHash($request->ip());
+
+            return [Limit::perMinute(30)->by('comments:'.$code), Limit::perDay(600)->by('comments-day:'.$code)];
+        });
         // Contact form: a few messages per hour from one address is plenty for a genuine reader.
         RateLimiter::for('contact', fn (Request $request) => [
             Limit::perMinute(3)->by('contact:'.$request->ip()),

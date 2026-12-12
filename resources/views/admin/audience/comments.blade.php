@@ -61,6 +61,12 @@
                     <button>Ban and reject</button>
                 </form>
                 <p class="muted">A network address can be shared by many readers (offices, mobile networks): prefer a short ban. A network ban stops new comments from that network; it never rejects other readers' comments. The audit log lists every comment a ban rejected and its earlier status.</p>
+                @if(($waitingHere = (int) ($networkWaiting[$comment->net_hash] ?? 0)) > 1)
+                    <form method="post" action="{{ route('admin.comments.reject_network_queue', $comment) }}" class="button-row">@csrf
+                        <button>Reject all {{ $waitingHere }} waiting comments from this network</button>
+                    </form>
+                    <p class="muted">For clearing a flood. Only comments still waiting are rejected; the audit log lists each one, so a genuine reader's comment can be found and published again.</p>
+                @endif
                 <form method="post" action="{{ route('admin.comments.destroy', $comment) }}" class="button-row">@csrf @method('DELETE')
                     <label class="check"><input type="checkbox" name="confirm" value="1" required> Delete{{ $comment->parent_id ? '' : ' with its replies' }} permanently (cannot be undone)</label>
                     <button>Delete permanently</button>

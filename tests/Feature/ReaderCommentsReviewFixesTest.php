@@ -141,9 +141,11 @@ class ReaderCommentsReviewFixesTest extends TestCase
     public function test_the_same_text_is_claimed_atomically(): void
     {
         $this->trust();
-        // Request A with the same words is in flight (claimed, not stored yet).
+        // Request A with the same words is in flight (claimed, not stored yet). Request B is answered like any
+        // second send moments later (second review, finding 1: claims count as recent sends) and stores nothing.
         $this->assertTrue($this->guard()->claimBody($this->guard()->emailHash('ada@example.org'), CommentText::fingerprint('Exactly these words.')));
-        $this->post_($this->form(['body' => 'Exactly these words.']))->assertSessionHasErrors(['body'], null, 'comment');
+        $this->post_($this->form(['body' => 'Exactly these words.']))->assertSessionHasNoErrors()
+            ->assertSessionHas('comment', 'Thank you. We already have this comment.');
         $this->assertSame(1, Comment::count());
     }
 
@@ -175,13 +177,14 @@ class ReaderCommentsReviewFixesTest extends TestCase
         $this->assertSame('approved', $comment->fresh()->status);
 
         // Two more networks without the browser check: stored for moderators, but they do not hide the comment.
+        // (Different IPv4 /24 networks: neighbouring addresses count as one reporter, second review finding 3.)
         $this->report($comment, '192.0.2.2', [], false);
-        $this->report($comment, '192.0.2.3', [], false);
+        $this->report($comment, '198.51.100.3', [], false);
         $this->assertSame('approved', $comment->fresh()->status);
         $this->assertSame(3, $comment->fresh()->report_count);
 
-        $this->report($comment, '192.0.2.4');
-        $this->report($comment, '192.0.2.5');
+        $this->report($comment, '203.0.113.4');
+        $this->report($comment, '192.0.3.5');
         $comment->refresh();
         $this->assertSame(['pending', 'reported'], [$comment->status, $comment->held_reason]);
         $log = AuditLog::query()->where('event', 'comment.auto_hidden')->firstOrFail();

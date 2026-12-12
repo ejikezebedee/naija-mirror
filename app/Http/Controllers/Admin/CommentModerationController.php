@@ -53,6 +53,10 @@ class CommentModerationController
         $history = $hashes->isEmpty() ? collect() : Comment::query()->whereIn('email_hash', $hashes)
             ->selectRaw('email_hash, status, COUNT(*) AS total')->groupBy('email_hash', 'status')->get()
             ->groupBy('email_hash')->map(fn ($rows) => $rows->pluck('total', 'status'));
+        // How many comments wait from each comment's wider network, so a flood can be cleared in one step.
+        $netHashes = $comments->getCollection()->pluck('net_hash')->filter()->unique()->values();
+        $networkWaiting = $netHashes->isEmpty() ? collect() : Comment::query()->whereIn('net_hash', $netHashes)
+            ->where('status', Comment::PENDING)->selectRaw('net_hash, COUNT(*) AS total')->groupBy('net_hash')->pluck('total', 'net_hash');
         // Closed by a moderator or by age (same rule as the public page).
         $closed = $comments->getCollection()->pluck('article')->filter()->unique('id')
             ->filter(fn (Article $article) => CommentThread::isClosed($article))->pluck('id')->flip();
@@ -60,6 +64,7 @@ class CommentModerationController
         return view('admin.audience.comments', $this->common($tab) + [
             'comments' => $comments,
             'history' => $history,
+            'networkWaiting' => $networkWaiting,
             'closed' => $closed,
         ]);
     }
@@ -151,6 +156,37 @@ class CommentModerationController
         ]);
 
         return back()->with('message', CommentBan::TYPES[$data['type']].' banned'.($data['days'] ?? null ? ' for '.$data['days'].' day(s)' : '').'; '.count($rejected).' comment(s) by this commenter rejected.');
+    }
+
+    /**
+     * Clearing a flood: reject every comment still waiting for a moderator from this comment's wider network (its
+     * network code). Only waiting comments change, published ones never; the audit log lists every comment rejected,
+     * so a genuine reader's comment caught by it can be found and published by hand.
+     */
+    public function rejectWaitingFromNetwork(Request $request, Comment $comment): RedirectResponse
+    {
+        Gate::authorize('comments.moderate');
+        if ($comment->net_hash === null) {
+            return back()->withErrors(['ban' => 'This comment has no network code (older comment, or removed after '.(int) config('comments.ip_retention_days').' days).']);
+        }
+
+        $actor = $request->user()->id;
+        $rejected = DB::transaction(function () use ($comment, $actor) {
+            $ids = Comment::query()->where('net_hash', $comment->net_hash)->where('status', Comment::PENDING)->pluck('id')->all();
+            if ($ids !== []) {
+                Comment::query()->whereKey($ids)->update([
+                    'status' => Comment::REJECTED, 'held_reason' => null, 'report_count' => 0, 'moderated_by' => $actor, 'moderated_at' => now(),
+                ]);
+                CommentReport::query()->whereIn('comment_id', $ids)->whereNull('reviewed_at')->update(['reviewed_at' => now()]);
+            }
+
+            return $ids;
+        });
+        $this->audit->record('comment.network_queue_rejected', $comment, [
+            'article_id' => $comment->article_id, 'comments_rejected' => count($rejected), 'rejected' => $rejected,
+        ]);
+
+        return back()->with('message', count($rejected).' waiting comment(s) from this network rejected.');
     }
 
     public function lift(CommentBan $ban): RedirectResponse

@@ -6,7 +6,9 @@ use App\Models\Article;
 use App\Models\Comment;
 use App\Models\CommentBan;
 use App\Support\CommentText;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -56,13 +58,39 @@ class CommentGuard
         return hash_hmac('sha256', 'net|'.self::network($ip, 6), $this->key());
     }
 
-    /** The address itself for IPv4; the first $v6Bytes bytes (hex) for IPv6. */
+    /**
+     * Keyed code of the reporter's network for readers' reports: IPv4 /24 (the first three numbers), IPv6 /48.
+     * Wider than the comment codes on purpose: a few addresses next to each other count as one reporter, so that
+     * reports from neighbouring addresses cannot add up to hide a comment.
+     */
+    public function reporterHash(?string $ip): string
+    {
+        $network = self::network($ip, 6);
+        if (filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $network = implode('.', array_slice(explode('.', $network), 0, 3)).'.0/24';
+        }
+
+        return hash_hmac('sha256', 'report|'.$network, $this->key());
+    }
+
+    /**
+     * The address itself for IPv4, also when written in IPv6 form (::ffff:a.b.c.d, ::a.b.c.d) or behind a carrier's
+     * NAT64 prefix (64:ff9b::a.b.c.d), which must not all fall into one shared IPv6 network; the first $v6Bytes
+     * bytes (hex) for other IPv6 addresses.
+     */
     public static function network(?string $ip, int $v6Bytes = 8): string
     {
         $ip = (string) $ip;
         $packed = str_contains($ip, ':') ? @inet_pton($ip) : false;
+        if ($packed === false || strlen($packed) !== 16) {
+            return $ip;
+        }
+        $prefix = substr($packed, 0, 12);
+        if ($prefix === str_repeat("\x00", 10)."\xff\xff" || $prefix === str_repeat("\x00", 12) || $prefix === "\x00\x64\xff\x9b".str_repeat("\x00", 8)) {
+            return (string) inet_ntop(substr($packed, 12));
+        }
 
-        return $packed !== false ? bin2hex(substr($packed, 0, $v6Bytes)) : $ip;
+        return bin2hex(substr($packed, 0, $v6Bytes));
     }
 
     private function key(): string
@@ -199,9 +227,18 @@ class CommentGuard
         return ['wait' => $wait, 'hold' => $networkHits > $networkSoft];
     }
 
-    /** False when another held comment from this wider network would go over the hourly cap. */
+    /**
+     * False when this wider network may not add another held comment: it already has per_network_pending comments
+     * waiting for a moderator (however long ago they were sent), or it would go over the hourly cap. The first rule
+     * stops one network from filling the queue over many hours and so pausing new commenters for everyone.
+     */
     public function queueAllows(string $netHash): bool
     {
+        $waiting = Comment::query()->where('net_hash', $netHash)->where('status', Comment::PENDING)->count();
+        if ($waiting >= max(1, (int) config('comments.queue.per_network_pending', 10))) {
+            return false;
+        }
+
         return (bool) $this->counting(fn () => RateLimiter::increment("comment-queue:net:$netHash", 3600) <= max(1, (int) config('comments.queue.per_network_hour', 30)));
     }
 
@@ -211,6 +248,17 @@ class CommentGuard
         $threshold = (int) config('comments.queue.strict_threshold', 300);
 
         return $threshold > 0 && Comment::query()->where('status', Comment::PENDING)->count() >= $threshold;
+    }
+
+    /**
+     * A report counts towards hiding a comment at most once per page view: the page's form token is claimed here.
+     * Without this, one solved browser check would make every report on that story count for six hours.
+     */
+    public function claimReportToken(string $token): bool
+    {
+        $nonce = explode('.', $token)[2] ?? '';
+
+        return $nonce !== '' && Cache::add('comments:report-token:'.$nonce, 1, 60 * ((int) config('comments.token.max_age_minutes', 360) + 5));
     }
 
     /** False when this wider network already sent its share of reports today (the report is kept, not counted). */
@@ -293,19 +341,28 @@ class CommentGuard
     }
 
     /**
-     * The same person (same email address) already posted these words recently, on any story. Readers who only
-     * share a network address are not "the same person": their copies are held instead (holdReasons).
+     * When the same person (same email address) last sent these words, if within duplicate_hours, on any story.
+     * Readers who only share a network address are not "the same person": their copies are held instead
+     * (holdReasons). Looks at stored comments and at the claim made by claimBody(), so that a comment that was
+     * accepted but not stored (a banned sender) answers a repeat exactly like a stored one.
      */
-    public function recentRepeat(string $bodyHash, string $emailHash): ?Comment
+    public function repeatedAt(string $bodyHash, string $emailHash): ?CarbonInterface
     {
-        return Comment::query()->where('body_hash', $bodyHash)->where('email_hash', $emailHash)
-            ->where('created_at', '>', now()->subHours((int) config('comments.duplicate_hours', 24)))->latest('id')->first();
+        $stored = Comment::query()->where('body_hash', $bodyHash)->where('email_hash', $emailHash)
+            ->where('created_at', '>', now()->subHours((int) config('comments.duplicate_hours', 24)))->latest('id')->value('created_at');
+        $times = array_filter([
+            $stored !== null ? Carbon::parse($stored) : null,
+            // Claims hold the time they were made (older claims held 1: treated as long ago).
+            is_numeric($claimed = Cache::get("comments:body:$emailHash:$bodyHash")) ? Carbon::createFromTimestamp((int) $claimed) : null,
+        ]);
+
+        return $times === [] ? null : max($times);
     }
 
     /** Atomically claim these words for this email address, so that two parallel sends cannot both be stored. */
     public function claimBody(string $emailHash, string $bodyHash): bool
     {
-        return Cache::add("comments:body:$emailHash:$bodyHash", 1, 3600 * max(1, (int) config('comments.duplicate_hours', 24)));
+        return Cache::add("comments:body:$emailHash:$bodyHash", now()->getTimestamp(), 3600 * max(1, (int) config('comments.duplicate_hours', 24)));
     }
 
     /** @param array<int, string> $patterns */

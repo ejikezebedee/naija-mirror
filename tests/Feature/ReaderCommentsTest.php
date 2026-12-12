@@ -275,18 +275,21 @@ class ReaderCommentsTest extends TestCase
         $this->post_($this->form())->assertSessionHasNoErrors()->assertSessionHas('comment', 'Thank you. Your comment will appear after a moderator has checked it.');
         $this->assertSame(0, Comment::count());
 
+        // (Each attempt has new words: a banned send counts as a send, so the same words again would be a repeat.)
         CommentBan::query()->delete();
         CommentBan::create(['type' => 'ip', 'value_hash' => $this->guard()->ipHash('198.51.100.7')]);
-        $this->post_($this->form(['email' => 'new@example.org']))->assertSessionHasNoErrors();
+        $this->post_($this->form(['email' => 'new@example.org', 'body' => 'Attempt from a banned address.']))->assertSessionHasNoErrors();
         $this->assertSame(0, Comment::count());
 
         CommentBan::query()->delete();
         CommentBan::create(['type' => 'network', 'value_hash' => $this->guard()->netHash('2001:db8:77:1::5')]);
-        $this->post_($this->form(['email' => 'new@example.org']), null, '2001:db8:77:ffff::9')->assertSessionHasNoErrors();
+        $this->travel(40)->seconds();
+        $this->post_($this->form(['email' => 'new@example.org', 'body' => 'Attempt from a banned network.']), null, '2001:db8:77:ffff::9')->assertSessionHasNoErrors();
         $this->assertSame(0, Comment::count());
 
         // An expired ban no longer applies.
         CommentBan::query()->update(['expires_at' => now()->subMinute()]);
+        $this->travel(40)->seconds();
         $this->post_($this->form(['email' => 'new@example.org']))->assertSessionHasNoErrors();
         $this->assertSame(1, Comment::count());
     }
@@ -370,9 +373,9 @@ class ReaderCommentsTest extends TestCase
         $report('192.0.2.1')->assertSessionHas('comment');
         $report('192.0.2.1')->assertSessionHas('comment'); // same reader again: not counted twice
         $this->assertSame(1, $comment->fresh()->report_count);
-        $report('192.0.2.2');
+        $report('198.51.100.2'); // other networks (IPv4 /24): neighbouring addresses count as one reporter
         $this->assertSame('approved', $comment->fresh()->status);
-        $report('192.0.2.3');
+        $report('203.0.113.3');
 
         $comment->refresh();
         $this->assertSame(3, $comment->report_count);
@@ -556,6 +559,11 @@ class ReaderCommentsTest extends TestCase
         $this->assertStringContainsString('assets/comments.js', $html);
         $this->assertStringContainsString('autocomplete="email"', $html);
         $this->assertStringContainsString('never shown or shared', $html);
-        $this->assertStringNotContainsString('<script>', $html); // no inline scripts (CSP script-src 'self')
+        // No inline scripts (CSP script-src 'self'): every script tag loads a file, except JSON data blocks.
+        preg_match_all('/<script\b([^>]*)>/i', $html, $tags);
+        $this->assertNotEmpty($tags[1]);
+        foreach ($tags[1] as $attributes) {
+            $this->assertTrue((bool) preg_match('/\bsrc\s*=|\btype\s*=\s*["\']application\/(?:ld\+)?json["\']/i', $attributes), 'Inline script: <script'.$attributes.'>');
+        }
     }
 }

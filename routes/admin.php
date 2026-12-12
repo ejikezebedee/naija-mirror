@@ -183,6 +183,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/comments/{comment}/moderate', [Admin\CommentModerationController::class, 'moderate'])->name('comments.moderate');
     Route::delete('/comments/{comment}', [Admin\CommentModerationController::class, 'destroy'])->name('comments.destroy');
     Route::post('/comments/{comment}/ban', [Admin\CommentModerationController::class, 'ban'])->name('comments.ban');
+    Route::post('/comments/{comment}/reject-network-queue', [Admin\CommentModerationController::class, 'rejectWaitingFromNetwork'])->name('comments.reject_network_queue');
     Route::delete('/comment-bans/{ban}', [Admin\CommentModerationController::class, 'lift'])->name('comments.bans.lift');
     Route::put('/articles/{article}/comments', [Admin\CommentModerationController::class, 'close'])->name('comments.close');
     Route::get('/placements', [Admin\AudienceController::class, 'placements'])->name('placements');

@@ -88,18 +88,17 @@ class CommentController
         $ipHash = $this->guard->ipHash($request->ip());
         $netHash = $this->guard->netHash($request->ip());
 
-        // A banned commenter gets the same answer as any held comment, so the form cannot be used to find out
-        // whether someone's email address is banned. Nothing is stored.
-        if ($this->guard->isBanned($emailHash, $ipHash, $netHash)) {
-            return $this->done($article, self::HELD);
-        }
+        // A banned commenter goes through every check below exactly like anyone else (same limits, same answers,
+        // also to a repeat a moment later) and only at the very end is nothing stored, so the form cannot be used
+        // to find out whether an email address or network is banned.
+        $banned = $this->guard->isBanned($emailHash, $ipHash, $netHash);
         if ($this->guard->isBlocked($body.' '.$name)) {
             throw $this->refuse($article, 'Your comment breaks the house rules and cannot be published.');
         }
         $bodyHash = CommentText::fingerprint($body);
-        if ($repeat = $this->guard->recentRepeat($bodyHash, $emailHash)) {
+        if ($repeatedAt = $this->guard->repeatedAt($bodyHash, $emailHash)) {
             // A second send of the same comment moments later (double click, reload) is not an error.
-            if ($repeat->created_at->gt(now()->subMinutes(2))) {
+            if ($repeatedAt->gt(now()->subMinutes(2))) {
                 return $this->done($article, 'Thank you. We already have this comment.');
             }
             throw $this->refuse($article, 'You have already posted this comment.');
@@ -135,6 +134,9 @@ class CommentController
             Cache::forget("comments:body:$emailHash:$bodyHash");
             throw $this->refuse($article, 'This form was already sent. Please reload the page to write another comment.');
         }
+        if ($banned) {
+            return $this->done($article, self::HELD); // nothing stored
+        }
 
         $comment = Comment::create([
             'article_id' => $article->id,
@@ -155,9 +157,10 @@ class CommentController
     }
 
     /**
-     * A reader's report. Needs the page's signed form token (like the comment form). One report per wider network
-     * (IPv6 /48) per comment; a report counts towards hiding the comment only with a solved browser check and while
-     * that network has not sent too many reports today. Uncounted reports are still shown to moderators.
+     * A reader's report. Needs the page's signed form token (like the comment form). One report per reporter network
+     * (IPv4 /24, IPv6 /48) per comment. A report counts towards hiding the comment only with a solved browser check,
+     * once per page view, and while that network has not sent too many reports today; and a comment a moderator has
+     * already checked and published is never hidden by reports again. Every report is still shown to moderators.
      */
     public function report(Request $request, Comment $comment): RedirectResponse
     {
@@ -178,11 +181,12 @@ class CommentController
             return redirect()->to($article->url().'#comments')->with('comment', 'Your report could not be sent. Please reload the page and try again.');
         }
 
-        $reporter = $this->guard->netHash($request->ip());
+        $reporter = $this->guard->reporterHash($request->ip());
         if ($comment->reports()->where('reporter_hash', $reporter)->exists()) {
             return $thanks; // one report per network per comment
         }
-        $counted = (! $this->guard->powEnabled() || $this->guard->verifyPow($token, $data['pow'] ?? null)) && $this->guard->reportCounts($reporter);
+        $counted = (! $this->guard->powEnabled() || $this->guard->verifyPow($token, $data['pow'] ?? null))
+            && $this->guard->claimReportToken($token) && $this->guard->reportCounts($reporter);
 
         try {
             CommentReport::create(['comment_id' => $comment->id, 'reason' => $data['reason'], 'reporter_hash' => $reporter, 'counted' => $counted]);
@@ -192,7 +196,9 @@ class CommentController
 
         $open = $comment->reports()->whereNull('reviewed_at');
         $update = ['report_count' => (clone $open)->count()];
-        $hides = (clone $open)->where('counted', true)->count() >= max(1, (int) config('comments.report_threshold', 3));
+        // A moderator already checked and published this comment: reports only bring it to the Reported list.
+        $hides = $comment->moderated_at === null
+            && (clone $open)->where('counted', true)->count() >= max(1, (int) config('comments.report_threshold', 3));
         if ($hides) {
             $update += ['status' => Comment::PENDING, 'held_reason' => 'reported'];
         }

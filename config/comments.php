@@ -33,11 +33,14 @@ return [
         'network_max_per_hour' => (int) env('COMMENTS_NETWORK_MAX_PER_HOUR', 120),
     ],
 
-    // Moderation queue protection. per_network_hour: held comments accepted per hour from one wider network
-    // (IPv6 /48, or one IPv4 address), against floods that rotate addresses and email addresses.
-    // strict_threshold: when this many comments wait for a moderator, comments from new (not yet trusted)
-    // commenters are paused until the queue is worked down (0 = never).
+    // Moderation queue protection. per_network_pending: comments one wider network (IPv6 /48, or one IPv4
+    // address) may have waiting for a moderator at the same time; per_network_hour: held comments accepted per hour
+    // from one wider network. Both work against floods that rotate email addresses, and the first stops one network
+    // from filling the queue over many hours. strict_threshold: when this many comments wait for a moderator,
+    // comments from new (not yet trusted) commenters are paused until the queue is worked down (0 = never); a flood
+    // from one network can be cleared with "Reject all waiting comments from this network".
     'queue' => [
+        'per_network_pending' => (int) env('COMMENTS_QUEUE_PER_NETWORK_PENDING', 10),
         'per_network_hour' => (int) env('COMMENTS_QUEUE_PER_NETWORK_HOUR', 30),
         'strict_threshold' => (int) env('COMMENTS_QUEUE_STRICT_THRESHOLD', 300),
     ],
@@ -65,9 +68,10 @@ return [
     // else in that time, including readers on the same network address, is held for moderation.
     'duplicate_hours' => 24,
 
-    // Number of reports from different networks (IPv6 /48) that hides a published comment until a moderator
-    // looks at it. Only reports with the browser check count, and each network's reports count towards hiding
-    // for at most report_daily_per_network comments a day. Every report is still shown to moderators.
+    // Number of reports from different networks (IPv4 /24, IPv6 /48) that hides a published comment until a
+    // moderator looks at it. Only reports with the browser check count, at most one per page view, and each
+    // network's reports count towards hiding for at most report_daily_per_network comments a day. A comment a
+    // moderator has already published is never hidden by reports again. Every report is still shown to moderators.
     'report_threshold' => (int) env('COMMENTS_REPORT_THRESHOLD', 3),
     'report_daily_per_network' => (int) env('COMMENTS_REPORTS_PER_NETWORK_DAY', 10),
 

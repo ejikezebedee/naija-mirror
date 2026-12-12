@@ -16,6 +16,7 @@ use App\Services\Seo\SchemaBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\View\View;
 use Throwable;
 
@@ -43,8 +44,9 @@ class ArticleController
             abort($archived ? 410 : 404);
         }
 
-        // Sorting, paging or replying to comments reloads the page: that is not another reading of the story.
-        if ($request->isMethod('GET') && ! $request->hasAny(['comments', 'cpage', 'reply'])) {
+        // Sorting, paging or replying to comments reloads the page, and so does the way back from the comment and
+        // report forms: none of that is another reading of the story.
+        if ($request->isMethod('GET') && ! $request->hasAny(['comments', 'cpage', 'reply']) && ! self::backFromCommentForms($request)) {
             $this->countRequest($article, $bots->isBot($request->userAgent()));
         }
 
@@ -101,6 +103,21 @@ class ArticleController
             // Signed form token for the comment form and the report forms (reports stay possible when closed).
             'commentToken' => app(CommentGuard::class)->issueToken($article),
         ];
+    }
+
+    /**
+     * The comment and report forms always send the reader back to the story with a message for them (CommentController:
+     * the "comment" message, or the "comment"/"report" error lists), which lasts for exactly this one page view.
+     */
+    private static function backFromCommentForms(Request $request): bool
+    {
+        if (! $request->hasSession()) {
+            return false;
+        }
+        $errors = $request->session()->get('errors');
+
+        return $request->session()->has('comment')
+            || ($errors instanceof ViewErrorBag && ($errors->hasBag('comment') || $errors->hasBag('report')));
     }
 
     /** Old /article/<slug> addresses: forward permanently to the story's current /news/ address. */
