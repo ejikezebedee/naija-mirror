@@ -63,27 +63,25 @@
         </a>
         <p>{{ config('site.tagline') }}</p>
     </div>
-    {{-- Header menu (config/navigation.php). Disclosure pattern: each group is a link plus a button that opens its
-         sub-menu (public/assets/site.js). Without JavaScript the buttons stay hidden and each group's link goes to a
-         page that lists its sections. On phones the "Menu" button folds the whole list away. --}}
-    <nav aria-label="Sections" class="nav" data-nav>
-        <button type="button" class="nav-menu-button" aria-expanded="false" aria-controls="nav-list" hidden>Menu</button>
-        <ul class="nav-list" id="nav-list">
-            @foreach($navGroups as $nav)
-                @php($current = url()->current() === $nav['url'] || collect($nav['items'] ?? [])->contains('url', url()->current()))
-                <li class="nav-item{{ isset($nav['items']) ? ' nav-has-sub' : '' }}">
-                    <a href="{{ $nav['url'] }}" @if(url()->current() === $nav['url']) aria-current="page" @elseif($current) class="nav-current" @endif>{{ $nav['label'] }}</a>
-                    @isset($nav['items'])
-                        <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-sub-{{ $nav['key'] }}" hidden><span class="sr">{{ $nav['label'] }}: show sections</span></button>
-                        <ul class="nav-sub" id="nav-sub-{{ $nav['key'] }}" hidden>
-                            @foreach($nav['items'] as $sub)
-                                <li><a href="{{ $sub['url'] }}" @if(url()->current() === $sub['url']) aria-current="page" @endif>{{ $sub['label'] }}</a></li>
-                            @endforeach
-                        </ul>
-                    @endisset
-                </li>
+    {{-- Header navigation in two rows (config/navigation.php, App\Support\Navigation): row 1 the main sections, row 2
+         the sub-sections of the section the reader is in. No JavaScript: on phones both rows scroll sideways. --}}
+    @php($navHere = url()->current())
+    @php($navCategory = isset($article) && $article instanceof \App\Models\Article ? $article->category : ((isset($category) && $category instanceof \App\Models\Category) ? $category : null))
+    @php($navCurrent = \App\Support\Navigation::current($navRows, $navHere, $navCategory))
+    @php($navActive = collect($navRows)->firstWhere('key', $navCurrent))
+    <nav aria-label="Sections" class="nav nav-rows">
+        <ul class="nav-row nav-primary">
+            @foreach($navRows as $row)
+                <li><a href="{{ $row['url'] }}" @if($row['key'] === $navCurrent) class="is-active" aria-current="{{ $row['url'] === $navHere ? 'page' : 'true' }}"@endif>{{ $row['label'] }}</a></li>
             @endforeach
         </ul>
+        @if($navActive && $navActive['sub'] !== [])
+            <ul class="nav-row nav-secondary" aria-label="{{ $navActive['label'] }}: sub-sections" data-nav-sub="{{ $navActive['key'] }}">
+                @foreach($navActive['sub'] as $sub)
+                    <li><a href="{{ $sub['url'] }}" @if($sub['url'] === $navHere) class="is-active" aria-current="page"@endif>{{ $sub['label'] }}</a></li>
+                @endforeach
+            </ul>
+        @endif
     </nav>
     <div class="subline">
         <span class="kicker">The independent edition</span>
@@ -100,18 +98,13 @@
 <main id="main" class="wrap">
     @yield('content')
 </main>
-<footer class="wrap footer">
-    <div class="footer-brand">
-        <a href="{{ route('home') }}" class="brand-logo footer-logo">
-            <img class="logo-light" src="{{ asset('brand/logo-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
-            <img class="logo-dark" src="{{ asset('brand/logo-dark-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
-        </a>
-        <p>{{ config('site.tagline') }}</p>
-        @if($publisher['name'])<p class="muted">Published by {{ $publisher['name'] }}</p>@endif
-    </div>
-    <section class="newsletter" id="newsletter" aria-labelledby="newsletter-title">
+{{-- Newsletter band, on every page (the existing double opt-in sign-up). --}}
+<section class="wrap newsletter newsletter-band" id="newsletter" aria-labelledby="newsletter-title">
+    <div class="newsletter-copy">
         <h2 id="newsletter-title">The Mirror briefing</h2>
         <p class="muted">An editor’s selection of our reporting. Double opt-in, one-click unsubscribe.</p>
+    </div>
+    <div class="newsletter-form">
         <form method="post" action="{{ route('newsletter.subscribe') }}">
             @csrf
             <label class="sr" for="newsletter-email">Email address</label>
@@ -124,7 +117,21 @@
         </form>
         @if(session('newsletter'))<p role="status" class="notice">{{ session('newsletter') }}</p>@endif
         @error('email', 'newsletter')<p role="alert" class="error">{{ $message }}</p>@enderror
-    </section>
+    </div>
+</section>
+<footer class="wrap footer">
+    <div class="footer-brand">
+        <a href="{{ route('home') }}" class="brand-logo footer-logo">
+            <img class="logo-light" src="{{ asset('brand/logo-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
+            <img class="logo-dark" src="{{ asset('brand/logo-dark-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
+        </a>
+        <p>{{ config('site.tagline') }}</p>
+        @if($publisher['name'])<p class="muted">Published by {{ $publisher['name'] }}</p>@endif
+    </div>
+    {{-- Row 1: the sections (the header's, plus what is under "More"). Row 2: legal and help. Row 3: copyright. --}}
+    <nav aria-label="Footer sections" class="footer-sections">
+        @foreach(\App\Support\Navigation::footer($navRows) as $link)<a href="{{ $link['url'] }}">{{ $link['label'] }}</a>@endforeach
+    </nav>
     <nav aria-label="Footer">
         <a href="{{ route('about') }}">About</a>
         <a href="{{ route('policy') }}">Editorial policy</a>

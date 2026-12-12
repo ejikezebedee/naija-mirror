@@ -19,12 +19,10 @@
         </nav>
     @endif
 </header>
-<div class="story-grid">
-    @forelse($articles as $item)
-        @include('partials.card')
-    @empty
-        <p>No stories yet.</p>
-    @endforelse
-</div>
+@if($articles->isEmpty())
+    <div class="story-grid"><p>No stories yet.</p></div>
+@else
+    @include('partials.story-listing')
+@endif
 {{ $articles->links() }}
 @endsection
