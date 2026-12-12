@@ -41,7 +41,18 @@ export const LIMITS = {
   maxImagesPerRun: 40,           // Commons imports per run date, whatever the research stage wrote
   maxGapWaitSeconds: 900,        // a minimum-gap wait always accepted ...
   maxTotalGapWaitSeconds: 16 * 3600, // ... and longer ones up to the owner's gap, within this budget per publish step
+  beatMaxStories: 10,            // beat desks: stories one beat run may submit, at most (see beatShare())
+  beatExtraCandidates: 3,        // beat desks: packages checked per beat run: the beat's share + this
 };
+// Beat desks (task NB, owner's request of 2026-12-12): newsroom.ps1 -Beat <beat> passes --beat <beat> to every step.
+export const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo'];
+// How many stories one beat run may submit: half of what the site can still publish today (rounded up), never more
+// than LIMITS.beatMaxStories. So one beat never takes the whole day from the other desks while 2 or more are left.
+// Fixed per run at preflight (state.beat_share), so stories published during the run do not shrink it again.
+export function beatShare(remaining) {
+  const r = Math.max(0, Math.floor(Number(remaining) || 0));
+  return Math.min(LIMITS.beatMaxStories, Math.ceil(r / 2));
+}
 export const NEUTRALITY_KEYS = ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'];
 const SUBDIRS = ['runner', 'work', 'checks', 'submitted', 'verify', 'verify-r2', 'corrections', 'corrections-check'];
 // The verdict folder of each verification round: the first package of a story is verified in verify/<id>/, the package
@@ -201,6 +212,11 @@ export function sameStory(pkg, other) {
   return urls.filter((u) => theirs.has(u)).length >= Math.min(2, urls.length);
 }
 const deskStatus = (d) => readObj(path.join(d.runner, 'status.json'))?.desk ?? {};
+// A beat run's share (Infinity on the main desk) and the stories of this run that use it: published, sent to review, or
+// held by the site as packages still waiting.
+const beatLimit = (d, state) => (d.beat ? (Number.isInteger(state.beat_share) ? state.beat_share : beatShare(deskStatus(d).remaining_today)) : Infinity);
+const beatUsed = (state) => Object.values(state.packages).filter((e) => isObj(e)
+  && (e.outcome === 'published' || e.outcome === 'waiting for human review' || ((e.package_id || e.submit_unknown) && !e.final))).length;
 
 // Movements desk (owner decisions of 2026-12-12): whether the run's movements desk step runs. Only when the status the
 // preflight saved says the owner's Movements desk switch is on and movement stories are open (the server still refuses
@@ -239,8 +255,10 @@ export async function preflight({ d, api, now }) {
   if (state.stopped) { state.previous_stop = state.stopped; state.stopped = null; }
   state.gap_waited_seconds = 0; // the minimum-gap waiting budget is per run (all publish steps of the run together)
   archiveEarlierRun(d, state);
+  if (d.beat) { state.beat = d.beat; state.beat_share = beatShare(desk.remaining_today); }
   saveState(d, state);
-  return { code: 0, message: `desk on; ${desk.remaining_today} of ${desk.daily_limit} stories left today` };
+  const beatNote = d.beat ? `; beat ${d.beat}: at most ${state.beat_share} of them in this run` : '';
+  return { code: 0, message: `desk on; ${desk.remaining_today} of ${desk.daily_limit} stories left today${beatNote}` };
 }
 
 // Folders whose files are named by package id. On a second run of the same day the research stage uses the same ids
@@ -287,7 +305,10 @@ export async function prepare({ d, api, revisedOnly = false }) {
   const state = loadState(d);
   const preparedDir = path.join(d.runner, 'prepared');
   fs.mkdirSync(preparedDir, { recursive: true });
-  const cap = Math.max(0, Number(deskStatus(d).remaining_today) || 0) + LIMITS.extraCandidates;
+  const roomCap = Math.max(0, Number(deskStatus(d).remaining_today) || 0) + LIMITS.extraCandidates;
+  // A beat run checks at most its share + 3 packages (review of task NB: the prompt's limit alone was not enforced).
+  const cap = d.beat ? Math.min(roomCap, beatLimit(d, state) + LIMITS.beatExtraCandidates) : roomCap;
+  const capWhy = cap < roomCap ? `this beat's share of ${beatLimit(d, state)} + ${LIMITS.beatExtraCandidates}` : `today's room + ${LIMITS.extraCandidates}`;
   state.media_imports = Number.isInteger(state.media_imports) ? state.media_imports : 0;
   const out = [];
   let n = 0; let general = 0;
@@ -304,7 +325,7 @@ export async function prepare({ d, api, revisedOnly = false }) {
     const over = n >= cap || (!movementWork.has(id) && general >= cap - reserve);
     if (!over) { n++; if (!movementWork.has(id)) general++; }
     if (over) {
-      entry.check = { ok: false, reasons: [`not checked: at most ${cap} packages are checked per run (today's room + ${LIMITS.extraCandidates})`] };
+      entry.check = { ok: false, reasons: [`not checked: at most ${cap} packages are checked per run (${capWhy})`] };
       writeCheck(); out.push([id, 'not checked: over the per-run limit']); continue;
     }
     const raw = readText(path.join(d.work, `pkg-${id}.json`));
@@ -402,6 +423,8 @@ export async function submit({ d, api, revisedOnly = false }) {
   const state = loadState(d);
   const pending = Object.values(state.packages).filter((p) => isObj(p) && p.package_id && !p.final).length;
   let room = Number(deskStatus(d).remaining_today ?? 0) - pending;
+  // A beat run submits at most its share (beatShare()); the main desk has no such limit.
+  let beatRoom = beatLimit(d, state) - beatUsed(state);
   const out = [];
   const prepared = (id) => readObj(path.join(d.runner, 'prepared', `pkg-${id}.json`));
   // Movement stories have their own daily cap inside the daily limit (desk.movements_remaining_today; absent on an older
@@ -427,6 +450,10 @@ export async function submit({ d, api, revisedOnly = false }) {
         ? 'not submitted: daily limit reached (movement stories submitted first took the rest)' : 'not submitted: daily limit reached';
       out.push([id, entry.outcome]); continue;
     }
+    if (beatRoom <= 0) {
+      entry.outcome = `not submitted: this beat's share of today's stories is used (at most ${beatLimit(d, state)} in one beat run)`;
+      out.push([id, entry.outcome]); continue;
+    }
     const body = readText(path.join(d.runner, 'prepared', `pkg-${id}.json`));
     if (body === null || sha256(body) !== entry.prepared_sha256) { entry.outcome = 'not submitted: prepared copy changed'; out.push([id, entry.outcome]); continue; }
     if (refusedBefore(entry, body)) { entry.outcome = 'not submitted: the same package the verifier refused earlier in this run'; out.push([id, entry.outcome]); continue; }
@@ -436,6 +463,20 @@ export async function submit({ d, api, revisedOnly = false }) {
     const twin = open.find(([, other]) => sameStory(parsed, other));
     if (twin) {
       entry.outcome = `not submitted: the same story as ${twin[0]} of this run (similar headline or shared sources); the site would refuse it as a duplicate`;
+      out.push([id, entry.outcome]); continue;
+    }
+    // Other desks (the beat desks and the main run) work at the same time, and this package's check may be many minutes
+    // old (the revise stage runs in between). If another desk submitted the same story meanwhile, the site refuses this
+    // submission as a duplicate and counts the refusal toward the automatic pause, a counter shared by every desk; its
+    // check (a dry run) counts nothing. So the check runs once more on exactly this body, and a package the site now
+    // refuses is not sent (review of task NB). Only a clear answer holds it back; if the check cannot be run, the
+    // submission goes ahead as before.
+    const again = await api({ role: 'research', method: 'POST', path: '/packages/check', body });
+    if (again.status === 422 || (again.status === 200 && again.body?.ok !== true)) {
+      const reasons = Array.isArray(again.body?.reasons) ? again.body.reasons.map((x) => oneLine(x, 300)).filter(Boolean) : [];
+      entry.recheck = { ok: false, reasons };
+      entry.outcome = `not submitted: the site's check, run again just before submission, now refuses it (${reasons.slice(0, 2).join('; ') || errorOf(again)})`
+        + (reasons.some((x) => /duplicate/i.test(x)) ? '; another desk has probably submitted or published the same story meanwhile' : '');
       out.push([id, entry.outcome]); continue;
     }
     const imageView = readText(path.join(d.runner, 'prepared', `img-${id}.json`));
@@ -461,6 +502,7 @@ export async function submit({ d, api, revisedOnly = false }) {
       }
       delete entry.outcome;
       room--;
+      beatRoom--;
       if (isMovementPackage(parsed)) { movementRoom--; movementsStored++; }
       out.push([id, `submitted as package ${entry.package_id}`]);
     } else if (nothingDone(r)) {
@@ -667,11 +709,14 @@ export async function postVerifyPrepare({ d, api }) {
     && p.outcome !== 'not published: no valid verification').length;
   const room = Math.max(0, Number(desk.remaining_today) || 0) - pending;
   if (room <= 0) return skip('no room left today');
-  const cap = room + LIMITS.extraCandidates; // as prepare(): today's room + 5
+  const beatRoom = beatLimit(d, state) - beatUsed(state);
+  if (beatRoom <= 0) return skip(`this beat's share of today's stories is used (at most ${beatLimit(d, state)} in one beat run)`);
+  // As prepare(): today's room + 5; on a beat desk never more than the beat's share + 3.
+  const cap = Math.min(room + LIMITS.extraCandidates, d.beat ? beatLimit(d, state) + LIMITS.beatExtraCandidates : Infinity);
   const round = [];
   for (const id of due) {
     const e = state.packages[id];
-    if (round.length >= cap) { e.post_verify_skipped = { reason: `at most ${cap} revisions (today's room + ${LIMITS.extraCandidates})` }; out.push([id, `no revision round: ${e.post_verify_skipped.reason}`]); continue; }
+    if (round.length >= cap) { e.post_verify_skipped = { reason: `at most ${cap} revisions (${cap < room + LIMITS.extraCandidates ? `this beat's share of ${beatLimit(d, state)} + ${LIMITS.beatExtraCandidates}` : `today's room + ${LIMITS.extraCandidates}`})` }; out.push([id, `no revision round: ${e.post_verify_skipped.reason}`]); continue; }
     const aside = path.join(d.runner, 'superseded', id, 'round-1');
     // A verdict folder for the new package that already exists (a crash, a hand-made file) is moved aside, or removed;
     // if neither works the story gets no round, so a stale file can never be read as the new verdict.
@@ -951,7 +996,7 @@ function parseArgs(argv) {
   const [command, ...rest] = argv;
   const opts = {};
   for (let i = 0; i < rest.length; i += 2) opts[rest[i].replace(/^--/, '')] = rest[i + 1];
-  return { command, desk: opts.desk, date: opts.date };
+  return { command, desk: opts.desk, date: opts.date, beat: opts.beat };
 }
 
 const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'post-verify-prepare', 'post-verify-pending', 'prepare-revised',
@@ -959,12 +1004,13 @@ const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'pos
   'covers-list', 'covers-pending', 'covers-to-check', 'covers-propose', 'covers-verify', 'covers-submit', 'covers-report'];
 
 async function main() {
-  const { command, desk, date } = parseArgs(process.argv.slice(2));
-  if (!desk || !date || !COMMANDS.includes(command)) {
-    process.stderr.write(`usage: node nm-run.mjs <${COMMANDS.join('|')}> --desk <folder> --date YYYY-MM-DD\n`);
+  const { command, desk, date, beat } = parseArgs(process.argv.slice(2));
+  if (!desk || !date || !COMMANDS.includes(command) || (beat !== undefined && !BEATS.includes(beat))) {
+    process.stderr.write(`usage: node nm-run.mjs <${COMMANDS.join('|')}> --desk <folder> --date YYYY-MM-DD [--beat <${BEATS.join('|')}>]\n`);
     return 2;
   }
   const d = dirs(path.resolve(desk), date);
+  if (beat) d.beat = beat;
   const api = (o) => apiCall(o);
   const print = (rows) => rows.forEach(([a, b]) => process.stdout.write(`${a}: ${b}\n`));
   // Covers for live stories without a photo (runner/covers.ps1, nm-covers.mjs): their own folders and state.
