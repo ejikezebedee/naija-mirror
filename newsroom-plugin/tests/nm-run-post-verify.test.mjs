@@ -235,7 +235,9 @@ test('limits: the revised packages are submitted only within today\'s room, coun
   assert.match(s.packages.c3.outcome, /daily limit/);
   assert.equal(pathsOf(t, /^\/packages$/).length, 4, '3 first packages + 1 revised');
   // Only the revised stories are prepared and submitted again in the round: c1 is untouched.
-  assert.equal(t.calls.filter((c) => c.path === '/packages/check').length, 5, '3 first checks + 2 revised');
+  // Plus one re-check just before each submission (review of task NB): 3 first + 1 revised (c3 stops at the daily
+  // limit before its re-check).
+  assert.equal(t.calls.filter((c) => c.path === '/packages/check').length, 9, '3 first checks + 3 re-checks + 2 revised + 1 re-check');
 });
 
 test('limits: the minimum-gap waiting budget covers both publish steps of the run', async () => {
@@ -267,7 +269,8 @@ test('a revision that changes nothing is not checked or submitted again (it woul
   assert.equal(e.package_id, undefined);
   assert.match(e.check.reasons[0], /not changed since package \d+ was refused by the verifier/);
   assert.equal(t.calls.filter((c) => c.path === '/packages' && c.raw === firstBody).length, 1, 'the refused body is never sent again');
-  assert.equal(t.calls.filter((c) => c.path === '/packages/check').length, 1);
+  // The first check and its re-check just before the first submission; the unchanged revision gets neither.
+  assert.equal(t.calls.filter((c) => c.path === '/packages/check').length, 2);
   assert.deepEqual(run.toVerify({ d: t.d, round: 'verify-r2' }), []);
 });
 

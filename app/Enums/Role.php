@@ -60,6 +60,9 @@ enum Role: string
         // The automated newsroom's system account: publish, correct and unpublish ONLY its own AI stories (checked in
         // ArticlePolicy and ArticleWorkflow); it holds no edit-any, approve or publish right over anyone else's story.
         'newsroom.ai_publish' => ['ai_desk'],
+        // The same account adding a free-licence cover photo to one of its own live stories that has none (never
+        // replacing an image; POST /api/newsroom/v1/stories/{id}/cover, App\Services\Newsroom\NewsroomCovers).
+        'newsroom.ai_cover' => ['ai_desk'],
         // The owner's screen for the automated newsroom: switch, pause/resume, limits, tokens list, unpublishing.
         'newsroom.ai_manage' => ['owner', 'administrator'],
         // Newsletter subscribers (comments and ads have their own permissions below).

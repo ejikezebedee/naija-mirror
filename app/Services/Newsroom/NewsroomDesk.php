@@ -2,6 +2,7 @@
 
 namespace App\Services\Newsroom;
 
+use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
 use App\Models\Setting;
 use App\Services\AuditLogger;
@@ -17,6 +18,8 @@ use Illuminate\Support\Str;
  * - the Movements desk switch `newsroom.ai_movements_desk` (DeskSections::movementsDeskOn) and the separate daily cap
  *   for movement stories `newsroom.ai_movement_daily_limit` (default 15 since MV-10, 0 = no separate cap; owner
  *   decisions of 2026-12-12: the cap keeps general news in the run, it is not a limit on the movements' news);
+ * - covers for live stories without a photo (NewsroomCovers): at most `cover_daily_limit` (default 12) attached a day,
+ *   counted from attached cover proposals; their refusals are counted at their own stage, "cover";
  * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5; failed verifications:
  *   `refusals_to_pause_verification`, default 25), or any retraction of an
  *   AI story; only the owner (screen or `php artisan newsroom:resume`) lifts it. Each stage (submit, verification,
@@ -29,10 +32,10 @@ use Illuminate\Support\Str;
 class NewsroomDesk
 {
     public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals_submit', 'refusals_verification', 'refusals_publish',
-        'movements_desk', 'movement_daily_limit'];
+        'refusals_cover', 'movements_desk', 'movement_daily_limit'];
 
-    /** The stages whose server refusals are counted, each on its own. */
-    public const STAGES = ['submit', 'verification', 'publish'];
+    /** The stages whose server refusals are counted, each on its own (cover: covers for live stories, NewsroomCovers). */
+    public const STAGES = ['submit', 'verification', 'publish', 'cover'];
 
     public function __construct(private readonly AuditLogger $audit, private readonly NewsroomNotifier $notifier) {}
 
@@ -104,6 +107,18 @@ class NewsroomDesk
     {
         return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
             ->where('published_at', '>=', now()->startOfDay())->count();
+    }
+
+    /** At most this many covers attached to live stories a day (config newsroom_api.cover_daily_limit; 0 = none). */
+    public function coverDailyLimit(): int
+    {
+        return max(0, (int) config('newsroom_api.cover_daily_limit', 12));
+    }
+
+    /** Covers attached to live stories since midnight, app time. */
+    public function coversAttachedToday(): int
+    {
+        return NewsroomCoverProposal::query()->where('status', NewsroomCoverProposal::ATTACHED)->where('attached_at', '>=', now()->startOfDay())->count();
     }
 
     public function lastPublishedAt(): ?Carbon

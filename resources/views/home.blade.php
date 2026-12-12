@@ -17,67 +17,72 @@
 @endif
 
 @if($lead)
-    <div class="section-heading"><span class="kicker">The front page</span><span>Reporting · Analysis · Perspectives</span></div>
-    <div class="lead-grid">
-        <section class="lead" aria-label="Lead story" data-area="Home: Lead story">
-            <div class="kicker">{{ $lead->category->name }} <span class="kind kind-{{ $lead->kind->value }}">{{ $lead->kind->label() }}</span></div>
-            <h2 class="lead-title"><a href="{{ $lead->url() }}">{{ $lead->title }}</a></h2>
-            <p class="standfirst">{{ $lead->excerpt }}</p>
-            @if($lead->leadMedia?->isPublic())
-                <a href="{{ $lead->url() }}" tabindex="-1" aria-hidden="true">{!! \App\Services\Content\Renderers\MediaImageRenderer::picture($lead->leadMedia, '', '(min-width: 1000px) 860px, 100vw', false) !!}</a>
-            @elseif($lead->imageUrl())
-                <a href="{{ $lead->url() }}" tabindex="-1" aria-hidden="true"><img class="hero-image" src="{{ $lead->imageUrl() }}" width="800" height="480" alt="" fetchpriority="high"></a>
-            @endif
-            <p class="byline">By {{ $lead->author->name }} · <time datetime="{{ $lead->publish_at->toAtomString() }}">{{ $lead->publish_at->setTimezone(config('site.display_timezone'))->format('j M Y, H:i') }}</time> · {{ $lead->readingMinutes() }} min read</p>
+    {{-- Front page as blocks (owner's request of 2026-12-12): lead block, a row of four cards, a row of five headlines,
+         then one block per section, the numbered list; the newsletter band is in the layout. --}}
+    @php($side = $briefing->take(\App\Services\HomePage::TOP_SIDE))
+    @php($cards = $briefing->slice(\App\Services\HomePage::TOP_SIDE, \App\Services\HomePage::TOP_CARDS))
+    @php($headlines = $briefing->slice(\App\Services\HomePage::TOP_SIDE + \App\Services\HomePage::TOP_CARDS, \App\Services\HomePage::TOP_HEADLINES))
+    <section class="news-block news-block-top" aria-label="Lead story" data-area="Home: Lead story">
+        @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories'])
+    </section>
+    @if($cards->isNotEmpty())
+        <section class="news-block" aria-labelledby="cards-title" data-area="Home: Top stories">
+            <h2 class="sr" id="cards-title">More top stories</h2>
+            <div class="card-row">@foreach($cards as $item)@include('partials.news-card')@endforeach</div>
         </section>
-        <aside class="briefing" aria-labelledby="briefing-title" data-area="Home: Latest news">
-            <div class="kicker">The briefing</div>
-            <h2 id="briefing-title">Latest news</h2>
-            @forelse($briefing as $item)
-                <article>
-                    <span class="kicker">{{ $item->category->name }}</span>
-                    <h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>
-                    <small><time datetime="{{ $item->publish_at->toAtomString() }}">{{ $item->publish_at->setTimezone(config('site.display_timezone'))->format('j M, H:i') }}</time> · {{ $item->kind->label() }}</small>
-                </article>
-            @empty
-                <p class="muted">More stories will appear here as they are published.</p>
-            @endforelse
-            @if($trending->isNotEmpty())
-                <section class="trending" aria-labelledby="trending-title" data-area="Home: Most read">
-                    <h2 id="trending-title" class="kicker">Most read this week</h2>
-                    <ol>
-                        @foreach($trending as $item)
-                            <li><a href="{{ $item->url() }}">{{ $item->title }}</a></li>
-                        @endforeach
-                    </ol>
-                </section>
-            @endif
-        </aside>
-    </div>
-    @include('partials.placement', ['slot' => 'home-leaderboard'])
-
-    @if($featured->isNotEmpty())
-        <div class="section-heading"><h2>Featured</h2><span>Chosen by our editors</span></div>
-        <div class="story-grid" data-area="Home: Featured">@foreach($featured as $item)@include('partials.card')@endforeach</div>
     @endif
+    @if($headlines->isNotEmpty())
+        <section class="news-block" aria-labelledby="headlines-title" data-area="Home: Headlines">
+            <h2 class="sr" id="headlines-title">More headlines</h2>
+            <ul class="headline-row">
+                @foreach($headlines as $item)
+                    <li><h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>@include('partials.story-meta')</li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+    @include('partials.placement', ['slot' => 'home-leaderboard'])
 
     @include('partials.podcast-strip')
 
     @foreach($sections as $i => $block)
-        <div class="section-heading" data-area="Home: {{ $block['category']->name }}">
-            <h2><a href="{{ $block['category']->url() }}">{{ $block['category']->name }}</a></h2>
-            <span>
-                @if($block['category']->slug === 'politics')<a href="{{ route('politics.data') }}">Political database →</a>
-                @else<a href="{{ $block['category']->url() }}">More {{ $block['category']->name }} →</a>@endif
-            </span>
-        </div>
-        <div class="story-grid four" data-area="Home: {{ $block['category']->name }}">@foreach($block['articles'] as $item)@include('partials.card')@endforeach</div>
+        @php($blockArticles = $block['articles']->values())
+        <section class="news-block" aria-labelledby="block-{{ $block['category']->slug }}" data-area="Home: {{ $block['category']->name }}">
+            <div class="block-head">
+                <h2 class="block-label" id="block-{{ $block['category']->slug }}"><a href="{{ $block['category']->url() }}">{{ $block['category']->name }}</a></h2>
+                @if($block['category']->slug === 'politics')<a class="block-more" href="{{ route('politics.data') }}">Political database →</a>
+                @else<a class="block-more" href="{{ $block['category']->url() }}">More {{ $block['category']->name }} →</a>@endif
+            </div>
+            @include('partials.lead-block', ['lead' => $blockArticles->first(), 'side' => $blockArticles->slice(1, 3), 'level' => 3, 'eager' => false])
+            @if($blockArticles->count() > 4)
+                <div class="card-row">@foreach($blockArticles->slice(4) as $item)@include('partials.news-card')@endforeach</div>
+            @endif
+        </section>
         @if($i === 1)@include('partials.placement', ['placement' => $midPlacement, 'slot' => 'home-mid'])@endif
     @endforeach
 
+    {{-- "Most read" only from real human readership (article_views, bots subtracted, at least three stories);
+         otherwise the newest stories not already shown above, numbered by time and labelled "Latest". --}}
+    @php($ranked = $trending->isNotEmpty() ? $trending : $latest)
+    @if($ranked->isNotEmpty())
+        <section class="news-block ranked" aria-labelledby="ranked-title" data-area="{{ $trending->isNotEmpty() ? 'Home: Most read' : 'Home: Latest' }}">
+            <div class="block-head">
+                <h2 class="block-label" id="ranked-title">{{ $trending->isNotEmpty() ? 'Most read' : 'Latest' }}</h2>
+                <span class="block-note">{{ $trending->isNotEmpty() ? 'This week, counted from reader visits' : 'More recent stories, newest first' }}</span>
+            </div>
+            <ol class="ranked-list" role="list">
+                @foreach($ranked as $item)
+                    <li><a href="{{ $item->url() }}">{{ $item->title }}</a></li>
+                @endforeach
+            </ol>
+        </section>
+    @endif
+
     @if($more->isNotEmpty())
-        <div class="section-heading"><h2>More from the Mirror</h2><span>The latest</span></div>
-        <div class="story-grid" data-area="Home: More from the Mirror">@foreach($more as $item)@include('partials.card')@endforeach</div>
+        <section class="news-block" aria-labelledby="more-title" data-area="Home: More from the Mirror">
+            <div class="block-head"><h2 class="block-label" id="more-title">More from the Mirror</h2></div>
+            <div class="card-row">@foreach($more as $item)@include('partials.news-card')@endforeach</div>
+        </section>
     @endif
 @else
     <section class="first-edition" aria-labelledby="first-edition-title">
