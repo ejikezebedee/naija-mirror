@@ -18,10 +18,12 @@ use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
 use App\Services\Newsroom\EditorialGates;
+use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
+use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +32,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The automated newsroom API, /api/newsroom/v1 (docs/newsroom/ARCHITECTURE.md §5). Every request is authenticated by
@@ -386,6 +389,7 @@ class NewsroomController
         if ($refusal !== null) {
             return $refusal;
         }
+        $this->refuseMovementAddress($article, 'note', $data['note']);
 
         $publishedAt = now();
         $correction = Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
@@ -398,6 +402,24 @@ class NewsroomController
             'desk_paused' => $this->desk->pausedReason() !== null], 201);
     }
 
+    /**
+     * Review round 1, finding 4: a correction note is published at once, so it may not name the address of a movement's
+     * own website (config autonomist_movements.movement_domains, or the website of a statement of this story that sits
+     * on the movement's own site), as the gates refuse in the story itself (G7).
+     */
+    private function refuseMovementAddress(Article $article, string $field, string $text): void
+    {
+        $domains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
+        foreach (ArticleSource::query()->where('article_id', $article->id)->where('source_type', 'movement_statement')->get() as $statement) {
+            if ($statement->on_movement_site !== false && ($domain = RegistrableDomain::ofUrl((string) $statement->url)) !== null) {
+                $domains[] = strtolower($domain);
+            }
+        }
+        if (($domain = MovementChecks::namedAddress($text, array_values(array_unique($domains)))) !== null) {
+            throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers.']);
+        }
+    }
+
     /** POST /stories/{id}/unpublish: archive (the page answers 410) with a reason; a retraction also pauses the desk. */
     public function unpublish(Request $request, int $id): JsonResponse
     {
@@ -408,6 +430,10 @@ class NewsroomController
         [$article, $refusal] = $this->ownStory($request, $id, 'update', true);
         if ($refusal !== null) {
             return $refusal;
+        }
+        if ($request->boolean('retraction')) {
+            // A retraction's reason is published as its note.
+            $this->refuseMovementAddress($article, 'reason', $data['reason']);
         }
         $desk = $this->user($request);
         $token = $this->token($request);

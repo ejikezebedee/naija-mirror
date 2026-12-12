@@ -85,8 +85,18 @@ final class DeskSections
         foreach ((array) ($p['quotes'] ?? []) as $quote) {
             $parts[] = is_array($quote) ? (string) ($quote['text'] ?? '') : '';
         }
+
+        return self::watchedIn(implode("\n", $parts));
+    }
+
+    /**
+     * The watched movement names and acronyms (config autonomist_movements.watch) that a text contains.
+     *
+     * @return list<string>
+     */
+    public static function watchedIn(string $text): array
+    {
         // NFKC folds look-alike letters (full-width, ligatures); invisible characters are removed so they cannot split a word.
-        $text = implode("\n", $parts);
         $text = class_exists(\Normalizer::class) ? (string) \Normalizer::normalize($text, \Normalizer::FORM_KC) : $text;
         $text = (string) preg_replace('/[\x{00AD}\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}]/u', '', $text);
 
@@ -146,6 +156,83 @@ final class DeskSections
         $host = parse_url((string) ($source['url'] ?? ''), PHP_URL_HOST);
 
         return self::isMovementStatement($source) || (is_string($host) && self::isMovementHost($host));
+    }
+
+    /**
+     * Whether a movement's statement sits on a website the movement runs (review round 1, findings 1 and 13): its host is
+     * a known movement website (config movement_domains), or its outlet, the website's own name as the page shows it
+     * (grounded by G1), is the movement's name or names a watched movement ("IPOB", "Biafra Herald"). A statement
+     * republished by an independent outlet ("Vanguard", a press-release service) is not: that outlet's other pages
+     * stay ordinary sources, and its address may be named. The rule rests on the outlet name, so a movement website
+     * that calls itself something neutral is not recognised here (the verifier still checks it).
+     *
+     * @param  array<string, mixed>  $source
+     */
+    public static function statementOnMovementSite(array $source): bool
+    {
+        if (! self::isMovementStatement($source)) {
+            return false;
+        }
+        $host = parse_url((string) ($source['url'] ?? ''), PHP_URL_HOST);
+        if (is_string($host) && self::isMovementHost($host)) {
+            return true;
+        }
+        $outlet = (string) ($source['outlet'] ?? '');
+        $movement = TextChecks::normalised((string) ($source['movement'] ?? ''));
+
+        return self::watchedIn($outlet) !== []
+            || ($movement !== '' && str_contains(' '.TextChecks::normalised($outlet).' ', ' '.$movement.' '));
+    }
+
+    /**
+     * The registrable domains run by a movement for one package: every known movement website (config) and the website
+     * of every statement in the package that sits on a movement's own website (statementOnMovementSite). Sources on
+     * these domains are movement sources (never independent, never linked), and readers are never shown these addresses.
+     *
+     * @param  array<string, mixed>  $p
+     * @return list<string>
+     */
+    public static function movementDomainsOf(array $p): array
+    {
+        $domains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
+        foreach ((array) ($p['sources'] ?? []) as $source) {
+            if (is_array($source) && self::statementOnMovementSite($source) && ($domain = RegistrableDomain::ofUrl((string) ($source['url'] ?? ''))) !== null) {
+                $domains[] = strtolower($domain);
+            }
+        }
+
+        return array_values(array_unique($domains));
+    }
+
+    /**
+     * Whether a source is a movement source within a package: a movement's statement, or on a website run by a
+     * movement (movementDomainsOf, so also on the website of a statement in the same package).
+     *
+     * @param  array<string, mixed>  $source
+     * @param  list<string>  $domains  movementDomainsOf() of the package
+     */
+    public static function isMovementSourceIn(array $source, array $domains): bool
+    {
+        if (self::isMovementStatement($source)) {
+            return true;
+        }
+        $host = parse_url((string) ($source['url'] ?? ''), PHP_URL_HOST);
+        if (! is_string($host)) {
+            return false;
+        }
+        foreach ($domains as $domain) {
+            if (RegistrableDomain::hostMatches(rtrim(strtolower($host), '.'), $domain)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whether a name is (or contains) a watched movement name or acronym (finding 8: a statement names a real movement). */
+    public static function isWatchedMovement(string $name): bool
+    {
+        return trim($name) !== '' && self::watchedIn($name) !== [];
     }
 
     /** Whether a host belongs to a website run by a movement (config autonomist_movements.movement_domains). */

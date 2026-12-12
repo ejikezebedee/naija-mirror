@@ -48,8 +48,9 @@ class MovementsDeskTest extends TestCase
     private function movementWeb(): void
     {
         $titles = ['Statement on the Enugu arrests', 'Army confirms Enugu operation', 'Military presence reported in Enugu', 'Radio Biafra bulletin',
+            'Biafra Herald news', 'Vanguard report on Enugu', 'Statement on the Enugu arrests - news.ipob.org',
             ...array_column($this->validPackage()['sources'], 'title')];
-        $paragraphs = [self::STATEMENT_EXCERPT, self::ARMY_EXCERPT, self::POLICE_EXCERPT, self::RADIO_EXCERPT,
+        $paragraphs = [self::STATEMENT_EXCERPT, self::ARMY_EXCERPT, self::POLICE_EXCERPT, self::RADIO_EXCERPT, 'Biafra Herald', 'Vanguard',
             ...array_column($this->validPackage()['sources'], 'excerpt')];
         $page = '<!doctype html><html><head><title>News</title></head><body><article>'
             .implode('', array_map(fn (string $t) => '<h2>'.e($t).'</h2>', $titles))
@@ -343,6 +344,8 @@ TEXT;
 
     public function test_a_passing_movement_story_publishes_automatically_unless_review_is_configured(): void
     {
+        // Review round 1, finding 15: a fixed midday, so the 5-minute step below never crosses midnight.
+        $this->travelTo(now()->setTime(12, 0));
         $this->switchOn();
         $this->assertFalse((bool) config('newsroom_api.sections.movement_human_review'), 'the owner decided: automatic');
         $id = $this->verifiedPackage($this->movementPackage());
@@ -353,7 +356,7 @@ TEXT;
         $this->travel(5)->minutes();
         $claims = $this->movementPackage()['claims'];
         $second = $this->verifiedPackage($this->movementPackage([
-            'headline' => 'Separatist group says detained members in Enugu were moved to Abuja',
+            'headline' => 'IPOB says detained members in Enugu were moved to Abuja, a claim the army has not confirmed',
             'sources' => array_map(fn (array $s) => ['url' => $s['url'].'?v=2'] + $s, $this->movementPackage()['sources']),
             'claims' => $claims,
         ]));
@@ -363,6 +366,8 @@ TEXT;
 
     public function test_movement_stories_have_their_own_daily_cap(): void
     {
+        // Review round 1, findings 10 and 15: a fixed midday, so the 5-minute step below never crosses midnight.
+        $this->travelTo(now()->setTime(12, 0));
         $this->switchOn();
         app(NewsroomDesk::class)->put('movement_daily_limit', 1);
         $this->assertSame(6, (int) config('newsroom_api.sections.movement_daily_limit'), 'default cap');
@@ -372,7 +377,7 @@ TEXT;
         $this->travel(5)->minutes();
 
         $second = $this->verifiedPackage($this->movementPackage([
-            'headline' => 'Separatist group says detained members in Enugu were moved to Abuja',
+            'headline' => 'IPOB says detained members in Enugu were moved to Abuja, a claim the army has not confirmed',
             'sources' => array_map(fn (array $s) => ['url' => $s['url'].'?v=2'] + $s, $this->movementPackage()['sources']),
         ]));
         $held = $this->api('POST', '/packages/'.$second.'/publish', [], $this->publishSecret);
@@ -394,5 +399,152 @@ TEXT;
         $sources = $this->validPackage()['sources'];
         $sources[0]['movement'] = null;
         $this->assertSame($plain['content_hash'], $this->check(['claims' => $claims, 'sources' => $sources])['content_hash']);
+    }
+
+    // Review round 1 (2026-12-12) --------------------------------------------------------------------------------------
+
+    /** F0: a movement story may rest on one statement alone, with the disclosure, attributed claims and headline. */
+    public function test_f0_a_story_on_a_single_movement_statement_passes_only_with_the_disclosure(): void
+    {
+        $this->switchOn();
+        $single = ['sources' => [$this->statementSource()], 'claims' => [$this->movementPackage()['claims'][0]]];
+        $ok = $this->check($this->movementPackage($single));
+        $this->assertTrue($ok['ok'], implode(' | ', $ok['reasons']));
+
+        $body = str_replace('The Naija Mirror could not independently confirm the arrests described in the statement. ', '', self::MOVEMENT_BODY);
+        $without = $this->check($this->movementPackage($single + ['body' => $body]));
+        $this->assertFalse($without['ok']);
+        $this->assertStringContainsString('distinct website(s); at least 2 are needed', self::reasons($without, 'G1'));
+        $this->assertStringContainsString('could not independently confirm', self::reasons($without, 'G3'));
+
+        // The headline must attribute, and a claim from the statement must be attributed.
+        $headline = $this->check($this->movementPackage($single + ['headline' => 'Soldiers arrested 12 members in Enugu during an operation on Monday']));
+        $this->assertStringContainsString('distinct website(s)', self::reasons($headline, 'G1'));
+        $unattributed = $this->check($this->movementPackage(['sources' => [$this->statementSource()],
+            'claims' => [['id' => 'C1', 'text' => 'Soldiers arrested 12 members in Enugu.', 'consequential' => true, 'source_ids' => ['S1']]]]));
+        $this->assertStringContainsString('distinct website(s)', self::reasons($unattributed, 'G1'));
+        $this->assertFalse($unattributed['gates']['G3']['pass']);
+    }
+
+    /** Finding 1 and 13: a statement on the movement's own website taints that website; a reprint on an outlet does not. */
+    public function test_r1_sources_on_a_statement_s_website_follow_the_movement_rules_but_a_reprinting_outlet_does_not(): void
+    {
+        $this->switchOn();
+        $herald = $this->statementSource(['url' => 'https://biafraherald.com/statement-1', 'outlet' => 'Biafra Herald', 'title' => 'Biafra Herald news', 'excerpt' => 'Biafra Herald']);
+        $sibling = ['id' => 'S4', 'url' => 'https://biafraherald.com/news-2', 'outlet' => 'Biafra Herald', 'title' => 'Biafra Herald news',
+            'published_at' => now()->subHours(2)->toIso8601String(), 'excerpt' => 'Biafra Herald'];
+        $package = $this->movementPackage();
+        $package['sources'][0] = $herald;
+        $package['sources'][] = $sibling;
+        $package['body'] = self::MOVEMENT_BODY."\n\nSources: [Biafra Herald](https://biafraherald.com/news-2), [Premium Times](https://www.premiumtimesng.com/news/army-enugu-operation.html)";
+        $answer = $this->check($package);
+        $this->assertStringContainsString('source S4 is on the same website as a movement\'s own statement', self::reasons($answer, 'G1'));
+        $this->assertStringContainsString('never linked', self::reasons($answer, 'G7'));
+        $this->assertStringContainsString('biafraherald.com', self::reasons($answer, 'G7'));
+
+        // A statement republished by an independent outlet: the outlet's other report stays an ordinary, linked source.
+        $reprint = $this->statementSource(['url' => 'https://www.vanguardngr.com/2026/12/ipob-statement-enugu/', 'outlet' => 'Vanguard', 'title' => 'Vanguard report on Enugu']);
+        $report = ['id' => 'S4', 'url' => 'https://www.vanguardngr.com/2026/12/army-enugu/', 'outlet' => 'Vanguard', 'title' => 'Vanguard report on Enugu',
+            'published_at' => now()->subHours(2)->toIso8601String(), 'excerpt' => self::ARMY_EXCERPT];
+        $package = $this->movementPackage();
+        $package['sources'][0] = $reprint;
+        $package['sources'][] = $report;
+        $package['body'] = self::MOVEMENT_BODY."\n\nSources: [Vanguard](https://www.vanguardngr.com/2026/12/army-enugu/), [Premium Times](https://www.premiumtimesng.com/news/army-enugu-operation.html)";
+        $ok = $this->check($package);
+        $this->assertTrue($ok['ok'], implode(' | ', $ok['reasons']));
+
+        $id = $this->verifiedPackage($package);
+        $articleId = (int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id');
+        $article = Article::query()->findOrFail($articleId);
+        $this->assertFalse($article->sourceRecords()->where('source_type', 'movement_statement')->firstOrFail()->on_movement_site);
+        $page = $this->get($article->url())->assertOk()->assertSee('Statement by IPOB (not linked)')
+            ->assertSee('<a href="https://www.vanguardngr.com/2026/12/army-enugu/"', false);
+        $this->assertStringNotContainsString('ipob-statement-enugu', $page->getContent());
+
+        // On the page, a source on the website of a statement that sits on the movement's own site is plain text.
+        $article->sourceRecords()->create(['title' => 'Herald statement', 'url' => 'https://biafraherald.com/statement-1', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'position' => 8]);
+        $article->sourceRecords()->create(['title' => 'Herald news item', 'url' => 'https://biafraherald.com/news-2', 'publisher' => 'Biafra Herald', 'source_type' => 'media', 'position' => 9]);
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get($article->url())->assertOk()->assertSee('Herald news item')->assertDontSee('biafraherald.com', false)
+            ->assertSee('<a href="https://www.vanguardngr.com/2026/12/army-enugu/"', false);
+    }
+
+    /** Findings 2, 3, 9 and 14: movement addresses through subdomains, escapes, entities, source titles and names. */
+    public function test_r1_movement_addresses_are_found_in_every_form_and_every_shown_text(): void
+    {
+        $this->switchOn();
+        foreach (['Visit news.ipob.org for the text.', 'MASSOB posts on massob.biafranet.com regularly.', 'The text is on ipob\.org today.', 'The text is on ipob&#46;org today.'] as $line) {
+            $answer = $this->check($this->movementPackage(['body' => self::MOVEMENT_BODY."\n\n".$line]));
+            $this->assertStringContainsString('names the address of a movement\'s own website', self::reasons($answer, 'G7'), $line);
+        }
+        $package = $this->movementPackage();
+        $package['sources'][0]['title'] = 'Statement on the Enugu arrests - news.ipob.org';
+        $this->assertStringContainsString('source S1 title names the address', self::reasons($this->check($package), 'G7'));
+        $package = $this->movementPackage();
+        $package['sources'][0]['movement'] = 'IPOB (radiobiafra.co)';
+        $this->assertStringContainsString('source S1 movement names the address', self::reasons($this->check($package), 'G7'));
+        $package = $this->movementPackage();
+        $package['sources'][1]['title'] = 'Army confirms Enugu operation, statement on ipob.org';
+        $this->assertStringContainsString('source S2 title names the address', self::reasons($this->check($package), 'G7'));
+    }
+
+    /** Finding 4: correction notes on a story may not name a movement's address. */
+    public function test_r1_a_correction_note_may_not_name_a_movement_address(): void
+    {
+        $this->switchOn();
+        $id = $this->verifiedPackage($this->movementPackage());
+        $articleId = (int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id');
+        $this->api('POST', '/stories/'.$articleId.'/corrections', ['type' => 'clarification', 'note' => 'The statement was first published at https://news.ipob.org/press/12 on Monday.'], $this->publishSecret)
+            ->assertStatus(422)->assertJsonValidationErrors('note');
+        $this->api('POST', '/stories/'.$articleId.'/corrections', ['type' => 'clarification', 'note' => 'The statement was first published on Monday, not Sunday.'], $this->publishSecret)
+            ->assertCreated();
+    }
+
+    /** Findings 5 and 7: attribution names the movement with a true attribution verb; the disclosure is not a claim. */
+    public function test_r1_attribution_is_tied_to_the_movement(): void
+    {
+        $this->switchOn();
+        $body = str_replace('The Indigenous People of Biafra (IPOB) said in a statement that soldiers arrested 12 of its members in Enugu on Monday.',
+            'Soldiers arrested 12 of its members in Enugu on Monday as the governor announced a curfew, IPOB members urged calm.', self::MOVEMENT_BODY);
+        $this->assertStringContainsString('without attributing it', self::reasons($this->check($this->movementPackage(['body' => $body])), 'G3'));
+        $headline = $this->check($this->movementPackage(['headline' => 'Soldiers arrested 12 members in Enugu, governor urges calm amid army operation']));
+        $this->assertStringContainsString('must attribute it to the movement', self::reasons($headline, 'G3'));
+        // "IPOB: ..." and "<movement> says ..." headlines attribute.
+        $colon = $this->check($this->movementPackage(['headline' => 'IPOB: soldiers arrested 12 of its members in Enugu as army confirms operation']));
+        $this->assertTrue($colon['gates']['G3']['pass'], self::reasons($colon, 'G3'));
+        // Back-reference after a sentence that names it, and the disclosure line written with the claim's words.
+        $body = str_replace('The group called for the release of those it said were detained.',
+            'The group said soldiers arrested 12 of its members in Enugu, and called for their release. The Naija Mirror could not independently confirm that soldiers arrested 12 of its members in Enugu.', self::MOVEMENT_BODY);
+        $ok = $this->check($this->movementPackage(['body' => $body]));
+        $this->assertTrue($ok['gates']['G3']['pass'], self::reasons($ok, 'G3'));
+    }
+
+    /** Finding 6: a statement's words count as quoted only when the story gives them to the movement. */
+    public function test_r1_a_statement_quotation_rests_on_the_statement_only_as_the_movement_s_words(): void
+    {
+        $this->switchOn();
+        $quote = 'soldiers arrested 12 of its members in Enugu';
+        $wrong = $this->check($this->movementPackage([
+            'quotes' => [['text' => $quote, 'source_id' => 'S1', 'speaker' => 'Army commander']],
+            'body' => self::MOVEMENT_BODY."\n\nAn army commander told reporters \"".$quote.'", according to the statement.',
+        ]));
+        $this->assertStringContainsString('the quotation "'.$quote.'"', self::reasons($wrong, 'G3'));
+        $right = $this->check($this->movementPackage([
+            'quotes' => [['text' => $quote, 'source_id' => 'S1', 'speaker' => 'IPOB']],
+            'body' => self::MOVEMENT_BODY."\n\nIPOB said \"".$quote.'" and gave no names.',
+        ]));
+        $this->assertStringNotContainsString('the quotation', self::reasons($right, 'G3'));
+    }
+
+    /** Finding 8: a statement is by a movement the desk covers. */
+    public function test_r1_a_statement_must_name_a_watched_movement(): void
+    {
+        $this->switchOn();
+        $package = $this->movementPackage();
+        $package['sources'][0]['movement'] = 'Nigerian Army';
+        $this->assertStringContainsString('is not a movement the desk covers', self::reasons($this->check($package), 'G1'));
+        $package['sources'][0]['movement'] = 'Indigenous People of Biafra';
+        $this->assertStringNotContainsString('is not a movement the desk covers', self::reasons($this->check($package), 'G1'));
     }
 }

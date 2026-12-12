@@ -93,6 +93,32 @@ class GlobalCoverageTest extends TestCase
         $hub->assertDontSee('ipobinusa.org')->assertDontSee('Nnamdi Kanu');
     }
 
+    public function test_the_country_filter_is_one_cached_query(): void
+    {
+        // Review round 1, finding 16: the filter is computed in one query and cached until content changes (bump()).
+        $author = $this->staff();
+        $nigeria = Tag::query()->create(['name' => 'Nigeria', 'slug' => 'nigeria']);
+        $this->published($author, $this->movements(), ['title' => 'Court hears separatist leader appeal in Abuja'])->tags()->attach($nigeria);
+        app(\App\Services\ContentCache::class)->bump();
+        $tagQueries = function (): int {
+            return count(array_filter(DB::getQueryLog(), fn (array $q) => preg_match('/from\s+["`]?tags["`]?/i', $q['query']) === 1));
+        };
+        DB::enableQueryLog();
+        $this->get('/autonomist-movements')->assertOk()->assertSee(route('movements.country', 'nigeria'), false);
+        $this->assertLessThanOrEqual(2, $tagQueries(), 'one query for the filter (plus at most one for the story cards)');
+        DB::flushQueryLog();
+        $this->get('/autonomist-movements/nigeria')->assertOk()->assertSee(route('movements.country', 'nigeria'), false);
+        // Cached filter: only the page's own country topic lookup and its paginated story query (count and rows).
+        $this->assertLessThanOrEqual(3, $tagQueries(), 'cached: the country page reads only its own country topics');
+        DB::disableQueryLog();
+
+        // A new story in another place appears once content changes bump the cache.
+        $kenya = Tag::query()->create(['name' => 'Kenya', 'slug' => 'kenya']);
+        $this->published($author, $this->movements(), ['title' => 'Coastal council campaigners hold a meeting in Mombasa'])->tags()->attach($kenya);
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get('/autonomist-movements')->assertOk()->assertSee(route('movements.country', 'kenya'), false);
+    }
+
     public function test_hub_and_country_filter_list_only_stories_of_the_section(): void
     {
         $author = $this->staff();

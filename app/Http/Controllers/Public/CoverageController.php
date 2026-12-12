@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Public;
 
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\Tag;
+use App\Services\ContentCache;
 use App\Support\Coverage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -92,7 +94,8 @@ class CoverageController
 
     /**
      * The plain country filter over the section's stories: the places with a movement story list (Coverage::hasMovementFilter)
-     * that have at least one visible story, by name.
+     * that have at least one visible story, by name. One query for the country topics of the section's visible stories
+     * (review round 1, finding 16), cached with ContentCache, whose version every publish, unpublish and edit bumps.
      *
      * @return list<array{slug: string, name: string, url: string}>
      */
@@ -101,15 +104,27 @@ class CoverageController
         if ($category === null) {
             return [];
         }
-        $filters = [];
-        foreach (array_keys(Coverage::movementGroups()) as $slug) {
-            if (Coverage::hasMovementFilter($slug) && $this->tagged($this->movementStories($category), $slug)->exists()) {
-                $filters[] = ['slug' => $slug, 'name' => (string) Coverage::name($slug), 'url' => route('movements.country', $slug)];
-            }
-        }
-        usort($filters, fn (array $a, array $b) => strcmp($a['name'], $b['name']));
+        $sectionIds = $this->sectionIds($category);
 
-        return $filters;
+        return app(ContentCache::class)->remember('movements:filters:'.implode(',', $sectionIds), function () use ($sectionIds): array {
+            $places = array_values(array_filter(array_keys(Coverage::movementGroups()), fn (string $slug) => Coverage::hasMovementFilter($slug)));
+            $slugs = array_merge($places, array_map(fn (string $slug) => $slug.Coverage::CLASH_SUFFIX, $places));
+            $tags = Tag::query()->whereIn('slug', $slugs === [] ? [''] : $slugs)
+                ->whereIn('id', fn ($q) => $q->select('tag_id')->from('article_tag')
+                    ->whereIn('article_id', Article::query()->visible()->whereIn('category_id', $sectionIds)->select('id')))
+                ->get(['id', 'name', 'slug']);
+            $found = [];
+            foreach ($tags as $tag) {
+                $slug = Coverage::countryOfTag($tag);
+                if ($slug !== null && Coverage::hasMovementFilter($slug)) {
+                    $found[$slug] = ['slug' => $slug, 'name' => (string) Coverage::name($slug), 'url' => route('movements.country', $slug)];
+                }
+            }
+            $found = array_values($found);
+            usort($found, fn (array $a, array $b) => strcmp($a['name'], $b['name']));
+
+            return $found;
+        });
     }
 
     /** Stories tagged with the topic(s) that stand for the place (Coverage::countryTagIds). */

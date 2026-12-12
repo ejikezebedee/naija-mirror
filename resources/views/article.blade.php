@@ -145,6 +145,12 @@
                                 Statement by {{ $source->publisher ?: 'a movement' }} (not linked)@if($source->published_on), {{ $source->published_on->format('j M Y') }}@endif: {{ $source->title }}
                                 @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
                             </li>
+                        @elseif($source->isShownUnlinked($article->sourceRecords))
+                            {{-- On a website run by a movement: plain text, never a link (review round 1, finding 1). --}}
+                            <li>
+                                {{ $source->title }}@if($source->publisher) — {{ $source->publisher }}@endif (not linked)
+                                @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
+                            </li>
                         @else
                         <li>
                             @if($source->url)<a href="{{ $source->url }}" rel="noopener">{{ $source->title }}</a>@else{{ $source->title }}@endif

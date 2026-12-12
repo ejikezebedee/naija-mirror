@@ -106,6 +106,7 @@ class NewsroomPublisher
                         'source_type' => $source['type'] ?? 'media',
                         'accessed_on' => now()->toDateString(),
                         'published_on' => self::day($source['published_at'] ?? null),
+                        'on_movement_site' => $statement ? DeskSections::statementOnMovementSite($source) : null,
                         'position' => $i + 1,
                     ]);
                 }
