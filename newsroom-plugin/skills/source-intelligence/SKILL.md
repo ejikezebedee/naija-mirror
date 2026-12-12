@@ -37,3 +37,16 @@ The owner wants news from every African country's own local outlets, "news that 
 * Movements: `references/movements-watch.md` is the owner's list of movements by country, a research aid only. Every movement story follows `editorial-style/references/autonomist-movements.md`, is marked `"movement": true`, and is filed only by the movements desk while `status.json` shows `sections.movements_desk: true` and `sections.movements_open: true`. A page on a website run by a movement is a source only in a movement story, as `"type": "movement_statement"` naming the movement, and is never linked (the server refuses an unmarked one on the movement websites it knows, and every such page in any other story).
 * Sections: Asia and Americas stories go to `asia` or `americas` (sub-sections of World), African ones to `africa`; set the package's `countries` to the places the story is about (the slugs shown in the headings of these pages, at most 3; a place shown without a slug is not a value).
 
+<!-- excerpts: begin (run of 2026-12-12: 26 of 33 candidates dropped) -->
+## Outlets that refuse fetches (`references/server-reachability.md`)
+Some websites refuse WebFetch or the server's own fetch (G1) with HTTP 403, and a package built on them is lost. As of 2026-12-12: WebFetch is refused by channelstv.com, deccanherald.com, bleepingcomputer.com and crisisgroup.org; the server is refused by dawn.com and techpoint.africa. Never cite a page on those domains; find the same report on another outlet (the reference lists the usual alternatives and the domains already seen working on the server). If only a listed domain carries a fact, that fact needs two other websites or is left out.
+
+## Finding the second source (before you drop a story as single-source)
+A story is not single-source until you have run at least these three searches, each from a different angle:
+1. The names, the place and the key figure together (for example `Eutelsat OneWeb Congo capacity December 2026`).
+2. The same in the place's own language (French for Francophone Africa, Portuguese for Lusophone Africa and Brazil, Spanish for Latin America, Arabic for North Africa and the Middle East): local outlets often carry what international media does not.
+3. The acting body's own web page: the government's, regulator's, court's, company's or organisation's press or news page (imf.org press releases, pencom.gov.ng, cbn.gov.ng, a company newsroom), never a PDF.
+
+For a claim that is itself a statement ("the IMF said ...", "PenCom announced ..."), the body's own page and one outlet that did its own reporting are two websites, and the claim stays attributed to the body in every sentence that carries it (Tier 1 above: official sources speak for themselves and never confirm their own claims as fact). An outlet that only reprints the same press release or wire copy is not a second source (`verification-protocol`). If the three searches find no second independent website, the drop is correct.
+<!-- excerpts: end -->
+

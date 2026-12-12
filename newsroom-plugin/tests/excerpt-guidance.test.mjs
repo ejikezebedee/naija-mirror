@@ -1,0 +1,100 @@
+// Static checks that the reporters' writing rules (newsroom-package "Numbers ...", "Sources: at most 8 entries",
+// copyright-guard) say what the server's gates really do (config/newsroom_api.php, app/Services/Newsroom/TextChecks.php),
+// and that the outlet-reachability list is wired in. Reads files only: no Claude, no network, no server.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repo = path.join(plugin, '..');
+const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
+const frontmatter = (text) => /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+
+const config = read(repo, 'config', 'newsroom_api.php');
+const gate = (key) => Number(new RegExp(`'${key}'\\s*=>\\s*(\\d+)`).exec(config)?.[1]);
+const textChecks = read(repo, 'app', 'Services', 'Newsroom', 'TextChecks.php');
+const phpList = (name) => {
+  const body = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`).exec(textChecks)?.[1];
+  assert.ok(body, `TextChecks::${name} found`);
+  return [...body.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+};
+const pkg = read(plugin, 'skills', 'newsroom-package', 'SKILL.md');
+const section = (text, heading) => {
+  const start = text.indexOf(`## ${heading}`);
+  assert.ok(start >= 0, `section "${heading}" exists`);
+  const next = text.indexOf('\n## ', start + 3);
+  return text.slice(start, next < 0 ? undefined : next);
+};
+
+test('the vague quantity words in newsroom-package are exactly the server\'s list (TextChecks::VAGUE)', () => {
+  const numbers = section(pkg, 'Numbers, number words and quantities (G4)');
+  const line = /\*\*Vague quantity words\*\*[^:]*: ([^.]+)\./.exec(numbers)?.[1];
+  assert.ok(line, 'the vague-word list is written out');
+  assert.deepEqual(line.split(',').map((w) => w.trim()), phpList('VAGUE'));
+});
+
+test('the "one" exceptions in newsroom-package are exactly the server\'s (pronoun lists in TextChecks)', () => {
+  const numbers = section(pkg, 'Numbers, number words and quantities (G4)');
+  const one = /\*\*"one"\*\*[^\n]*/.exec(numbers)[0];
+  const italics = (label) => new RegExp(`${label} \\*([^*]+)\\*`).exec(one)?.[1].split(',').map((w) => w.trim());
+  assert.deepEqual(italics('after'), phpList('PRONOUN_ONE_AFTER'));
+  assert.deepEqual(italics('before'), phpList('PRONOUN_ONE_BEFORE'));
+  // The server reads the word after "one-" ("one-on-one" is the compound "on").
+  assert.deepEqual(italics('and in').map((w) => w.replace(/^one-/, '').split('-')[0]), phpList('PRONOUN_ONE_COMPOUND'));
+});
+
+test('the source count, excerpt length and copy limits in the skills match config/newsroom_api.php', () => {
+  const max = gate('max_sources');
+  const copyRun = gate('copy_run_words');
+  const excerptMax = gate('excerpt_max_words');
+  assert.equal(max, 8);
+  assert.match(section(pkg, 'Sources: at most 8 entries'), new RegExp(`more than ${max} entries`));
+  assert.match(pkg, new RegExp(`${gate('min_sources')} to ${max} entries in \`sources\``), 'self-check G1 uses the server limits');
+  assert.match(section(pkg, 'Your own words (G5)'), new RegExp(`${copyRun} or more consecutive words`));
+  assert.match(pkg, new RegExp(`the server allows ${excerptMax}\\)`));
+  assert.match(pkg, new RegExp(`1 to ${excerptMax} words`));
+  // The writing margin stays below the gate, and the 120-character quote fits inside WebFetch's 125-character quotes.
+  const margin = Number(/at most (\d+) consecutive words\*\*/.exec(pkg)?.[1]);
+  assert.ok(margin > 0 && margin < copyRun, 'copy margin below the gate');
+  assert.match(read(plugin, 'skills', 'copyright-guard', 'SKILL.md'), new RegExp(`at most ${margin} consecutive words`));
+  assert.match(pkg, /120 characters or fewer/);
+});
+
+test('the WebFetch quote method and the self-check reach the reporter, the revise stage and the verifier', () => {
+  for (const heading of ['Getting exact excerpts and headlines with WebFetch', 'Self-check before you write the file', 'Reaching 150 words honestly']) section(pkg, heading);
+  assert.match(pkg, /never by itself a reason to drop/);
+  assert.match(pkg, /only from inside the quotation marks/);
+  for (const gateName of ['G1', 'G2', 'G3', 'G4', 'G5', 'G7']) assert.match(section(pkg, 'Self-check before you write the file'), new RegExp(`\\*\\*${gateName}\\*\\*`));
+  const reporter = read(plugin, 'agents', 'reporter.md');
+  assert.match(reporter, /targeted quote requests/);
+  assert.match(reporter, /server-reachability\.md/);
+  assert.match(reporter, /whole \*\*self-check\*\*/);
+  assert.match(reporter, /first\*\* unsupported figure/);
+  assert.match(frontmatter(reporter), /naija-mirror-newsroom:newsroom-package/, 'the skill holding the method is preloaded');
+  const revise = read(plugin, 'commands', 'revise.md');
+  assert.match(revise, /whole self-check/);
+  assert.match(revise, /too_many_sources/);
+  assert.match(read(plugin, 'agents', 'verifier.md'), /targeted question/);
+});
+
+test('the outlet-reachability list exists, is summarised in source-intelligence and does not contradict itself', () => {
+  const ref = read(plugin, 'skills', 'source-intelligence', 'references', 'server-reachability.md');
+  const table = (heading) => [...section(ref, heading).matchAll(/^\| ([a-z0-9.-]+\.[a-z]+) \|/gm)].map((m) => m[1]);
+  const webfetch = table('Refused to WebFetch');
+  const server = table('Refused to the server');
+  assert.ok(webfetch.includes('channelstv.com') && server.includes('dawn.com'));
+  const summary = section(read(plugin, 'skills', 'source-intelligence', 'SKILL.md'), 'Outlets that refuse fetches');
+  for (const d of [...webfetch, ...server]) {
+    assert.ok(summary.includes(d), `${d} named in source-intelligence`);
+    assert.ok(!section(ref, 'Seen working on the server').includes(d), `${d} is not also listed as working`);
+  }
+});
+
+test('the photo desk can list the run\'s other photo files (Glob in its tools, allowed by the guard and the run settings)', () => {
+  const tools = /^tools:\s*(.+)$/m.exec(frontmatter(read(plugin, 'agents', 'image-rights.md')))[1].split(',').map((t) => t.trim());
+  assert.ok(tools.includes('Glob'));
+  assert.match(read(plugin, 'hooks', 'guard-rules.mjs'), /'Glob'/);
+  assert.ok(JSON.parse(read(plugin, 'runner', 'run-settings.json')).permissions.allow.includes('Glob'));
+});

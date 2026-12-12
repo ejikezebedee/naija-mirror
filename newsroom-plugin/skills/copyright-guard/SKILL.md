@@ -7,7 +7,7 @@ description: Copyright, plagiarism and image-licensing rules for The Naija Mirro
 
 ## Text
 * Write every article in your own words and your own structure. Reorganise, do not paraphrase sentence by sentence.
-* No run of 12 or more consecutive words may match any source (the server checks against the excerpts; the verifier checks the pages).
+* No run of 12 or more consecutive words may match any source (the server checks against the excerpts; the verifier checks the pages). Keep a margin of **at most 8 consecutive words** the same as any excerpt or any sentence you read on the page. The sentence that reports an excerpt's fact is where copying happens (all four copied runs the server found on 2026-12-12 came from the package's own excerpts): rebuild it with the attribution first, a different verb and order, and clauses split or merged, keeping names and figures exact. The server names only the first copied run it finds, so after rewording one sentence check the whole text again.
 * Direct quotes: at most one per source, at most 14 words, in quotation marks, attributed to the speaker and the outlet that reported it. Every quoted passage anywhere in the story (headline and summary included, any quote marks, and single-quoted phrases of 3 or more words) must be listed in the package's `quotes` and appear in that source's excerpt. Do not put words in quotation marks for emphasis or for "so-called" terms; write them plainly instead. A Markdown block quote (`> ...`) counts as a quotation too.
 * Facts are free to report; expression is not. Headlines, intros and analysis from other outlets are expression: never reuse them.
 * Credit every source at the end of the body.
