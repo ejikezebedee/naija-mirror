@@ -7,7 +7,8 @@
 //    and write only inside the stage's write folder. Network (UNC), device and stream paths are refused
 //    before any file system call (review R2-21). A path must lie inside an allowed root as written
 //    before it is canonicalised; it is then canonicalised (realpathSync.native expands Windows 8.3
-//    short names such as SSH~1) and compared again.
+//    short names such as SSH~1) and compared again. Nothing inside <desk>\beats (the beat desks' own folders,
+//    task NB) is reachable from a desk's stages.
 //  * Grep searches only inside run/ or the plugin, and no Grep or Glob pattern may name a secret file
 //    (review R2-23). An absolute pattern is allowed only when its fixed folder part is readable like a path
 //    (so an agent can search the plugin by its full path), and its wildcard part follows the pattern rules.
@@ -87,6 +88,15 @@ function inside(child, root) {
   return c === r || c.startsWith(r + path.sep);
 }
 
+// Beat desks (task NB): a beat desk is a folder inside the main desk, <desk>\beats\<beat>. Its stages get that folder
+// as their own desk, so they cannot reach the main desk or another beat. The main desk's stages could otherwise read the
+// beat desks' files as part of their desk; nothing inside <desk>\beats is readable or writable from any desk's stages.
+function inBeatDesks(lexical, c, roots) {
+  if (!roots.desk) return false;
+  const beats = path.join(roots.desk, 'beats');
+  return lexicallyInside(lexical, beats) || lexicallyInside(lexical, canonical(beats)) || inside(c, beats);
+}
+
 function readRoots(roots) {
   return roots.read && roots.read.length ? [...roots.read, roots.plugin, roots.write].filter(Boolean) : [roots.desk, roots.plugin];
 }
@@ -106,6 +116,7 @@ function checkPath(p, roots, cwd, write) {
   if (!allowed.some((r) => r && (lexicallyInside(lexical, r) || lexicallyInside(lexical, canonical(r))))) return refusal;
   const c = canonical(lexical);
   if (SECRET_NAME.test(c) || SECRET_NAME.test(lexical)) return 'this file is off limits to the newsroom';
+  if (inBeatDesks(lexical, c, roots)) return 'the beat desks\' folders are off limits to this desk';
   return allowed.some((r) => inside(c, r)) ? null : refusal;
 }
 

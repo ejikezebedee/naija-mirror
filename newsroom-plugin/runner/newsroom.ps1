@@ -16,19 +16,51 @@
 #    new process that can write only run\<date>\verify-r2\<id>\.
 #  * The movements desk (separatist and autonomist movements' own news and statements) is its own stage, run only when
 #    the owner's Movements desk switch is on (GET /status: sections.movements_desk).
+#  * Beat desks (task NB, owner's request of 2026-12-12: news from different countries "coming live at the same time"):
+#    with -Beat <beat>, this run works one region in its own desk folder (default <MainDesk>\beats\<beat>), with its
+#    own NEWSROOM-LOG.md, newsroom-runs.log and run\<date>\ folders, so no two runner processes write the same file.
+#    NEWSROOM.md is copied from the main desk at the start of every run. Research gets "<date> beat=<beat>". The
+#    movements and corrections stages are skipped: the main desk owns them, so they never run twice. Everything else,
+#    including how keys, stages and the guard are kept apart, is the same as in a main run. One runner per beat desk
+#    at a time (run\<date>\runner\beat.lock, see beat-lock.ps1); runner\newsroom-beats.ps1 starts several beats at once.
 param(
-  [string]$Desk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom"),
+  [string]$Desk = "",
   [string]$Plugin = (Join-Path $PSScriptRoot ".."),
   [string]$ApiBase = "https://thenaijamirror.com/api/newsroom/v1",
   [string]$TokenDir = (Join-Path $env:USERPROFILE ".naija-mirror\tokens"),
-  [string]$Date = (Get-Date -Format "yyyy-MM-dd")
+  [string]$Date = (Get-Date -Format "yyyy-MM-dd"),
+  [string]$Beat = "",
+  [string]$MainDesk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom")
 )
 # "Continue", not "Stop": in Windows PowerShell 5.1, Stop turns any stderr line of a native program (node, claude)
 # into a terminating error. Cmdlets that must not fail silently use -ErrorAction Stop explicitly.
 $ErrorActionPreference = "Continue"
 $Plugin = (Resolve-Path -ErrorAction Stop $Plugin).Path
-$Desk = (Resolve-Path -ErrorAction Stop $Desk).Path
 . (Join-Path $Plugin "runner\stage-output.ps1")
+. (Join-Path $Plugin "runner\beat-lock.ps1")
+$beatLock = $null
+$beatLockFile = $null
+if ($Beat -ne "") {
+  # Checked before anything is created or written: an unknown beat starts nothing and touches no desk folder.
+  if (-not (Test-BeatName $Beat)) {
+    [Console]::Error.WriteLine("Unknown beat. Allowed beats: $($NewsroomBeats -join ', '). Nothing was started.")
+    exit 2
+  }
+  if ($Date -notmatch '^\d{4}-\d{2}-\d{2}$') { [Console]::Error.WriteLine("The date must be YYYY-MM-DD. Nothing was started."); exit 2 }
+  $MainDesk = (Resolve-Path -ErrorAction Stop $MainDesk).Path.TrimEnd('\')
+  if ($Desk -eq "") { $Desk = Join-Path $MainDesk "beats\$Beat" }
+  New-Item -ItemType Directory -Force -Path $Desk -ErrorAction Stop | Out-Null
+  $Desk = (Resolve-Path -ErrorAction Stop $Desk).Path.TrimEnd('\')
+  if ($Desk -eq $MainDesk) { [Console]::Error.WriteLine("A beat desk cannot be the main desk folder. Nothing was started."); exit 2 }
+  $other = Get-BeatDeskRunner $Desk
+  if ($other -ne 0) { [Console]::Error.WriteLine("Beat $Beat already has a runner working (process $other). Nothing was started."); exit 3 }
+  $beatLockFile = Join-Path $Desk "run\$Date\runner\beat.lock"
+  $beatLock = Enter-BeatLock $beatLockFile
+  if (-not $beatLock) { [Console]::Error.WriteLine("Beat $Beat already has a runner working. Nothing was started."); exit 3 }
+} elseif ($Desk -eq "") {
+  $Desk = $MainDesk
+}
+$Desk = (Resolve-Path -ErrorAction Stop $Desk).Path
 Set-Location $Desk
 $log = Join-Path $Desk "newsroom-runs.log"
 $runner = Join-Path $Plugin "bin\nm-run.mjs"
@@ -96,21 +128,30 @@ function Invoke-Stage([string]$command, [string]$writeFolder, [string]$arguments
   return $code
 }
 
-Write-Log "==== newsroom v2 run for $Date started"
+$label = if ($Beat) { "beat $Beat " } else { "" }
+Write-Log "==== newsroom v2 ${label}run for $Date started"
 $runStart = Get-Date
 # The post-verify round starts only while this much of the run's time is left (the task stops after 23 hours, and
 # withdraw and the owner's log must still run).
 $RoundLatestHour = 18
 $exit = 0
 try {
+  if ($Beat) {
+    # The owner's standing instructions come from the main desk, fresh for every run.
+    Copy-Item -LiteralPath (Join-Path $MainDesk "NEWSROOM.md") -Destination (Join-Path $Desk "NEWSROOM.md") -Force -ErrorAction Stop
+    Write-Log "beat desk $Beat (folder $Desk): NEWSROOM.md copied from the main desk"
+  }
   $pre = Invoke-Runner "preflight" @("research")
   if ($pre -eq 10) { Write-Log "desk is switched off or paused: nothing to do"; exit 0 }
   if ($pre -ne 0) { throw "preflight failed" }
 
-  Invoke-Stage "research" "work" | Out-Null
+  if ($Beat) { Invoke-Stage "research" "work" "$Date beat=$Beat" | Out-Null } else { Invoke-Stage "research" "work" | Out-Null }
   # Movements desk (owner decisions of 2026-12-12): a separate stage, only when the saved status says the owner's
   # Movements desk switch is on. It writes its own candidates and packages (pkg-m*.json) into work\ like research.
-  if (@(Get-RunnerList "movements-desk").Count -gt 0) {
+  # A beat desk never runs it: the main desk owns the movements desk.
+  if ($Beat) {
+    Write-Log "beat desk: movements stage skipped (the main desk runs it)"
+  } elseif (@(Get-RunnerList "movements-desk").Count -gt 0) {
     Invoke-Stage "movements" "work" | Out-Null
   } else {
     Write-Log "movements desk is off: movements stage skipped"
@@ -144,15 +185,20 @@ try {
     }
     Invoke-Runner "publish" @("verify", "publish") | Out-Null
   }
-  Invoke-Stage "corrections" "corrections" | Out-Null
-  # Independent check of each proposed correction (its own Claude process) before the runner files it.
-  foreach ($pair in (Get-RunnerList "corrections-to-check")) {
-    $storyId, $folder = $pair -split ' '
-    if (-not $folder) { continue }
-    Invoke-Stage "check-correction" "corrections-check\$folder" "$Date $storyId $folder" @(
-      (Join-Path $runDir "runner\corrections\corr-$storyId.json"), (Join-Path $runDir "runner\recent-ai-stories.json")) | Out-Null
+  # Corrections cover all the desk's stories of the last 7 days: the main desk's work, so a beat desk skips them.
+  if ($Beat) {
+    Write-Log "beat desk: corrections stages skipped (the main desk runs them)"
+  } else {
+    Invoke-Stage "corrections" "corrections" | Out-Null
+    # Independent check of each proposed correction (its own Claude process) before the runner files it.
+    foreach ($pair in (Get-RunnerList "corrections-to-check")) {
+      $storyId, $folder = $pair -split ' '
+      if (-not $folder) { continue }
+      Invoke-Stage "check-correction" "corrections-check\$folder" "$Date $storyId $folder" @(
+        (Join-Path $runDir "runner\corrections\corr-$storyId.json"), (Join-Path $runDir "runner\recent-ai-stories.json")) | Out-Null
+    }
+    Invoke-Runner "corrections" @("publish") | Out-Null
   }
-  Invoke-Runner "corrections" @("publish") | Out-Null
 } catch {
   Write-Log "!!!! run failed: $($_.Exception.Message)"
   $exit = 1
@@ -162,6 +208,7 @@ try {
   # duplicate (contract change 5). Then write the owner's log.
   if (Test-Path (Join-Path $runDir "runner\state.json")) { Invoke-Runner "withdraw" @("research") | Out-Null }
   Invoke-Runner "report" @() | Out-Null
-  Write-Log "==== newsroom v2 run for $Date ended (exit $exit)"
+  Write-Log "==== newsroom v2 ${label}run for $Date ended (exit $exit)"
+  if ($beatLockFile) { Exit-BeatLock $beatLock $beatLockFile }
 }
 exit $exit
