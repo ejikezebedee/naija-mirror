@@ -47,17 +47,19 @@ class ArticleSource extends Model
     }
 
     /**
-     * Whether readers must see this source as plain text, never as a link: a movement's own statement, a source on a
-     * website run by a movement (config autonomist_movements.movement_domains), however it was added, or (review round
-     * 1, finding 1) a source on the same website as a statement of the same story that sits on the movement's own site
-     * (on_movement_site; unknown counts as yes). A statement republished by an independent outlet does not affect that
-     * outlet's other pages. Its address stays on the server for audit and verification.
+     * Whether readers must see this source as plain text, never as a link: a movement's own statement; a source marked
+     * as on a movement's site (on_movement_site) or whose publisher names a watched movement (round 2, finding 1); a
+     * source on a website run by a movement (config autonomist_movements.movement_domains), however it was added; or
+     * (review round 1, finding 1) a source on the same website as another source of the story marked as on a movement's
+     * site. Only true counts (round 2, finding 11): a statement a person added without that mark, or a record from
+     * before the column, is a reprint until shown otherwise, so an independent outlet's other pages stay linked. Its
+     * address stays on the server for audit and verification.
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources
      */
     public function isShownUnlinked(iterable $siblings = []): bool
     {
-        if ($this->isMovementStatement()) {
+        if ($this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []) {
             return true;
         }
         $host = $this->url ? parse_url((string) $this->url, PHP_URL_HOST) : null;
@@ -68,7 +70,7 @@ class ArticleSource extends Model
             return true;
         }
         foreach ($siblings as $sibling) {
-            if ($sibling->isMovementStatement() && $sibling->on_movement_site !== false && $sibling->url
+            if ($sibling->on_movement_site === true && $sibling->url
                 && ($domain = RegistrableDomain::ofUrl((string) $sibling->url)) !== null && RegistrableDomain::hostMatches(strtolower($host), $domain)) {
                 return true;
             }

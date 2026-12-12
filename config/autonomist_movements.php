@@ -51,6 +51,49 @@ return [
         'acronyms' => ['IPOB', 'ESN', 'MASSOB', 'MEND', 'SCNC', 'MAK', 'ONLF', 'MFDC', 'FLEC', 'SADR'],
     ],
 
+    // Other names of the same movement, for the attribution rule only (App\Services\Newsroom\MovementChecks; review
+    // round 2, finding 7): a story may credit a movement's claim to any of its `names` (full name, acronym, short name),
+    // or to one of its `demonyms` followed by a group word ("Biafran separatists", "Ambazonian group"; the group words
+    // are in MovementChecks). Acronyms (all capitals) match case-sensitively. A movement that is not listed here is
+    // matched by its own name only. This list never decides whose news is published (MV-10): any movement's statement
+    // is accepted, listed or not. Rival factions are separate entries, so one faction's claim is never given to another
+    // by name; a demonym ("Ambazonia separatists") can stand for any of them, which is how news reports write it.
+    'aliases' => [
+        ['names' => ['IPOB', 'Indigenous People of Biafra'], 'demonyms' => ['Biafran', 'Biafra']],
+        ['names' => ['Biafra'], 'demonyms' => ['Biafran', 'Biafra']],
+        ['names' => ['MASSOB', 'Movement for the Actualization of the Sovereign State of Biafra'], 'demonyms' => ['Biafran', 'Biafra']],
+        ['names' => ['ESN', 'Eastern Security Network'], 'demonyms' => []],
+        ['names' => ['Nnamdi Kanu', 'Kanu'], 'demonyms' => []],
+        ['names' => ['Simon Ekpa', 'Ekpa'], 'demonyms' => []],
+        ['names' => ['Yoruba Nation'], 'demonyms' => ['Yoruba Nation']],
+        ['names' => ['Sunday Igboho', 'Igboho', 'Sunday Adeyemo'], 'demonyms' => []],
+        ['names' => ['MEND', 'Movement for the Emancipation of the Niger Delta'], 'demonyms' => ['Niger Delta']],
+        ['names' => ['Niger Delta Avengers'], 'demonyms' => ['Niger Delta']],
+        ['names' => ['Ambazonia'], 'demonyms' => ['Ambazonia', 'Ambazonian']],
+        ['names' => ['Ambazonia Governing Council', 'AGovC'], 'demonyms' => ['Ambazonia', 'Ambazonian']],
+        ['names' => ['Interim Government of Ambazonia'], 'demonyms' => ['Ambazonia', 'Ambazonian']],
+        ['names' => ['SCNC', 'Southern Cameroons National Council'], 'demonyms' => ['Southern Cameroons', 'Ambazonia', 'Ambazonian']],
+        ['names' => ['Southern Cameroons'], 'demonyms' => ['Southern Cameroons', 'Ambazonia', 'Ambazonian']],
+        ['names' => ['Bakassi Freedom Fighters'], 'demonyms' => ['Bakassi']],
+        ['names' => ['Bakassi Self-Determination Front'], 'demonyms' => ['Bakassi']],
+        ['names' => ['MAK', 'Movement for the Self-Determination of Kabylie', 'Movement for the Autonomy of Kabylie'], 'demonyms' => ['Kabyle', 'Kabylie', 'Kabylia']],
+        ['names' => ['Provisional Government of Kabylia', 'Anavad'], 'demonyms' => ['Kabyle', 'Kabylie', 'Kabylia']],
+        ['names' => ['Ferhat Mehenni', 'Mehenni'], 'demonyms' => []],
+        ['names' => ['Oromo Liberation Army', 'OLF-Shene'], 'demonyms' => ['Oromo']],
+        ['names' => ['ONLF', 'Ogaden National Liberation Front'], 'demonyms' => ['Ogaden', 'Ogadeni']],
+        ['names' => ['MFDC', 'Movement of Democratic Forces of Casamance'], 'demonyms' => ['Casamance']],
+        ['names' => ['FLEC', 'Front for the Liberation of the Enclave of Cabinda'], 'demonyms' => ['Cabinda', 'Cabindan']],
+        ['names' => ['Polisario', 'Polisario Front', 'Frente Polisario'], 'demonyms' => ['Sahrawi']],
+        ['names' => ['SADR', 'Sahrawi Arab Democratic Republic'], 'demonyms' => ['Sahrawi']],
+        ['names' => ['Mombasa Republican Council', 'Pwani si Kenya'], 'demonyms' => []],
+        ['names' => ['Caprivi Liberation Army'], 'demonyms' => ['Caprivi', 'Caprivian']],
+        ['names' => ['Barotse', 'Barotse National Council'], 'demonyms' => ['Barotse', 'Barotseland']],
+        ['names' => ['Azawad'], 'demonyms' => ['Azawad', 'Azawadi']],
+        ['names' => ['MNLA', 'National Movement for the Liberation of Azawad'], 'demonyms' => ['Azawad', 'Azawadi']],
+        ['names' => ['Cape Independence', 'Cape Independence Party'], 'demonyms' => ['Cape Independence']],
+        ['names' => ['Mthwakazi'], 'demonyms' => ['Mthwakazi']],
+    ],
+
     // Websites run by a movement or its government in exile. Owner decision of 2026-12-12 ("Report them, attributed"):
     // in a movement story, while the movements desk is on, a page on one of these sites may be a source of type
     // `movement_statement` (its excerpt is still fetched and found on the page, so the statement is proven genuine), but

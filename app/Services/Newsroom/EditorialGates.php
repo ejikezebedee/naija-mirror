@@ -129,10 +129,18 @@ class EditorialGates
             }
             if ($statement && trim((string) ($source['movement'] ?? '')) === '') {
                 $reasons[] = 'source '.$id.' is a movement\'s statement but names no movement (give "movement": "<the movement\'s name>")';
-            } elseif ($statement && ! DeskSections::isWatchedMovement((string) $source['movement'])) {
-                // Finding 8: a statement is by one of the movements the server watches, by name or acronym.
+            } elseif ($statement && DeskSections::isStateBody((string) $source['movement'])) {
+                // MV-10 (owner, 2026-12-12): any movement's statement is accepted, listed in config or not; only a state
+                // body (army, police, a government) is refused, since its statement is an ordinary source.
                 $reasons[] = 'source '.$id.' is marked as a movement\'s statement, but "'.mb_substr((string) $source['movement'], 0, 80)
-                    .'" is not a movement the desk covers (use its name or acronym as the movements list gives it, e.g. IPOB, Ambazonia, MAK, Polisario)';
+                    .'" is a state body, not a movement (a government\'s, army\'s or police statement is an ordinary source: cite it without "type": "movement_statement")';
+            }
+            if (! $statement && DeskSections::outletNamesMovement($source)) {
+                // Round 2, finding 1: a website whose own name names a movement is the movement's, whatever the type.
+                $reasons[] = 'source '.$id.': its outlet "'.mb_substr($source['outlet'], 0, 80).'" names a movement, so the website is run by the movement: '
+                    .'mark it "type": "movement_statement" with "movement" (in a movement story while the movements desk is on), or cite an independent website';
+
+                continue;
             }
             if (! $statement && $statementDomains !== [] && DeskSections::isMovementSourceIn($source, $statementDomains)) {
                 $reasons[] = 'source '.$id.' is on the same website as a movement\'s own statement in this package ('
@@ -465,7 +473,7 @@ class EditorialGates
         $cites = false;
         foreach ($claim['source_ids'] as $sourceId) {
             $source = $byId[$sourceId] ?? null;
-            if ($source !== null && DeskSections::isMovementStatement($source) && MovementChecks::sameName((string) ($source['movement'] ?? ''), $name)) {
+            if ($source !== null && DeskSections::isMovementStatement($source) && MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
                 $cites = true;
             }
         }
@@ -490,14 +498,15 @@ class EditorialGates
      */
     private function quotedAsMovement(string $normalised, string $movement, array $speakers, array $p): bool
     {
-        $declared = array_filter($speakers, fn (string $speaker) => MovementChecks::sameName($speaker, $movement) || MovementChecks::namesMovement($speaker, $movement));
+        // Round 2, finding 4: the movement itself, or its name with an allowed role ("IPOB spokesman ..."); never a critic.
+        $declared = array_filter($speakers, fn (string $speaker) => MovementChecks::speakerIsMovement($speaker, $movement));
         if (trim($movement) === '' || $declared === []) {
             return false;
         }
         $referent = false;
         $quoting = fn (string $sentence): bool => str_contains(' '.TextChecks::normalised($sentence).' ', ' '.$normalised.' ');
-        foreach ($this->readerTexts($p) as $text) {
-            if (MovementChecks::unattributedTo($text, $movement, $quoting, $referent) !== []) {
+        foreach ($this->readerTexts($p) as $field => $text) {
+            if (MovementChecks::unattributedTo($text, $movement, $quoting, $referent, $field === 'headline') !== []) {
                 return false;
             }
             $referent = $referent || MovementChecks::namesMovement($text, $movement);
@@ -521,7 +530,6 @@ class EditorialGates
     {
         $reasons = [];
         $texts = $this->readerTexts($p);
-        $all = TextChecks::normalised(implode(' ', $texts));
         $movementDomains = DeskSections::movementDomainsOf($p);
         $attributed = array_values(array_filter($this->claims($p), fn (array $c) => $c['attributed_to'] !== ''));
         $unconfirmed = [];
@@ -531,13 +539,13 @@ class EditorialGates
             foreach ($texts as $field => $text) {
                 // Readers read the headline, then the summary, then the body: a movement named in an earlier one may be
                 // referred back to ("the group said ...") at the start of the next.
-                foreach (MovementChecks::unattributedSentences($claim['text'], $name, $text, $referent) as $sentence) {
+                foreach (MovementChecks::unattributedSentences($claim['text'], $name, $text, $referent, $field === 'headline') as $sentence) {
                     $reasons[] = 'the '.$field.' states the claim '.$claim['id'].' of '.mb_substr($name, 0, 80).' without attributing it: "'.mb_substr($sentence, 0, 120)
                         .'"; write it as the movement\'s claim, naming it or referring back to it ("IPOB said ...", "the group claimed ...", according to ...)';
                 }
                 $referent = $referent || MovementChecks::namesMovement($text, $name);
             }
-            if (! str_contains(' '.$all.' ', ' '.TextChecks::normalised($name).' ')) {
+            if (! MovementChecks::namesMovement(implode("\n", $texts), $name)) {
                 $reasons[] = 'the story never names '.mb_substr($name, 0, 80).', to whom claim '.$claim['id'].' is attributed';
             }
             $independent = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && ! DeskSections::isMovementSourceIn($byId[$id], $movementDomains));

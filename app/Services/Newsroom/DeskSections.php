@@ -185,9 +185,40 @@ final class DeskSections
     }
 
     /**
-     * The registrable domains run by a movement for one package: every known movement website (config) and the website
-     * of every statement in the package that sits on a movement's own website (statementOnMovementSite). Sources on
-     * these domains are movement sources (never independent, never linked), and readers are never shown these addresses.
+     * Whether a source's outlet, the website's own name, names a watched movement (round 2, finding 1: "Radio Biafra",
+     * "Biafra Herald", "MEND News"). Whole words only (watchedIn: acronyms exactly and case-sensitively, names from the
+     * start of a word), so "Amendment Watch" and "Golf Digest" do not. Such a website is the movement's whatever the
+     * source's type.
+     *
+     * @param  array<string, mixed>  $source
+     */
+    public static function outletNamesMovement(array $source): bool
+    {
+        return self::watchedIn((string) ($source['outlet'] ?? '')) !== [];
+    }
+
+    /**
+     * Whether a statement's `movement` is a state body, not a movement (MV-10, owner, 2026-12-12: any movement's news is
+     * published, listed in config or not; only obvious state actors are refused): an army, police, navy, air force,
+     * armed forces, military, gendarmerie, government, presidency or ministry, unless the name is a watched movement or
+     * reads as a movement's own body ("Interim Government of Ambazonia", "Sudan People's Liberation Army").
+     */
+    public static function isStateBody(string $name): bool
+    {
+        if (trim($name) === '' || self::watchedIn($name) !== []) {
+            return false;
+        }
+        $state = '/(?<![\p{L}\p{N}])(?:army|police|navy|air\s+force|armed\s+forces|military|gendarmerie|government|presidency|ministry|department\s+of\s+state\s+services|DSS|defence\s+headquarters|state\s+house)(?![\p{L}\p{N}])/iu';
+        $movement = '/(?<![\p{L}\p{N}])(?:liberation|independence|self-determination|separatist|secessionist|restoration|freedom|resistance|revolutionary|front|movement|interim|provisional|transitional|exile|exiled)(?![\p{L}\p{N}])/iu';
+
+        return preg_match($state, $name) === 1 && preg_match($movement, $name) !== 1;
+    }
+
+    /**
+     * The registrable domains run by a movement for one package: every known movement website (config), the website of
+     * every statement in the package that sits on a movement's own website (statementOnMovementSite), and the website
+     * of every source whose outlet names a movement (outletNamesMovement, round 2 finding 1). Sources on these domains
+     * are movement sources (never independent, never linked), and readers are never shown these addresses.
      *
      * @param  array<string, mixed>  $p
      * @return list<string>
@@ -196,7 +227,7 @@ final class DeskSections
     {
         $domains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
         foreach ((array) ($p['sources'] ?? []) as $source) {
-            if (is_array($source) && self::statementOnMovementSite($source) && ($domain = RegistrableDomain::ofUrl((string) ($source['url'] ?? ''))) !== null) {
+            if (is_array($source) && (self::statementOnMovementSite($source) || self::outletNamesMovement($source)) && ($domain = RegistrableDomain::ofUrl((string) ($source['url'] ?? ''))) !== null) {
                 $domains[] = strtolower($domain);
             }
         }
@@ -227,12 +258,6 @@ final class DeskSections
         }
 
         return false;
-    }
-
-    /** Whether a name is (or contains) a watched movement name or acronym (finding 8: a statement names a real movement). */
-    public static function isWatchedMovement(string $name): bool
-    {
-        return trim($name) !== '' && self::watchedIn($name) !== [];
     }
 
     /** Whether a host belongs to a website run by a movement (config autonomist_movements.movement_domains). */

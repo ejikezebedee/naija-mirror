@@ -139,9 +139,9 @@ return [
         // the default is false; NEWSROOM_MOVEMENT_HUMAN_REVIEW=true brings the review back.
         'movement_human_review' => filter_var(env('NEWSROOM_MOVEMENT_HUMAN_REVIEW', false), FILTER_VALIDATE_BOOLEAN),
         // At most this many movement stories a day (published or sent to review), inside the daily limit, so they do not
-        // crowd out general news. Default of the owner's screen setting `newsroom.ai_movement_daily_limit`; 0 means no
-        // separate cap (only the daily limit).
-        'movement_daily_limit' => (int) env('NEWSROOM_MOVEMENT_DAILY_LIMIT', 6),
+        // crowd out general news. Default of the owner's screen setting `newsroom.ai_movement_daily_limit` (15 since MV-10,
+        // 2026-12-12: the cap is not a limit on their news); 0 means no separate cap (only the daily limit).
+        'movement_daily_limit' => (int) env('NEWSROOM_MOVEMENT_DAILY_LIMIT', 15),
     ],
 
     // A package may tag at most this many places (`countries`, slugs of config/coverage.php); each becomes a topic

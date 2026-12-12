@@ -75,7 +75,10 @@ class NewsroomController
                 // The movements desk (owner decisions of 2026-12-12): its own daily cap inside the daily limit (0 = none).
                 'movement_daily_limit' => $movementLimit = $this->desk->movementDailyLimit(),
                 'movements_published_today' => $movementsToday = $this->desk->movementsPublishedToday(),
-                'movements_remaining_today' => $movementLimit > 0 ? max(0, min($movementLimit - $movementsToday, $limit - $today)) : max(0, $limit - $today),
+                // Round 2, findings 9 and 10: 0 while movement stories are closed; null when there is no separate cap
+                // (0), so the runner keeps no room for movement stories ahead of general news.
+                'movements_remaining_today' => ! \App\Services\Newsroom\DeskSections::movementsOpen() ? 0
+                    : ($movementLimit > 0 ? max(0, min($movementLimit - $movementsToday, $limit - $today)) : null),
             ],
             'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()],
             // Global coverage: where the desk may file, which sections the owner has not switched on (DeskSections).
@@ -410,8 +413,9 @@ class NewsroomController
     private function refuseMovementAddress(Article $article, string $field, string $text): void
     {
         $domains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
-        foreach (ArticleSource::query()->where('article_id', $article->id)->where('source_type', 'movement_statement')->get() as $statement) {
-            if ($statement->on_movement_site !== false && ($domain = RegistrableDomain::ofUrl((string) $statement->url)) !== null) {
+        // Round 2, finding 11: only sources marked as on a movement's site (true; not a reprint, not unknown).
+        foreach (ArticleSource::query()->where('article_id', $article->id)->where('on_movement_site', true)->get() as $statement) {
+            if (($domain = RegistrableDomain::ofUrl((string) $statement->url)) !== null) {
                 $domains[] = strtolower($domain);
             }
         }

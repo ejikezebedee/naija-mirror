@@ -106,7 +106,8 @@ class NewsroomPublisher
                         'source_type' => $source['type'] ?? 'media',
                         'accessed_on' => now()->toDateString(),
                         'published_on' => self::day($source['published_at'] ?? null),
-                        'on_movement_site' => $statement ? DeskSections::statementOnMovementSite($source) : null,
+                        // Round 2, finding 1: a source whose outlet names a movement is on the movement's site too.
+                        'on_movement_site' => $statement ? DeskSections::statementOnMovementSite($source) : (DeskSections::outletNamesMovement($source) ? true : null),
                         'position' => $i + 1,
                     ]);
                 }

@@ -15,8 +15,8 @@ use Illuminate\Support\Str;
  * - kill switch: `newsroom.ai_enabled` (off by default);
  * - daily limit (default 30) and minimum gap between publications (default 120 s), counted from published packages;
  * - the Movements desk switch `newsroom.ai_movements_desk` (DeskSections::movementsDeskOn) and the separate daily cap
- *   for movement stories `newsroom.ai_movement_daily_limit` (default 6, 0 = no separate cap; owner decision of
- *   2026-12-12, so that movement stories do not crowd out general news);
+ *   for movement stories `newsroom.ai_movement_daily_limit` (default 15 since MV-10, 0 = no separate cap; owner
+ *   decisions of 2026-12-12: the cap keeps general news in the run, it is not a limit on the movements' news);
  * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5; failed verifications:
  *   `refusals_to_pause_verification`, default 25), or any retraction of an
  *   AI story; only the owner (screen or `php artisan newsroom:resume`) lifts it. Each stage (submit, verification,
@@ -60,7 +60,7 @@ class NewsroomDesk
     /** At most this many movement stories a day (published or sent to review); 0 means no separate cap. */
     public function movementDailyLimit(): int
     {
-        return max(0, (int) Setting::uncached('newsroom.ai_movement_daily_limit', (int) config('newsroom_api.sections.movement_daily_limit', 6)));
+        return max(0, (int) Setting::uncached('newsroom.ai_movement_daily_limit', (int) config('newsroom_api.sections.movement_daily_limit', 15)));
     }
 
     /**
