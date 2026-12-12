@@ -133,6 +133,7 @@ picture.logo-light,picture.logo-dark{line-height:0}
 /* Share bar */
 .share{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:22px 0;font-size:13px}
 .share a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}.share button{font-size:12px;padding:4px 10px}.share-status{color:var(--muted);font-size:12px}
+.share-short{color:var(--muted);font-size:12px}.share-short code{font-size:12px;user-select:all;word-break:break-all}
 /* Podcast: hub, episode lists, episode page player, newsroom upload fields */
 .podcast-hero{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px;align-items:center}.podcast-art{width:240px;height:240px;aspect-ratio:1;border:1px solid var(--line)}
 .podcast-subscribe a,.podcast-player a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
