@@ -32,7 +32,11 @@ readers at risk.
   source, so the statement is shown to be genuine; copy the excerpt character for character from the statement.
 * Every page on a website run by a movement must be marked this way (the site refuses an unmarked one). The site
   knows a list of movement websites; a movement's page on any other website (a channel page, a press-release page) is
-  marked the same way.
+  marked the same way. `movement` is a name or acronym from `movements-watch.md` (the site refuses any other name).
+* When the statement sits on the movement's own website (its `outlet` is the movement or names it, such as "IPOB" or
+  "Biafra Herald"), the site treats every page of that website as the movement's: mark them as statements too, or do not
+  use them. When an independent outlet republished the statement (its `outlet` is "Vanguard", a press-release service),
+  that outlet's other reports stay ordinary sources and may be linked.
 * **Never link it.** No link to the statement or to any movement website in the body, and do not write its address
   as text either: the site refuses both. Leave the statement out of the closing `Sources:` line, which lists only
   links to the independent sources; the site shows the statement to readers as "Statement by <movement> (not linked)"
@@ -41,12 +45,21 @@ readers at risk.
 
 ## Attribution and corroboration
 * A movement's own claim goes in the claim map with `"attributed_to": "<the movement's name>"` (the same name as the
-  statement's `movement`), citing that statement. Its text says it is the claim: "IPOB said soldiers arrested 12 of its
-  members in Enugu." The site then accepts it on the statement alone.
-* In the headline, summary and body, **every sentence that carries the movement's claim attributes it**: "said",
-  "claimed", "alleged", "according to the statement". Never write the claim in the desk's voice ("Soldiers arrested 12
-  members" is refused). The **headline** of a story that carries a movement's claim attributes it too ("IPOB says ...",
-  "Ambazonia separatists claim ..."). The story names the movement the claim is attributed to.
+  statement's `movement`), citing that statement. Its text says it is the movement's claim: "IPOB said soldiers arrested
+  12 of its members in Enugu." The site then accepts it on the statement alone.
+* In the headline, summary and body, **every sentence that carries the movement's claim attributes it to the
+  movement**: it names the movement, or refers back to it ("the group said ...", "it claimed ...") right after a sentence
+  that names it, with an attribution verb (said, says, claimed, alleged, according to, accused, reported, stated,
+  posted, wrote, added). "Urged", "warned", "demanded", "announced" and "declared" do not attribute a claim, and another
+  party's verb ("as the governor announced a curfew") does not attribute the movement's claim. Never write the claim in
+  the desk's voice ("Soldiers arrested 12 members" is refused). The **headline** names the movement: "IPOB says ...",
+  "IPOB: ...", "..., IPOB claims". The story names the movement the claim is attributed to.
+* **A story on the statement alone** (owner's intent, "Report them, attributed"): when no independent source has
+  reported it, one movement statement may be the only source, if the body says "The Naija Mirror could not independently
+  confirm ...", every claim from the statement is attributed and the headline attributes. Any other claim in the story
+  still needs two independent websites.
+* A quotation found only in the statement is the movement's words: declare it in `quotes` with the movement as the
+  speaker and attribute it to the movement where it appears. Never put a statement's words in someone else's mouth.
 * Every other claim (what happened, what the government or the army said, a court ruling) needs two independent
   websites that are not run by any movement, as before. Casualty figures, arrests, attacks and "sit-at-home" compliance:
   look hard for independent reports and the authorities' account; if none confirms the movement's figure, it stays the

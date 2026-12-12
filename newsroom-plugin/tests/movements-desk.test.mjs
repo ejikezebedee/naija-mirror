@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirs, preflight, prepare, submit, publish, loadState, serverShape, movementsDeskOn } from '../bin/nm-run.mjs';
+import { dirs, preflight, prepare, submit, publish, loadState, serverShape, movementsDeskOn, packageIds, LIMITS } from '../bin/nm-run.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
@@ -95,8 +95,30 @@ test('a movement daily limit hold at publish holds only that story, not the run'
   await publish({ d: t.d, api: t.api, sleep: async () => {} });
   const s = loadState(t.d);
   assert.match(s.packages.m1.outcome, /held: movement daily limit/);
+  assert.equal(s.packages.m1.final, true, 'review round 1, finding 12: final, so it takes no general room later');
   assert.equal(s.packages.c1.outcome, 'published');
   assert.ok(!s.stopped, 'the run is not stopped');
+});
+
+test('review round 1, finding 11: movement packages are ordered by their own candidates file and get checks and submit room', async () => {
+  const t = setup({ movementsLeft: 1, remaining: 1 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  const generals = Array.from({ length: LIMITS.extraCandidates + 2 }, (_, i) => `c${i + 1}`);
+  write(t.d, 'work', 'candidates.json', generals.map((id) => ({ id })));
+  write(t.d, 'work', 'movement-candidates.json', [{ id: 'm2' }, { id: 'm1' }]);
+  for (const id of generals) write(t.d, 'work', `pkg-${id}.json`, pkg(`Ordinary story ${id}`));
+  write(t.d, 'work', 'pkg-m1.json', pkg('Movement story one', { section: 'autonomist-movements', movement: true }));
+  write(t.d, 'work', 'pkg-m2.json', pkg('Movement story two', { section: 'autonomist-movements', movement: true }));
+  assert.deepEqual(packageIds(t.d).slice(-2), ['m2', 'm1'], 'movement candidates set their order, after the general ones');
+  await prepare({ d: t.d, api: t.api });
+  let s = loadState(t.d);
+  assert.equal(s.packages.m2.check.ok, true, 'one movement package keeps its place in the check cap');
+  assert.match(s.packages[generals.at(-1)].check.reasons[0], /not checked/);
+  await submit({ d: t.d, api: t.api });
+  s = loadState(t.d);
+  assert.ok(s.packages.m2.package_id, 'the movement package gets the room kept for it');
+  assert.ok(!s.packages.c1.package_id);
+  assert.match(s.packages.c1.outcome, /kept for movement stories/);
 });
 
 test('the runner script runs the movements stage after research, only when the switch is on, and stays ASCII', () => {
