@@ -1,0 +1,44 @@
+{
+  "title": "Igbo desk beat",
+  "owner_request": "look the news that google send to me everyday about the Igbos, which is my people, create the menu for the Igbo news and start writing about my people, and at the same time create sub-menu and arrange those menu that is getting too long, build thinks as a developer",
+  "requested": "2026-12-12",
+  "section": "igbo",
+  "daily": true,
+  "freshness_hours": 72,
+  "subsections": {
+    "igbo-politics": "Ohanaeze & Igbo politics",
+    "igbo-courts": "Courts & justice",
+    "igbo-heritage": "Heritage & history",
+    "igbo-culture": "Culture & festivals",
+    "south-east": "South-East states",
+    "igbo-diaspora": "Diaspora"
+  },
+  "watch_topics": [
+    {
+      "topic": "Nnamdi Kanu: Court of Appeal and Supreme Court",
+      "alert": true,
+      "searches": ["Nnamdi Kanu Court of Appeal", "Nnamdi Kanu Supreme Court"],
+      "subsection": "igbo-courts",
+      "movement_watch": true,
+      "note": "Ordinary court reporting: facts from court records and reliable outlets only. The server's movement guard names Nnamdi Kanu, so the automated desk may file this only while status.json shows sections.movements_open: true, marked \"movement\": true; while it is false, leave it out (a human editor can write it)."
+    },
+    { "topic": "Igbo-Ukwu", "alert": true, "searches": ["Igbo-Ukwu"], "subsection": "igbo-heritage" },
+    { "topic": "Lejja iron smelting", "alert": true, "searches": ["Lejja iron smelting", "Lejja Enugu"], "subsection": "igbo-heritage" },
+    { "topic": "Nri Kingdom", "alert": true, "searches": ["Nri Kingdom", "Eze Nri"], "subsection": "igbo-heritage" },
+    { "topic": "Ohanaeze Ndigbo", "alert": true, "searches": ["Ohanaeze Ndigbo"], "subsection": "igbo-politics" },
+    { "topic": "Igbo festival", "alert": true, "searches": ["Igbo festival", "New Yam festival Igbo", "Ofala festival"], "subsection": "igbo-culture" },
+    { "topic": "South-East states", "alert": false, "searches": ["Anambra State government", "Enugu State government", "Imo State government", "Abia State government", "Ebonyi State government", "South-East Nigeria"], "subsection": "south-east" },
+    { "topic": "Igbo diaspora", "alert": false, "searches": ["Igbo diaspora", "Ndigbo abroad"], "subsection": "igbo-diaspora" },
+    { "topic": "General Igbo news", "alert": false, "searches": ["Igbo", "Ndigbo"], "subsection": "igbo" }
+  ],
+  "outlets": [
+    { "name": "Premium Times", "url": "https://www.premiumtimesng.com", "notes": "Tier 2 national; has a South-East regional section." },
+    { "name": "The Whistler", "url": "https://thewhistler.ng", "notes": "National online outlet; open the article page to confirm it before citing." },
+    { "name": "Daily Post", "url": "https://dailypost.ng", "notes": "National online outlet with frequent South-East reports; confirm with a second outlet." },
+    { "name": "Leadership", "url": "https://leadership.ng", "notes": "Tier 2 national." },
+    { "name": "Vanguard", "url": "https://www.vanguardngr.com", "notes": "Tier 2 national; long South-East coverage." },
+    { "name": "The Sun", "url": "https://thesun.ng", "notes": "National daily with strong South-East coverage; open the article page to confirm the address." },
+    { "name": "Daily News Nigeria", "url": "https://dailynewsnigeria.ng", "notes": "Named by the owner's coordinator; address not confirmed: open it and check before use." },
+    { "name": "Ikengaonline", "url": "https://ikengaonline.com", "notes": "South-East regional outlet (sections for Abia, Anambra, Ebonyi, Enugu, Imo); in the outlet registry." }
+  ]
+}

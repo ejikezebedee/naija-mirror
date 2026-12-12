@@ -12,6 +12,7 @@ use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Support\CountryTags;
+use App\Support\IgboSection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -79,7 +80,9 @@ class NewsroomPublisher
                 ? Media::query()->whereKey((int) $p['image_media_id'])->where('status', Media::APPROVED)->value('id') : null;
 
             DB::transaction(function () use ($package, $token, $desk, $status, $p, $category, $cover, $gateReport) {
-                $article = $this->workflow->create($desk, CountryTags::forPackage($p) + [
+                // Topics: the places the story is about, and the Igbo pages that also list it (`also_in`).
+                $tagIds = array_values(array_unique([...(CountryTags::forPackage($p)['tag_ids'] ?? []), ...IgboSection::tagIdsForPackage($p)]));
+                $article = $this->workflow->create($desk, ($tagIds !== [] ? ['tag_ids' => $tagIds] : []) + [
                     'category_id' => $category->id,
                     'title' => trim((string) $p['headline']),
                     'excerpt' => trim((string) $p['summary']),

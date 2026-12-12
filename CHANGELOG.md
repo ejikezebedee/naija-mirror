@@ -1,5 +1,14 @@
 # Changelog
 
+## Not released: Igbo desk and grouped menu (branch `feature/igbo-desk`, owner's request of 2026-12-12)
+
+- **Readers**: new section **Igbo News** (`/sections/igbo`) with six sub-sections (Ohanaeze & Igbo politics, Courts & justice, Heritage & history, Culture & festivals, South-East states, Diaspora), a sub-section filter and "No stories yet." when empty. Stories from other sections join an Igbo page through its topic ("Igbo", "Igbo politics", ...), so a story can sit in both Politics and Igbo News. The header menu is now nine entries with sub-menus (Home, Politics, Igbo News, Nigeria & Africa, World, Business & Tech, Life, Opinion, More), built from `config/navigation.php`; accessible disclosure buttons, a collapsible phone menu, a new `/sections` page as the no-JavaScript target. Every earlier menu address is still in the menu; unnamed new sections go into More. Footer unchanged.
+- **Database**: migration `2026_12_12_000300_igbo_section` adds the section, sub-sections and seven topics, skipping slugs that exist; `down()` removes only its own unused rows.
+- **Sitemap**: an Igbo page is listed once it has an indexable story, counting cross-listed ones; Igbo topics are not listed separately.
+- **Newsroom API**: `igbo` allowed (ordinary rules G1–G8), no opinion in it, neutrality for `igbo-politics` and `igbo-courts`; packages may carry `also_in` (up to 2 Igbo slugs), which become topics. Automated Nnamdi Kanu stories stay blocked by the existing movement guard until the owner decides (`docs/newsroom/IGBO-DESK.md`).
+- **Plugin**: daily Igbo beat (`igbo-beat.json` → `igbo-beat.md` via `nm-coverage.mjs`), marked `igbo-desk` blocks in the discovery editor, source-intelligence and newsroom-package skills; the runner keeps `also_in`.
+- Owner's words and decisions: `docs/newsroom/IGBO-DESK.md`. Not done: Google Alerts RSS input (IG-4, skipped), Playwright run. Not deployed.
+
 ## Not released: global coverage (branch `feature/global-coverage`, owner's request of 2026-12-11)
 
 - **Readers**: new sections Asia and Americas (under World) and a top-level **Autonomist Movements** menu item (desktop and mobile). Country pages `/countries/<slug>` for the owner's 54 African countries plus Western Sahara, 53 Asian and 58 American entries (166 places); the Africa, Asia and Americas pages get a "Filter by country or territory" list grouped by region. Topic pages of country tags redirect (301) to the country page. `/autonomist-movements` lists 116 movements in 46 groups with neutral descriptions written from Wikipedia revision 1390395796 (CC BY-SA 4.0 credit, its AI-generated warning, organisation names left out), the section's rules and a per-country filter `/autonomist-movements/<country>` for the section's own stories. Sitemap: the hub, and country and movement pages with 3 or more stories (thinner ones are `noindex`).

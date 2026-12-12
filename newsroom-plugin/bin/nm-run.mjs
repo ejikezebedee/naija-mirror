@@ -54,6 +54,8 @@ const PACKAGE_KEYS = ['headline', 'summary', 'body', 'section', 'kind', 'event_d
 PACKAGE_KEYS.push('countries');
 // global-coverage (review of 2026-12-11): `movement: true` marks a story about a separatist movement (server movement rules).
 PACKAGE_KEYS.push('movement');
+// igbo-desk (owner's request of 2026-12-12): `also_in` lists Igbo pages that also show the story (server PackageRules).
+PACKAGE_KEYS.push('also_in');
 const ITEM_KEYS = {
   sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type'],
   claims: ['id', 'text', 'consequential', 'source_ids'],
