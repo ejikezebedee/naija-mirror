@@ -8,7 +8,8 @@
 //    before any file system call (review R2-21). A path must lie inside an allowed root as written
 //    before it is canonicalised; it is then canonicalised (realpathSync.native expands Windows 8.3
 //    short names such as SSH~1) and compared again. Nothing inside <desk>\beats (the beat desks' own folders,
-//    task NB) is reachable from a desk's stages.
+//    task NB) can be read, written, searched or listed from a desk's stages: paths inside it are refused, and a Glob
+//    or Grep that searches a folder holding it (the desk root) may not use a pattern that could reach into it.
 //  * Grep searches only inside run/ or the plugin, and no Grep or Glob pattern may name a secret file
 //    (review R2-23). An absolute pattern is allowed only when its fixed folder part is readable like a path
 //    (so an agent can search the plugin by its full path), and its wildcard part follows the pattern rules.
@@ -97,6 +98,29 @@ function inBeatDesks(lexical, c, roots) {
   return lexicallyInside(lexical, beats) || lexicallyInside(lexical, canonical(beats)) || inside(c, beats);
 }
 
+// A Glob or Grep that searches a folder holding <desk>\beats (in practice the desk root) could list the beat desks' file
+// names through its pattern ('**/*', 'beats/**'), although every path inside them is refused (review of task NB).
+function coversBeats(folder, roots, cwd) {
+  if (!roots.desk) return false;
+  const lexical = path.resolve(cwd, folder);
+  const c = canonical(lexical);
+  const beats = path.join(roots.desk, 'beats');
+  return [beats, canonical(beats)].some((b) => lexicallyInside(b, lexical) || lexicallyInside(b, c));
+}
+
+// From such a folder a pattern of several parts must start with a named folder (no wildcard or extglob character)
+// other than beats, and a pattern of one part (it matches names in that folder only) may not hold '**' (any depth).
+// Windows ignores trailing dots and spaces in a name, so 'beats.' counts as 'beats'.
+const BEATS_REFUSAL = 'the beat desks\' folders are off limits to this desk; search a folder such as run\\ instead';
+const WILD_PART = /[*?[\]{}()!@+]/;
+function beatsPattern(pattern) {
+  const parts = String(pattern || '').split(/[\\/]+/).filter((x) => x !== '' && x !== '.');
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0].includes('**') ? BEATS_REFUSAL : null;
+  if (WILD_PART.test(parts[0]) || parts[0].replace(/[. ]+$/, '').toLowerCase() === 'beats') return BEATS_REFUSAL;
+  return null;
+}
+
 function readRoots(roots) {
   return roots.read && roots.read.length ? [...roots.read, roots.plugin, roots.write].filter(Boolean) : [roots.desk, roots.plugin];
 }
@@ -143,7 +167,9 @@ function patternCheck(pattern, roots, cwd) {
   if (fixed.filter(Boolean).length < 2) return 'file patterns must stay inside the folder';
   const bad = checkPath(fixed.join('/'), roots, cwd, false);
   if (bad) return bad;
-  return first < 0 ? null : badPattern(parts.slice(first).join('/'));
+  if (first < 0) return null;
+  const wild = parts.slice(first).join('/');
+  return badPattern(wild) || (coversBeats(fixed.join('/'), roots, cwd) ? beatsPattern(wild) : null);
 }
 
 // Grep reads file contents, so it may search a folder only inside run/ (written by the runner and the stages) or the
@@ -203,6 +229,11 @@ export function check(event, roots = rootsFromEnv()) {
       const absoluteGlob = tool === 'Glob' && noPath && (path.isAbsolute(String(input.pattern || '')) || /^[a-z]:/i.test(String(input.pattern || '')));
       const bad = absoluteGlob ? null : checkPath(p, roots, cwd, false);
       if (bad) return bad;
+      // Searching a folder that holds the beat desks: Grep never (it reads contents; grepScope() refuses the desk root
+      // anyway), Glob only with a pattern that cannot reach into them.
+      const overBeats = !absoluteGlob && coversBeats(p, roots, cwd);
+      if (overBeats && tool === 'Grep') return BEATS_REFUSAL;
+      if (overBeats && beatsPattern(input.pattern)) return BEATS_REFUSAL;
       if (tool === 'Glob') return patternCheck(input.pattern, roots, cwd);
       return (input.glob ? patternCheck(input.glob, roots, cwd) : null) || grepScope(p, roots, cwd);
     }

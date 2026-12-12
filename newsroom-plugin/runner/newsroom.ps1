@@ -23,6 +23,10 @@
 #    movements and corrections stages are skipped: the main desk owns them, so they never run twice. Everything else,
 #    including how keys, stages and the guard are kept apart, is the same as in a main run. One runner per beat desk
 #    at a time (run\<date>\runner\beat.lock, see beat-lock.ps1); runner\newsroom-beats.ps1 starts several beats at once.
+#    Every nm-run.mjs step gets --beat <beat>, so the runner holds the beat to its share of the day (nm-run beatShare()).
+#    A beat run has a time limit (-MaxHours, default 23, as the main run's scheduled task): a watchdog process (see
+#    Start-BeatWatchdog in beat-lock.ps1) stops a run that is still going then, and starts this script again with
+#    -Finish, which only takes back that run's unpublished packages and writes the owner's log.
 param(
   [string]$Desk = "",
   [string]$Plugin = (Join-Path $PSScriptRoot ".."),
@@ -30,7 +34,9 @@ param(
   [string]$TokenDir = (Join-Path $env:USERPROFILE ".naija-mirror\tokens"),
   [string]$Date = (Get-Date -Format "yyyy-MM-dd"),
   [string]$Beat = "",
-  [string]$MainDesk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom")
+  [string]$MainDesk = (Join-Path $env:USERPROFILE "NaijaMirrorNewsroom"),
+  [double]$MaxHours = 23,
+  [switch]$Finish
 )
 # "Continue", not "Stop": in Windows PowerShell 5.1, Stop turns any stderr line of a native program (node, claude)
 # into a terminating error. Cmdlets that must not fail silently use -ErrorAction Stop explicitly.
@@ -47,6 +53,7 @@ if ($Beat -ne "") {
     exit 2
   }
   if ($Date -notmatch '^\d{4}-\d{2}-\d{2}$') { [Console]::Error.WriteLine("The date must be YYYY-MM-DD. Nothing was started."); exit 2 }
+  if (-not ($MaxHours -gt 0 -and $MaxHours -le 23)) { [Console]::Error.WriteLine("-MaxHours must be more than 0 and at most 23. Nothing was started."); exit 2 }
   $MainDesk = (Resolve-Path -ErrorAction Stop $MainDesk).Path.TrimEnd('\')
   if ($Desk -eq "") { $Desk = Join-Path $MainDesk "beats\$Beat" }
   New-Item -ItemType Directory -Force -Path $Desk -ErrorAction Stop | Out-Null
@@ -57,6 +64,9 @@ if ($Beat -ne "") {
   $beatLockFile = Join-Path $Desk "run\$Date\runner\beat.lock"
   $beatLock = Enter-BeatLock $beatLockFile
   if (-not $beatLock) { [Console]::Error.WriteLine("Beat $Beat already has a runner working. Nothing was started."); exit 3 }
+} elseif ($Finish) {
+  [Console]::Error.WriteLine("-Finish is only for a beat run (-Beat). Nothing was started.")
+  exit 2
 } elseif ($Desk -eq "") {
   $Desk = $MainDesk
 }
@@ -66,6 +76,9 @@ $log = Join-Path $Desk "newsroom-runs.log"
 $runner = Join-Path $Plugin "bin\nm-run.mjs"
 $settings = Join-Path $Plugin "runner\run-settings.json"
 $runDir = Join-Path $Desk "run\$Date"
+# A beat run tells every runner step its beat (nm-run.mjs then holds the beat to its share of the day).
+$beatArgs = @()
+if ($Beat) { $beatArgs = @("--beat", $Beat) }
 
 function Write-Log([string]$text) { Add-Content -Path $log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $text" }
 
@@ -86,7 +99,7 @@ function Invoke-Runner([string]$step, [string[]]$roles) {
   try {
     foreach ($r in $roles) { Set-Item "env:NM_TOKEN_$($r.ToUpper())" (Read-Token $r) }
     $env:NM_API_BASE = $ApiBase
-    $out = & node $runner $step --desk $Desk --date $Date 2>&1 | Out-String
+    $out = & node $runner $step --desk $Desk --date $Date @beatArgs 2>&1 | Out-String
     $code = $LASTEXITCODE
   } catch {
     $out = "could not start: $($_.Exception.Message)"
@@ -99,7 +112,7 @@ function Invoke-Runner([string]$step, [string[]]$roles) {
 # Lists from the runner (no tokens): ids to verify, or "<story id> <check folder>" pairs. Only well-formed lines count.
 function Get-RunnerList([string]$step) {
   Clear-Tokens
-  $lines = & node $runner $step --desk $Desk --date $Date 2>&1
+  $lines = & node $runner $step --desk $Desk --date $Date @beatArgs 2>&1
   $code = $LASTEXITCODE
   Write-Log "runner $step (exit $code)`n$($lines | Out-String)"
   if ($code -ne 0) { Write-Log "!!!! RUNNER STEP FAILED: $step (exit $code)"; return @() }
@@ -128,14 +141,32 @@ function Invoke-Stage([string]$command, [string]$writeFolder, [string]$arguments
   return $code
 }
 
-$label = if ($Beat) { "beat $Beat " } else { "" }
+$label = if ($Finish) { "beat $Beat finish-only " } elseif ($Beat) { "beat $Beat " } else { "" }
 Write-Log "==== newsroom v2 ${label}run for $Date started"
 $runStart = Get-Date
 # The post-verify round starts only while this much of the run's time is left (the task stops after 23 hours, and
-# withdraw and the owner's log must still run).
+# withdraw and the owner's log must still run). A beat run's limit is -MaxHours (its watchdog), 5 hours more.
 $RoundLatestHour = 18
+if ($Beat) { $RoundLatestHour = [Math]::Max(0, $MaxHours - 5) }
+if ($Beat -and -not $Finish) {
+  # The watchdog gets only paths and this beat's name, never a key; the -Finish run it may start reads its keys itself.
+  $finishArgs = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Beat $Beat -Finish -Date $Date" +
+    " -Plugin `"$($Plugin.TrimEnd('\'))`" -MainDesk `"$MainDesk`" -Desk `"$($Desk.TrimEnd('\'))`" -TokenDir `"$($TokenDir.TrimEnd('\'))`" -ApiBase `"$ApiBase`""
+  try {
+    $watchdog = Start-BeatWatchdog -RunnerPid $PID -Seconds ($MaxHours * 3600) -Log $log -FinishArgs $finishArgs
+    Write-Log ("time limit: this beat run is stopped after {0} hours (watchdog process {1})" -f $MaxHours, $watchdog.Id)
+  } catch {
+    Write-Log "!!!! TIME LIMIT NOT SET: the watchdog could not be started ($($_.Exception.Message)). Stop this run by hand if it is still going tomorrow."
+  }
+}
 $exit = 0
 try {
+  if ($Finish) {
+    # Only the end of a run that its watchdog stopped: the finally block below takes back its unpublished packages
+    # (withdraw) and writes the owner's log (report). Nothing is researched, checked, submitted or published.
+    Write-Log "finish only: taking back the unpublished packages of beat $Beat's run of $Date and writing the owner's log"
+    exit 0
+  }
   if ($Beat) {
     # The owner's standing instructions come from the main desk, fresh for every run.
     Copy-Item -LiteralPath (Join-Path $MainDesk "NEWSROOM.md") -Destination (Join-Path $Desk "NEWSROOM.md") -Force -ErrorAction Stop

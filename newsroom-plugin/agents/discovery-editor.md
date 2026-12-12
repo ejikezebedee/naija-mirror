@@ -26,7 +26,7 @@ Without a beat, skip this section: the steps below work exactly as written. With
   On every beat but `igbo`, skip the Igbo block below; on every beat, skip the rotation rows and world regions outside the beat.
 * **Local outlets first.** Prefer the beat's own local outlets (`outlets-africa.md`, `outlets-asia.md`, `outlets-americas.md`, the Igbo beat's list in `igbo-beat.md`; Nigeria's outlets and, for Europe and the Middle East, the world outlets in `source-intelligence`) to international media; the tiers still apply.
 * **Sections.** As `source-intelligence` says (`africa`, `asia` or `americas` with `countries`; Europe under `world`), or the subject's own section when it fits better (for example `business`, `sports`, `health`), still with `countries` where the place has a slug.
-* **How many (step 6).** At most `remaining_today` + 3 candidates, and never more than 10, so one beat cannot take the whole daily limit from the others.
+* **How many (step 6).** At most the beat's share + 3 candidates. The share is half of `remaining_today`, rounded up, and never more than 10 (with `remaining_today` 30: 13 candidates; with 5: 6). The runner checks no more than the share + 3 packages and submits no more than the share, so one beat cannot take the whole daily limit from the others.
 * `NEWSROOM-LOG.md` in this desk folder is the beat's own log of what ran recently.
 <!-- beat-desks: end -->
 
