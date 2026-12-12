@@ -119,24 +119,31 @@ return [
             // Igbo desk (owner's request of 2026-12-12, docs/newsroom/IGBO-DESK.md): ordinary news rules G1-G8 apply.
             'igbo',
         ],
-        // Sections closed to the desk until the owner switches them on. Autonomist Movements: the owner decides after
-        // reading docs/newsroom/COVERAGE-DECISIONS.md (banned and designated groups, legal risks). The same switch
-        // closes every movement story, whatever its section (DeskSections::isMovementStory). Only true, 1, yes or on
-        // opens it; anything else, including "off" or a typo, keeps it closed.
+        // Sections closed to the desk until the owner switches them on. Autonomist Movements: the owner's Movements desk
+        // switch on the newsroom screen (setting `newsroom.ai_movements_desk`, DeskSections::movementsDeskOn) decides; the
+        // value here (NEWSROOM_MOVEMENTS_DESK) is only its default while no setting exists. The same switch closes every
+        // movement story, whatever its section (DeskSections::isMovementStory). Only true, 1, yes or on opens the default;
+        // anything else, including "off" or a typo, keeps it closed.
         'owner_switched' => [
             'autonomist-movements' => filter_var(env('NEWSROOM_MOVEMENTS_DESK', false), FILTER_VALIDATE_BOOLEAN),
         ],
         // The section whose switch also governs movement stories filed elsewhere.
         'movements_section' => 'autonomist-movements',
-        // Every claim (not only consequential ones) needs two different websites (G3). Movement stories, in any
-        // section, also need every quotation on two different websites, and movement-run websites
-        // (autonomist_movements.movement_domains) are refused as sources everywhere (G1).
+        // Every claim (not only consequential ones) needs two different websites (G3). In a movement story, in any
+        // section, a website run by a movement never counts as one of them: a claim marked `attributed_to` a movement
+        // rests on that movement's own statement (a source of type movement_statement) instead, and must be written as
+        // the movement's claim (owner decision of 2026-12-12, docs/newsroom/COVERAGE-DECISIONS.md).
         'all_claims_corroborated' => ['autonomist-movements'],
         // No house editorials here, nor in any movement story.
         'no_opinion' => ['autonomist-movements', 'igbo'],
-        // A movement story the gates accept goes to Review (a person approves it in the newsroom) instead of being
-        // published, whatever newsroom.independent_approval says.
-        'movement_human_review' => true,
+        // When true, a movement story the gates accept goes to Review (a person approves it in the newsroom) instead of
+        // being published. The owner decided on 2026-12-12 that movement stories publish on their own ("Automatic"), so
+        // the default is false; NEWSROOM_MOVEMENT_HUMAN_REVIEW=true brings the review back.
+        'movement_human_review' => filter_var(env('NEWSROOM_MOVEMENT_HUMAN_REVIEW', false), FILTER_VALIDATE_BOOLEAN),
+        // At most this many movement stories a day (published or sent to review), inside the daily limit, so they do not
+        // crowd out general news. Default of the owner's screen setting `newsroom.ai_movement_daily_limit` (15 since MV-10,
+        // 2026-12-12: the cap is not a limit on their news); 0 means no separate cap (only the daily limit).
+        'movement_daily_limit' => (int) env('NEWSROOM_MOVEMENT_DAILY_LIMIT', 15),
     ],
 
     // A package may tag at most this many places (`countries`, slugs of config/coverage.php); each becomes a topic

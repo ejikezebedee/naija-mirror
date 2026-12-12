@@ -208,9 +208,12 @@ class CoverageDeskTest extends TestCase
         $this->assertStringContainsString('ipobinusa.org is run by a separatist or autonomist movement', implode(' ', $answer['gates']['G1']['reasons']));
     }
 
-    public function test_an_accepted_movement_story_waits_for_a_person(): void
+    public function test_an_accepted_movement_story_waits_for_a_person_when_review_is_configured(): void
     {
-        config(['newsroom_api.sections.owner_switched.autonomist-movements' => true, 'newsroom.independent_approval' => false]);
+        // Changed on purpose (owner decision of 2026-12-12, "Automatic"): review is no longer the default, so this test
+        // switches it on (NEWSROOM_MOVEMENT_HUMAN_REVIEW) and checks it still works; MovementsDeskTest covers the default.
+        config(['newsroom_api.sections.owner_switched.autonomist-movements' => true, 'newsroom.independent_approval' => false,
+            'newsroom_api.sections.movement_human_review' => true]);
         $claims = $this->validPackage()['claims'];
         $claims[1]['source_ids'] = ['S1', 'S2'];
         $package = $this->namingIpob(['movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims]);

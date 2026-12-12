@@ -18,7 +18,8 @@ use Illuminate\View\View;
 /**
  * The owner's screen for the automated newsroom (ported and adapted from the AI desk screen on feature/ai-desk): the
  * switch, limits, pause and resume, today's count, recent packages with their gate reports, the API tokens (never
- * their secrets) and unpublishing AI stories. Permission newsroom.ai_manage (owner, administrator).
+ * their secrets) and unpublishing AI stories; and the Movements desk switch and its daily cap (owner decisions of
+ * 2026-12-12). Permission newsroom.ai_manage (owner, administrator).
  */
 class NewsroomDeskController
 {
@@ -41,6 +42,10 @@ class NewsroomDeskController
             'dailyLimit' => $this->desk->dailyLimit(),
             'gapSeconds' => $this->desk->gapSeconds(),
             'publishedToday' => $this->desk->publishedToday(),
+            'movementsDesk' => $this->desk->movementsDesk(),
+            'movementDailyLimit' => $this->desk->movementDailyLimit(),
+            'movementsToday' => $this->desk->movementsPublishedToday(),
+            'movementReview' => (bool) config('newsroom_api.sections.movement_human_review', false),
             'block' => $this->desk->publishBlock(),
             'system' => $system,
             'independentApproval' => (bool) config('newsroom.independent_approval'),
@@ -58,9 +63,15 @@ class NewsroomDeskController
             'enabled' => ['nullable', 'boolean'],
             'daily_limit' => ['required', 'integer', 'min:1', 'max:200'],
             'gap_seconds' => ['required', 'integer', 'min:0', 'max:86400'],
+            // Movements desk (owner decisions of 2026-12-12). Absent fields keep their current value (the form always sends them).
+            'movements_desk' => ['nullable', 'boolean'],
+            'movement_daily_limit' => ['nullable', 'integer', 'min:0', 'max:200'],
         ]);
-        $new = ['enabled' => $request->boolean('enabled'), 'daily_limit' => (int) $data['daily_limit'], 'gap_seconds' => (int) $data['gap_seconds']];
-        $current = ['enabled' => $this->desk->enabled(), 'daily_limit' => $this->desk->dailyLimit(), 'gap_seconds' => $this->desk->gapSeconds()];
+        $new = ['enabled' => $request->boolean('enabled'), 'daily_limit' => (int) $data['daily_limit'], 'gap_seconds' => (int) $data['gap_seconds'],
+            'movements_desk' => $request->has('movements_desk') ? $request->boolean('movements_desk') : $this->desk->movementsDesk(),
+            'movement_daily_limit' => isset($data['movement_daily_limit']) ? (int) $data['movement_daily_limit'] : $this->desk->movementDailyLimit()];
+        $current = ['enabled' => $this->desk->enabled(), 'daily_limit' => $this->desk->dailyLimit(), 'gap_seconds' => $this->desk->gapSeconds(),
+            'movements_desk' => $this->desk->movementsDesk(), 'movement_daily_limit' => $this->desk->movementDailyLimit()];
         $changed = [];
         foreach ($new as $name => $value) {
             if ($value !== $current[$name]) {

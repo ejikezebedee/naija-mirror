@@ -36,7 +36,7 @@ final class PackageRules
             'event_date' => ['required', 'string', 'max:40'],
             'slug' => ['nullable', 'string', 'max:120'],
             'sources' => ['required', 'array', 'list', 'min:1', 'max:'.$max],
-            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,type'],
+            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,type,movement'],
             'sources.*.id' => ['required', 'string', self::ID],
             'sources.*.url' => ['required', 'string', 'max:2048'],
             'sources.*.outlet' => ['required', 'string', 'max:160'],
@@ -44,13 +44,17 @@ final class PackageRules
             'sources.*.published_at' => ['nullable', 'string', 'max:40'],
             'sources.*.excerpt' => ['required', 'string', 'max:1000'],
             'sources.*.type' => ['nullable', Rule::in(array_keys(ArticleSource::TYPES))],
+            // Movements desk (owner decision of 2026-12-12): the movement whose own statement a movement_statement source is.
+            'sources.*.movement' => ['nullable', 'string', 'max:160'],
             'claims' => ['required', 'array', 'list', 'min:1', 'max:'.(int) config('newsroom_api.gates.max_claims')],
-            'claims.*' => ['array:id,text,consequential,source_ids'],
+            'claims.*' => ['array:id,text,consequential,source_ids,attributed_to'],
             'claims.*.id' => ['required', 'string', self::ID],
             'claims.*.text' => ['required', 'string', 'max:1000'],
             'claims.*.consequential' => ['required', 'boolean'],
             'claims.*.source_ids' => ['required', 'array', 'list', 'min:1', 'max:'.$max],
             'claims.*.source_ids.*' => ['string', self::ID],
+            // Movements desk: a movement story's claim that rests on the movement's own statement, written as its claim.
+            'claims.*.attributed_to' => ['nullable', 'string', 'max:160'],
             'quotes' => ['nullable', 'array', 'list', 'max:'.$max],
             'quotes.*' => ['array:text,source_id,speaker'],
             'quotes.*.text' => ['required', 'string', 'max:300'],
@@ -77,6 +81,15 @@ final class PackageRules
 
         foreach ($data['claims'] as $i => $claim) {
             $data['claims'][$i]['consequential'] = filter_var($claim['consequential'], FILTER_VALIDATE_BOOLEAN);
+            // Kept only when given, so packages without it keep the content hash they had before this field existed.
+            if (array_key_exists('attributed_to', $claim) && blank($claim['attributed_to'])) {
+                unset($data['claims'][$i]['attributed_to']);
+            }
+        }
+        foreach ($data['sources'] as $i => $source) {
+            if (array_key_exists('movement', $source) && blank($source['movement'])) {
+                unset($data['sources'][$i]['movement']);
+            }
         }
         $data['image_media_id'] = isset($data['image_media_id']) ? (int) $data['image_media_id'] : null;
         $data['quotes'] = array_values((array) ($data['quotes'] ?? []));

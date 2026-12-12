@@ -12,6 +12,8 @@
         <dt>Refusals in a row</dt><dd>{{ $refusals }} (highest of submission, verification and publication; the newsroom pauses itself at {{ config('newsroom_api.refusals_to_pause') }} submission or publication refusals in a row, or {{ config('newsroom_api.refusals_to_pause_verification', 25) }} failed verifications in a row)</dd>
         <dt>Stories today</dt><dd>{{ $publishedToday }} of {{ $dailyLimit }}</dd>
         <dt>Byline account</dt><dd>@if($system){{ $system->name }} (user #{{ $system->id }}, cannot sign in)@else Not created yet: run <code>php artisan newsroom:account</code>@endif</dd>
+        <dt>Movements desk</dt><dd>{{ $movementsDesk ? 'On: stories about separatist and autonomist movements, including their own statements (attributed, never linked), may be filed.' : 'Off: the server refuses every story about a separatist or autonomist movement, in every section.' }}</dd>
+        <dt>Movement stories today</dt><dd>{{ $movementsToday }}@if($movementDailyLimit > 0) of {{ $movementDailyLimit }}@else (no separate limit)@endif · {{ $movementReview ? 'each waits for a person to approve it' : 'published automatically when every check passes' }}</dd>
         <dt>Approval mode</dt><dd>{{ $independentApproval ? 'Independent approval is on: stories go to editors for review instead of being published.' : 'Single-editor mode: stories that pass every check are published automatically.' }}</dd>
     </dl>
     @if($pausedReason !== null || $refusals > 0)
@@ -27,6 +29,9 @@
         <label class="check"><input type="checkbox" name="enabled" value="1" @checked(old('enabled') !== null ? (bool) old('enabled') : $enabled)> Switch the automated newsroom on</label>
         <label>Stories per day (at most)<input type="number" name="daily_limit" min="1" max="200" required value="{{ old('daily_limit', $dailyLimit) }}"></label>
         <label>Seconds between stories (at least)<input type="number" name="gap_seconds" min="0" max="86400" required value="{{ old('gap_seconds', $gapSeconds) }}"></label>
+        <input type="hidden" name="movements_desk" value="0">
+        <label class="check"><input type="checkbox" name="movements_desk" value="1" @checked(old('movements_desk') !== null ? (bool) old('movements_desk') : $movementsDesk)> Switch the movements desk on (news and statements of separatist and autonomist movements; read docs/newsroom/COVERAGE-DECISIONS.md first)</label>
+        <label>Movement stories per day (at most, inside the daily limit; 0 = no separate limit)<input type="number" name="movement_daily_limit" min="0" max="200" required value="{{ old('movement_daily_limit', $movementDailyLimit) }}"></label>
         <button class="primary">Save settings</button>
     </fieldset>
 </form>

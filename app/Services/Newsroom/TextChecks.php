@@ -940,6 +940,21 @@ final class TextChecks
         return $segments;
     }
 
+    /**
+     * The sentences of a text (after clean()), for checks that read sentence by sentence (MovementChecks): split at
+     * paragraph and line breaks and after ".", "!" or "?" followed by a space; the point of a title, abbreviation or
+     * single letter ("Gov.", "U.S.") does not end a sentence (it is removed from the returned text).
+     *
+     * @return list<string>
+     */
+    public static function sentences(string $text): array
+    {
+        $text = self::withoutAbbreviationPoints(self::clean($text));
+        $parts = preg_split('/\R+|(?<=[.!?])["\x{201D}\x{2019})\]]*\s+/u', $text) ?: [$text];
+
+        return array_values(array_filter(array_map('trim', $parts), fn (string $s) => $s !== ''));
+    }
+
     /** The text with the point after a title, abbreviation or single letter removed ("Gov. Abba" reads "Gov Abba"). */
     private static function withoutAbbreviationPoints(string $text): string
     {

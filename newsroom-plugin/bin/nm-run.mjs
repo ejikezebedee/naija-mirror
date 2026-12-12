@@ -5,7 +5,8 @@
 //
 //   node nm-run.mjs <command> --desk <folder> --date YYYY-MM-DD
 //   commands: preflight | prepare | submit | to-verify | publish | post-verify-prepare | post-verify-pending |
-//             prepare-revised | submit-revised | to-verify-revised | corrections-to-check | corrections | withdraw | report
+//             prepare-revised | submit-revised | to-verify-revised | corrections-to-check | corrections | withdraw | report |
+//             movements-desk (prints "movements" when the owner's Movements desk is on in the saved status; no token)
 //
 // Run folder run/<date>/:
 //   runner/              written only by this program (state, API answers, frozen copies); agents may read parts of it
@@ -56,9 +57,11 @@ PACKAGE_KEYS.push('countries');
 PACKAGE_KEYS.push('movement');
 // igbo-desk (owner's request of 2026-12-12): `also_in` lists Igbo pages that also show the story (server PackageRules).
 PACKAGE_KEYS.push('also_in');
+// Movements desk (owner decisions of 2026-12-12): a source of type movement_statement names its `movement`; a claim
+// that rests on a movement's own statement names it in `attributed_to` (server PackageRules / EditorialGates G1, G3).
 const ITEM_KEYS = {
-  sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type'],
-  claims: ['id', 'text', 'consequential', 'source_ids'],
+  sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type', 'movement'],
+  claims: ['id', 'text', 'consequential', 'source_ids', 'attributed_to'],
   quotes: ['text', 'source_id', 'speaker'],
 };
 
@@ -100,12 +103,15 @@ export function loadState(d) {
 export function saveState(d, state) { writeJson(path.join(d.runner, 'state.json'), state); }
 const entryFor = (state, id) => (state.packages[id] = isObj(state.packages[id]) ? state.packages[id] : {});
 
-// Package ids come from file names pkg-<id>.json; anything else in work/ is ignored. candidates.json only sets the
-// order, and any shape of it is tolerated (review R2-51).
+// Package ids come from file names pkg-<id>.json; anything else in work/ is ignored. candidates.json (then the
+// movements desk's movement-candidates.json) only sets the order, and any shape of it is tolerated (review R2-51).
 export function packageIds(d) {
   if (!fs.existsSync(d.work)) return [];
-  const list = readJson(path.join(d.work, 'candidates.json'), []);
-  const order = Array.isArray(list) ? list.map((c) => (isObj(c) ? String(c.id ?? '') : '')) : [];
+  const order = [];
+  for (const file of ['candidates.json', 'movement-candidates.json']) {
+    const list = readJson(path.join(d.work, file), []);
+    if (Array.isArray(list)) order.push(...list.map((c) => (isObj(c) ? String(c.id ?? '') : '')));
+  }
   const files = new Set(listFiles(d.work));
   // A story the reporter dropped (dropped-<id>.json) is never submitted, even if its package file is still there.
   const ids = [...files].map((f) => /^pkg-(.+)\.json$/.exec(f)?.[1]).filter((id) => id && ID.test(id) && !files.has(`dropped-${id}.json`));
@@ -193,6 +199,24 @@ export function sameStory(pkg, other) {
 }
 const deskStatus = (d) => readObj(path.join(d.runner, 'status.json'))?.desk ?? {};
 
+// Movements desk (owner decisions of 2026-12-12): whether the run's movements desk step runs. Only when the status the
+// preflight saved says the owner's Movements desk switch is on and movement stories are open (the server still refuses
+// every movement story when they are not). Reads files only; no token, no network.
+export function movementsDeskOn(d) {
+  const sections = readObj(path.join(d.runner, 'status.json'))?.sections;
+  return isObj(sections) && sections.movements_desk === true && sections.movements_open === true;
+}
+const isMovementPackage = (pkg) => isObj(pkg) && pkg.movement === true;
+// The movement daily limit left today (desk.movements_remaining_today), or Infinity when the server does not say.
+const movementsLeft = (d) => {
+  const left = deskStatus(d).movements_remaining_today;
+  return left !== null && left !== undefined && Number.isFinite(Number(left)) ? Math.max(0, Number(left)) : Infinity;
+};
+// Review round 2, findings 8 to 10: room is kept for movement stories only while the owner's Movements desk switch is
+// on and a separate movement daily limit (above 0) is set; with 0 ("no separate cap") movement and general stories
+// take turns in candidate order, so movement stories never go ahead of general news.
+const keepsMovementRoom = (d) => movementsDeskOn(d) && Number(deskStatus(d).movement_daily_limit) > 0 && Number.isFinite(movementsLeft(d));
+
 export async function preflight({ d, api, now }) {
   for (const sub of SUBDIRS) fs.mkdirSync(d[sub], { recursive: true });
   const status = await api({ role: 'research', method: 'GET', path: '/status' });
@@ -263,13 +287,20 @@ export async function prepare({ d, api, revisedOnly = false }) {
   const cap = Math.max(0, Number(deskStatus(d).remaining_today) || 0) + LIMITS.extraCandidates;
   state.media_imports = Number.isInteger(state.media_imports) ? state.media_imports : 0;
   const out = [];
-  let n = 0;
+  let n = 0; let general = 0;
   // In the post-verify round (revisedOnly) only the stories revised after a verifier's refusal are prepared again.
-  for (const id of packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))) {
+  const ids = packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))
+    .filter((x) => !(isObj(state.packages[x]) && (state.packages[x].package_id || state.packages[x].submit_unknown)));
+  // Movements desk (review round 1, finding 11): up to the movement daily limit, the check cap is kept for movement
+  // packages, which come last in the order, so they are checked even on a busy day; only while keepsMovementRoom().
+  const movementWork = new Set(ids.filter((x) => isMovementPackage(readObj(path.join(d.work, `pkg-${x}.json`)))));
+  const reserve = keepsMovementRoom(d) ? Math.min(movementWork.size, movementsLeft(d), cap) : 0;
+  for (const id of ids) {
     const entry = entryFor(state, id);
-    if (entry.package_id || entry.submit_unknown) continue; // already submitted (or the outcome of the submission is unknown)
     const writeCheck = () => writeJson(path.join(d.checks, `check-${id}.json`), { id, ...entry.check, image: entry.image ?? null });
-    if (++n > cap) {
+    const over = n >= cap || (!movementWork.has(id) && general >= cap - reserve);
+    if (!over) { n++; if (!movementWork.has(id)) general++; }
+    if (over) {
       entry.check = { ok: false, reasons: [`not checked: at most ${cap} packages are checked per run (today's room + ${LIMITS.extraCandidates})`] };
       writeCheck(); out.push([id, 'not checked: over the per-run limit']); continue;
     }
@@ -370,18 +401,35 @@ export async function submit({ d, api, revisedOnly = false }) {
   let room = Number(deskStatus(d).remaining_today ?? 0) - pending;
   const out = [];
   const prepared = (id) => readObj(path.join(d.runner, 'prepared', `pkg-${id}.json`));
+  // Movement stories have their own daily cap inside the daily limit (desk.movements_remaining_today; absent on an older
+  // server, then only the daily limit applies).
+  let movementRoom = movementsLeft(d)
+    - Object.entries(state.packages).filter(([pid, p]) => isObj(p) && p.package_id && !p.final && isMovementPackage(prepared(pid))).length;
+  // Review round 1, finding 11, and round 2, finding 8: while keepsMovementRoom(), movement packages are submitted
+  // first (up to their own limit), then general packages take the room left. So general room is cut only by movement
+  // stories the site really stored; a movement package refused, skipped as a twin or not sent keeps no slot.
+  const candidates = packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]));
+  const order = keepsMovementRoom(d)
+    ? [...candidates.filter((x) => isMovementPackage(prepared(x))), ...candidates.filter((x) => !isMovementPackage(prepared(x)))]
+    : candidates;
+  let movementsStored = 0;
   // This run's packages the site holds, or may hold, as open packages.
   const open = Object.entries(state.packages).filter(([, e]) => isObj(e) && (e.package_id || e.submit_unknown) && !e.withdrawn)
     .map(([id]) => [id, prepared(id)]).filter(([, p]) => p);
-  for (const id of packageIds(d).filter((x) => !revisedOnly || isRevised(state.packages[x]))) {
+  for (const id of order) {
     const entry = state.packages[id];
     if (!isObj(entry) || entry.package_id || entry.submit_unknown || !entry.check?.ok) continue;
-    if (room <= 0) { entry.outcome = 'not submitted: daily limit reached'; out.push([id, entry.outcome]); continue; }
+    if (room <= 0) {
+      entry.outcome = movementsStored > 0 && !isMovementPackage(prepared(id))
+        ? 'not submitted: daily limit reached (movement stories submitted first took the rest)' : 'not submitted: daily limit reached';
+      out.push([id, entry.outcome]); continue;
+    }
     const body = readText(path.join(d.runner, 'prepared', `pkg-${id}.json`));
     if (body === null || sha256(body) !== entry.prepared_sha256) { entry.outcome = 'not submitted: prepared copy changed'; out.push([id, entry.outcome]); continue; }
     if (refusedBefore(entry, body)) { entry.outcome = 'not submitted: the same package the verifier refused earlier in this run'; out.push([id, entry.outcome]); continue; }
     let parsed = null;
     try { parsed = JSON.parse(body); } catch { parsed = null; }
+    if (isMovementPackage(parsed) && movementRoom <= 0) { entry.outcome = 'not submitted: movement daily limit reached'; out.push([id, entry.outcome]); continue; }
     const twin = open.find(([, other]) => sameStory(parsed, other));
     if (twin) {
       entry.outcome = `not submitted: the same story as ${twin[0]} of this run (similar headline or shared sources); the site would refuse it as a duplicate`;
@@ -410,6 +458,7 @@ export async function submit({ d, api, revisedOnly = false }) {
       }
       delete entry.outcome;
       room--;
+      if (isMovementPackage(parsed)) { movementRoom--; movementsStored++; }
       out.push([id, `submitted as package ${entry.package_id}`]);
     } else if (nothingDone(r)) {
       entry.outcome = `not submitted: ${nothingDoneText(r)}`;
@@ -555,6 +604,14 @@ export async function publish({ d, api, sleep = (s) => new Promise((r) => setTim
         // The story may be live: the withdraw step then gets "not_withdrawable" and says so (review R2-29).
         entry.final = true; entry.publish_unknown = true;
         entry.outcome = `outcome unknown at publish: not retried in this run (${errorOf(p)})`;
+        break;
+      }
+      if (p.status === 429 && code === 'movement_daily_limit') {
+        // Only movement stories are held: the rest of the run's stories may still be published. Final for the run
+        // (review round 1, finding 12): it cannot publish before midnight, so it takes no general room later; the
+        // withdraw step takes it back at the end.
+        entry.final = true;
+        entry.outcome = `held: movement daily limit reached (${oneLine(p.body?.error?.message ?? '', 200)})`;
         break;
       }
       if (p.status === 423 || p.status === 429) {
@@ -895,7 +952,7 @@ function parseArgs(argv) {
 }
 
 const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'post-verify-prepare', 'post-verify-pending', 'prepare-revised',
-  'submit-revised', 'to-verify-revised', 'corrections-to-check', 'corrections', 'withdraw', 'report'];
+  'submit-revised', 'to-verify-revised', 'corrections-to-check', 'corrections', 'withdraw', 'report', 'movements-desk'];
 
 async function main() {
   const { command, desk, date } = parseArgs(process.argv.slice(2));
@@ -921,6 +978,8 @@ async function main() {
   if (command === 'corrections-to-check') correctionsToCheck({ d }).forEach((x) => process.stdout.write(`${x.story_id} ${x.folder}\n`));
   if (command === 'corrections') print(await corrections({ d, api }));
   if (command === 'withdraw') print(await withdraw({ d, api, date }));
+  // A list for the PowerShell runner: "movements" when the movements desk step runs today, nothing otherwise.
+  if (command === 'movements-desk') { if (movementsDeskOn(d)) process.stdout.write('movements\n'); }
   if (command === 'report') { const c = report({ d, desk: path.resolve(desk), date }); process.stdout.write(`${c.published} published, ${c.other} not published\n`); }
   return 0;
 }

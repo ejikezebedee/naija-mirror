@@ -22,8 +22,8 @@ use Illuminate\Support\Carbon;
  *
  * The payload has already passed the request's shape validation (PackageRules); these methods check its meaning.
  *
- * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null}
- * @phpstan-type Claim array{id: string, text: string, consequential: bool, source_ids: list<string>}
+ * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null, movement?: string|null}
+ * @phpstan-type Claim array{id: string, text: string, consequential: bool, source_ids: list<string>, attributed_to: string}
  * @phpstan-type Quote array{text: string, source_id: string, speaker: string}
  */
 class EditorialGates
@@ -98,6 +98,11 @@ class EditorialGates
      * At publication ($checkReachability false) nothing is fetched: the grounding recorded at submission is required
      * instead ($recordedGrounding, source id => found ...), and shown again in the report.
      *
+     * Movements desk (owner decision of 2026-12-12): a source of type `movement_statement` (a movement's own publication,
+     * naming the movement in `movement`) is accepted only in a movement story while the movements desk is on; it may be
+     * on a movement website (config autonomist_movements.movement_domains), which every other source and package is
+     * refused, and it is fetched and grounded like any other source, so the statement is shown to be genuine.
+     *
      * @param  array<string, mixed>  $p
      * @param  array<string, string>|null  $recordedGrounding
      */
@@ -106,13 +111,48 @@ class EditorialGates
         $reasons = [];
         $domains = [];
         $ids = [];
+        $movementOpen = DeskSections::isMovementStory($p) && DeskSections::movementsOpen();
+        $statementAllowed = [];
+        // Review round 1, finding 1: the website of a statement on a movement's own site is the movement's too.
+        $statementDomains = $movementOpen ? array_diff(DeskSections::movementDomainsOf($p), array_map('strtolower', array_map('strval', (array) config('autonomist_movements.movement_domains', [])))) : [];
         foreach ($this->sources($p) as $source) {
             $id = $source['id'];
             if (isset($ids[$id])) {
                 $reasons[] = 'source id "'.$id.'" is used twice';
             }
             $ids[$id] = true;
-            $problem = $this->urlProblem($source['url']);
+            $statement = DeskSections::isMovementStatement($source);
+            if ($statement && ! $movementOpen) {
+                $reasons[] = 'source '.$id.': a movement\'s own statement may be a source only in a movement story while the movements desk is on';
+
+                continue;
+            }
+            if ($statement && trim((string) ($source['movement'] ?? '')) === '') {
+                $reasons[] = 'source '.$id.' is a movement\'s statement but names no movement (give "movement": "<the movement\'s name>")';
+            } elseif ($statement && DeskSections::isStateBody((string) $source['movement'])) {
+                // MV-10 (owner, 2026-12-12): any movement's statement is accepted, listed in config or not; only a state
+                // body (army, police, a government) is refused, since its statement is an ordinary source.
+                $reasons[] = 'source '.$id.' is marked as a movement\'s statement, but "'.mb_substr((string) $source['movement'], 0, 80)
+                    .'" is a state body, not a movement (a government\'s, army\'s or police statement is an ordinary source: cite it without "type": "movement_statement")';
+            }
+            if (! $statement && DeskSections::outletNamesMovement($source)) {
+                // Round 2, finding 1: a website whose own name names a movement is the movement's, whatever the type.
+                $reasons[] = 'source '.$id.': its outlet "'.mb_substr($source['outlet'], 0, 80).'" names a movement, so the website is run by the movement: '
+                    .'mark it "type": "movement_statement" with "movement" (in a movement story while the movements desk is on), or cite an independent website';
+
+                continue;
+            }
+            if (! $statement && $statementDomains !== [] && DeskSections::isMovementSourceIn($source, $statementDomains)) {
+                $reasons[] = 'source '.$id.' is on the same website as a movement\'s own statement in this package ('
+                    .RegistrableDomain::ofUrl($source['url']).'), so it is run by the movement: mark it "type": "movement_statement" too, or cite an independent website';
+
+                continue;
+            }
+            if (! $statement && trim((string) ($source['movement'] ?? '')) !== '') {
+                $reasons[] = 'source '.$id.': only a source of type "movement_statement" names a movement';
+            }
+            $statementAllowed[$id] = $statement;
+            $problem = $this->urlProblem($source['url'], $statement, $movementOpen);
             if ($problem !== null) {
                 $reasons[] = 'source '.$id.': '.$problem;
 
@@ -122,7 +162,10 @@ class EditorialGates
         }
 
         $min = (int) config('newsroom_api.gates.min_sources');
-        if (count($domains) < $min) {
+        // F0 (owner intent, "Report them, attributed"): a movement story may rest on one movement statement alone when it
+        // says plainly that it could not be confirmed, attributes every claim from the statement and has an attributed
+        // headline (singleStatementStory). Non-movement claims still need two websites (G3).
+        if (count($domains) < $min && ! ($movementOpen && $this->singleStatementStory($p))) {
             $reasons[] = 'the sources come from '.count($domains).' distinct website(s); at least '.$min.' are needed';
         }
 
@@ -168,7 +211,7 @@ class EditorialGates
             // The source is the website the address leads to: a redirect to another website (a shortener, an open
             // redirect, an archive copy) would ground the excerpt on a page the domain count and G3 never saw.
             $landed = RegistrableDomain::ofUrl($page->url);
-            $landedProblem = $this->urlProblem($page->url);
+            $landedProblem = $this->urlProblem($page->url, $statementAllowed[$id] ?? false, $movementOpen);
             if ($landed !== RegistrableDomain::ofUrl($source['url']) || $landedProblem !== null) {
                 $grounding[$id] = 'redirected_elsewhere';
                 $reasons[] = 'source '.$id.': redirected_elsewhere: the address leads to '.($landed ?? 'an address that is not a website')
@@ -201,6 +244,33 @@ class EditorialGates
         }
 
         return GateResult::from($reasons, $grounding);
+    }
+
+    /**
+     * F0: whether a movement story may rest on movement statements alone: it has a movement statement, the body carries
+     * the "could not independently confirm" line, every claim that cites a statement is attributed to a movement, and
+     * the headline attributes the claim to a movement whose statement it carries.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function singleStatementStory(array $p): bool
+    {
+        $statements = array_values(array_filter($this->sources($p), fn (array $s) => DeskSections::isMovementStatement($s)));
+        if ($statements === []) {
+            return false;
+        }
+        $texts = $this->readerTexts($p);
+        if (! MovementChecks::hasDisclosure($texts['body'])) {
+            return false;
+        }
+        $statementIds = array_flip(array_map(fn (array $s) => $s['id'], $statements));
+        foreach ($this->claims($p) as $claim) {
+            if ($claim['attributed_to'] === '' && array_intersect_key($statementIds, array_flip($claim['source_ids'])) !== []) {
+                return false;
+            }
+        }
+
+        return MovementChecks::headlineAttributes($texts['headline'], array_map(fn (array $s) => (string) ($s['movement'] ?? ''), $statements));
     }
 
     /**
@@ -300,19 +370,38 @@ class EditorialGates
         $reasons = [];
         // Global coverage: in some sections (Autonomist Movements) every claim needs two independent websites.
         $everyClaim = DeskSections::allClaimsCorroborated($p);
+        $movementStory = DeskSections::isMovementStory($p);
+        $movementDomains = DeskSections::movementDomainsOf($p);
         foreach ($this->claims($p) as $claim) {
+            // Movements desk (owner decision of 2026-12-12, "Report them, attributed"): a claim attributed to a movement
+            // rests on that movement's own statement and says in its own text that it is the movement's claim.
+            if ($claim['attributed_to'] !== '') {
+                array_push($reasons, ...$this->attributedClaimProblems($claim, $byId, $movementStory));
+
+                continue;
+            }
             if (! $claim['consequential'] && ! $everyClaim) {
                 continue;
             }
             $domains = [];
+            $movementCited = false;
             foreach ($claim['source_ids'] as $sourceId) {
-                if (isset($byId[$sourceId])) {
-                    $domains[(string) RegistrableDomain::ofUrl($byId[$sourceId]['url'])] = true;
+                if (! isset($byId[$sourceId])) {
+                    continue;
                 }
+                // A website run by a movement is never an independent confirmation.
+                if (DeskSections::isMovementSourceIn($byId[$sourceId], $movementDomains)) {
+                    $movementCited = true;
+
+                    continue;
+                }
+                $domains[(string) RegistrableDomain::ofUrl($byId[$sourceId]['url'])] = true;
             }
             unset($domains['']);
             if (count($domains) < 2) {
-                $reasons[] = 'claim '.$claim['id'].' is '.($claim['consequential'] ? 'consequential' : 'in a section where every claim needs corroboration').' but is backed by '.count($domains).' independent website(s); two are needed';
+                $reasons[] = $movementCited
+                    ? 'claim '.$claim['id'].' is backed by '.count($domains).' independent website(s) that are not run by a movement; two are needed, or, if it is the movement\'s own claim, mark it "attributed_to" the movement and write it as its claim'
+                    : 'claim '.$claim['id'].' is '.($claim['consequential'] ? 'consequential' : 'in a section where every claim needs corroboration').' but is backed by '.count($domains).' independent website(s); two are needed';
             }
         }
         // Global coverage: in a movement story every quotation (declared, or quoted in the headline, summary or body)
@@ -327,26 +416,155 @@ class EditorialGates
             }
             array_push($quotations, ...TextChecks::blockQuotes($this->readerBody((string) ($p['body'] ?? ''))['html']));
             $seen = [];
+            $speakers = [];
+            foreach ((array) ($p['quotes'] ?? []) as $quote) {
+                $speakers[TextChecks::normalised((string) ($quote['text'] ?? ''))][] = (string) ($quote['speaker'] ?? '');
+            }
             foreach ($quotations as $quotation) {
                 $normalised = TextChecks::normalised($quotation);
                 if ($normalised === '' || isset($seen[$normalised])) {
                     continue;
                 }
                 $seen[$normalised] = true;
+                // A movement's own words, found in its own statement (fetched and grounded by G1), rest on that statement,
+                // but only when the story says they are the movement's (review round 1, finding 6): the declared speaker
+                // is that movement (or names it: "IPOB spokesman ...") and every sentence quoting them attributes them to it.
+                foreach ($byId as $source) {
+                    if (DeskSections::isMovementStatement($source) && str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')
+                        && $this->quotedAsMovement($normalised, (string) ($source['movement'] ?? ''), $speakers[$normalised] ?? [], $p)) {
+                        continue 2;
+                    }
+                }
                 $domains = [];
                 foreach ($byId as $source) {
+                    if (DeskSections::isMovementSourceIn($source, $movementDomains)) {
+                        continue;
+                    }
                     if (str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')) {
                         $domains[(string) RegistrableDomain::ofUrl($source['url'])] = true;
                     }
                 }
                 unset($domains['']);
                 if (count($domains) < 2) {
-                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in the excerpts of '.count($domains).' website(s); two different websites are needed';
+                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in the excerpts of '.count($domains).' website(s) not run by a movement; two different websites are needed (or, if they are a movement\'s own words from its statement, declare the movement as the speaker and attribute them to it)';
                 }
             }
+            array_push($reasons, ...$this->movementFramingProblems($p, $byId));
         }
 
         return GateResult::from($reasons);
+    }
+
+    /**
+     * Why a claim attributed to a movement is not acceptable (MV-3): only in a movement story; it cites a statement by
+     * that movement (a movement_statement source naming the same movement); its own text says it is a claim.
+     *
+     * @param  Claim  $claim
+     * @param  array<string, Source>  $byId
+     * @return list<string>
+     */
+    private function attributedClaimProblems(array $claim, array $byId, bool $movementStory): array
+    {
+        $name = $claim['attributed_to'];
+        if (! $movementStory) {
+            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories'];
+        }
+        $reasons = [];
+        $cites = false;
+        foreach ($claim['source_ids'] as $sourceId) {
+            $source = $byId[$sourceId] ?? null;
+            if ($source !== null && DeskSections::isMovementStatement($source) && MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
+                $cites = true;
+            }
+        }
+        if (! $cites) {
+            $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).' but cites no statement by '.mb_substr($name, 0, 80)
+                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'")';
+        }
+        if (! MovementChecks::attributesTo($claim['text'], $name)) {
+            $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).', so its text must say so ("'.mb_substr($name, 0, 80).' said ...", claimed, alleged, according to ...)';
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * Finding 6: whether a quotation found in a movement's statement is presented as that movement's words: a declared
+     * speaker that is the movement or names it, and every headline, summary or body sentence quoting it attributes it to
+     * the movement.
+     *
+     * @param  list<string>  $speakers
+     * @param  array<string, mixed>  $p
+     */
+    private function quotedAsMovement(string $normalised, string $movement, array $speakers, array $p): bool
+    {
+        // Round 2, finding 4: the movement itself, or its name with an allowed role ("IPOB spokesman ..."); never a critic.
+        $declared = array_filter($speakers, fn (string $speaker) => MovementChecks::speakerIsMovement($speaker, $movement));
+        if (trim($movement) === '' || $declared === []) {
+            return false;
+        }
+        $referent = false;
+        $quoting = fn (string $sentence): bool => str_contains(' '.TextChecks::normalised($sentence).' ', ' '.$normalised.' ');
+        foreach ($this->readerTexts($p) as $field => $text) {
+            if (MovementChecks::unattributedTo($text, $movement, $quoting, $referent, $field === 'headline') !== []) {
+                return false;
+            }
+            $referent = $referent || MovementChecks::namesMovement($text, $movement);
+        }
+
+        return true;
+    }
+
+    /**
+     * How a movement story frames movements' claims (MV-3, MV-4): every headline, summary or body sentence that carries a
+     * claim attributed to a movement attributes it (MovementChecks::unattributedSentences); the story names that
+     * movement; the headline of a story that carries a movement's claim (an attributed claim or a movement's statement
+     * among the sources) attributes it; and when every source is run by a movement, or a movement's claim rests only on
+     * movement sources, the body says plainly that The Naija Mirror could not independently confirm it.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<string, Source>  $byId
+     * @return list<string>
+     */
+    private function movementFramingProblems(array $p, array $byId): array
+    {
+        $reasons = [];
+        $texts = $this->readerTexts($p);
+        $movementDomains = DeskSections::movementDomainsOf($p);
+        $attributed = array_values(array_filter($this->claims($p), fn (array $c) => $c['attributed_to'] !== ''));
+        $unconfirmed = [];
+        foreach ($attributed as $claim) {
+            $name = $claim['attributed_to'];
+            $referent = false;
+            foreach ($texts as $field => $text) {
+                // Readers read the headline, then the summary, then the body: a movement named in an earlier one may be
+                // referred back to ("the group said ...") at the start of the next.
+                foreach (MovementChecks::unattributedSentences($claim['text'], $name, $text, $referent, $field === 'headline') as $sentence) {
+                    $reasons[] = 'the '.$field.' states the claim '.$claim['id'].' of '.mb_substr($name, 0, 80).' without attributing it: "'.mb_substr($sentence, 0, 120)
+                        .'"; write it as the movement\'s claim, naming it or referring back to it ("IPOB said ...", "the group claimed ...", according to ...)';
+                }
+                $referent = $referent || MovementChecks::namesMovement($text, $name);
+            }
+            if (! MovementChecks::namesMovement(implode("\n", $texts), $name)) {
+                $reasons[] = 'the story never names '.mb_substr($name, 0, 80).', to whom claim '.$claim['id'].' is attributed';
+            }
+            $independent = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && ! DeskSections::isMovementSourceIn($byId[$id], $movementDomains));
+            if ($independent === []) {
+                $unconfirmed[] = $claim['id'];
+            }
+        }
+        $statements = array_filter($byId, fn (array $s) => DeskSections::isMovementStatement($s));
+        $names = array_values(array_unique(array_merge(array_map(fn (array $c) => $c['attributed_to'], $attributed), array_map(fn (array $s) => (string) ($s['movement'] ?? ''), $statements))));
+        if (($attributed !== [] || $statements !== []) && ! MovementChecks::headlineAttributes($texts['headline'], $names)) {
+            $reasons[] = 'the headline of a movement story that carries a movement\'s claim must attribute it to the movement ("<movement> says ...", "<movement>: ...", claims, alleges, accuses ...); it must not state the claim as fact';
+        }
+        $allMovement = $byId !== [] && array_filter($byId, fn (array $s) => ! DeskSections::isMovementSourceIn($s, $movementDomains)) === [];
+        if (($allMovement || $unconfirmed !== []) && ! MovementChecks::hasDisclosure($texts['body'])) {
+            $reasons[] = ($allMovement ? 'every source is run by a movement' : 'claim '.implode(', ', $unconfirmed).' rests only on a movement\'s own statement')
+                .': the body must say so plainly, for example "The Naija Mirror could not independently confirm the movement\'s account."';
+        }
+
+        return $reasons;
     }
 
     /**
@@ -684,19 +902,54 @@ class EditorialGates
             }
         }
         foreach ($this->renderedLinks($body) as $href) {
+            // Movements desk (owner decision of 2026-12-12): a movement's statement, or any movement website, is never linked.
+            if ($this->movementLink($href, $p)) {
+                $reasons[] = 'the body links to a movement\'s own website or statement, which is never linked to readers: '.mb_substr($href, 0, 120);
+
+                continue;
+            }
             if (! $this->allowedLink($href, $p)) {
                 $reasons[] = $href === ''
                     ? 'the body has a link without a usable address (unsafe addresses are emptied when the story is shown)'
                     : 'the body links to an address that is not one of the sources or this site: '.mb_substr($href, 0, 120);
             }
         }
+        // Movements desk: readers are never sent to a movement website, not even by its address written as text: in the
+        // raw and the rendered body, the headline, summary, cover texts and every source's title, outlet and movement
+        // (review round 1, findings 2, 3, 9 and 14; subdomains, Markdown escapes and HTML entities included).
+        $raw = ['headline' => (string) ($p['headline'] ?? ''), 'summary' => (string) ($p['summary'] ?? ''), 'body' => $body,
+            'body as shown' => TextChecks::renderedText($this->renderer->render($body))] + $this->coverTexts($p);
+        foreach ($this->sources($p) as $source) {
+            $raw['source '.$source['id'].' title'] = $source['title'];
+            $raw['source '.$source['id'].' outlet'] = $source['outlet'];
+            $raw['source '.$source['id'].' movement'] = (string) ($source['movement'] ?? '');
+        }
+        foreach ($raw as $field => $text) {
+            if (($domain = MovementChecks::namedAddress($text, DeskSections::movementDomainsOf($p))) !== null) {
+                $reasons[] = 'the '.$field.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers';
+            }
+        }
+        // Movements desk (MV-4): no loaded, endorsing or celebratory words in the desk's own voice.
+        if (DeskSections::isMovementStory($p)) {
+            foreach ($this->readerTexts($p) + $this->coverTexts($p) as $field => $text) {
+                if (($terms = MovementChecks::loadedTerms($text)) !== []) {
+                    $reasons[] = 'the '.$field.' uses loaded or celebratory words in the desk\'s own voice ('.implode(', ', $terms).'): attribute them to whoever used them, or leave them out';
+                }
+            }
+        }
         // Texts shown to readers as plain text: each source's title and outlet (the story's source list) and the cover's
-        // caption and alt text (reviews R2-37, R2-40).
+        // caption and alt text (reviews R2-37, R2-40), and the movement a statement is by.
         $plain = $this->coverTexts($p);
         $maxOutletWords = (int) $gates['outlet_max_words'];
         foreach ($this->sources($p) as $source) {
             $plain['source '.$source['id'].' title'] = $source['title'];
             $plain['source '.$source['id'].' outlet'] = $source['outlet'];
+            if (trim((string) ($source['movement'] ?? '')) !== '') {
+                $plain['source '.$source['id'].' movement'] = (string) $source['movement'];
+                if (TextChecks::wordCount((string) $source['movement']) > $maxOutletWords) {
+                    $reasons[] = 'source '.$source['id'].': the movement name has '.TextChecks::wordCount((string) $source['movement']).' words; at most '.$maxOutletWords;
+                }
+            }
             if (TextChecks::wordCount($source['outlet']) > $maxOutletWords) {
                 $reasons[] = 'source '.$source['id'].': the outlet name has '.TextChecks::wordCount($source['outlet']).' words; at most '.$maxOutletWords.' (the name of the website or body, nothing more)';
             }
@@ -837,8 +1090,12 @@ class EditorialGates
         return count(array_intersect_key($wa, $wb)) / count($wa + $wb) >= (float) config('newsroom_api.gates.title_similarity');
     }
 
-    /** Why an address is not acceptable as a source, or null. */
-    private function urlProblem(string $url): ?string
+    /**
+     * Why an address is not acceptable as a source, or null. $movementStatement: the source is a movement's statement
+     * in a movement story while the movements desk is on, so a movement website is accepted; $movementOpen: the package
+     * is such a movement story (the refusal then says how to mark a statement).
+     */
+    private function urlProblem(string $url, bool $movementStatement = false, bool $movementOpen = false): ?string
     {
         $parts = parse_url($url);
         if ($parts === false || preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 || ! isset($parts['host'])) {
@@ -876,8 +1133,10 @@ class EditorialGates
         }
         // Global coverage: a website run by a separatist movement is never a source (never linked, never an independent
         // confirmation), in any package; config autonomist_movements.movement_domains.
-        if (DeskSections::isMovementHost($host)) {
-            return 'the website '.$domain.' is run by a separatist or autonomist movement; cite independent outlets or official sources that report what it said';
+        if (DeskSections::isMovementHost($host) && ! ($movementStatement && $movementOpen)) {
+            return $movementOpen
+                ? 'the website '.$domain.' is run by a separatist or autonomist movement: to cite its own statement, mark it "type": "movement_statement" and name the movement ("movement": "<name>"); it is then never linked and never counts as an independent website'
+                : 'the website '.$domain.' is run by a separatist or autonomist movement; cite independent outlets or official sources that report what it said';
         }
         // An archive, cache or translation-proxy copy would count one outlet's page as a second, independent website.
         foreach ((array) config('newsroom_api.gates.copy_hosts') as $copy) {
@@ -952,8 +1211,33 @@ class EditorialGates
             return true;
         }
         $link = self::normaliseUrl(rawurldecode($href));
+        $movementDomains = DeskSections::movementDomainsOf($p);
         foreach ($this->sources($p) as $source) {
+            if (DeskSections::isMovementSourceIn($source, $movementDomains)) {
+                continue;
+            }
             if (self::normaliseUrl(rawurldecode($source['url'])) === $link) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a rendered link goes to a movement's own website (config autonomist_movements.movement_domains) or to a
+     * source of the package that is a movement's statement or on such a website (movements desk: never linked).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function movementLink(string $href, array $p): bool
+    {
+        if (DeskSections::isMovementSourceIn(['url' => $href], DeskSections::movementDomainsOf($p))) {
+            return true;
+        }
+        $link = self::normaliseUrl(rawurldecode($href));
+        foreach ($this->sources($p) as $source) {
+            if (DeskSections::isMovementStatement($source) && self::normaliseUrl(rawurldecode($source['url'])) === $link) {
                 return true;
             }
         }
@@ -1069,6 +1353,7 @@ class EditorialGates
         return array_values(array_map(fn (array $c) => [
             'id' => (string) $c['id'], 'text' => (string) $c['text'], 'consequential' => (bool) ($c['consequential'] ?? false),
             'source_ids' => array_values(array_map('strval', (array) ($c['source_ids'] ?? []))),
+            'attributed_to' => trim((string) ($c['attributed_to'] ?? '')),
         ], (array) ($p['claims'] ?? [])));
     }
 
