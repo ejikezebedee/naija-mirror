@@ -366,8 +366,11 @@ test('SR-7: beat desks: same allowlist, own folder beside the main desk, no move
 });
 
 test('SR-7: an unknown beat, a bad date or a plugin without beat desks starts nothing and creates nothing', async () => {
-  for (const [opts, msg] of [[{ beat: 'mars' }, /Unknown beat/], [{ beat: 'Africa' }, /Unknown beat/], [{ date: '12-12-2026' }, /YYYY-MM-DD/], [{ beat: 'africa', plugin }, /no beat desks yet/],
-    [{ beat: 'africa', plugin: beatPlugin({ runnerShare: false }) }, /no beat desks yet/]]) {
+  // The repository's own plugin has beat desks since branch feature/newsroom-beats was merged into main; it is used as
+  // the "no beat desks" case only while it has none.
+  for (const [opts, msg] of [[{ beat: 'mars' }, /Unknown beat/], [{ beat: 'Africa' }, /Unknown beat/], [{ date: '12-12-2026' }, /YYYY-MM-DD/],
+    ...(beatsSupported(plugin) ? [] : [[{ beat: 'africa', plugin }, /no beat desks yet/]]),
+    [{ beat: 'africa', plugin: beatPlugin({ runnerShare: false }) }, /no beat desks yet/], [{ beat: 'africa', plugin: path.join(os.tmpdir(), 'nm-no-plugin-here') }, /no beat desks yet/]]) {
     const s = setup();
     const errs = [];
     const { exec, calls } = fakeExec();
