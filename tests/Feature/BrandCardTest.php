@@ -65,7 +65,9 @@ class BrandCardTest extends TestCase
         $this->assertFalse($article->usesBrandCard());
         $this->assertSame(asset('assets/city.svg'), $article->imageUrl());
         $this->get('/news/'.$article->slug)->assertOk()->assertSee('Illustration · The Naija Mirror')
-            ->assertSee('<meta property="og:image" content="'.asset('assets/city.svg').'"', false);
+            // Social apps do not show SVG, so the share preview uses the raster brand image (feature/social-share).
+            ->assertSee('<meta property="og:image" content="'.asset('brand/og-default.jpg').'"', false)
+            ->assertDontSee('<meta property="og:image" content="'.asset('assets/city.svg').'"', false);
     }
 
     private function story(array $extra = []): Article

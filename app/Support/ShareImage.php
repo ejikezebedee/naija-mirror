@@ -14,11 +14,9 @@ use Illuminate\Support\Facades\Storage;
  * previews cannot show SVG drawings, so anything that is not a JPEG, PNG, WebP or GIF falls back to the site's
  * branded card (public/brand/og-default.jpg, 1200x630), and so does a story without a picture.
  *
- * Branch feature/newsroom-covers splits Article::imageUrl() into ownImageUrl() (the story's own picture) and a
- * section card (/cards/<section>.svg) for stories without one, and rules that social metadata uses only
- * ownImageUrl(), so the section card is never offered as the story's picture. storyImageUrl() already follows
- * that rule: it asks for ownImageUrl() when the model has it. A story without a photo then shares the site's
- * branded card, not the section card (which is an SVG and could not be shown anyway).
+ * Article::imageUrl() falls back to a section card (/cards/<section>.svg) for stories without a picture; social
+ * metadata uses only ownImageUrl(), so the section card is never offered as the story's picture. A story without a
+ * photo shares the site's branded card instead (the section card is an SVG and could not be shown anyway).
  */
 final class ShareImage
 {
@@ -54,14 +52,10 @@ final class ShareImage
         return new self($url, $width, $height, $type, $alt !== '' ? $alt : (string) $article->title);
     }
 
-    /**
-     * The story's own picture at 1200 wide. Article::ownImageUrl() comes with branch feature/newsroom-covers; until
-     * then imageUrl() is the story's own picture. Once that branch is merged this can call ownImageUrl() directly.
-     */
+    /** The story's own picture at 1200 wide (never its section card: Article::ownImageUrl). */
     public static function storyImageUrl(Article $article): ?string
     {
-        $method = method_exists($article, 'ownImageUrl') ? 'ownImageUrl' : 'imageUrl';
-        $url = $article->{$method}(1200);
+        $url = $article->ownImageUrl(1200);
 
         return is_string($url) && $url !== '' ? $url : null;
     }
