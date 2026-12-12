@@ -7,9 +7,9 @@
 @section('canonical', $article->url())
 @section('robots', $preview || ! $article->indexable || ! config('site.indexable') ? 'noindex,nofollow' : 'index,follow,max-image-preview:large,max-snippet:-1')
 @section('ogtype', 'article')
-@if($article->imageUrl())
+@if($article->ownImageUrl())
 @section('ogimage')
-    <meta property="og:image" content="{{ $article->imageUrl(1600) }}">@if($article->imageAlt())<meta property="og:image:alt" content="{{ $article->imageAlt() }}">@endif
+    <meta property="og:image" content="{{ $article->ownImageUrl(1600) }}">@if($article->imageAlt())<meta property="og:image:alt" content="{{ $article->imageAlt() }}">@endif
 @endsection
 @endif
 @section('social')
@@ -79,7 +79,7 @@
             @endif
         </figure>
     @elseif($article->imageUrl())
-        <figure><img src="{{ $article->imageUrl() }}" width="800" height="480" alt="" fetchpriority="high"><figcaption>Illustration · The Naija Mirror</figcaption></figure>
+        <figure><img src="{{ $article->imageUrl() }}" width="800" height="480" alt="" fetchpriority="high"><figcaption>{{ $article->usesBrandCard() ? $article->category->name.' · no photograph is available for this story' : 'Illustration · The Naija Mirror' }}</figcaption></figure>
     @endif
 
     @if($article->factCheck && $article->factCheck->isSignedOff())

@@ -92,16 +92,11 @@ class CommonsImporter
             throw $this->refuse('Only JPEG, PNG and WebP images are accepted.');
         }
         $maxBytes = (int) config('newsroom_api.media.max_bytes');
-        // A photo wider than download_width is taken as the copy Commons scales to that width (thumburl), so a large
-        // original (over the library's pixel limit, seen in the local end-to-end trial) still gives a cover.
-        $scaled = (int) ($info['width'] ?? 0) > self::downloadWidth() && is_string($info['thumburl'] ?? null);
+        [$scaled, $fileUrl, $fileHost] = self::fileAddress($info);
         if (! $scaled && (int) ($info['size'] ?? 0) > $maxBytes) {
             throw $this->refuse('The original file is larger than '.intdiv($maxBytes, 1_000_000).' MB.');
         }
-        $fileUrl = (string) ($scaled ? $info['thumburl'] : ($info['url'] ?? ''));
-        // Originals are on upload.wikimedia.org; Commons serves its scaled copies from thumb.wikimedia.org.
-        $fileHost = $scaled ? 'thumb.wikimedia.org' : 'upload.wikimedia.org';
-        if (! str_starts_with($fileUrl, 'https://'.$fileHost.'/')) {
+        if ($fileUrl === null) {
             throw $this->refuse('Commons did not give a file address on '.$fileHost.'.');
         }
 
@@ -242,6 +237,38 @@ class CommonsImporter
         }
 
         return $media;
+    }
+
+    /**
+     * Where to download the file from: [scaled, address or null when Commons gave none we accept, host it must be on].
+     *
+     * A photo wider than download_width is taken as the copy Commons scales for iiurlwidth (thumburl), so a large
+     * original (over the library's pixel limit, seen in the local end-to-end trial) still gives a cover. Commons serves
+     * real scaled copies from thumb.wikimedia.org, in a width bucket (asked 2400, it answers a 3840-pixel copy). It never
+     * scales up: for an original no wider than that bucket (most camera and phone photos, 2448 to 3840 pixels) thumburl is
+     * the original itself on upload.wikimedia.org ("thumbnail_unscaled", checked with the live API on 2026-12-12). Such a
+     * photo is taken like any original (the original's address, on upload.wikimedia.org, under the byte limit); before
+     * this, every one of them was refused with "Commons did not give a file address on thumb.wikimedia.org" (seven covers
+     * lost on 2026-12-11 and 2026-12-12). The allowed host follows the address Commons gave, and only these two hosts.
+     *
+     * @param  array<string, mixed>  $info
+     * @return array{0: bool, 1: string|null, 2: string}
+     */
+    private static function fileAddress(array $info): array
+    {
+        $original = is_string($info['url'] ?? null) ? $info['url'] : '';
+        $thumb = is_string($info['thumburl'] ?? null) ? $info['thumburl'] : null;
+        if ((int) ($info['width'] ?? 0) > self::downloadWidth() && $thumb !== null) {
+            if (str_starts_with($thumb, 'https://thumb.wikimedia.org/')) {
+                return [true, $thumb, 'thumb.wikimedia.org'];
+            }
+            if (! str_starts_with($thumb, 'https://upload.wikimedia.org/')) {
+                return [true, null, 'thumb.wikimedia.org or upload.wikimedia.org'];
+            }
+            // Unscaled: Commons answered with the original; fall through to the original's address.
+        }
+
+        return [false, str_starts_with($original, 'https://upload.wikimedia.org/') ? $original : null, 'upload.wikimedia.org'];
     }
 
     /** Widest copy taken from Commons; wider originals are downloaded as Commons' scaled copy of this width. */

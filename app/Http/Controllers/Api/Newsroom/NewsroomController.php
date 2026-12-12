@@ -19,6 +19,7 @@ use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
 use App\Services\Newsroom\EditorialGates;
 use App\Services\Newsroom\MovementChecks;
+use App\Services\Newsroom\NewsroomCovers;
 use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
@@ -473,6 +474,79 @@ class NewsroomController
         $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $this->user($request));
 
         return response()->json(['article' => $this->articleJson($article)]);
+    }
+
+    /**
+     * GET /stories/uncovered?days=&limit=: this desk's live stories that have no image at all (no cover, no
+     * illustration) and that no person has edited, with what the image-rights agent needs to choose a photo (the text
+     * readers see and the sources' outlets and titles). At most 50, from the last 60 days.
+     */
+    public function uncovered(Request $request, NewsroomCovers $covers): JsonResponse
+    {
+        $data = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:60'], 'limit' => ['nullable', 'integer', 'min:1', 'max:50']]);
+        $stories = $covers->uncovered($this->user($request), (int) ($data['days'] ?? 30), (int) ($data['limit'] ?? 20));
+        $sources = ArticleSource::query()->whereIn('article_id', $stories->pluck('id'))->orderBy('position')
+            ->get(['article_id', 'title', 'publisher', 'url', 'on_movement_site'])->groupBy('article_id');
+
+        return response()->json(['stories' => $stories->map(fn (Article $a) => [
+            'id' => $a->id,
+            'revision' => $a->revision,
+            'title' => $a->title,
+            'summary' => $a->excerpt,
+            'body' => Str::limit((string) $a->body, 12000, ''),
+            'section' => $a->category->slug,
+            'kind' => $a->kind->value,
+            'url' => $a->url(),
+            'published_at' => ($a->first_published_at ?? $a->publish_at)?->toIso8601String(),
+            // A movement's own statement is never named by its address (ArticleSource::isMovementStatement).
+            'sources' => ($sources[$a->id] ?? collect())->map(fn (ArticleSource $s) => [
+                'outlet' => $s->publisher, 'title' => $s->title, 'url' => $s->on_movement_site ? null : $s->url,
+            ])->values()->all(),
+        ])->values()->all()]);
+    }
+
+    /**
+     * POST /stories/{id}/cover: a Wikimedia Commons photo as the cover of this desk's live story that has none
+     * (NewsroomCovers). 201 when the photo was new to the library, 200 when an existing desk photo was reused.
+     */
+    public function cover(Request $request, int $id, NewsroomCovers $covers): JsonResponse
+    {
+        $data = $request->validate([
+            'file_url' => ['required', 'string', 'max:500'],
+            'alt' => ['required', 'string', 'min:5', 'max:300'],
+            'caption' => ['nullable', 'string', 'max:500'],
+            'revision' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $desk = $this->user($request);
+        if (Gate::forUser($desk)->denies('newsroom.ai_cover')) {
+            return AuthenticateNewsroomToken::error(403, 'forbidden', 'The newsroom account may not add covers.');
+        }
+        [$article, $refusal] = $this->ownStory($request, $id, 'update', true);
+        if ($refusal !== null) {
+            return $refusal;
+        }
+        try {
+            $result = $covers->attach($article, trim($data['file_url']), trim($data['alt']), isset($data['caption']) ? trim($data['caption']) : null,
+                isset($data['revision']) ? (int) $data['revision'] : null, $desk, $this->token($request));
+        } catch (NewsroomRefusal $e) {
+            if ($e->status >= 500) {
+                // commons_unavailable: refused before anything was stored, so the key is released for a retry.
+                NewsroomIdempotency::markNothingWritten($request);
+            }
+
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        } catch (LockTimeoutException) {
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'A publication is in progress; try again shortly.');
+        }
+        $media = $result['media'];
+
+        return response()->json([
+            'article' => $this->articleJson($result['article']),
+            'media' => ['id' => $media->id, 'licence' => $media->license, 'credit' => $media->credit, 'alt' => $media->alt, 'caption' => $media->caption, 'source_url' => $media->source_url],
+            'media_created' => $result['created'],
+        ], $result['created'] ? 201 : 200);
     }
 
     /**

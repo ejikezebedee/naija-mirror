@@ -734,6 +734,71 @@ class EditorialGates
             }
         }
 
+        array_push($reasons, ...$this->imageReasons($p));
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * The gates that read a cover, for a cover added to a story that is already published (POST /stories/{id}/cover,
+     * NewsroomCovers). $p is the story's package (or, for a story without one, its headline, summary, body, section and
+     * kind with no source excerpts) with the new image as image_media_id and its text recorded by withCover(). Only the
+     * cover is checked, as at submission and publication: G4, its caption states no figure or quantity that no source
+     * excerpt gives (except the year the photo was taken); G5, its caption and alt text copy no run of `copy_run_words`
+     * words from an excerpt, and the image rights (imageReasons()); G7, its caption and alt text are plain text, name no
+     * movement website, and in a movement story use no loaded words in the desk's own voice. The story's own text passed
+     * every gate when it was published and is not changed by a cover.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
+     */
+    public function coverReport(array $p): array
+    {
+        $cover = $this->coverTexts($p);
+        $excerpts = array_map(fn (array $s) => $s['excerpt'], array_values($this->sourcesById($p)));
+
+        $g4 = [];
+        if (isset($cover['cover caption']) && ($figure = TextChecks::unsupportedFigure(TextChecks::withoutPhotoYears($cover['cover caption']), $excerpts)) !== null) {
+            $g4[] = 'the cover caption states a figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80)
+                .'" (a caption says who or what the photo shows, where, and the year it was taken)';
+        }
+
+        $g5 = [];
+        if (($p['image_media_id'] ?? null) === null || ! is_array($p['cover'] ?? null)) {
+            $g5[] = 'there is no image';
+        }
+        $run = $cover === [] ? null : TextChecks::copiedRun(array_values($cover), $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
+        if ($run !== null) {
+            $g5[] = config('newsroom_api.gates.copy_run_words').' or more consecutive words copied from a source: "'.mb_substr($run, 0, 160).'"';
+        }
+        array_push($g5, ...$this->imageReasons($p));
+
+        $g7 = [];
+        foreach ($cover as $label => $text) {
+            if (($problem = TextChecks::plainTextProblem($text)) !== null) {
+                $g7[] = 'the '.$label.' is shown as plain text, but '.$problem;
+            }
+            if (($domain = MovementChecks::namedAddress($text, DeskSections::movementDomainsOf($p))) !== null) {
+                $g7[] = 'the '.$label.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers';
+            }
+            if (DeskSections::isMovementStory($p) && ($terms = MovementChecks::loadedTerms($text)) !== []) {
+                $g7[] = 'the '.$label.' uses loaded or celebratory words in the desk\'s own voice ('.implode(', ', $terms).'): attribute them to whoever used them, or leave them out';
+            }
+        }
+
+        return self::report(['G4' => GateResult::from($g4), 'G5' => GateResult::from($g5), 'G7' => GateResult::from($g7)]);
+    }
+
+    /**
+     * G5's image part: the image (if any) belongs to this desk, is not rejected, carries an allowed licence, a credit and
+     * alt text, and still shows the alt text and caption recorded in the package ("cover", withCover()).
+     *
+     * @param  array<string, mixed>  $p
+     * @return list<string>
+     */
+    private function imageReasons(array $p): array
+    {
+        $reasons = [];
         if (($p['image_media_id'] ?? null) !== null) {
             $media = Media::query()->find((int) $p['image_media_id']);
             $desk = $this->account->find();
@@ -761,7 +826,7 @@ class EditorialGates
             }
         }
 
-        return GateResult::from($reasons);
+        return $reasons;
     }
 
     /**

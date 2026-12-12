@@ -40,6 +40,8 @@ return [
 
     'scopes' => [
         'stories:read', 'stories:submit', 'media:submit', 'stories:verify', 'stories:publish', 'stories:correct', 'stories:unpublish',
+        // A cover photo for a live AI story that has none (POST /stories/{id}/cover; owner, 2026-12-12).
+        'stories:cover',
     ],
 
     // Separation of duties: the three token roles (`newsroom:token create --role=...`). A token may hold the duty scopes
@@ -48,7 +50,7 @@ return [
     'token_roles' => [
         'research' => ['stories:read', 'stories:submit', 'media:submit'],
         'verify' => ['stories:read', 'stories:verify'],
-        'publish' => ['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish'],
+        'publish' => ['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish', 'stories:cover'],
     ],
 
     // Story kinds the automated desk may publish. Opinion only as a labelled house editorial (headline starts

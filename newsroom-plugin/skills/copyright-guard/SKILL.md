@@ -19,4 +19,4 @@ description: Copyright, plagiarism and image-licensing rules for The Naija Mirro
 * Alt text describes the picture itself. A file photo of a person or place is fine and is described as such; a photo of a different event must never be presented as this event.
 * Alt text and caption are plain text without quotation marks; the caption states no figure except the year the photo was taken (see the `image-rights` agent for the exact forms).
 * Logos and trademarks only to identify the organisation, never edited.
-* No suitable free image → `{ "none": true }`: the site's branded illustration is used.
+* No suitable free image → `{ "none": true }`: the site shows its section card (text only, clearly not a photograph). Never choose a misleading photo to avoid this.

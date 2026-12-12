@@ -66,7 +66,7 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 |---|---|---|
 | `research` | `stories:read`, `stories:submit`, `media:submit` | submits packages (and checks them), imports images |
 | `verify` | `stories:read`, `stories:verify` | records the independent verification |
-| `publish` | `stories:read`, `stories:publish`, `stories:correct`, `stories:unpublish` | publishes, corrects, unpublishes, restores |
+| `publish` | `stories:read`, `stories:publish`, `stories:correct`, `stories:unpublish`, `stories:cover` | publishes, corrects, unpublishes, restores, adds a missing cover photo to a live story |
 
 * **Creating tokens.** Only the owner creates them, on the server: `php artisan newsroom:token create <name> --role=research|verify|publish [--days=90] [--plain]`.
   * `--plain` prints the secret alone on standard output and nothing else.
@@ -118,6 +118,8 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 | POST | `/stories/{id}/corrections` | `stories:correct` | 201 | 403 `forbidden`, 404, 422 validation |
 | POST | `/stories/{id}/unpublish` | `stories:unpublish` | 200 | 403 `forbidden` or `staff_edited`, 404, 422 validation |
 | POST | `/stories/{id}/restore` | `stories:correct` | 200 | 403 `forbidden` or `staff_edited`, 404 (story or revision), 422 (validation or a revision conflict) |
+| GET | `/stories/uncovered?days=&limit=` | `stories:read` | 200: this desk's live stories with no image that no person has edited (at most 50, last 60 days), with text and sources | 422 validation |
+| POST | `/stories/{id}/cover` (`file_url`, `alt`, optional `caption` and `revision`) | `stories:cover` | 201 (photo new to the library) or 200 (desk photo reused): the cover is added as a new revision through ArticleWorkflow, publication time kept, audited `newsroom.cover_added` | 403 `forbidden` or `staff_edited`, 404, 409 `has_cover`, `not_published`, `conflict`, `image_not_approved`, `duplicate`, `previously_rejected` or `image_in_use`, 422 `cover_refused` (G4, G5, G7 on the cover), `licence`, `text_refused`, `refused` or validation, 423 `desk_off`, 502 `commons_unavailable`, 503 `busy`; refusals audited `newsroom.cover_refused` |
 
 **GET /status** returns:
 ```json
