@@ -10,6 +10,7 @@
 @endpush
 @section('content')
 <header class="section-hero">
+    <div class="kicker">The Naija Mirror / @if($current !== null)<a href="{{ route('movements') }}">Autonomist Movements</a>@else Sections @endif</div>
     <h1>{{ $title }}</h1>
     @if($filters !== [])
         <nav class="topic-nav" aria-label="Filter stories by country">
