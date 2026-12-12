@@ -16,6 +16,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 
 /**
@@ -227,6 +229,31 @@ class PodcastTest extends TestCase
         ]))->assertSessionHasErrors('audio_file');
 
         $this->assertSame(0, PodcastAudio::query()->count());
+    }
+
+    /**
+     * GHSA-x8vm-gp4w-v29r (getID3 1.9.28, fixed in 1.9.29): a 56-byte M4A whose "iods" atom claims about 44.7 million
+     * tracks made getID3 loop until PHP ran out of memory, a fatal error that the ingestor's try/catch cannot stop.
+     * finfo accepts this file as M4A, so it reaches getID3 through the normal upload form. It runs in its own process
+     * with a 256 MB limit, so a vulnerable getID3 fails this test quickly without stopping the rest of the suite.
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_a_crafted_m4a_that_exhausted_memory_in_getid3_1_9_28_is_refused_with_a_plain_message(): void
+    {
+        ini_set('memory_limit', '256M');
+        $atom = fn (string $type, string $data): string => pack('N', 8 + strlen($data)).$type.$data;
+        $bytes = $atom('ftyp', 'M4A '.pack('N', 0).'M4A isom')
+            .$atom('moov', $atom('iods', "\x00\x00\x00\x00"."\x10"."\xFF\xFF\xFF\x7F".str_repeat("\x00", 7)));
+        // The file must pass the finfo check, or this test would not reach getID3 at all.
+        $this->assertArrayHasKey((string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes), PodcastAudio::FORMATS);
+
+        $this->signIn($this->staff(Role::Owner))->post('/admin/articles', $this->form([
+            'publish_action' => 'publish', 'audio_file' => $this->fileWith($bytes, 'episode.m4a', 'audio/mp4'),
+        ]))->assertSessionHasErrors(['audio_file' => 'The audio file could not be read. It may be damaged or only partly uploaded. Export it again as MP3 and upload it.']);
+
+        $this->assertSame(0, PodcastAudio::query()->count());
+        $this->assertSame(0, Article::query()->count());
     }
 
     public function test_the_size_limit_is_enforced_with_a_plain_message(): void
