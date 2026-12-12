@@ -64,7 +64,10 @@ enum Role: string
         'newsroom.ai_manage' => ['owner', 'administrator'],
         // Newsletter subscribers (comments and ads have their own permissions below).
         'audience.manage' => self::EDITORS,
+        // Reader comments: approve, reject, delete, reports and bans.
         'comments.moderate' => [...self::EDITORS, 'moderator'],
+        // Closing and reopening the discussion under one article.
+        'comments.close' => [...self::EDITORS, 'moderator'],
         // Composing and sending newsletter issues to subscribers.
         'newsletter.send' => self::EDITORS,
         'ads.manage' => ['owner', 'administrator', 'commercial_manager'],

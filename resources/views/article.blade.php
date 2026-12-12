@@ -182,24 +182,7 @@
 @include('partials.placement', ['placement' => $placement ?? null, 'slot' => 'article-inline'])
 
 @if($commentsOpen)
-    <section class="comments wrap-narrow" aria-labelledby="comments-title">
-        <h2 id="comments-title">Reader comments</h2>
-        @forelse($comments as $comment)
-            <article class="comment"><p class="muted"><strong>{{ $comment->display_name }}</strong> · {{ $comment->created_at->setTimezone($tz)->format('j M Y, H:i') }}</p><p class="preserve">{{ $comment->body }}</p></article>
-        @empty
-            <p class="muted">No comments yet.</p>
-        @endforelse
-        @if(session('comment'))<p role="status" class="notice">{{ session('comment') }}</p>@endif
-        @if($errors->comment->any())<div role="alert" class="error"><ul>@foreach($errors->comment->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-        <form method="post" action="{{ route('comments.store', $article->slug) }}" class="comment-form">
-            @csrf
-            <label>Display name (shown publicly; do not use your full name if you prefer not to)<input name="display_name" maxlength="60" required value="{{ old('display_name') }}"></label>
-            <label>Comment<textarea name="body" rows="5" maxlength="2000" required>{{ old('body') }}</textarea></label>
-            <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-            <label class="check"><input type="checkbox" name="guidelines" value="1" required> I will be respectful and not share personal information. Comments are reviewed before publication.</label>
-            <button class="primary">Submit for review</button>
-        </form>
-    </section>
+    @include('partials.comments')
 @endif
 
 @if($related->count())

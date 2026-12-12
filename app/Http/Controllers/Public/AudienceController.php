@@ -3,10 +3,7 @@
 namespace App\Http\Controllers\Public;
 
 use App\Mail\ConfirmSubscription;
-use App\Models\Article;
-use App\Models\Comment;
 use App\Models\NewsletterSubscriber;
-use App\Models\Setting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,9 +12,8 @@ use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
- * Reader-facing newsletter and comment endpoints. Privacy defaults:
- *  - newsletter: double opt-in, generic responses (no account enumeration), signed one-click unsubscribe;
- *  - comments: pre-moderated, display name only, no email or IP stored, no links allowed.
+ * Reader-facing newsletter endpoints (comments: CommentController). Privacy defaults: double opt-in,
+ * generic responses (no account enumeration), signed one-click unsubscribe.
  */
 class AudienceController
 {
@@ -86,37 +82,6 @@ class AudienceController
         $subscriber->update(['status' => 'unsubscribed', 'unsubscribed_at' => now(), 'confirm_token_hash' => null]);
 
         return view('newsletter.result', ['title' => 'You have unsubscribed', 'message' => 'You will not receive further newsletters at this address.']);
-    }
-
-    public function comment(Request $request, string $slug): RedirectResponse
-    {
-        $article = Article::query()->visible()->where('slug', $slug)->first()
-            ?? Article::query()->visible()->whereKey(\App\Support\ArticleSlug::articleIdForOldSlug($slug))->firstOrFail();
-        abort_unless($article->comments_enabled && Setting::get('features.comments', false), 404);
-
-        if (filled($request->input('website'))) {
-            return back()->with('comment', 'Thank you. Comments are reviewed before they appear.');
-        }
-
-        $data = $request->validateWithBag('comment', [
-            'display_name' => ['required', 'string', 'min:2', 'max:60', 'not_regex:/https?:|www\.|@/i'],
-            'body' => ['required', 'string', 'min:5', 'max:2000', 'not_regex:/https?:\/\/|www\./i'],
-            'guidelines' => ['accepted'],
-        ], [
-            'body.not_regex' => 'Links are not allowed in comments.',
-            'display_name.not_regex' => 'Please use a display name without links or email addresses.',
-        ]);
-
-        Comment::create([
-            'article_id' => $article->id,
-            'display_name' => trim($data['display_name']),
-            'body' => trim($data['body']),
-            'status' => 'pending',
-            // Daily-rotating pseudonymous fingerprint for abuse handling; the IP itself is not stored.
-            'fingerprint' => hash_hmac('sha256', $request->ip().'|'.now()->toDateString(), (string) config('app.key')),
-        ]);
-
-        return back()->with('comment', 'Thank you. Comments are reviewed by an editor before they appear.');
     }
 
     private function subscribed(): RedirectResponse

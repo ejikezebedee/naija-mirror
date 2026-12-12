@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\AdPlacement;
-use App\Models\Comment;
 use App\Models\Media;
 use App\Models\NewsletterSubscriber;
 use App\Services\AuditLogger;
@@ -44,28 +43,6 @@ class AudienceController
             }
             fclose($out);
         }, 'newsletter-confirmed-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
-    }
-
-    public function comments(Request $request): View
-    {
-        Gate::authorize('comments.moderate');
-        $status = $request->validate(['status' => ['nullable', 'in:pending,approved,rejected']])['status'] ?? 'pending';
-
-        return view('admin.audience.comments', [
-            'comments' => Comment::query()->with('article')->where('status', $status)->latest()->paginate(30)->withQueryString(),
-            'status' => $status,
-        ]);
-    }
-
-    public function moderate(Request $request, Comment $comment): RedirectResponse
-    {
-        Gate::authorize('comments.moderate');
-        $data = $request->validate(['decision' => ['required', 'in:approved,rejected']]);
-        $comment->update(['status' => $data['decision'], 'moderated_by' => $request->user()->id, 'moderated_at' => now()]);
-        $this->audit->record('comment.'.$data['decision'], $comment);
-        $this->cache->bump();
-
-        return back()->with('message', 'Comment '.$data['decision'].'.');
     }
 
     public function placements(): View
