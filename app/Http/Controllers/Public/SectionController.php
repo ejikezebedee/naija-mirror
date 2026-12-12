@@ -27,7 +27,7 @@ class SectionController
     public function home(SchemaBuilder $schema): View
     {
         // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
-        $data = $this->cache->remember('home:v3', fn () => app(HomePage::class)->build());
+        $data = $this->cache->remember('home:v4', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
@@ -55,7 +55,7 @@ class SectionController
     /** Every section, grouped as in the header menu: the page a menu group links to without JavaScript. */
     public function index(): View
     {
-        return view('sections', ['groups' => $this->cache->remember('nav:v2', fn () => Navigation::build(), 300, 3600)]);
+        return view('sections', ['groups' => $this->cache->remember('nav:v3', fn () => Navigation::build(), 300, 3600)]);
     }
 
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse
