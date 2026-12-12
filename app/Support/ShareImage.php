@@ -9,12 +9,16 @@ use Illuminate\Support\Facades\Storage;
  * The picture a link preview shows (Facebook, WhatsApp, X, LinkedIn, Telegram ...), with the size and type tags
  * that let a platform show it on the very first share.
  *
- * A story uses whatever Article::imageUrl() returns, asked for at 1200 pixels wide (the media pipeline already
+ * A story uses its own picture (storyImageUrl below), asked for at 1200 pixels wide (the media pipeline already
  * makes a 1200 derivative when the original is at least that wide; otherwise the largest one is used). Link
  * previews cannot show SVG drawings, so anything that is not a JPEG, PNG, WebP or GIF falls back to the site's
- * branded card (public/brand/og-default.jpg, 1200x630). When imageUrl() learns a branded fallback of its own
- * (branch feature/newsroom-covers), it is picked up here without changes: a raster file under public/ gets its
- * real size from the file itself.
+ * branded card (public/brand/og-default.jpg, 1200x630), and so does a story without a picture.
+ *
+ * Branch feature/newsroom-covers splits Article::imageUrl() into ownImageUrl() (the story's own picture) and a
+ * section card (/cards/<section>.svg) for stories without one, and rules that social metadata uses only
+ * ownImageUrl(), so the section card is never offered as the story's picture. storyImageUrl() already follows
+ * that rule: it asks for ownImageUrl() when the model has it. A story without a photo then shares the site's
+ * branded card, not the section card (which is an SVG and could not be shown anyway).
  */
 final class ShareImage
 {
@@ -38,7 +42,7 @@ final class ShareImage
 
     public static function forArticle(Article $article): self
     {
-        $url = $article->imageUrl(1200);
+        $url = self::storyImageUrl($article);
         $type = $url === null ? null : self::rasterType($url);
         if ($url === null || $type === null) {
             return self::default();
@@ -48,6 +52,18 @@ final class ShareImage
         $alt = trim($article->imageAlt());
 
         return new self($url, $width, $height, $type, $alt !== '' ? $alt : (string) $article->title);
+    }
+
+    /**
+     * The story's own picture at 1200 wide. Article::ownImageUrl() comes with branch feature/newsroom-covers; until
+     * then imageUrl() is the story's own picture. Once that branch is merged this can call ownImageUrl() directly.
+     */
+    public static function storyImageUrl(Article $article): ?string
+    {
+        $method = method_exists($article, 'ownImageUrl') ? 'ownImageUrl' : 'imageUrl';
+        $url = $article->{$method}(1200);
+
+        return is_string($url) && $url !== '' ? $url : null;
     }
 
     public function isSecure(): bool

@@ -58,13 +58,17 @@ class AppServiceProvider extends ServiceProvider
         ]);
         // Reader analytics beacon: a busy reader sends a handful per page; anything faster is not a person.
         // Generous because many mobile readers share one carrier address; IPv6 is limited per /64 (one home or phone).
-        RateLimiter::for('analytics', function (Request $request) {
+        $readerKey = function (Request $request): string {
             $ip = (string) $request->ip();
             $packed = str_contains($ip, ':') ? inet_pton($ip) : false;
-            $key = $packed !== false ? bin2hex(substr($packed, 0, 8)) : $ip;
 
-            return Limit::perMinute(300)->by('hit:'.$key)->response(fn () => response()->noContent());
-        });
+            return $packed !== false ? bin2hex(substr($packed, 0, 8)) : $ip;
+        };
+        RateLimiter::for('analytics', fn (Request $request) => Limit::perMinute(300)->by('hit:'.$readerKey($request))
+            ->response(fn () => response()->noContent()));
+        // Short share links (/s/<code>): a reader follows one link at a time; the same allowance as the beacon keeps
+        // readers behind one carrier address working, while stopping a script from walking every possible code.
+        RateLimiter::for('short-links', fn (Request $request) => Limit::perMinute(300)->by('short:'.$readerKey($request)));
         // Public read-only API: 60 requests a minute per address.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by('api:'.$request->ip()));
         RateLimiter::for('search', fn (Request $request) => Limit::perMinute(30)->by('search:'.$request->ip()));

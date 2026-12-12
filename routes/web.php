@@ -60,9 +60,9 @@ Route::get('/news/{slug}', [ArticleController::class, 'show'])->name('article');
 // Addresses used before 2026-12-05: forwarded permanently to the story's current /news/ address.
 Route::get('/article/{slug}', [ArticleController::class, 'legacy'])->name('article.legacy');
 // Short share links (/s/<base-36 story number>): forwarded permanently to the story's /news/ address, which stays
-// canonical. No session or cookies, so the forward can be cached.
+// canonical. No session or cookies, so the forward can be cached. Rate limited per reader address.
 Route::get('/s/{code}', \App\Http\Controllers\Public\ShortLinkController::class)->where('code', \App\Support\ShortLink::PATTERN)
-    ->name('short')->withoutMiddleware([
+    ->middleware('throttle:short-links')->name('short')->withoutMiddleware([
         \Illuminate\Cookie\Middleware\EncryptCookies::class,
         \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
         \Illuminate\Session\Middleware\StartSession::class,

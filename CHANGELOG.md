@@ -12,8 +12,10 @@
   - Only published stories forward. Anything else gets a 404. There is no open redirect, no cookie, and the link is noindex. It is not in sitemaps.
   - The share bar uses the short link for WhatsApp, X, Telegram, email, the phone's share menu and the new "Copy short link" button, and shows it as text. Facebook and LinkedIn keep the canonical address.
   - The copy button is now hidden unless JavaScript and the clipboard are available.
-- **New stories only**: automatic slugs keep at most 8 words (and 60 characters as before). Typed slugs over 80 characters are cut at a whole word. Existing slugs and canonical addresses are unchanged.
-- **Tests**: new `tests/Feature/SocialShareTest.php` (13 tests). One test was changed on purpose: in `LaunchReadinessTest::test_articles_offer_share_links_without_third_party_scripts`, the WhatsApp and copy assertions now expect the short link.
+- **Short links, safety**: `/s/` is rate limited (300 a minute per reader address). A made-up code above the highest visible story number gets a 404 without writing to the cache, so the shared Redis cannot be filled with entries for codes that do not exist.
+- **Story addresses unchanged**: the slug rules (`ArticleSlug`) are as on `main`. Shorter automatic slugs (at most 8 words) are written up in `docs/SOCIAL-SHARING.md` as a proposal for the owner, not built, because they would change canonical addresses.
+- **Covers branch**: link previews use `Article::ownImageUrl()` when it exists (branch `feature/newsroom-covers`), so the SVG section card is never shared as a story's picture; a story without a photo shares `og-default.jpg`. `docs/SOCIAL-SHARING.md` explains how to resolve the `article.blade.php` merge conflict with that branch.
+- **Tests**: new `tests/Feature/SocialShareTest.php` (15 tests). One test was changed on purpose: in `LaunchReadinessTest::test_articles_offer_share_links_without_third_party_scripts`, the WhatsApp and copy assertions now expect the short link.
 - Not done: 1200x630 crops of photos, an X handle, and checking `og:locale` `en_NG` in Facebook's debugger. The owner should approve the new `/s/` address pattern before release. Not deployed.
 
 ## Not released: Igbo desk and grouped menu (branch `feature/igbo-desk`, owner's request of 2026-12-12)

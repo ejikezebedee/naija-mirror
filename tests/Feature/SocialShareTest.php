@@ -17,7 +17,7 @@ use Tests\TestCase;
 /**
  * Owner, 2026-12-12: "make sure that if our news platform links is been shared in any social media it should
  * display our site and try to reduce the length of the URL". Link-preview tags on every public page type,
- * short /s/ share links, share buttons, and shorter automatic slugs for new stories.
+ * short /s/ share links and share buttons. Slug rules (canonical addresses) are deliberately left unchanged.
  */
 class SocialShareTest extends TestCase
 {
@@ -128,23 +128,53 @@ class SocialShareTest extends TestCase
         }
     }
 
-    public function test_a_raster_fallback_from_image_url_is_used_with_its_file_size(): void
+    public function test_share_picture_is_the_story_own_image_never_a_section_card(): void
     {
-        // How the branded covers fallback (feature/newsroom-covers) plugs in: whatever raster address
-        // Article::imageUrl() returns is shared, and a file in public/ gets its real size.
-        $story = new class extends Article
+        // Branch feature/newsroom-covers adds Article::ownImageUrl() and makes imageUrl() fall back to an SVG section
+        // card (/cards/<section>.svg); social metadata must use only ownImageUrl(). These stand-ins behave like that.
+        $noPhoto = new class extends Article
         {
+            public function ownImageUrl(int $width = 1200): ?string
+            {
+                return null;
+            }
+
+            public function imageUrl(int $width = 1200): ?string
+            {
+                return url('/cards/politics.svg');
+            }
+        };
+        $noPhoto->forceFill(['title' => 'No photo story']);
+        $this->assertEquals(ShareImage::default(), ShareImage::forArticle($noPhoto), 'a story without its own picture shares the site card');
+
+        $rasterCard = new class extends Article
+        {
+            public function ownImageUrl(int $width = 1200): ?string
+            {
+                return null;
+            }
+
             public function imageUrl(int $width = 1200): ?string
             {
                 return asset('brand/social-banner.jpg');
             }
         };
-        $story->forceFill(['title' => 'Fallback story']);
-        $image = ShareImage::forArticle($story);
-        [$w, $h] = getimagesize(public_path('brand/social-banner.jpg'));
+        $rasterCard->forceFill(['title' => 'Card story']);
+        $this->assertEquals(ShareImage::default(), ShareImage::forArticle($rasterCard), 'even a raster section card is never offered as the story picture');
 
+        $ownRaster = new class extends Article
+        {
+            public function ownImageUrl(int $width = 1200): ?string
+            {
+                return asset('brand/social-banner.jpg');
+            }
+        };
+        $ownRaster->forceFill(['title' => 'Own picture story']);
+        $image = ShareImage::forArticle($ownRaster);
+        [$w, $h] = getimagesize(public_path('brand/social-banner.jpg'));
         $this->assertSame(asset('brand/social-banner.jpg'), $image->url);
-        $this->assertSame([$w, $h, 'image/jpeg', 'Fallback story'], [$image->width, $image->height, $image->type, $image->alt]);
+        $this->assertSame([$w, $h, 'image/jpeg', 'Own picture story'], [$image->width, $image->height, $image->type, $image->alt], 'a raster file in public/ gets its real size');
+
         $this->assertNull(ShareImage::rasterType('https://example.test/a.svg'));
         $this->assertNull(ShareImage::rasterType('https://example.test/noextension'));
         $this->assertSame('image/png', ShareImage::rasterType('https://example.test/a.PNG?v=2'));
@@ -241,6 +271,45 @@ class SocialShareTest extends TestCase
         $this->assertSame($draft->url(), ShortLink::forSharing($draft), 'unpublished stories are never given a short link');
     }
 
+    public function test_made_up_short_codes_write_nothing_to_the_cache(): void
+    {
+        $story = $this->published($this->staff(), null, ['slug' => 'budget-passes']);
+        $version = app(\App\Services\ContentCache::class)->version();
+        $key = fn (int $id) => 'public:'.$version.':short-link:'.$id;
+
+        $this->get('/s/'.ShortLink::code($story->id))->assertStatus(301);
+        $this->assertTrue(\Illuminate\Support\Facades\Cache::has($key($story->id)), 'a real story is cached');
+
+        // Codes above the highest visible story number are refused before any per-code cache entry is written.
+        foreach ([$story->id + 1, $story->id + 500, 2_000_000_000] as $id) {
+            $this->get('/s/'.ShortLink::code($id))->assertNotFound();
+            $this->assertFalse(\Illuminate\Support\Facades\Cache::has($key($id)), "no cache entry for made-up code of $id");
+        }
+
+        // A story published later is reachable once the content-cache version moves on, which every publish does
+        // (ArticleWorkflow and the scheduled articles:publish-due both bump it).
+        $later = $this->published($this->staff(), null, ['slug' => 'later-story']);
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get('/s/'.ShortLink::code($later->id))->assertStatus(301)->assertRedirect($later->url());
+    }
+
+    public function test_short_links_are_rate_limited_per_reader_address(): void
+    {
+        $route = app('router')->getRoutes()->getByName('short');
+        $this->assertContains('throttle:short-links', $route->gatherMiddleware());
+
+        $limit = \Illuminate\Support\Facades\RateLimiter::limiter('short-links')(request());
+        $this->assertSame(300, $limit->maxAttempts, 'generous, because many mobile readers share one carrier address');
+        $this->assertSame(60, $limit->decaySeconds);
+
+        // The wiring: with a tiny allowance the next request from the same address is refused.
+        \Illuminate\Support\Facades\RateLimiter::for('short-links', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(2)->by('short:'.$r->ip()));
+        $code = ShortLink::code($this->published($this->staff(), null, ['slug' => 'budget-passes'])->id);
+        $this->get('/s/'.$code)->assertStatus(301);
+        $this->get('/s/zzz')->assertNotFound();
+        $this->get('/s/'.$code)->assertStatus(429);
+    }
+
     public function test_short_links_stay_out_of_sitemaps_and_robots_rules(): void
     {
         config(['site.indexable' => true]);
@@ -285,19 +354,18 @@ class SocialShareTest extends TestCase
         }
     }
 
-    public function test_new_automatic_slugs_keep_at_most_eight_words_and_typed_ones_end_on_a_whole_word(): void
+    public function test_slug_rules_are_unchanged_so_the_2026_12_05_migration_stays_reproducible(): void
     {
-        $this->assertSame('one-two-three-four-five-six-seven-eight', ArticleSlug::fromTitle('One two three four five six seven eight nine ten'));
+        // The slug rules decide every story's canonical /news/ address and are replayed by the 2026-12-05 migration
+        // (shortenExistingSlugs). Changing them needs the owner's approval, so this branch leaves them as they were:
+        // no word limit, at most 60 characters for an automatic slug, typed slugs cut at 80 characters.
+        $this->assertSame('one-two-three-four-five-six-seven-eight-nine-ten', ArticleSlug::fromTitle('One two three four five six seven eight nine ten'));
         $this->assertLessThanOrEqual(ArticleSlug::AUTO_LENGTH, strlen(ArticleSlug::fromTitle(str_repeat('Extraordinarily ', 12))));
+        $this->assertFalse(defined(ArticleSlug::class.'::AUTO_WORDS'));
 
         $long = 'india-and-bangladesh-trade-claims-over-suspected-drones-as-ganges-water-treaty-expires-soon';
-        $this->assertSame('india-and-bangladesh-trade-claims-over-suspected-drones-as-ganges-water-treaty', ArticleSlug::normalise($long));
-
-        // Every stored slug is at most 80 characters, so normalising it again never changes it (existing addresses stay).
-        $existing = 'india-and-bangladesh-trade-claims-over-suspected-drones-as-ganges-water-treaty-e';
-        $this->assertSame(80, strlen($existing));
-        $this->assertSame($existing, ArticleSlug::normalise($existing));
-        $this->assertSame(substr(str_repeat('a', 90), 0, 80), ArticleSlug::normalise(str_repeat('a', 90)), 'one long word is still cut');
+        $this->assertSame('india-and-bangladesh-trade-claims-over-suspected-drones-as-ganges-water-treaty-e', ArticleSlug::normalise($long));
+        $this->assertSame(substr(str_repeat('a', 90), 0, 80), ArticleSlug::normalise(str_repeat('a', 90)));
     }
 
     public function test_resaving_an_old_long_slug_story_keeps_its_address(): void
