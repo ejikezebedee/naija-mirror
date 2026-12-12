@@ -17,6 +17,9 @@
 //  * Missed times are caught up for catchup_hours (6 by default), for example after the server restarted at 07:00;
 //    after that the desk waits for the next day.
 //  * Off by default: installing the container publishes nothing until the owner switches it on.
+//  * Claude only through the owner's subscription (owner decision of 2026-12-12): while an API key or another
+//    pay-per-use switch is in the container's environment, or an API key file is in the secrets folder, nothing is
+//    started at all and the heartbeat carries the problem for the health watch (newsroom-run.mjs refuses as well).
 //  * A run that ends without writing its final status (killed, crashed, container stopped mid-run) is marked
 //    "interrupted" with a problem line for the health watch. After a restart, the interrupted runs of today and
 //    yesterday get a finish-only run (newsroom-run --finish: withdraw and report, no Claude), as newsroom.ps1 -Finish.
@@ -24,7 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BEATS, localDate, parseArgs as runArgs, deskPaths } from './newsroom-run.mjs';
+import { BEATS, localDate, parseArgs as runArgs, deskPaths, paidAccessProblems } from './newsroom-run.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUN_JS = path.join(HERE, 'newsroom-run.mjs');
@@ -205,6 +208,8 @@ async function daemon(cfg) {
   const say = (t) => process.stdout.write(`${new Date().toISOString()} scheduler: ${t}\n`);
   let stopping = false;
   let lastProblem = null;
+  let lastCredential = null;
+  let recovered = false;
 
   function start(desk, date, how, { finish = false } = {}) {
     const args = [RUN_JS, ...(desk === 'main' ? [] : ['--beat', desk]), '--date', date, ...(finish ? ['--finish'] : [])];
@@ -247,7 +252,16 @@ async function daemon(cfg) {
     lastProblem = problem;
     const tz = schedule?.timezone ?? DEFAULT_SCHEDULE.timezone;
     const date = localDate(now, tz);
-    if (!stopping) {
+    const paid = paidAccessProblems(process.env, cfg.secretsDir);
+    const credentialProblem = paid.length ? `nothing is started: ${paid.join('; ')}` : null;
+    if (credentialProblem && credentialProblem !== lastCredential) say(credentialProblem);
+    lastCredential = credentialProblem;
+    if (!stopping && !credentialProblem && !recovered) {
+      // After a restart (or once the pay-per-use access was removed): interrupted runs first.
+      recovered = true;
+      try { recover(); } catch (e) { say(`recovery of interrupted runs failed: ${e.message}`); }
+    }
+    if (!stopping && !credentialProblem) {
       // Runs asked for by hand come first and run even when the timetable is switched off.
       try {
         for (const f of fs.readdirSync(p.requests)) {
@@ -270,7 +284,7 @@ async function daemon(cfg) {
     writeJsonAtomic(p.heartbeat, {
       heartbeat_at: now.toISOString(), heartbeat_epoch: Math.floor(now / 1000),
       enabled: !!since, enabled_since: since, enabled_since_epoch: since ? Math.floor(Date.parse(since) / 1000) : null,
-      timezone: tz, timetable: source, timetable_problem: problem,
+      timezone: tz, timetable: source, timetable_problem: problem, credential_problem: credentialProblem,
       desks_scheduled: (schedule?.desks ?? []).filter((d) => d.enabled).map((d) => ({ desk: d.desk, at: d.at })),
       running: [...running.keys()],
     });
@@ -286,7 +300,6 @@ async function daemon(cfg) {
     });
   }
   say(`started; timetable ${enabledSince(p) ? 'ON' : 'OFF (switch on with: newsroom-ctl on)'}`);
-  try { recover(); } catch (e) { say(`recovery of interrupted runs failed: ${e.message}`); }
   tick();
   setInterval(() => { try { tick(); } catch (e) { say(`tick failed: ${e.message}`); } }, TICK_MS);
 }
@@ -305,6 +318,7 @@ export function statusText(cfg) {
   lines.push(hb ? `Clock last ticked: ${hb.heartbeat_at}${hb.running?.length ? `; running now: ${hb.running.join(', ')}` : '; nothing running'}` : 'Clock: no heartbeat yet');
   const { schedule, errors, source } = loadSchedule(cfg.configDir);
   if (errors?.length) lines.push(`Timetable problem (${source}): ${errors.join('; ')}`);
+  for (const pr of paidAccessProblems(process.env, cfg.secretsDir ?? null)) lines.push(`NOTHING STARTS: ${pr}`);
   for (const d of schedule?.desks ?? []) lines.push(`  ${d.desk.padEnd(15)} ${d.at} ${schedule.timezone}  ${d.enabled ? 'on' : 'off'}`);
   for (const desk of DESKS) {
     const s = readJson(path.join(cfg.statusDir, `desk-${desk}.json`));
@@ -323,7 +337,7 @@ export function health(cfg, now = Date.now()) {
 async function main() {
   const [cmd, arg] = process.argv.slice(2);
   const base = runArgs([]);
-  const cfg = { dataRoot: base.dataRoot, configDir: base.configDir, statusDir: base.statusDir };
+  const cfg = { dataRoot: base.dataRoot, configDir: base.configDir, statusDir: base.statusDir, secretsDir: base.secretsDir };
   const p = paths(cfg.dataRoot, cfg.statusDir);
   if (cmd === 'daemon') { await daemon(cfg); return null; }
   if (cmd === 'on') {

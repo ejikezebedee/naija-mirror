@@ -6,8 +6,11 @@
 #   docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build
 #
 # Host folders (made by the owner; see SERVER-RUNNER.md):
-#   /root/newsroom-runner/secrets   root-only (700): research.token, verify.token, publish.token and ONE of
-#                                   anthropic_api_key / claude_oauth_token (each 400). Mounted read-only.
+#   /root/newsroom-runner/secrets   root-only (700): research.token, verify.token, publish.token and
+#                                   claude_oauth_token (each 400). Mounted read-only. claude_oauth_token is the owner's
+#                                   own Claude subscription token, made by him with `claude setup-token` and placed by
+#                                   him (OWNER-STEPS.md). There is no API key option: the runner refuses to start if an
+#                                   API key file is in this folder or an API key variable is set below.
 #   /root/newsroom-runner/config    NEWSROOM.md (the owner's standing instructions), optional schedule.json. Read-only.
 #   /var/lib/newsroom-runner/status written by the runner (no secrets); read by /root/bin/newsroom-runner-checks.
 name: naija-mirror-newsroom-runner
@@ -36,6 +39,8 @@ services:
     pids_limit: 512
     tmpfs:
       - /tmp:size=512m,mode=1777
+    # Never add a Claude credential here (no API key, no auth token, no subscription token): the token is read only from
+    # its root-only file and handed only to the AI stages; with an API key variable the runner refuses to start.
     environment:
       NM_API_BASE: https://thenaijamirror.com/api/newsroom/v1
     volumes:

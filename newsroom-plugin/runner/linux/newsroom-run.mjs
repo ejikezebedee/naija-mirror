@@ -11,18 +11,31 @@
 //   node newsroom-run.mjs --check [--online]                        self-test (offline; --online also asks the site
 //                                                                   and Claude once)
 //
+// Claude: ONLY the owner's own Claude subscription (owner decision of 2026-12-12: "make use of my already Anthropic
+// subscription ... don't put extra bill on me while am using Anthropic Max subscription"). The owner makes the token
+// himself with `claude setup-token` and places it in the root-only secrets folder (claude_oauth_token). There is no API
+// key path: if ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN (or a cloud provider switch) is in the environment, or an API
+// key file is in the secrets folder, nothing starts, because `claude -p` would prefer the key and bill per token.
+//
 // Who holds what (stronger than on the PC, where everything runs as one Windows user):
-//  * The three newsroom keys and the Claude credential are files the OWNER placed in a root-only folder
+//  * The three newsroom keys and the Claude subscription token are files the OWNER placed in a root-only folder
 //    (/run/newsroom-secrets in the container, /root/newsroom-runner/secrets on the server). This program reads them
 //    and refuses files that others could read.
 //  * The fixed runner program (bin/nm-run.mjs) runs as its own user (nmrunner) and gets ONLY the keys its step needs,
-//    as environment variables of that one process. It cannot read the key files.
+//    as environment variables of that one process. It cannot read the key files and never gets the Claude token.
 //  * The AI stages (claude -p) run as a third user (nmstage) with a cleaned environment: no newsroom key at all, only
-//    the folders of their stage and the one Claude credential (which the CLI needs to work, as on the PC). The
+//    the folders of their stage and the Claude subscription token (which the CLI needs to work, as on the PC). The
 //    operating system stops them reading the key files or the runner's environment, even if the guard
 //    (hooks/guard.mjs) failed. They run with run-settings.json, the plugin's guard hook and no shell, exactly as on
-//    the PC. Never --bare: bare mode skips the plugin hooks, which would switch the guard off.
-//  * Before every run the users are checked: if a stage user could read the key folder, the run does not start.
+//    the PC. Never --bare: bare mode ignores the subscription token and skips the plugin hooks (the guard).
+//  * Folders (security review of 2026-12-12): the desk folder belongs to root and nobody else may write it (the run
+//    log and NEWSROOM.md live there); desk/run and desk/NEWSROOM-LOG.md belong to the runner user and only it may
+//    write them (umask 022: 0755 folders, 0644 files). The stage user may write ONLY its own run/<date>/<writeFolder>,
+//    which the runner user creates and opens to the work group (0770). Root never creates or writes a file in a folder
+//    that another user can write, never follows a symbolic link there (lstat checks, O_NOFOLLOW), and refuses to run
+//    when the layout is not as expected.
+//  * Before every run the users are checked: if a stage user could read the key folder, or write the desk, the runner's
+//    folders or the log, the run does not start.
 //  * Each desk has one runner at a time (lock in the runner's own state folder); beat desks have their own folders,
 //    beside the main desk (not inside it), so the main desk's stages cannot reach them. Every runner step of a beat run
 //    gets --beat, so nm-run.mjs holds the beat to its share of the day.
@@ -45,9 +58,18 @@ export const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria',
 // The post-verify round starts only while this much of the run's time is left (as newsroom.ps1).
 export const ROUND_LATEST_HOUR = 18;
 export const TOKEN_ENV = { research: 'NM_TOKEN_RESEARCH', verify: 'NM_TOKEN_VERIFY', publish: 'NM_TOKEN_PUBLISH' };
-// Exactly one of these files must be present. Nothing ever switches from one to the other by itself.
-export const CLAUDE_FILES = { anthropic_api_key: 'ANTHROPIC_API_KEY', claude_oauth_token: 'CLAUDE_CODE_OAUTH_TOKEN' };
-const CLAUDE_KIND = { anthropic_api_key: 'api-key', claude_oauth_token: 'subscription-token' };
+// The only Claude credential: the owner's subscription token from `claude setup-token`, in this file of the secrets
+// folder, handed to the AI stages (and nothing else) as CLAUDE_CODE_OAUTH_TOKEN.
+export const CLAUDE_TOKEN_FILE = 'claude_oauth_token';
+export const CLAUDE_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN';
+// In the runner's own environment these would make Claude Code bill per use (an API key wins over the subscription
+// token in `claude -p`) or send the bill to a cloud provider: the runner refuses to start when one is present.
+export const PAID_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'];
+// The token belongs in its root-only file, never in the container's environment (visible to docker inspect and to
+// every process the scheduler starts).
+export const TOKEN_NOT_IN_ENV = [CLAUDE_TOKEN_ENV];
+// A file in the secrets folder that looks like an API key (placed by mistake) also stops the runner.
+const PAID_FILE = /api[_-]?key|auth[_-]?token/i;
 // Lists from the runner: ids to verify, or "<story id> <check folder>" pairs (the same rule as newsroom.ps1).
 export const LIST_LINE = /^([a-z0-9][a-z0-9-]{0,39}|[0-9]+ [0-9]+-[0-9a-f]{12})$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,15 +112,43 @@ export const localDate = (now, timeZone) => { const p = parts(now, timeZone); re
 export const localStamp = (now, timeZone) => { const p = parts(now, timeZone); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`; };
 const oneLine = (s, max = 200) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const isRoot = () => typeof process.getuid === 'function' && process.getuid() === 0;
+const myUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
+const NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
 
+// The two users and their one shared group (the work group). Node starts a child as another user with only that one
+// group (libuv drops supplementary groups), so both users have it as their main group, and the folders keep them apart
+// by owner: the runner's files are 0644/0755 (the group may only read), the stage's write folder is 0770.
 export function parseIds(env = process.env) {
   const n = (v) => (v !== undefined && v !== '' && /^\d{1,7}$/.test(String(v)) ? Number(v) : null);
-  const runnerUid = n(env.NM_RUNNER_UID); const stageUid = n(env.NM_STAGE_UID); const gid = n(env.NM_DESK_GID);
+  const runnerUid = n(env.NM_RUNNER_UID); const stageUid = n(env.NM_STAGE_UID); const gid = n(env.NM_WORK_GID);
   if (runnerUid === null && stageUid === null && gid === null) return null;
-  if (runnerUid === null || stageUid === null || gid === null || runnerUid === 0 || stageUid === 0 || runnerUid === stageUid) {
-    throw new Error('NM_RUNNER_UID, NM_STAGE_UID and NM_DESK_GID must all be set, non-zero, and the two users different');
+  if (runnerUid === null || stageUid === null || gid === null || runnerUid === 0 || stageUid === 0 || gid === 0 || runnerUid === stageUid) {
+    throw new Error('NM_RUNNER_UID, NM_STAGE_UID and NM_WORK_GID must all be set, non-zero, and the two users different');
   }
   return { runnerUid, stageUid, gid };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Claude: the owner's subscription only. Checked before anything starts.
+
+// Reasons the runner must not start because Claude could be billed per use (or the token is in the environment).
+// Never prints a value, only names.
+export function paidAccessProblems(env = process.env, secretsDir = null) {
+  const out = [];
+  for (const k of PAID_ENV) {
+    if (env[k] !== undefined) out.push(`${k} is set in the runner's environment. Claude Code would use it instead of the owner's subscription and bill per use. Remove it from the container's environment; only the owner's subscription token (${CLAUDE_TOKEN_FILE}) is allowed`);
+  }
+  for (const k of TOKEN_NOT_IN_ENV) {
+    if (env[k] !== undefined) out.push(`${k} is set in the runner's environment. The token belongs only in the root-only file ${CLAUDE_TOKEN_FILE} of the secrets folder (OWNER-STEPS.md); remove the variable`);
+  }
+  if (secretsDir) {
+    let names = [];
+    try { names = fs.readdirSync(secretsDir); } catch { /* a missing folder is reported by secretsDirOk */ }
+    for (const f of names) {
+      if (f !== CLAUDE_TOKEN_FILE && PAID_FILE.test(f)) out.push(`${f} in the secrets folder looks like an API key file. Remove it: this runner uses only the owner's subscription token (${CLAUDE_TOKEN_FILE})`);
+    }
+  }
+  return out;
 }
 
 // The plugin's research stage understands "<date> beat=<beat>", and bin/nm-run.mjs understands --beat (and holds the
@@ -150,15 +200,157 @@ export function readToken(dir, role, strict) {
   return v;
 }
 
-export function readClaudeCredential(dir, strict) {
-  const present = Object.keys(CLAUDE_FILES).filter((f) => readSecret(dir, f, strict) !== null);
-  if (present.length === 0) throw new Error('no Claude credential: put either anthropic_api_key or claude_oauth_token in the secrets folder (SERVER-RUNNER.md)');
-  if (present.length > 1) throw new Error('both anthropic_api_key and claude_oauth_token are in the secrets folder: remove the one you do not want to use');
-  const file = present[0];
-  const value = readSecret(dir, file, strict);
-  if (!CREDENTIAL_FORMAT.test(value)) throw new Error(`${file} does not hold a single-line credential`);
-  return { file, env: CLAUDE_FILES[file], kind: CLAUDE_KIND[file], value };
+// The owner's Claude subscription token. Refused when missing, readable by anyone but root (strict), not a plain file,
+// or not a subscription token (an API key in this file is refused by name, because it would bill per use).
+export function readClaudeToken(dir, strict) {
+  const file = path.join(dir, CLAUDE_TOKEN_FILE);
+  const value = readSecret(dir, CLAUDE_TOKEN_FILE, strict);
+  if (value === null) {
+    throw new Error(`the Claude subscription token is not installed (${file}). The owner makes it on his PC with "claude setup-token" and places it himself (deploy/newsroom-runner/OWNER-STEPS.md)`);
+  }
+  if (/^sk-ant-api/i.test(value)) {
+    throw new Error(`${CLAUDE_TOKEN_FILE} holds an Anthropic API key, which would be billed per use. Only the subscription token from "claude setup-token" is accepted`);
+  }
+  if (!/^sk-ant-oat/.test(value) || !CREDENTIAL_FORMAT.test(value)) {
+    throw new Error(`${CLAUDE_TOKEN_FILE} does not hold a Claude subscription token (one line that starts with sk-ant-oat, as "claude setup-token" prints it)`);
+  }
+  return { file: CLAUDE_TOKEN_FILE, env: CLAUDE_TOKEN_ENV, kind: 'subscription-token', value };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Folders (security review of 2026-12-12, findings 1 and 2). Root never follows a symbolic link and never writes in a
+// folder another user can write. Every check uses lstat (a link is reported, never followed).
+
+// One path: what it must be (dir or file), who must own it, and that only its owner may write it. strict = the
+// owner and mode checks (Linux); a symbolic link is refused everywhere. Returns a problem text or null.
+export function pathProblem(p, { type = 'dir', uid = null, optional = false, ownerOnly = true, strict = true, lstat = fs.lstatSync } = {}) {
+  let st;
+  try { st = lstat(p); } catch (e) {
+    if (e.code === 'ENOENT') return optional ? null : `${p} is missing`;
+    return `${p} cannot be checked (${e.code})`;
+  }
+  if (st.isSymbolicLink()) return `${p} is a symbolic link`;
+  if (type === 'dir' && !st.isDirectory()) return `${p} is not a folder`;
+  if (type === 'file' && !st.isFile()) return `${p} is not a plain file`;
+  if (!strict) return null;
+  if (uid !== null && st.uid !== uid) return `${p} belongs to user ${st.uid}, not ${uid}`;
+  if (ownerOnly && (st.mode & 0o022) !== 0) return `${p} can be written by other users (mode ${(st.mode & 0o7777).toString(8)})`;
+  return null;
+}
+
+// Who owns what. In the container: root (this process) owns the data root, desks/, desks/beats and the desk; the runner
+// user owns desk/run and desk/NEWSROOM-LOG.md. Without separate users (development, tests) this user owns everything.
+export function owners(ids, me = myUid()) {
+  return { root: me, runner: ids ? ids.runnerUid : me, stage: ids ? ids.stageUid : me };
+}
+
+// The desk's folders and files, outermost first, with who must own them.
+export function deskLayout({ dataRoot, beat = null, ids = null, me = myUid() }) {
+  const own = owners(ids, me);
+  const { desk } = deskPaths({ dataRoot, beat });
+  const desks = path.join(dataRoot, 'desks');
+  return [
+    { p: dataRoot, type: 'dir', uid: own.root, create: true },
+    { p: desks, type: 'dir', uid: own.root, create: true },
+    ...(beat ? [{ p: path.join(desks, 'beats'), type: 'dir', uid: own.root, create: true }] : []),
+    { p: desk, type: 'dir', uid: own.root, create: true },
+    // The runner user's: root cannot hand a folder to another user (no CHOWN in the container), so the image makes
+    // them; without separate users this process makes them.
+    { p: path.join(desk, 'run'), type: 'dir', uid: own.runner, create: !ids },
+    { p: path.join(desk, 'NEWSROOM-LOG.md'), type: 'file', uid: own.runner, optional: !ids },
+    // Root's own files in the desk: never links.
+    { p: path.join(desk, 'newsroom-runs.log'), type: 'file', uid: own.root, optional: true },
+    { p: path.join(desk, 'NEWSROOM.md'), type: 'file', uid: own.root, optional: true },
+  ];
+}
+
+// Problems with the desk's layout. Also refuses a .claude folder in the desk: project settings there (for example an
+// apiKeyHelper) could change how Claude signs in, and nothing in the runner ever makes one.
+export function deskLayoutProblems({ dataRoot, beat = null, ids = null, strict = true, me = myUid(), lstat = fs.lstatSync }) {
+  const out = [];
+  const { desk } = deskPaths({ dataRoot, beat });
+  for (const item of deskLayout({ dataRoot, beat, ids, me })) {
+    const why = pathProblem(item.p, { ...item, strict, lstat });
+    if (why) { out.push(why); if (item.type === 'dir') break; } // nothing below a bad folder is checked
+  }
+  if (out.length === 0) {
+    try { lstat(path.join(desk, '.claude')); out.push(`${path.join(desk, '.claude')} exists: Claude project settings in the desk are not allowed`); } catch { /* none: good */ }
+  }
+  return out;
+}
+
+// Makes what is missing of the desk's layout, never through a link: each folder is checked with lstat before the next
+// one is made inside it, and mkdir itself never follows a link. In the container only root's own folders can be made;
+// the runner user's (desk/run, desk/NEWSROOM-LOG.md) come from the image, and a desk without them is refused.
+export function ensureDeskLayout({ dataRoot, beat = null, ids = null, strict = true, me = myUid() }) {
+  for (const item of deskLayout({ dataRoot, beat, ids, me })) {
+    if (item.type !== 'dir' || !item.create) continue;
+    let exists = true;
+    try { fs.lstatSync(item.p); } catch (e) { if (e.code === 'ENOENT') exists = false; else throw e; }
+    if (!exists) fs.mkdirSync(item.p, { mode: 0o755 });
+    const why = pathProblem(item.p, { ...item, strict });
+    if (why) return [why];
+  }
+  return deskLayoutProblems({ dataRoot, beat, ids, strict, me });
+}
+
+// The runner's state that later runner steps trust (runner/, submitted/, checks/ of the run folder): no link, nothing
+// of the stage user, nothing the work group or others may write. runner/earlier and runner/superseded only keep old
+// stage files aside and are never read back as state, so they are not checked.
+const RUNNER_STATE = ['runner', 'submitted', 'checks'];
+const NOT_STATE = new Set(['earlier', 'superseded']);
+export function runnerStateProblems(runDir, { ids = null, strict = true, lstat = fs.lstatSync, readdir = fs.readdirSync } = {}) {
+  const out = [];
+  let seen = 0;
+  const walk = (p, depth) => {
+    if (out.length >= 5 || seen++ > 20000) return;
+    let st;
+    try { st = lstat(p); } catch { return; }
+    if (st.isSymbolicLink()) { out.push(`${p} is a symbolic link`); return; }
+    if (strict && ids && st.uid === ids.stageUid) out.push(`${p} belongs to the AI stage user`);
+    else if (strict && (st.mode & 0o022) !== 0) out.push(`${p} can be written by the work group or others (mode ${(st.mode & 0o7777).toString(8)})`);
+    if (!st.isDirectory() || depth > 8) return;
+    let names = [];
+    try { names = readdir(p); } catch { return; }
+    for (const n of names) if (!(depth === 1 && path.basename(p) === 'runner' && NOT_STATE.has(n))) walk(path.join(p, n), depth + 1);
+  };
+  for (const d of RUNNER_STATE) walk(path.join(runDir, d), 1);
+  return out;
+}
+
+// Appends to a log file of root's own, never through a link (O_NOFOLLOW; lstat as well where O_NOFOLLOW is missing).
+export function appendNoFollow(file, text) {
+  try { if (fs.lstatSync(file).isSymbolicLink()) throw new Error(`${file} is a symbolic link`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | NOFOLLOW, 0o644);
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new Error(`${file} is not a plain file`);
+    fs.writeSync(fd, text);
+  } finally { fs.closeSync(fd); }
+}
+
+// Puts a copy of src at dir/name: written to a new temporary file (O_EXCL, O_NOFOLLOW) in dir, then renamed over the
+// target. rename replaces a link instead of writing through it.
+export function installCopy(src, dir, name) {
+  const data = fs.readFileSync(src);
+  const tmp = path.join(dir, `.${name}.${process.pid}.tmp`);
+  try { fs.unlinkSync(tmp); } catch { /* none */ }
+  const fd = fs.openSync(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW, 0o644);
+  try { fs.writeSync(fd, data); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, path.join(dir, name));
+}
+
+// Run as the runner user (it owns desk/run and everything the runner made below it): makes the stage's write folder
+// one level at a time, refusing a link or a folder of another user on the way (lstat; mkdir never follows a link),
+// and opens only the last folder to the work group (0770). Exit 3: a path component is not the runner's own folder.
+export const WRITE_FOLDER_HELPER = "const fs=require('fs'),p=require('path');let d=process.argv[1];const parts=process.argv.slice(2);if(!parts.length)process.exit(2);"
+  + "for(const x of parts){if(!x||x==='.'||x==='..'||x.includes('/'))process.exit(2);d=p.join(d,x);let st;try{st=fs.lstatSync(d)}catch(e){if(e.code!=='ENOENT')process.exit(4);fs.mkdirSync(d,0o755);st=fs.lstatSync(d)}"
+  + "if(st.isSymbolicLink()||!st.isDirectory()||(process.getuid&&st.uid!==process.getuid()))process.exit(3)}fs.chmodSync(d,0o770);process.exit(0)";
+
+// Run as the stage user before every run: it must not be able to write the desk, the runner's folder, the run log, the
+// owner's instructions or the runner's daily log. Exit 3 = it could. Files are opened without creating or truncating.
+export const WRITE_PROBE = "const fs=require('fs'),p=require('path');for(const t of process.argv.slice(1)){let st;try{st=fs.lstatSync(t)}catch{continue}"
+  + "try{if(st.isDirectory()){const f=p.join(t,'.nm-write-probe-'+process.pid);fs.writeFileSync(f,'',{flag:'wx'});try{fs.unlinkSync(f)}catch{}}else{fs.closeSync(fs.openSync(t,'r+'))}process.exit(3)}"
+  + "catch(e){if(e.code!=='EACCES'&&e.code!=='EPERM'&&e.code!=='EROFS')process.exit(4)}}process.exit(0)";
 
 export function redact(text, secrets) {
   let out = String(text ?? '');
@@ -200,12 +392,15 @@ export function signalChild(child, signal) {
 // killGraceMs. The promise resolves only when the child has really ended ('close'), never merely because a stop was
 // asked for. If the child cannot be signalled at all, the result says so (stillRunning: true) so the caller can stop
 // the run instead of carrying on beside a process that is still working.
-export function runProcess(cmd, args, { env, cwd, uid, gid, timeoutMs, track, signal, killGraceMs = 10000 } = {}) {
+// umask: the child's file mode mask (the runner's steps 022, the stage 007). A child inherits it when it is started, so
+// it is set just around the (synchronous) start and put back at once.
+export function runProcess(cmd, args, { env, cwd, uid, gid, timeoutMs, track, signal, killGraceMs = 10000, umask } = {}) {
   return new Promise((resolve) => {
     let child;
     const opts = { env, cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: GROUPS };
     if (uid !== undefined && uid !== null) { opts.uid = uid; opts.gid = gid; }
-    try { child = spawn(cmd, args, opts); } catch (e) { resolve({ code: 1, out: `could not start: ${e.message}` }); return; }
+    const before = umask !== undefined ? process.umask(umask) : null;
+    try { child = spawn(cmd, args, opts); } catch (e) { resolve({ code: 1, out: `could not start: ${e.message}` }); return; } finally { if (before !== null) process.umask(before); }
     const chunks = []; let size = 0; let truncated = false; let stopped = null; let done = false; let spawned = false;
     const take = (b) => { if (size < MAX_OUT) { chunks.push(b); size += b.length; } else truncated = true; };
     child.stdout.on('data', take); child.stderr.on('data', take);
@@ -238,6 +433,15 @@ export function runProcess(cmd, args, { env, cwd, uid, gid, timeoutMs, track, si
   });
 }
 
+// Run as each child user: it must not be able to read the secrets folder or any key file. Exit 3 = it could.
+const KEY_PROBE = "const fs=require('fs');for(const p of process.argv.slice(1)){try{fs.statSync(p).isDirectory()?fs.readdirSync(p):fs.readFileSync(p);process.exit(3)}catch(e){if(e.code!=='EACCES')process.exit(4)}}process.exit(0)";
+
+// What the stage user must never be able to write.
+export function stageMustNotWrite(desk, runDir = null) {
+  return [desk, path.join(desk, 'run'), path.join(desk, 'newsroom-runs.log'), path.join(desk, 'NEWSROOM.md'), path.join(desk, 'NEWSROOM-LOG.md'),
+    ...(runDir ? [runDir, ...RUNNER_STATE.map((d) => path.join(runDir, d)), path.join(runDir, 'runner', 'state.json')] : [])];
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // One run of one desk.
 
@@ -265,18 +469,27 @@ export async function runDesk(input = {}) {
   }
 
   const { name: deskName, desk, lockFile, stageHome } = deskPaths({ dataRoot: o.dataRoot, beat });
-  if (ids) {
-    // The orchestrator joins the desk group so it can create the stage folders that the runner and stage users share.
-    try { process.setgroups([ids.gid]); } catch (e) { err(`could not join the desk group: ${e.message}. Nothing was started.`); return { exit: 2 }; }
+  const finish = o.finish === true;
+  const refuse = (why) => { err(`${why}. Nothing was started.`); return { exit: 2, problems: [oneLine(why, 400)], result: 'not-started' }; };
+
+  // The owner's subscription only: nothing starts if Claude could bill per use, or if the token is missing or could be
+  // read by anyone but root. A finish-only run uses no Claude, so it needs no token (a token that is there must still
+  // be root-only), but it is refused with a paid variable too.
+  const paid = paidAccessProblems(o.env ?? process.env, o.secretsDir);
+  if (paid.length > 0) { paid.slice(1).forEach((p) => err(p)); return refuse(paid[0]); }
+  let token = null;
+  try {
+    secretsDirOk(o.secretsDir, strict);
+    if (!finish || readSecret(o.secretsDir, CLAUDE_TOKEN_FILE, strict) !== null) token = readClaudeToken(o.secretsDir, strict);
+  } catch (e) { return refuse(e.message); }
+
+  // Root's own files are written with umask 022 (only their owner may write them), and so are the runner's (its steps
+  // inherit this mask); a stage gets 007 for its own write folder.
+  process.umask(0o022);
+  const layout = ensureDeskLayout({ dataRoot: o.dataRoot, beat, ids, strict });
+  if (layout.length > 0) {
+    return refuse(`The ${deskName} desk's folders are not laid out safely: ${layout.join('; ')} (see SERVER-RUNNER.md, "Folders")`);
   }
-  process.umask(0o002);
-  fs.mkdirSync(desk, { recursive: true });
-  // The desk belongs to the desk group even if its parent folder lost its setgid bit: the owner may give its own folder
-  // to a group it has joined (no CHOWN capability needed), and only then does chmod keep the setgid bit.
-  if (ids) { try { fs.chownSync(desk, -1, ids.gid); } catch { /* not the owner (created by the image) */ } }
-  // setgid (new files keep the desk group) + sticky (only a file's owner may delete or rename it, so a stage cannot
-  // swap the runner's log or NEWSROOM.md for its own copy).
-  try { fs.chmodSync(desk, 0o3775); } catch { /* not the owner (tests, or created by the image) */ }
 
   if (!deskLock.acquire(lockFile)) {
     err(`Desk ${deskName} already has a runner working (process ${deskLock.holder(lockFile)}). Nothing was started.`);
@@ -287,9 +500,8 @@ export async function runDesk(input = {}) {
   const logFile = path.join(desk, 'newsroom-runs.log');
   const runnerJs = path.join(o.plugin, 'bin', 'nm-run.mjs');
   const settings = path.join(o.plugin, 'runner', 'run-settings.json');
-  const secrets = new Set();
+  const secrets = new Set(token ? [token.value] : []);
   const problems = [];
-  const finish = o.finish === true;
   const label = finish ? `${beat ? `beat ${beat} ` : ''}finish-only ` : beat ? `beat ${beat} ` : '';
   const node = o.nodeCmd ?? process.execPath;
   const claude = o.claudeCmd ?? ['claude'];
@@ -303,7 +515,7 @@ export async function runDesk(input = {}) {
   let stopReason = null;
   let unstoppable = null;
   let summary = null;
-  let credentialKind = null;
+  let credentialKind = token ? token.kind : null;
   let keyExpires = null;
   const endRun = (why) => { if (!stopReason) stopReason = why; stopRun.abort(); };
   const onAbort = () => endRun('the container is shutting down');
@@ -321,25 +533,69 @@ export async function runDesk(input = {}) {
 
   rotateLog(logFile);
   const log = (text) => {
-    try { fs.appendFileSync(logFile, `${localStamp(now(), o.timeZone)} ${redact(text, secrets)}\n`, { mode: 0o644 }); } catch (e) { err(`log write failed: ${e.message}`); }
+    try { appendNoFollow(logFile, `${localStamp(now(), o.timeZone)} ${redact(text, secrets)}\n`); } catch (e) { err(`log write failed: ${e.message}`); }
   };
   const problem = (text) => { const t = oneLine(text); if (!problems.includes(t)) problems.push(t); };
   const status = writeStatus.bind(null, o.statusDir, deskName);
   const startedAt = now();
   status({ desk: deskName, beat, date, result: 'running', finish_only: finish, started_at: startedAt.toISOString(), started_epoch: Math.floor(startedAt / 1000), problems: [], runner: VERSION });
 
-  const asRunner = ids ? { uid: ids.runnerUid, gid: ids.gid } : {};
-  const asStage = ids ? { uid: ids.stageUid, gid: ids.gid } : {};
+  // The runner's steps write with umask 022 (only the runner user may change what it wrote); a stage with 007 (its
+  // files stay readable and movable by the runner user through the work group, and by nobody else).
+  const asRunner = { ...(ids ? { uid: ids.runnerUid, gid: ids.gid } : {}), umask: 0o022 };
+  const asStage = { ...(ids ? { uid: ids.stageUid, gid: ids.gid } : {}), umask: 0o007 };
   const sleep = (ms) => new Promise((resolve) => {
     const t = setTimeout(done, ms);
     function done() { clearTimeout(t); stopRun.signal.removeEventListener('abort', done); resolve(); }
     stopRun.signal.addEventListener('abort', done, { once: true });
   });
 
+  // The runner's state must still be the runner's alone before a runner step trusts it (finding 1 of the review of
+  // 2026-12-12). If not, the run stops; withdraw and the report still run.
+  function checkRunnerState(step) {
+    const bad = runnerStateProblems(runDir, { ids, strict });
+    if (bad.length === 0) return;
+    log(`!!!! RUNNER STATE NOT SAFE before ${step}: ${bad.join('; ')}`);
+    problem(`runner state could be changed by another user (${bad[0]}): the run was stopped`);
+    throw new Error(`runner state not safe before ${step}`);
+  }
+
+  // The stage's write folder run/<date>/<writeFolder> (finding 2): every folder on the way must already be a real
+  // folder of the runner user that the stage cannot write (checked by root with lstat, never followed); the runner user
+  // makes what is missing and opens only the last folder to the work group. Root makes nothing there.
+  async function writeFolderFor(writeFolder) {
+    const parts = ['run', date, ...writeFolder.split(/[\\/]+/)];
+    if (parts.some((x) => !x || x === '.' || x === '..')) throw new Error(`bad write folder ${writeFolder}`);
+    const own = owners(ids);
+    let p = desk;
+    for (const x of parts.slice(0, -1)) {
+      p = path.join(p, x);
+      const why = pathProblem(p, { type: 'dir', uid: own.runner, optional: true, strict });
+      if (why) throw new Error(`the stage's write folder cannot be made safely: ${why}`);
+    }
+    const writeRoot = path.join(desk, ...parts);
+    if (ids) {
+      const r = await exec(node, ['-e', WRITE_FOLDER_HELPER, desk, ...parts], { env: baseEnv(o.env ?? process.env), cwd: '/', ...asRunner, timeoutMs: 60000, kind: 'probe', step: 'write-folder' });
+      if (r.code !== 0) throw new Error(`the stage's write folder ${writeRoot} could not be made safely (exit ${r.code})`);
+    } else {
+      let q = desk;
+      for (const x of parts) {
+        q = path.join(q, x);
+        try { fs.lstatSync(q); } catch (e) { if (e.code === 'ENOENT') fs.mkdirSync(q, { mode: 0o755 }); else throw e; }
+        const why = pathProblem(q, { type: 'dir', uid: own.runner, ownerOnly: false, strict });
+        if (why) throw new Error(`the stage's write folder cannot be made safely: ${why}`);
+      }
+      fs.chmodSync(writeRoot, 0o770);
+    }
+    const why = pathProblem(writeRoot, { type: 'dir', uid: own.runner, ownerOnly: false, strict });
+    if (why) throw new Error(`the stage's write folder is not safe: ${why}`);
+    return writeRoot;
+  }
+
   // Runs one step of the fixed runner program with only the keys that step needs (newsroom.ps1 Invoke-Runner). A step
   // that fails is logged loudly (review R2-51); the run goes on, because later steps (withdraw, report) must still run.
   async function runner(step, roles, { final = false, quiet = false } = {}) {
-    if (!final) checkGoing();
+    if (!final) { checkGoing(); checkRunnerState(step); }
     let code = 1; let out = ''; let r = null;
     const env = { ...base, NM_API_BASE: o.apiBase };
     try {
@@ -364,6 +620,7 @@ export async function runDesk(input = {}) {
   // Lists from the runner (no keys at all): ids to verify, or "<story id> <check folder>" pairs.
   async function list(step) {
     checkGoing();
+    checkRunnerState(step);
     const r = await exec(node, [runnerJs, step, '--desk', desk, '--date', date, ...beatArgs],
       { env: { ...base, NM_API_BASE: o.apiBase }, cwd: desk, ...asRunner, timeoutMs: o.finalStepTimeoutMs, signal: stopRun.signal, kind: 'runner', step, roles: [] });
     const { code, out } = r;
@@ -377,11 +634,12 @@ export async function runDesk(input = {}) {
   // the stage may read only those files, the plugin and its own write folder (not the whole desk).
   async function stage(command, writeFolder, args = date, readRoots = []) {
     checkGoing();
-    const credential = readClaudeCredential(o.secretsDir, strict);
+    // Read again for every stage (the owner may have renewed it); still root-only and still a subscription token.
+    const credential = readClaudeToken(o.secretsDir, strict);
     secrets.add(credential.value);
     credentialKind = credential.kind;
-    const writeRoot = path.join(runDir, writeFolder);
-    fs.mkdirSync(writeRoot, { recursive: true });
+    const writeRoot = await writeFolderFor(writeFolder);
+    // Built from nothing: no newsroom key, no API key, nothing of the runner's own environment.
     const env = {
       ...base,
       HOME: stageHome,
@@ -403,14 +661,14 @@ export async function runDesk(input = {}) {
     checkStopped(`AI stage ${command}`, r);
     // Only the CLI's own output is examined, never the model's text (review R2-24).
     if (testSignInProblem(out, code)) {
-      log('!!!! SIGN-IN PROBLEM: the server\'s Claude credential was refused or has expired. Renew it (SERVER-RUNNER.md, "Renewing the Claude credential").');
-      problem(`Claude sign-in refused (${credential.kind}): renew the Claude credential on the server`);
+      log('!!!! SIGN-IN PROBLEM: the owner\'s Claude subscription token was refused or has expired. The owner renews it (deploy/newsroom-runner/OWNER-STEPS.md, "Renewing the token").');
+      problem('Claude sign-in refused (subscription token): the owner renews the token on the server (OWNER-STEPS.md)');
       throw new Error('Claude sign-in problem');
     }
     if (testCreditProblem(out, code)) {
-      log('!!!! CLAUDE USAGE OR CREDIT PROBLEM: the Claude credential works but its credit, spend limit or usage limit is used up.');
-      problem(`Claude usage or credit used up (${credential.kind})`);
-      throw new Error('Claude usage or credit problem');
+      log('!!!! CLAUDE USAGE LIMIT: the subscription token works but the plan\'s usage limit is reached (shared with the owner\'s own Claude use). The next run tries again.');
+      problem('Claude subscription usage limit reached: the run stopped; the next run tries again');
+      throw new Error('Claude usage limit reached');
     }
     // Any other failure (time limit, out of memory, a crash of the CLI) is an alert too, so a newsroom that quietly
     // produces nothing every day is noticed (review of 2026-12-12). The run goes on, as on the PC.
@@ -430,17 +688,19 @@ export async function runDesk(input = {}) {
     if (r.stillRunning || r.code !== 124) throw new Error(`stop self-check failed: the runner cannot stop a process of the ${who} user (exit ${r.code}; is the container's KILL capability missing?)`);
   }
 
-  // Proof, before every run, that neither child user can read the key folder or any key file, and that the runner can
-  // stop both users' processes.
+  // Proof, before every run, that neither child user can read the key folder or any key file, that the stage user
+  // cannot write the desk, the runner's folders, the run log, NEWSROOM.md or the daily log, and that the runner can stop
+  // both users' processes.
   async function isolationCheck() {
     if (!ids) return;
     const targets = [o.secretsDir, ...fs.readdirSync(o.secretsDir).map((f) => path.join(o.secretsDir, f))];
-    const probe = "const fs=require('fs');for(const p of process.argv.slice(1)){try{fs.statSync(p).isDirectory()?fs.readdirSync(p):fs.readFileSync(p);process.exit(3)}catch(e){if(e.code!=='EACCES')process.exit(4)}}process.exit(0)";
     for (const [who, as] of [['runner', asRunner], ['stage', asStage]]) {
-      const r = await exec(node, ['-e', probe, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', ...as, timeoutMs: 60000, kind: 'probe', step: who });
+      const r = await exec(node, ['-e', KEY_PROBE, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', ...as, timeoutMs: 60000, kind: 'probe', step: who });
       if (r.code !== 0) throw new Error(`key isolation self-check failed: the ${who} user can reach the secrets folder (exit ${r.code})`);
       await stopCheck(who, as);
     }
+    const w = await exec(node, ['-e', WRITE_PROBE, ...stageMustNotWrite(desk, runDir)], { env: baseEnv(o.env ?? process.env), cwd: '/', ...asStage, timeoutMs: 60000, kind: 'probe', step: 'stage-write' });
+    if (w.code !== 0) throw new Error(`folder isolation self-check failed: the stage user can write the desk, the runner's folders or a log (exit ${w.code})`);
   }
 
   // Claude Code keeps a record of every session in the stage user's home. Records older than 30 days are deleted (as
@@ -478,7 +738,6 @@ export async function runDesk(input = {}) {
   let result = finish ? 'finish-only' : 'ok';
   let room = null;
   try {
-    secretsDirOk(o.secretsDir, strict);
     await isolationCheck();
     if (finish) {
       // Only the end of a run that was interrupted (container stopped or killed before it ended): the finally block
@@ -488,13 +747,12 @@ export async function runDesk(input = {}) {
     } else {
       await pruneStageHome();
       // The owner's standing instructions, fresh for every run (as beat desks do on the PC).
+      // Root's own copy in root's own desk folder, written to a new file and renamed into place (never through a link).
       const newsroomMd = path.join(o.configDir, 'NEWSROOM.md');
       if (fs.existsSync(newsroomMd)) {
-        const target = path.join(desk, 'NEWSROOM.md');
-        try { fs.unlinkSync(target); } catch { /* none yet */ }
-        fs.copyFileSync(newsroomMd, target);
+        installCopy(newsroomMd, desk, 'NEWSROOM.md');
         log(`${beat ? `beat desk ${beat}` : 'main desk'} (folder ${desk}): NEWSROOM.md copied from ${newsroomMd}`);
-      } else if (fs.existsSync(path.join(desk, 'NEWSROOM.md'))) {
+      } else if (pathProblem(path.join(desk, 'NEWSROOM.md'), { type: 'file', strict: false }) === null) {
         log(`NEWSROOM.md not found in ${o.configDir}: the desk's own copy is used`);
       } else {
         throw new Error(`NEWSROOM.md is missing (put it in ${o.configDir}; see SERVER-RUNNER.md)`);
@@ -618,7 +876,8 @@ export function deskRoom(runDir) {
 
 export function rotateLog(file) {
   try {
-    if (fs.statSync(file).size < LOG_ROTATE_BYTES) return;
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.size < LOG_ROTATE_BYTES) return;
   } catch { return; }
   for (let i = LOG_KEEP - 1; i >= 1; i--) { try { fs.renameSync(`${file}.${i}`, `${file}.${i + 1}`); } catch { /* gap */ } }
   try { fs.renameSync(file, `${file}.1`); } catch { /* ignore */ }
@@ -650,6 +909,15 @@ export async function selfCheck(input = {}) {
   let ids = null;
   try { ids = o.ids !== undefined ? o.ids : parseIds(o.env ?? process.env); line(true, ids ? `users: runner ${ids.runnerUid}, stage ${ids.stageUid}, group ${ids.gid}` : 'users: no separate users (development only)'); } catch (e) { line(false, e.message); }
   if (isRoot() && !ids) line(false, 'running as root without separate users');
+  // Claude only through the owner's subscription.
+  const paid = paidAccessProblems(o.env ?? process.env, o.secretsDir);
+  for (const p of paid) line(false, p);
+  if (paid.length === 0) line(true, 'no API key or other pay-per-use Claude access in the environment or the secrets folder');
+  // The desk folders (the image makes them): root's desk, the runner's run folder and daily log.
+  for (const beat of [null, ...BEATS]) {
+    const bad = deskLayoutProblems({ dataRoot: o.dataRoot, beat, ids, strict });
+    line(bad.length === 0, `${beat ?? 'main'} desk folders${bad.length ? `: ${bad.join('; ')}` : ' laid out safely'}`);
+  }
   line(fs.existsSync(path.join(o.plugin, 'bin', 'nm-run.mjs')) && fs.existsSync(path.join(o.plugin, 'hooks', 'guard.mjs')), `plugin at ${o.plugin}`);
   line(true, `beat desks ${beatsSupported(o.plugin) ? 'available' : 'not in this plugin version yet'}`);
   const claude = o.claudeCmd ?? ['claude'];
@@ -661,18 +929,20 @@ export async function selfCheck(input = {}) {
     for (const r of Object.keys(TOKEN_ENV)) {
       try { const t = readToken(o.secretsDir, r, strict); line(true, `${r} key present (${t.length} characters)`); } catch (e) { line(false, e.message); }
     }
-    try { const c = readClaudeCredential(o.secretsDir, strict); line(true, `Claude credential: ${c.file} (${c.kind}, ${c.value.length} characters)`); } catch (e) { line(false, e.message); }
+    try { const c = readClaudeToken(o.secretsDir, strict); line(true, `Claude subscription token present (${c.file}, ${c.value.length} characters; made by the owner with claude setup-token)`); } catch (e) { line(false, e.message); }
     if (ids) {
       const targets = [o.secretsDir, ...fs.readdirSync(o.secretsDir).map((f) => path.join(o.secretsDir, f))];
-      const probe = "const fs=require('fs');for(const p of process.argv.slice(1)){try{fs.statSync(p).isDirectory()?fs.readdirSync(p):fs.readFileSync(p);process.exit(3)}catch(e){if(e.code!=='EACCES')process.exit(4)}}process.exit(0)";
       for (const [who, uid] of [['runner', ids.runnerUid], ['stage', ids.stageUid]]) {
-        const r = await exec(o.nodeCmd ?? process.execPath, ['-e', probe, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', uid, gid: ids.gid, timeoutMs: 60000 });
+        const r = await exec(o.nodeCmd ?? process.execPath, ['-e', KEY_PROBE, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', uid, gid: ids.gid, timeoutMs: 60000 });
         line(r.code === 0, `the ${who} user cannot read the secrets folder or any key file`);
         // The runner must be able to stop that user's processes at a time limit (needs the KILL capability).
         const k = await exec(o.nodeCmd ?? process.execPath, ['-e', "process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),30000);setInterval(()=>{},1000)"],
           { env: baseEnv(o.env ?? process.env), cwd: '/', uid, gid: ids.gid, timeoutMs: 1500, killGraceMs: 1500 });
         line(k.code === 124 && !k.stillRunning, `the runner can stop a process of the ${who} user${k.stillRunning ? ' (it cannot: is the KILL capability missing?)' : ''}`);
       }
+      const desks = [null, ...BEATS].map((beat) => deskPaths({ dataRoot: o.dataRoot, beat }).desk);
+      const w = await exec(o.nodeCmd ?? process.execPath, ['-e', WRITE_PROBE, ...desks.flatMap((d) => stageMustNotWrite(d))], { env: baseEnv(o.env ?? process.env), cwd: '/', uid: ids.stageUid, gid: ids.gid, timeoutMs: 60000 });
+      line(w.code === 0, 'the stage user cannot write the desks, the runner\'s folders or the logs');
     }
   } catch (e) { line(false, e.message); }
   line(fs.existsSync(path.join(o.configDir, 'NEWSROOM.md')), `NEWSROOM.md in ${o.configDir}`);
@@ -684,12 +954,13 @@ export async function selfCheck(input = {}) {
       line(r.code === 0, `newsroom API: ${oneLine(redact(r.out, [token]), 160)}`);
     } catch (e) { line(false, `newsroom API: ${e.message}`); }
     try {
-      const c = readClaudeCredential(o.secretsDir, strict);
+      if (paid.length > 0) throw new Error('not asked: pay-per-use access is present (see the FAIL lines above)');
+      const c = readClaudeToken(o.secretsDir, strict);
       const r = await exec(claude[0], [...claude.slice(1), '-p', 'Reply with the single word OK.', '--output-format', 'json', '--plugin-dir', o.plugin,
         '--settings', path.join(o.plugin, 'runner', 'run-settings.json'), '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-turns', '1'],
       { env: { ...baseEnv(o.env ?? process.env), HOME: path.join(o.dataRoot, 'stage-home'), [c.env]: c.value, DISABLE_AUTOUPDATER: '1' }, cwd: o.dataRoot, ...(ids ? { uid: ids.stageUid, gid: ids.gid } : {}), timeoutMs: 300000 });
-      const bad = testSignInProblem(r.out, r.code) ? ' (sign-in refused)' : testCreditProblem(r.out, r.code) ? ' (credit or usage used up)' : '';
-      line(r.code === 0 && !bad, `Claude answered (exit ${r.code})${bad}`);
+      const bad = testSignInProblem(r.out, r.code) ? ' (sign-in refused: the owner renews the token)' : testCreditProblem(r.out, r.code) ? ' (the plan\'s usage limit is reached)' : '';
+      line(r.code === 0 && !bad, `Claude answered through the owner's subscription (exit ${r.code})${bad}`);
     } catch (e) { line(false, `Claude: ${e.message}`); }
   }
   return ok ? 0 : 1;

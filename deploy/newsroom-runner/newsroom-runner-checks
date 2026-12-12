@@ -32,6 +32,9 @@ if [ -f "$hb" ]; then
   fi
   tp=$(jq -r '.timetable_problem // empty' "$hb" 2>/dev/null | clean)
   [ -n "$tp" ] && echo "newsroom runner: $tp"
+  # An API key or other pay-per-use Claude access was found: the clock starts nothing until it is removed.
+  cp=$(jq -r '.credential_problem // empty' "$hb" 2>/dev/null | clean)
+  [ -n "$cp" ] && echo "newsroom runner: $cp"
 fi
 
 # The last run of each desk: its problems, for 26 hours after it ended.

@@ -9,8 +9,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  runDesk, parseArgs, parseIds, BEATS, TOKEN_ENV, readClaudeCredential, readToken, beatsSupported, keyExpiry, deskRoom, localDate, LIST_LINE,
-  runProcess, signalChild, DEFAULTS,
+  runDesk, parseArgs, parseIds, BEATS, TOKEN_ENV, readClaudeToken, readToken, beatsSupported, keyExpiry, deskRoom, localDate, LIST_LINE,
+  runProcess, signalChild, DEFAULTS, paidAccessProblems, PAID_ENV, selfCheck,
+  pathProblem, deskLayoutProblems, runnerStateProblems, appendNoFollow, installCopy, WRITE_FOLDER_HELPER, WRITE_PROBE, stageMustNotWrite,
 } from '../runner/linux/newsroom-run.mjs';
 import { testSignInProblem, testCreditProblem, stageText } from '../runner/linux/stage-output.mjs';
 import { due, validateSchedule, DEFAULT_SCHEDULE, claim, claimedToday, paths as schedPaths, health, markInterrupted, finishCandidates } from '../runner/linux/scheduler.mjs';
@@ -21,9 +22,13 @@ const repo = path.join(plugin, '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
 const DATE = '2026-12-12';
 const KEYS = { research: 'nmr_research_aaaaaaaaaaaaaaaaaaaaaaaa', verify: 'nmr_verify_bbbbbbbbbbbbbbbbbbbbbbbbbb', publish: 'nmr_publish_cccccccccccccccccccccccc' };
-const CLAUDE_KEY = 'sk-ant-api03-dddddddddddddddddddddddddddddddd';
+// The owner's Claude subscription token (a made-up test value in the format `claude setup-token` prints).
+const CLAUDE_TOKEN = 'sk-ant-oat01-dddddddddddddddddddddddddddddddd';
+const API_KEY = 'sk-ant-api03-ffffffffffffffffffffffffffffffff';
+// The parent's environment without any Claude credential variable, so the tests do not depend on the machine.
+const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !PAID_ENV.includes(k) && k !== 'CLAUDE_CODE_OAUTH_TOKEN'));
 
-function secretsDir({ claude = { anthropic_api_key: CLAUDE_KEY }, keys = KEYS } = {}) {
+function secretsDir({ claude = { claude_oauth_token: CLAUDE_TOKEN }, keys = KEYS } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-secrets-'));
   for (const [r, v] of Object.entries(keys)) fs.writeFileSync(path.join(dir, `${r}.token`), v + '\n', { mode: 0o400 });
   for (const [f, v] of Object.entries(claude)) fs.writeFileSync(path.join(dir, f), v + '\n', { mode: 0o400 });
@@ -74,7 +79,7 @@ function setup(extra = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-config-'));
   fs.writeFileSync(path.join(configDir, 'NEWSROOM.md'), '# Standing instructions\n');
   const statusDir = path.join(dataRoot, 'status');
-  return { dataRoot, configDir, statusDir, secretsDir: secretsDir(extra.secrets), plugin, date: DATE, ids: null, requireIdentity: false, stderr: () => {}, apiBase: 'http://127.0.0.1:8000/api/newsroom/v1' };
+  return { dataRoot, configDir, statusDir, secretsDir: secretsDir(extra.secrets), plugin, date: DATE, ids: null, requireIdentity: false, stderr: () => {}, apiBase: 'http://127.0.0.1:8000/api/newsroom/v1', env: cleanEnv() };
 }
 
 const FULL_LISTS = {
@@ -127,13 +132,13 @@ test('SR-1: a main run follows newsroom.ps1 step for step', async () => {
   const status = JSON.parse(fs.readFileSync(path.join(s.statusDir, 'desk-main.json'), 'utf8'));
   assert.equal(status.result, 'ok');
   assert.equal(status.summary, '1 published, 2 not published');
-  assert.equal(status.claude_credential, 'api-key');
+  assert.equal(status.claude_credential, 'subscription-token');
   assert.deepEqual(status.problems, []);
 });
 
 test('SR-2: keys go only to the runner steps that need them; AI stages get no key and a cleaned environment', async () => {
-  const s = setup();
   process.env.NM_TEST_CANARY = 'canary-value-from-the-parent';
+  const s = setup();
   try {
     const { exec, calls } = fakeExec({ lists: FULL_LISTS });
     await runDesk({ ...s, exec });
@@ -144,11 +149,13 @@ test('SR-2: keys go only to the runner steps that need them; AI stages get no ke
         assert.deepEqual(tokenVars(c.env), expected, `${c.step} gets exactly ${expected.join(', ') || 'no key'}`);
         for (const r of ROLES[c.step] ?? []) assert.equal(c.env[TOKEN_ENV[r]], KEYS[r]);
         assert.equal(c.env.ANTHROPIC_API_KEY, undefined, `${c.step}: no Claude credential in a runner step`);
-        assert.equal(c.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+        assert.equal(c.env.CLAUDE_CODE_OAUTH_TOKEN, undefined, `${c.step}: the subscription token never reaches a runner step`);
+        for (const v of Object.values(c.env)) assert.ok(!String(v).includes(CLAUDE_TOKEN), `${c.step}: no token value anywhere`);
       } else {
         assert.deepEqual(tokenVars(c.env), [], `${c.step}: no newsroom key in an AI stage`);
         for (const v of Object.values(c.env)) for (const k of Object.values(KEYS)) assert.ok(!String(v).includes(k), `${c.step}: no key value anywhere in the environment`);
-        assert.equal(c.env.ANTHROPIC_API_KEY, CLAUDE_KEY);
+        assert.equal(c.env.CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN, `${c.step}: signs in with the owner's subscription token`);
+        for (const k of PAID_ENV) assert.equal(c.env[k], undefined, `${c.step}: no ${k}`);
         assert.equal(c.env.HOME, path.join(s.dataRoot, 'stage-home'));
         assert.equal(c.env.NM_PLUGIN_ROOT, plugin);
         assert.equal(c.env.NM_DESK, path.join(s.dataRoot, 'desks', 'main'));
@@ -164,7 +171,7 @@ test('SR-2: keys go only to the runner steps that need them; AI stages get no ke
     // No key value is ever written to the log or the status file.
     const log = fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8');
     const status = fs.readFileSync(path.join(s.statusDir, 'desk-main.json'), 'utf8');
-    for (const v of [...Object.values(KEYS), CLAUDE_KEY]) { assert.ok(!log.includes(v)); assert.ok(!status.includes(v)); }
+    for (const v of [...Object.values(KEYS), CLAUDE_TOKEN]) { assert.ok(!log.includes(v)); assert.ok(!status.includes(v)); }
   } finally { delete process.env.NM_TEST_CANARY; }
 });
 
@@ -177,21 +184,83 @@ test('SR-2: a key value a step prints is redacted in the log', async () => {
   assert.match(log, /oops \[REDACTED\]/);
 });
 
-test('SR-3: a subscription token instead of an API key; never both, never none', async () => {
-  const s = setup({ secrets: { claude: { claude_oauth_token: 'sk-ant-oat01-eeeeeeeeeeeeeeeeeeeeeeeeeeee' } } });
+test('SR-3: Claude signs in only with the owner\'s subscription token; a missing or wrong token starts nothing', async () => {
+  const s = setup();
   const { exec, calls } = fakeExec();
   await runDesk({ ...s, exec });
   const st = calls.find((c) => c.kind === 'stage');
-  assert.equal(st.env.CLAUDE_CODE_OAUTH_TOKEN, 'sk-ant-oat01-eeeeeeeeeeeeeeeeeeeeeeeeeeee');
+  assert.equal(st.env.CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN);
   assert.equal(st.env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(readClaudeToken(secretsDir()).kind, 'subscription-token');
 
-  const both = secretsDir({ claude: { anthropic_api_key: CLAUDE_KEY, claude_oauth_token: 'sk-ant-oat01-eeeeeeeeeeeeeeeeeeeeeeeeeeee' } });
-  assert.throws(() => readClaudeCredential(both), /both anthropic_api_key and claude_oauth_token/);
-  const none = secretsDir({ claude: {} });
-  assert.throws(() => readClaudeCredential(none), /no Claude credential/);
-  const r = await runDesk({ ...setup({ secrets: { claude: {} } }), exec: fakeExec().exec });
-  assert.equal(r.exit, 1, 'no credential: the run fails at its first AI stage');
-  assert.ok(r.problems.some((p) => /no Claude credential/.test(p)));
+  // Missing: refused before anything starts (exit 2), with the owner's instructions named.
+  assert.throws(() => readClaudeToken(secretsDir({ claude: {} })), /subscription token is not installed[\s\S]*claude setup-token[\s\S]*OWNER-STEPS\.md/);
+  const none = setup({ secrets: { claude: {} } });
+  const f = fakeExec();
+  const r = await runDesk({ ...none, exec: f.exec });
+  assert.equal(r.exit, 2, 'no token: nothing starts');
+  assert.equal(f.calls.length, 0);
+  assert.ok(r.problems.some((p) => /subscription token is not installed/.test(p)), r.problems.join('\n'));
+  assert.ok(!fs.existsSync(path.join(none.dataRoot, 'desks')), 'no desk folder created');
+
+  // An API key placed in the token file is refused by name (it would bill per use); so is anything else.
+  assert.throws(() => readClaudeToken(secretsDir({ claude: { claude_oauth_token: API_KEY } })), /holds an Anthropic API key, which would be billed per use/);
+  assert.throws(() => readClaudeToken(secretsDir({ claude: { claude_oauth_token: 'not-a-token-at-all-xxxxxxxxxxxx' } })), /does not hold a Claude subscription token/);
+  const wrong = await runDesk({ ...setup({ secrets: { claude: { claude_oauth_token: API_KEY } } }), exec: fakeExec().exec });
+  assert.equal(wrong.exit, 2);
+  // A finish-only run uses no Claude, so it still takes back the packages without a token.
+  const fin = setup({ secrets: { claude: {} } });
+  fs.mkdirSync(path.join(fin.dataRoot, 'desks', 'main', 'run', DATE, 'runner'), { recursive: true });
+  fs.writeFileSync(path.join(fin.dataRoot, 'desks', 'main', 'run', DATE, 'runner', 'state.json'), '{}');
+  const ff = fakeExec();
+  assert.equal((await runDesk({ ...fin, exec: ff.exec, finish: true })).exit, 0);
+  assert.deepEqual(ff.calls.map((c) => c.step), ['withdraw', 'report']);
+});
+
+test('SR-3b: an API key or another pay-per-use switch anywhere stops the runner before anything starts', async () => {
+  for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_OAUTH_TOKEN']) {
+    const s = setup();
+    const errs = [];
+    const { exec, calls } = fakeExec();
+    const r = await runDesk({ ...s, env: { ...cleanEnv(), [name]: name === 'ANTHROPIC_API_KEY' ? API_KEY : '1' }, exec, stderr: (t) => errs.push(t) });
+    assert.equal(r.exit, 2, name);
+    assert.equal(calls.length, 0, `${name}: nothing started`);
+    assert.match(errs.join('\n'), new RegExp(`${name} is set in the runner's environment`));
+    assert.match(errs.join('\n'), /Nothing was started/);
+    assert.ok(!errs.join('\n').includes(API_KEY), 'the value is never printed');
+    assert.ok(!fs.existsSync(path.join(s.dataRoot, 'desks')), `${name}: no folder created`);
+    // Also a finish-only run: with a paid variable present nothing at all is started.
+    assert.equal((await runDesk({ ...s, env: { ...cleanEnv(), [name]: '1' }, exec, finish: true })).exit, 2);
+  }
+  // Present but empty still counts: the owner removes the variable.
+  assert.equal(paidAccessProblems({ ANTHROPIC_API_KEY: '' }).length, 1);
+  assert.deepEqual(paidAccessProblems({ PATH: '/usr/bin' }), []);
+  // An API key file left in the secrets folder.
+  const dir = secretsDir({ claude: { claude_oauth_token: CLAUDE_TOKEN, anthropic_api_key: API_KEY } });
+  assert.match(paidAccessProblems({}, dir).join('\n'), /anthropic_api_key in the secrets folder looks like an API key file/);
+  const r = await runDesk({ ...setup(), secretsDir: dir, exec: fakeExec().exec });
+  assert.equal(r.exit, 2);
+  // The self-test says so as well (FAIL line), and does not call Claude online.
+  const out = [];
+  const s = setup();
+  const code = await selfCheck({ ...s, secretsDir: dir, env: { ...cleanEnv(), ANTHROPIC_API_KEY: API_KEY }, exec: async () => ({ code: 0, out: '2.1.339 (Claude Code)' }), stdout: (t) => out.push(t) });
+  assert.equal(code, 1);
+  assert.ok(out.some((l) => /^FAIL ANTHROPIC_API_KEY is set/.test(l)), out.join('\n'));
+  assert.ok(out.some((l) => /^FAIL anthropic_api_key in the secrets folder/.test(l)), out.join('\n'));
+  assert.ok(!out.join('\n').includes(API_KEY) && !out.join('\n').includes(CLAUDE_TOKEN), 'no value printed');
+});
+
+test('SR-3c: the token file must be root-only and a plain file (Linux)', { skip: process.platform === 'win32' && 'file modes are a Linux check' }, async () => {
+  const dir = secretsDir();
+  fs.chmodSync(path.join(dir, 'claude_oauth_token'), 0o644);
+  assert.throws(() => readClaudeToken(dir, true), /claude_oauth_token can be read by other users; run: chmod 400/);
+  const r = await runDesk({ ...setup(), secretsDir: dir, strictPermissions: true, exec: fakeExec().exec });
+  assert.equal(r.exit, 2, 'a token others could read: nothing starts');
+  fs.chmodSync(path.join(dir, 'claude_oauth_token'), 0o400);
+  assert.equal(readClaudeToken(dir, true).value, CLAUDE_TOKEN);
+  const linked = secretsDir({ claude: {} });
+  fs.symlinkSync(path.join(dir, 'claude_oauth_token'), path.join(linked, 'claude_oauth_token'));
+  assert.throws(() => readClaudeToken(linked, true), /not a plain file/);
 });
 
 test('SR-3: key files must be private (Linux), plain files, and hold a key', { skip: process.platform === 'win32' && 'file modes are a Linux check' }, () => {
@@ -203,7 +272,7 @@ test('SR-3: key files must be private (Linux), plain files, and hold a key', { s
   fs.chmodSync(dir, 0o755);
   const s = { ...setup(), secretsDir: dir };
   return runDesk({ ...s, exec: fakeExec().exec }).then((r) => {
-    assert.equal(r.exit, 1);
+    assert.equal(r.exit, 2, 'refused before anything starts');
     assert.ok(r.problems.some((p) => /secrets folder .* can be read by other users/.test(p)));
   });
 });
@@ -223,22 +292,21 @@ test('SR-3: a malformed or missing key fails only its step, loudly, and the run 
 
 test('SR-4: a sign-in problem stops the run, still withdraws and reports, and raises an alert', async () => {
   const s = setup();
-  const { exec, calls } = fakeExec({ stageOut: { research: { code: 1, out: 'Invalid API key · Please run /login\n' } } });
+  const { exec, calls } = fakeExec({ stageOut: { research: { code: 1, out: 'OAuth token has expired. Please obtain a new token or refresh your existing token.\n' } } });
   const r = await runDesk({ ...s, exec });
   assert.equal(r.exit, 1);
   assert.deepEqual(calls.map((c) => `${c.kind}:${c.step}`), ['runner:preflight', 'stage:research', 'runner:withdraw', 'runner:report']);
-  assert.ok(r.problems.some((p) => /Claude sign-in refused \(api-key\)/.test(p)));
+  assert.ok(r.problems.some((p) => /Claude sign-in refused \(subscription token\): the owner renews the token/.test(p)), r.problems.join('\n'));
   const log = fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8');
   assert.match(log, /!!!! SIGN-IN PROBLEM/);
   assert.match(log, /!!!! run failed: Claude sign-in problem/);
 });
 
-test('SR-4: used-up credit or usage stops the run; the model quoting those words does not', async () => {
+test('SR-4: the plan\'s usage limit stops the run; the model quoting those words does not', async () => {
   const s = setup();
-  const credit = JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Credit balance is too low' });
-  const r = await runDesk({ ...s, exec: fakeExec({ stageOut: { research: { code: 1, out: credit } } }).exec });
+  const r = await runDesk({ ...s, exec: fakeExec({ stageOut: { research: { code: 1, out: 'Claude AI usage limit reached|1765537200\n' } } }).exec });
   assert.equal(r.exit, 1);
-  assert.ok(r.problems.some((p) => /Claude usage or credit used up/.test(p)));
+  assert.ok(r.problems.some((p) => /Claude subscription usage limit reached/.test(p)), r.problems.join('\n'));
   const quoted = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'A bank said "Credit balance too low" and "Invalid API key"; usage limit reached at the stadium.' });
   const ok = await runDesk({ ...setup(), exec: fakeExec({ stageOut: { research: { code: 0, out: quoted } } }).exec });
   assert.equal(ok.exit, 0);
@@ -342,10 +410,11 @@ test('SR-9: the newsroom keys\' expiry from the saved status raises an alert 14 
 
 test('SR-10: identity rules fail closed', () => {
   assert.equal(parseIds({}), null);
-  assert.deepEqual(parseIds({ NM_RUNNER_UID: '10001', NM_STAGE_UID: '10002', NM_DESK_GID: '10000' }), { runnerUid: 10001, stageUid: 10002, gid: 10000 });
+  assert.deepEqual(parseIds({ NM_RUNNER_UID: '10001', NM_STAGE_UID: '10002', NM_WORK_GID: '10000' }), { runnerUid: 10001, stageUid: 10002, gid: 10000 });
   assert.throws(() => parseIds({ NM_RUNNER_UID: '10001' }), /must all be set/);
-  assert.throws(() => parseIds({ NM_RUNNER_UID: '10001', NM_STAGE_UID: '10001', NM_DESK_GID: '10000' }), /different/);
-  assert.throws(() => parseIds({ NM_RUNNER_UID: '0', NM_STAGE_UID: '10002', NM_DESK_GID: '10000' }), /non-zero/);
+  assert.throws(() => parseIds({ NM_RUNNER_UID: '10001', NM_STAGE_UID: '10001', NM_WORK_GID: '10000' }), /different/);
+  assert.throws(() => parseIds({ NM_RUNNER_UID: '0', NM_STAGE_UID: '10002', NM_WORK_GID: '10000' }), /non-zero/);
+  assert.throws(() => parseIds({ NM_RUNNER_UID: '10001', NM_STAGE_UID: '10002', NM_WORK_GID: '0' }), /non-zero/);
 });
 
 test('SR-10: with users configured, a runner that is not root refuses to start', { skip: (process.platform === 'win32' || process.getuid?.() === 0) && 'needs a non-root Linux user' }, async () => {
@@ -458,8 +527,17 @@ test('SR-15: container and compose files keep the safety settings', () => {
   const df = read(repo, 'deploy', 'newsroom-runner', 'Dockerfile');
   assert.match(df, /^FROM node:22\.\d+\.\d+-bookworm-slim@sha256:[0-9a-f]{64}$/m, 'base image pinned by digest');
   assert.match(df, /ARG CLAUDE_CODE_VERSION=\d+\.\d+\.\d+\n/, 'Claude Code pinned');
-  assert.match(df, /NM_RUNNER_UID=10001[\s\S]*NM_STAGE_UID=10002[\s\S]*NM_DESK_GID=10000/);
-  assert.doesNotMatch(df, /ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|NM_TOKEN_/, 'no secret in the image');
+  assert.match(df, /NM_RUNNER_UID=10001[\s\S]*NM_STAGE_UID=10002[\s\S]*NM_WORK_GID=10000/);
+  assert.doesNotMatch(df, /ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|NM_TOKEN_|--bare/, 'no secret, no API key, no bare mode in the image');
+  // The data volume's layout (security review of 2026-12-12): root-only desks, the runner's run folder and daily log,
+  // for the main desk and every beat desk the runner knows.
+  assert.match(df, /install -d -o root -g root -m 755 \/var\/lib\/newsroom \/var\/lib\/newsroom\/desks \/var\/lib\/newsroom\/desks\/beats/);
+  const loop = /for d in ([^;]+); do/.exec(df)?.[1].trim().split(/\s+/);
+  assert.deepEqual(loop, ['main', ...BEATS.map((b) => `beats/${b}`)], 'every desk of newsroom-run.mjs is laid out in the image');
+  assert.match(df, /install -d -o root -g root -m 755 "\/var\/lib\/newsroom\/desks\/\$d"/);
+  assert.match(df, /install -d -o 10001 -g 10000 -m 755 "\/var\/lib\/newsroom\/desks\/\$d\/run"/);
+  assert.match(df, /install -o 10001 -g 10000 -m 644 \/dev\/null "\/var\/lib\/newsroom\/desks\/\$d\/NEWSROOM-LOG\.md"/);
+  assert.doesNotMatch(df, /3775|-m 775|-m 777/, 'no folder shared for writing between users');
   const compose = read(repo, 'deploy', 'newsroom-runner', 'docker-compose.yml');
   assert.match(compose, /read_only: true/);
   assert.match(compose, /cap_drop: \[ALL\]/);
@@ -475,6 +553,11 @@ test('SR-15: container and compose files keep the safety settings', () => {
   const settings = compose.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   assert.doesNotMatch(settings, /docker\.sock|privileged|network_mode|coolify|ports:/i);
   assert.match(compose, /source: \/root\/newsroom-runner\/secrets\n\s+target: \/run\/newsroom-secrets\n\s+read_only: true\n\s+bind:\n\s+create_host_path: false/);
+  // Max subscription only: no Claude credential in the compose settings, none in CI but a made-up subscription token.
+  assert.doesNotMatch(settings, /ANTHROPIC|CLAUDE_CODE_OAUTH_TOKEN|anthropic_api_key/);
+  assert.doesNotMatch(ci, /anthropic_api_key|ANTHROPIC_API_KEY|sk-ant-api/);
+  assert.match(ci, /sk-ant-oat01-ci-test-value-not-a-real-token-x+' \| sudo tee \/tmp\/nm-ci\/secrets\/claude_oauth_token/);
+  assert.doesNotMatch(read(plugin, 'runner', 'run-settings.json'), /apiKeyHelper|ANTHROPIC/);
   const ignore = read(repo, 'deploy', 'newsroom-runner', 'Dockerfile.dockerignore');
   assert.match(ignore, /^\*$/m);
   assert.match(ignore, /^newsroom-plugin\/tests$/m);
@@ -493,14 +576,16 @@ test('SR-16: the health-watch check prints stable problem lines and nothing when
   w('scheduler.json', { heartbeat_epoch: now - 30, enabled: true, enabled_since_epoch: now - 3600, desks_scheduled: [{ desk: 'main', at: '07:00' }] });
   w('desk-main.json', { desk: 'main', date: DATE, result: 'ok', problems: [], started_epoch: now - 7200, ended_epoch: now - 3600 });
   assert.equal(run(), '');
-  w('desk-main.json', { desk: 'main', date: DATE, result: 'failed', problems: ['Claude sign-in refused (api-key): renew the Claude credential on the server', 'RUNNER STEP FAILED: publish (exit 1)'], started_epoch: now - 7200, ended_epoch: now - 3600 });
-  assert.equal(run(), `newsroom main desk (${DATE}): Claude sign-in refused (api-key): renew the Claude credential on the server\nnewsroom main desk (${DATE}): RUNNER STEP FAILED: publish (exit 1)\n`);
+  w('desk-main.json', { desk: 'main', date: DATE, result: 'failed', problems: ['Claude sign-in refused (subscription token): the owner renews the token on the server (OWNER-STEPS.md)', 'RUNNER STEP FAILED: publish (exit 1)'], started_epoch: now - 7200, ended_epoch: now - 3600 });
+  assert.equal(run(), `newsroom main desk (${DATE}): Claude sign-in refused (subscription token): the owner renews the token on the server (OWNER-STEPS.md)\nnewsroom main desk (${DATE}): RUNNER STEP FAILED: publish (exit 1)\n`);
   w('desk-main.json', { desk: 'main', date: DATE, problems: ['old'], started_epoch: now - 30 * 3600, ended_epoch: now - 27 * 3600 });
   assert.equal(run(), '', 'problems older than 26 hours are dropped');
   w('scheduler.json', { heartbeat_epoch: now - 1000, enabled: true, enabled_since_epoch: now - 30 * 3600, desks_scheduled: [{ desk: 'main', at: '07:00' }] });
   assert.equal(run(), 'newsroom runner: the scheduler has not reported for over 15 minutes (is the newsroom-runner container running?)\nnewsroom main desk: no run started in the last 26 hours\n');
   w('scheduler.json', { heartbeat_epoch: now - 1000, enabled: false });
   assert.equal(run(), '', 'switched off by the owner: no alerts about missing runs');
+  w('scheduler.json', { heartbeat_epoch: now - 30, enabled: false, credential_problem: 'nothing is started: ANTHROPIC_API_KEY is set in the runner\'s environment.' });
+  assert.equal(run(), 'newsroom runner: nothing is started: ANTHROPIC_API_KEY is set in the runner\'s environment.\n', 'pay-per-use access is an alert even when switched off');
 });
 
 // ---- review of 2026-12-12: stopping children, time limit, failures that must alert, retries, interrupted runs ----
@@ -682,4 +767,217 @@ test('SR-23: the scheduler marks a run that ended without its final status, and 
   }
   const picked = finishCandidates(dataRoot, [{ desk: 'main', date: DATE }, { desk: 'nigeria', date: '2026-12-11' }, { desk: 'igbo', date: DATE }, { desk: 'main', date: '2026-12-01' }, { desk: 'mars', date: DATE }], DATE);
   assert.deepEqual(picked, [{ desk: 'main', date: DATE }, { desk: 'nigeria', date: '2026-12-11' }]);
+});
+
+// ---- security review of 2026-12-12: finding 1 (runner state writable by the stage) and finding 2 (root following
+// links in folders the stage could write). Platform-independent checks use a pretend lstat with Linux owners and modes;
+// the Linux-only tests use the real file system (and run as the real separate users in server-runner-e2e.test.mjs).
+
+const IDS = { runnerUid: 10001, stageUid: 10002, gid: 10000 };
+// A pretend file system: path -> { kind: 'dir'|'file'|'link', uid, mode }.
+function fakeFs(entries) {
+  const norm = (p) => path.normalize(p);
+  const map = new Map(Object.entries(entries).map(([p, v]) => [norm(p), v]));
+  const lstat = (p) => {
+    const e = map.get(norm(p));
+    if (!e) { const err = new Error('ENOENT'); err.code = 'ENOENT'; throw err; }
+    return { isSymbolicLink: () => e.kind === 'link', isDirectory: () => e.kind === 'dir', isFile: () => e.kind === 'file', uid: e.uid, mode: e.mode };
+  };
+  const readdir = (p) => [...map.keys()].filter((k) => path.dirname(k) === norm(p)).map((k) => path.basename(k));
+  return { lstat, readdir };
+}
+const ROOT = '/data';
+const goodLayout = () => ({
+  [ROOT]: { kind: 'dir', uid: 0, mode: 0o755 }, [`${ROOT}/desks`]: { kind: 'dir', uid: 0, mode: 0o755 },
+  [`${ROOT}/desks/main`]: { kind: 'dir', uid: 0, mode: 0o755 }, [`${ROOT}/desks/main/run`]: { kind: 'dir', uid: 10001, mode: 0o755 },
+  [`${ROOT}/desks/main/NEWSROOM-LOG.md`]: { kind: 'file', uid: 10001, mode: 0o644 },
+  [`${ROOT}/desks/main/newsroom-runs.log`]: { kind: 'file', uid: 0, mode: 0o644 }, [`${ROOT}/desks/main/NEWSROOM.md`]: { kind: 'file', uid: 0, mode: 0o644 },
+});
+
+test('SEC-2a: the desk layout check refuses links, wrong owners and folders others can write', () => {
+  const check = (over) => deskLayoutProblems({ dataRoot: ROOT, ids: IDS, strict: true, me: 0, lstat: fakeFs({ ...goodLayout(), ...over }).lstat });
+  assert.deepEqual(check({}), [], 'the image\'s layout passes');
+  assert.match(check({ [`${ROOT}/desks/main`]: { kind: 'link' } }).join(), /desks[\\/]main is a symbolic link/);
+  assert.match(check({ [`${ROOT}/desks/main`]: { kind: 'dir', uid: 0, mode: 0o3775 } }).join(), /can be written by other users \(mode 3775\)/, 'the old shared desk (3775) is refused');
+  assert.match(check({ [`${ROOT}/desks/main`]: { kind: 'dir', uid: 10002, mode: 0o755 } }).join(), /belongs to user 10002, not 0/);
+  assert.match(check({ [`${ROOT}/desks`]: { kind: 'dir', uid: 0, mode: 0o777 } }).join(), /desks can be written by other users/);
+  assert.match(check({ [`${ROOT}/desks/main/run`]: { kind: 'dir', uid: 10002, mode: 0o755 } }).join(), /run belongs to user 10002, not 10001/);
+  assert.match(check({ [`${ROOT}/desks/main/run`]: { kind: 'dir', uid: 10001, mode: 0o775 } }).join(), /run can be written by other users/);
+  assert.match(check({ [`${ROOT}/desks/main/newsroom-runs.log`]: { kind: 'link' } }).join(), /newsroom-runs\.log is a symbolic link/);
+  assert.match(check({ [`${ROOT}/desks/main/NEWSROOM.md`]: { kind: 'link' } }).join(), /NEWSROOM\.md is a symbolic link/);
+  assert.match(check({ [`${ROOT}/desks/main/NEWSROOM-LOG.md`]: { kind: 'file', uid: 10002, mode: 0o644 } }).join(), /NEWSROOM-LOG\.md belongs to user 10002/);
+  const noLog = goodLayout(); delete noLog[`${ROOT}/desks/main/NEWSROOM-LOG.md`];
+  assert.match(deskLayoutProblems({ dataRoot: ROOT, ids: IDS, strict: true, me: 0, lstat: fakeFs(noLog).lstat }).join(), /NEWSROOM-LOG\.md is missing/, 'in the container the image makes it');
+  assert.match(check({ [`${ROOT}/desks/main/.claude`]: { kind: 'dir', uid: 0, mode: 0o755 } }).join(), /Claude project settings in the desk are not allowed/);
+  // A beat desk: desks/beats is checked too.
+  const beat = { ...goodLayout(), [`${ROOT}/desks/beats`]: { kind: 'link' } };
+  assert.match(deskLayoutProblems({ dataRoot: ROOT, beat: 'igbo', ids: IDS, strict: true, me: 0, lstat: fakeFs(beat).lstat }).join(), /beats is a symbolic link/);
+  // Without the Linux checks (Windows) links are still refused.
+  assert.equal(pathProblem('/x', { strict: false, lstat: fakeFs({ '/x': { kind: 'link' } }).lstat }), '/x is a symbolic link');
+  assert.equal(pathProblem('/x', { strict: false, lstat: fakeFs({ '/x': { kind: 'dir', uid: 5, mode: 0o777 } }).lstat }), null);
+});
+
+test('SEC-1a: runner state that the stage user owns or the work group may write is refused; old stage files kept aside are not state', () => {
+  const run = '/d/run/2026-12-12';
+  const base = {
+    [`${run}/runner`]: { kind: 'dir', uid: 10001, mode: 0o755 }, [`${run}/runner/state.json`]: { kind: 'file', uid: 10001, mode: 0o644 },
+    [`${run}/runner/prepared`]: { kind: 'dir', uid: 10001, mode: 0o755 }, [`${run}/runner/prepared/pkg-c1.json`]: { kind: 'file', uid: 10001, mode: 0o644 },
+    [`${run}/submitted`]: { kind: 'dir', uid: 10001, mode: 0o755 }, [`${run}/checks`]: { kind: 'dir', uid: 10001, mode: 0o755 },
+    [`${run}/runner/earlier`]: { kind: 'dir', uid: 10001, mode: 0o755 }, [`${run}/runner/earlier/work`]: { kind: 'dir', uid: 10001, mode: 0o770 },
+    [`${run}/runner/earlier/work/pkg-c1.json`]: { kind: 'file', uid: 10002, mode: 0o660 },
+    [`${run}/work`]: { kind: 'dir', uid: 10001, mode: 0o770 }, [`${run}/work/pkg-c1.json`]: { kind: 'file', uid: 10002, mode: 0o660 },
+  };
+  const check = (over) => { const f = fakeFs({ ...base, ...over }); return runnerStateProblems(run, { ids: IDS, strict: true, lstat: f.lstat, readdir: f.readdir }); };
+  assert.deepEqual(check({}), [], 'the stage\'s own work folder and archived stage files are not runner state');
+  assert.match(check({ [`${run}/runner/state.json`]: { kind: 'file', uid: 10001, mode: 0o664 } }).join(), /state\.json can be written by the work group or others \(mode 664\)/, 'umask 002 (the old setting) is refused');
+  assert.match(check({ [`${run}/runner/prepared`]: { kind: 'dir', uid: 10001, mode: 0o3775 } }).join(), /prepared can be written/);
+  assert.match(check({ [`${run}/submitted/pkg-c1.json`]: { kind: 'file', uid: 10002, mode: 0o644 } }).join(), /pkg-c1\.json belongs to the AI stage user/);
+  assert.match(check({ [`${run}/runner/state.json`]: { kind: 'link' } }).join(), /state\.json is a symbolic link/);
+});
+
+test('SEC-1b/2b: the stage write folder helper and the write probe are what runDesk runs as the separate users', () => {
+  // Only the last folder is opened to the work group; links and other users' folders stop it (exit 3).
+  assert.match(WRITE_FOLDER_HELPER, /lstatSync/);
+  assert.match(WRITE_FOLDER_HELPER, /isSymbolicLink\(\)\|\|!st\.isDirectory\(\)\|\|\(process\.getuid&&st\.uid!==process\.getuid\(\)\)\)process\.exit\(3\)/);
+  assert.match(WRITE_FOLDER_HELPER, /fs\.chmodSync\(d,0o770\)/);
+  assert.doesNotMatch(WRITE_FOLDER_HELPER, /recursive/);
+  const t = stageMustNotWrite('/v/desks/main', '/v/desks/main/run/2026-12-12');
+  for (const p of ['/v/desks/main', '/v/desks/main/run', '/v/desks/main/newsroom-runs.log', '/v/desks/main/NEWSROOM.md', '/v/desks/main/NEWSROOM-LOG.md']) assert.ok(t.includes(path.join(p)) || t.includes(p), p);
+  assert.ok(t.some((p) => /runner[\\/]state\.json$/.test(p)) && t.some((p) => /submitted$/.test(p)));
+  // The probe really exits 3 when this user can write a target, 0 when it cannot reach anything.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-probe-'));
+  const probe = (...targets) => spawnSync(process.execPath, ['-e', WRITE_PROBE, ...targets], { encoding: 'utf8' }).status;
+  assert.equal(probe(dir), 3, 'a folder this user may write is reported');
+  assert.equal(probe(path.join(dir, 'missing')), 0, 'a missing path is not a problem');
+  assert.deepEqual(fs.readdirSync(dir), [], 'the probe leaves nothing behind');
+});
+
+// A link to a folder: a junction on Windows (no admin needed), a symbolic link elsewhere.
+const linkDir = (target, link) => fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+
+test('SEC-2c: a desk folder that is a link is refused before anything is written through it', async () => {
+  const s = setup();
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-outside-'));
+  fs.mkdirSync(path.join(s.dataRoot, 'desks'), { recursive: true });
+  linkDir(outside, path.join(s.dataRoot, 'desks', 'main'));
+  const errs = [];
+  const { exec, calls } = fakeExec();
+  const r = await runDesk({ ...s, exec, stderr: (t) => errs.push(t) });
+  assert.equal(r.exit, 2);
+  assert.equal(calls.length, 0);
+  assert.match(errs.join('\n'), /desks[\\/]main is a symbolic link/);
+  assert.deepEqual(fs.readdirSync(outside), [], 'no log, no NEWSROOM.md, no run folder in the link\'s target');
+});
+
+test('SEC-2d: the stage\'s write folder is never made through a link planted on the way', async () => {
+  const s = setup();
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-outside-'));
+  const runDir = path.join(s.dataRoot, 'desks', 'main', 'run', DATE);
+  // After the runner listed the packages to verify, run/<date>/verify is swapped for a link to a folder elsewhere.
+  const { exec, calls } = fakeExec({ lists: FULL_LISTS, onCall: (c) => { if (c.step === 'to-verify') { fs.rmSync(path.join(runDir, 'verify'), { recursive: true, force: true }); linkDir(outside, path.join(runDir, 'verify')); } } });
+  const r = await runDesk({ ...s, exec });
+  assert.equal(r.exit, 1);
+  assert.ok(r.problems.some((p) => /write folder cannot be made safely: .*verify is a symbolic link/.test(p)), r.problems.join('\n'));
+  assert.deepEqual(fs.readdirSync(outside), [], 'nothing was made in the link\'s target');
+  assert.ok(!calls.some((c) => c.kind === 'stage' && c.step === 'verify'), 'the verify stage did not start');
+  assert.deepEqual(calls.slice(-2).map((c) => c.step), ['withdraw', 'report'], 'unpublished stories are still taken back');
+});
+
+const fileLinksWork = (() => {
+  try {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-ln-'));
+    fs.writeFileSync(path.join(d, 't'), ''); fs.symlinkSync(path.join(d, 't'), path.join(d, 'l')); return true;
+  } catch { return false; }
+})();
+
+test('SEC-2e: root\'s log and NEWSROOM.md are never written through a link', { skip: !fileLinksWork && 'this machine cannot make file links without admin rights' }, async () => {
+  const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nm-outside-')), 'precious.txt');
+  fs.writeFileSync(outside, 'precious\n');
+  // The log: appendNoFollow refuses, and runDesk refuses a desk whose log is a link.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-desk-'));
+  fs.symlinkSync(outside, path.join(dir, 'newsroom-runs.log'));
+  assert.throws(() => appendNoFollow(path.join(dir, 'newsroom-runs.log'), 'x\n'));
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'precious\n');
+  const s = setup();
+  const desk = path.join(s.dataRoot, 'desks', 'main');
+  fs.mkdirSync(path.join(desk, 'run'), { recursive: true });
+  fs.symlinkSync(outside, path.join(desk, 'newsroom-runs.log'));
+  const r = await runDesk({ ...s, exec: fakeExec().exec });
+  assert.equal(r.exit, 2);
+  assert.match(r.problems.join(), /newsroom-runs\.log is a symbolic link/);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'precious\n', 'the link\'s target is unchanged');
+  // NEWSROOM.md: a new copy replaces a link instead of writing through it.
+  const src = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nm-src-')), 'NEWSROOM.md');
+  fs.writeFileSync(src, '# instructions\n');
+  fs.symlinkSync(outside, path.join(dir, 'NEWSROOM.md'));
+  installCopy(src, dir, 'NEWSROOM.md');
+  assert.equal(fs.lstatSync(path.join(dir, 'NEWSROOM.md')).isSymbolicLink(), false);
+  assert.equal(fs.readFileSync(path.join(dir, 'NEWSROOM.md'), 'utf8'), '# instructions\n');
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'precious\n');
+});
+
+const linux = process.platform !== 'win32' && typeof process.getuid === 'function';
+
+test('SEC-1c: folders and files are made so that only their owner may write them; the stage folder is 0770 (Linux)', { skip: !linux && 'file modes are a Linux check' }, async () => {
+  const s = setup();
+  const { exec } = fakeExec({ lists: FULL_LISTS });
+  const r = await runDesk({ ...s, exec, strictPermissions: true });
+  assert.equal(r.exit, 0, r.problems.join('\n'));
+  const desk = path.join(s.dataRoot, 'desks', 'main');
+  const mode = (p) => fs.lstatSync(p).mode & 0o7777;
+  assert.equal(mode(desk), 0o755, 'the desk: owner only (was 3775)');
+  assert.equal(mode(path.join(desk, 'run')), 0o755);
+  for (const f of ['newsroom-runs.log', 'NEWSROOM.md']) assert.equal(mode(path.join(desk, f)), 0o644, f);
+  assert.equal(mode(path.join(desk, 'run', DATE, 'runner', 'state.json')) & 0o022, 0, 'runner state: no group or other write (was umask 002)');
+  assert.equal(mode(path.join(desk, 'run', DATE, 'work')), 0o770, 'the stage write folder: owner and work group');
+  assert.equal(mode(path.join(desk, 'run', DATE, 'verify', 'c1')), 0o770);
+  assert.equal(mode(path.join(desk, 'run', DATE, 'verify')), 0o755, 'the folder above it stays the runner\'s');
+});
+
+test('SEC-1d: runner state the work group could change stops the run before the next runner step (Linux)', { skip: !linux && 'file modes are a Linux check' }, async () => {
+  const s = setup();
+  const state = path.join(s.dataRoot, 'desks', 'main', 'run', DATE, 'runner', 'state.json');
+  const { exec, calls } = fakeExec({ lists: FULL_LISTS, onCall: (c) => { if (c.kind === 'stage' && c.step === 'research') fs.chmodSync(state, 0o664); } });
+  const r = await runDesk({ ...s, exec, strictPermissions: true });
+  assert.equal(r.exit, 1);
+  assert.ok(r.problems.some((p) => /runner state could be changed by another user .*state\.json can be written/.test(p)), r.problems.join('\n'));
+  assert.ok(!calls.some((c) => c.step === 'prepare' || c.step === 'submit'), 'no runner step trusted the state');
+  assert.deepEqual(calls.slice(-2).map((c) => c.step), ['withdraw', 'report']);
+});
+
+test('SEC-1e: runProcess gives the child its own file mask and puts the runner\'s back (Linux)', { skip: !linux && 'file modes are a Linux check' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-umask-'));
+  const before = process.umask(0o022); process.umask(before);
+  for (const [mask, expected] of [[0o022, 0o644], [0o007, 0o660]]) {
+    const f = path.join(dir, `f-${mask.toString(8)}`);
+    const r = await runProcess(process.execPath, ['-e', `require('fs').writeFileSync(${JSON.stringify(f)},'x')`], { env: { PATH: process.env.PATH }, umask: mask, timeoutMs: 30000 });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(fs.statSync(f).mode & 0o777, expected);
+    const now = process.umask(0o022); process.umask(now);
+    assert.equal(now, before, 'the runner\'s own mask is unchanged');
+  }
+});
+
+test('SR-24: the clock starts nothing while an API key is in its environment, and says so in its heartbeat', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-sched-'));
+  const dirs = { NM_DATA_ROOT: path.join(root, 'data'), NM_CONFIG_DIR: path.join(root, 'config'), NM_STATUS_DIR: path.join(root, 'status'), NM_SECRETS_DIR: secretsDir() };
+  fs.mkdirSync(dirs.NM_CONFIG_DIR);
+  // Switched on, and a run of the main desk asked for by hand: neither may start.
+  fs.mkdirSync(path.join(dirs.NM_DATA_ROOT, 'state', 'requests'), { recursive: true });
+  fs.writeFileSync(path.join(dirs.NM_DATA_ROOT, 'state', 'scheduler-enabled'), new Date().toISOString() + '\n');
+  fs.writeFileSync(path.join(dirs.NM_DATA_ROOT, 'state', 'requests', 'main.request'), 'x\n');
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [path.join(plugin, 'runner', 'linux', 'scheduler.mjs'), 'daemon'], { env: { ...cleanEnv(), ...dirs, ANTHROPIC_API_KEY: API_KEY }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (b) => { out += b; });
+  const hb = path.join(dirs.NM_STATUS_DIR, 'scheduler.json');
+  try {
+    for (let i = 0; i < 100 && !fs.existsSync(hb); i++) await new Promise((r) => setTimeout(r, 100));
+    const beat = JSON.parse(fs.readFileSync(hb, 'utf8'));
+    assert.match(beat.credential_problem, /^nothing is started: ANTHROPIC_API_KEY is set in the runner's environment/);
+    assert.deepEqual(beat.running, []);
+    assert.ok(fs.existsSync(path.join(dirs.NM_DATA_ROOT, 'state', 'requests', 'main.request')), 'the hand request waits');
+    assert.ok(!out.includes('starting the'), out);
+    assert.ok(!out.includes(API_KEY) && !fs.readFileSync(hb, 'utf8').includes(API_KEY), 'the value is never printed');
+  } finally { child.kill('SIGTERM'); }
 });

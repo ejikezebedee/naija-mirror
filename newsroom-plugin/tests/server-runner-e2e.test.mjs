@@ -4,26 +4,30 @@
 // real site, no real Claude. It proves the step order, that a story goes from research through submit, verification
 // and publication, that each key reaches only its own API calls, and that no AI stage process ever holds a key.
 //
-// Run as root on Linux with NM_E2E_UIDS=<runner uid>,<stage uid>,<group> (the CI job runs it inside the image), the
-// stages and runner steps also run as those separate users, and the test checks the stage user cannot read the keys,
-// and that the root orchestrator can really stop those users' processes (the container's KILL capability).
+// Run as root on Linux with NM_E2E_UIDS=<runner uid>,<stage uid>,<work group> (the CI job runs it inside the image),
+// the stages and runner steps also run as those separate users, and the test checks the stage user cannot read the
+// keys, cannot write the desk, the runner's folders or the logs (security review of 2026-12-12), and that the root
+// orchestrator can really stop those users' processes (the container's KILL capability).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runDesk, runProcess } from '../runner/linux/newsroom-run.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATE = new Date().toISOString().slice(0, 10);
 const KEYS = { research: 'nmr_e2e_research_aaaaaaaaaaaaaaaaaaaa', verify: 'nmr_e2e_verify_bbbbbbbbbbbbbbbbbbbbbb', publish: 'nmr_e2e_publish_cccccccccccccccccccc' };
-const CLAUDE_KEY = 'sk-ant-api03-e2e-dddddddddddddddddddddddddd';
+// The owner's Claude subscription token (made-up test value in the format `claude setup-token` prints).
+const CLAUDE_TOKEN = 'sk-ant-oat01-e2e-dddddddddddddddddddddddddd';
 const uidMode = process.env.NM_E2E_UIDS && process.platform === 'linux' && process.getuid?.() === 0;
 const ids = uidMode ? (([r, s, g]) => ({ runnerUid: r, stageUid: s, gid: g }))(process.env.NM_E2E_UIDS.split(',').map(Number)) : null;
 
-// The fake claude: one file, run with node. It writes a record of each call into <desk>/fake-calls.jsonl.
+// The fake claude: one file, run with node. It writes a record of each call into its own write folder
+// (fake-call-<command>.json); the desk itself is root's.
 const FAKE_CLAUDE = `
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,8 +39,25 @@ const write = process.env.NM_WRITE_ROOT;
 let canReadKeys = null;
 // The test's secrets folder is <root>/secrets, beside <root>/data/desks/main.
 try { fs.readdirSync(path.join(desk, '..', '..', '..', 'secrets')); canReadKeys = true; } catch (e) { canReadKeys = e.code === 'EACCES' ? false : 'error:' + e.code; }
-fs.appendFileSync(path.join(desk, 'fake-calls.jsonl'), JSON.stringify({ command, rest, args, env: process.env, uid: process.getuid ? process.getuid() : null, canReadKeys }) + '\\n');
 const date = rest.split(' ')[0];
+// As the separate stage user (the test leaves a marker beside this program): try to change what the stage must not
+// change. Files are opened for appending nothing, so even a success would change no content.
+const tries = {};
+if (fs.existsSync(path.join(path.dirname(process.argv[1]), 'probe-writes'))) {
+  const run = path.join(desk, 'run', date);
+  const attempt = (name, fn) => { try { fn(); tries[name] = 'WRITTEN'; } catch (e) { tries[name] = e.code; } };
+  attempt('desk', () => fs.writeFileSync(path.join(desk, 'planted.txt'), 'x', { flag: 'wx' }));
+  attempt('deskRun', () => fs.writeFileSync(path.join(desk, 'run', 'planted.txt'), 'x', { flag: 'wx' }));
+  attempt('runDir', () => fs.writeFileSync(path.join(run, 'planted.txt'), 'x', { flag: 'wx' }));
+  attempt('runnerDir', () => fs.writeFileSync(path.join(run, 'runner', 'planted.json'), 'x', { flag: 'wx' }));
+  attempt('runnerState', () => fs.appendFileSync(path.join(run, 'runner', 'state.json'), ''));
+  attempt('submittedDir', () => fs.writeFileSync(path.join(run, 'submitted', 'planted.json'), 'x', { flag: 'wx' }));
+  attempt('runLog', () => fs.appendFileSync(path.join(desk, 'newsroom-runs.log'), ''));
+  attempt('newsroomMd', () => fs.appendFileSync(path.join(desk, 'NEWSROOM.md'), ''));
+  attempt('dailyLog', () => fs.appendFileSync(path.join(desk, 'NEWSROOM-LOG.md'), ''));
+  attempt('swapLog', () => fs.renameSync(path.join(desk, 'newsroom-runs.log'), path.join(desk, 'swapped.log')));
+}
+fs.appendFileSync(path.join(write, 'fake-call-' + command + '.json'), JSON.stringify({ command, rest, args, env: process.env, uid: process.getuid ? process.getuid() : null, canReadKeys, tries }) + '\\n');
 if (command === 'research') {
   fs.writeFileSync(path.join(write, 'pkg-c1.json'), JSON.stringify({ headline: 'Lagos opens a new rail line', summary: 'A rail line opened.', body: 'The line opened today, officials said.', section: 'business', kind: 'news', event_date: date, sources: [{ id: 's1', url: 'https://example.ng/a', outlet: 'Example Times', title: 'Rail', published_at: date }, { id: 's2', url: 'https://example2.ng/b', outlet: 'Example Post', title: 'Rail line', published_at: date }], claims: [] }));
 }
@@ -88,21 +109,25 @@ function prepareDirs() {
   for (const d of [dataRoot, configDir]) fs.mkdirSync(d, { recursive: true });
   fs.mkdirSync(secretsDir, { mode: 0o700 });
   for (const [r, v] of Object.entries(KEYS)) fs.writeFileSync(path.join(secretsDir, `${r}.token`), v, { mode: 0o400 });
-  fs.writeFileSync(path.join(secretsDir, 'anthropic_api_key'), CLAUDE_KEY, { mode: 0o400 });
+  fs.writeFileSync(path.join(secretsDir, 'claude_oauth_token'), CLAUDE_TOKEN, { mode: 0o400 });
   fs.writeFileSync(path.join(configDir, 'NEWSROOM.md'), '# Standing instructions (test)\n');
   const fake = path.join(root, 'fake-claude.mjs');
   fs.writeFileSync(fake, FAKE_CLAUDE, { mode: 0o755 });
   if (ids) {
-    // The layout the image creates: shared desk folders for the two users, a home for the stage user. Root joins the
-    // desk group first (as runDesk does): without CAP_FSETID, chmod drops the setgid bit of a folder whose group the
-    // caller is not in. Giving stage-home to the stage user needs CHOWN, which only this test container gets.
-    process.setgroups([ids.gid]);
+    // The layout the image creates (Dockerfile): root's desk folders (755), the runner user's run folder and daily log,
+    // a home for the stage user. Handing them to the two users needs CHOWN, which only this test container gets.
     fs.chmodSync(root, 0o755);
-    fs.mkdirSync(path.join(dataRoot, 'desks'), { recursive: true });
-    fs.chownSync(path.join(dataRoot, 'desks'), 0, ids.gid);
-    fs.chmodSync(path.join(dataRoot, 'desks'), 0o3775);
-    fs.mkdirSync(path.join(dataRoot, 'stage-home'));
+    fs.chmodSync(dataRoot, 0o755);
+    const desk = path.join(dataRoot, 'desks', 'main');
+    fs.mkdirSync(path.join(desk, 'run'), { recursive: true, mode: 0o755 });
+    // Modes first: once a folder is another user's, root without FOWNER can no longer change its mode.
+    for (const d of [path.join(dataRoot, 'desks'), desk, path.join(desk, 'run')]) fs.chmodSync(d, 0o755);
+    fs.chownSync(path.join(desk, 'run'), ids.runnerUid, ids.gid);
+    fs.writeFileSync(path.join(desk, 'NEWSROOM-LOG.md'), '', { mode: 0o644 });
+    fs.chownSync(path.join(desk, 'NEWSROOM-LOG.md'), ids.runnerUid, ids.gid);
+    fs.mkdirSync(path.join(dataRoot, 'stage-home'), { mode: 0o700 });
     fs.chownSync(path.join(dataRoot, 'stage-home'), ids.stageUid, ids.gid);
+    fs.writeFileSync(path.join(root, 'probe-writes'), '');
   }
   return { root, dataRoot, secretsDir, configDir, fake };
 }
@@ -117,6 +142,7 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
       apiBase: 'http://127.0.0.1:8000/api/newsroom/v1',
       claudeCmd: [process.execPath, fake],
       ids, requireIdentity: !!ids,
+      env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ANTHROPIC_|CLAUDE_CODE_)/.test(k))),
       preflightRetryMs: [],
       stderr: () => {},
     });
@@ -139,23 +165,52 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
     }
     assert.ok(requests.some((q) => q.role === 'verify') && requests.some((q) => q.role === 'publish'));
     // The AI stage processes: no newsroom key, nothing of the runner's own environment, the right folders.
-    const stageCalls = fs.readFileSync(path.join(desk, 'fake-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    assert.deepEqual(stageCalls.map((c) => c.command), ['research', 'revise', 'verify', 'corrections']);
+    const runDir = path.join(desk, 'run', DATE);
+    // The stage folders are 0770 (runner user and work group only): root without DAC_READ_SEARCH reads them as the
+    // runner user, as nm-run.mjs does.
+    const READ = "const fs=require('fs'),p=require('path');const d=process.argv[1];process.stdout.write(fs.readdirSync(d).filter((f)=>/^fake-call-/.test(f)).map((f)=>fs.readFileSync(p.join(d,f),'utf8')).join(''))";
+    const recordsIn = (dir) => {
+      const text = ids ? spawnSync(process.execPath, ['-e', READ, dir], { uid: ids.runnerUid, gid: ids.gid, encoding: 'utf8' }).stdout
+        : fs.readdirSync(dir).filter((f) => /^fake-call-/.test(f)).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('');
+      return text.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    };
+    const stageCalls = [...recordsIn(path.join(runDir, 'work')), ...recordsIn(path.join(runDir, 'verify', 'c1')), ...recordsIn(path.join(runDir, 'corrections'))];
+    assert.deepEqual(stageCalls.map((c) => c.command).sort(), ['corrections', 'research', 'revise', 'verify']);
     for (const c of stageCalls) {
       assert.deepEqual(Object.keys(c.env).filter((k) => /^NM_TOKEN_/.test(k)), [], `${c.command}: no key variable`);
       for (const v of Object.values(KEYS)) assert.ok(!JSON.stringify(c.env).includes(v), `${c.command}: no key value`);
-      assert.equal(c.env.ANTHROPIC_API_KEY, CLAUDE_KEY);
+      // The owner's subscription token, and no API key of any kind.
+      assert.equal(c.env.CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_TOKEN);
+      assert.equal(c.env.ANTHROPIC_API_KEY, undefined);
+      assert.equal(c.env.ANTHROPIC_AUTH_TOKEN, undefined);
       assert.ok(!c.args.includes('--bare'));
       if (ids) {
         assert.equal(c.uid, ids.stageUid, `${c.command} ran as the stage user`);
         assert.equal(c.canReadKeys, false, `${c.command}: the stage user cannot read the key folder`);
+        // Findings 1 and 2: the stage user can change nothing of root's or the runner's.
+        for (const [what, result] of Object.entries(c.tries)) assert.equal(result, 'EACCES', `${c.command}: the stage user could not touch ${what} (${result})`);
+        assert.equal(Object.keys(c.tries).length, 10, `${c.command}: every write was tried`);
       }
+    }
+    if (ids) {
+      // Who owns what after a real run as the separate users.
+      const st = (p) => fs.lstatSync(p);
+      assert.equal(st(desk).uid, 0); assert.equal(st(desk).mode & 0o7777, 0o755, 'the desk is root\'s alone');
+      for (const f of ['newsroom-runs.log', 'NEWSROOM.md']) { assert.equal(st(path.join(desk, f)).uid, 0, f); assert.equal(st(path.join(desk, f)).mode & 0o022, 0, f); }
+      for (const p of [path.join(runDir, 'runner'), path.join(runDir, 'runner', 'state.json'), path.join(runDir, 'submitted'), path.join(runDir, 'submitted', 'pkg-c1.json')]) {
+        assert.equal(st(p).uid, ids.runnerUid, p); assert.equal(st(p).mode & 0o022, 0, `${p}: no group or other write`);
+      }
+      for (const p of [path.join(runDir, 'work'), path.join(runDir, 'verify', 'c1')]) { assert.equal(st(p).uid, ids.runnerUid, p); assert.equal(st(p).mode & 0o7777, 0o770, p); }
+      assert.equal(st(path.join(runDir, 'verify')).mode & 0o7777, 0o755);
+      const owner = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(require("fs").lstatSync(process.argv[1]).uid))', path.join(runDir, 'work', 'pkg-c1.json')], { uid: ids.runnerUid, gid: ids.gid, encoding: 'utf8' }).stdout;
+      assert.equal(Number(owner), ids.stageUid, 'the stage wrote its own folder');
+      assert.ok(!fs.existsSync(path.join(desk, 'planted.txt')) && !fs.existsSync(path.join(desk, 'swapped.log')));
     }
     assert.equal(stageCalls.find((c) => c.command === 'verify').env.NM_WRITE_ROOT, path.join(desk, 'run', DATE, 'verify', 'c1'));
     const status = JSON.parse(fs.readFileSync(path.join(dataRoot, 'status', 'desk-main.json'), 'utf8'));
     assert.equal(status.result, 'ok');
     assert.equal(status.summary, '1 published, 0 not published');
-    for (const v of [...Object.values(KEYS), CLAUDE_KEY]) assert.ok(!log.includes(v), 'no key in the run log');
+    for (const v of [...Object.values(KEYS), CLAUDE_TOKEN]) assert.ok(!log.includes(v), 'no key or token in the run log');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

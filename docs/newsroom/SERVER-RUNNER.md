@@ -29,37 +29,43 @@ the server needs your approval first (see "What you approve").
 The beat desks (africa, asia, americas, europe-mideast, nigeria, igbo) can run on the server too, but they are switched
 off until you decide (see "Beat desks").
 
-## What it costs
+## What it uses (no extra bill)
 
-Running Claude on the server needs a Claude credential on the server. You choose one of two kinds:
+Your decision of 2026-12-12: "make use of my already Anthropic subscription ... don't put extra bill on me while am
+using Anthropic Max subscription".
 
-| | B: Anthropic API key (recommended) | A: your subscription token (cheaper, fallback) |
-|---|---|---|
-| Extra money | Yes, pay per use. Measured from the PC's own runs: about $12 to $30 per daily run, so about $350 to $900 a month for the main desk (around $450 for a typical month). Each beat desk running daily adds about as much again (estimate). You set a hard monthly limit. | No extra charge: it uses your Claude subscription's allowance. |
-| Can it stop working? | Only if the money or the limit you set runs out. The key does not expire. | It expires after one year: you renew it. It shares your subscription's limits with your own Claude work, so a heavy day of your own work can stop that morning's run. |
-| Rules | Anthropic's normal route for automated services. | Anthropic's terms expect subscriptions to be used for "ordinary, individual usage"; a daily automated publishing service is a grey area. |
-
-The server itself is already paid for. The runner is limited to 3 GB of memory and 1.5 of the server's 4 processors, so
-the website keeps priority.
-
-You can switch between A and B at any time by swapping one file (see "Renewing the Claude credential"). The runner never
-switches to paid use by itself: if both files are present it refuses to run until you remove one.
+* **Claude: only your own Claude Max subscription.** You make a token for it yourself with `claude setup-token` on your
+  PC and put it on the server yourself (`deploy/newsroom-runner/OWNER-STEPS.md`). There is no API key, no pay-per-use,
+  no Console workspace and no new paid service.
+* **It refuses pay-per-use.** If an Anthropic API key (or another pay-per-use setting) is ever found in the box's
+  settings or in the key folder, nothing starts and you get an email. It never switches to paid use by itself.
+* **Things to know.** The token lasts about a year; you renew it. The runs share your plan's usage limits with your own
+  Claude work, so on a heavy day of your own use the morning run can stop with "usage limit reached" (you get an email;
+  the next run tries again).
+* **The server itself is already paid for.** The runner is limited to 3 GB of memory and 1.5 of the server's 4
+  processors, so the website keeps priority.
 
 ## How it stays safe
 
-* **The keys stay with you.** You create every key yourself and put it into a folder on the server that only the
-  server's administrator account (root) can open. Nobody else sees them: not the agent, not the chat, not git, not the
-  logs. The runner never prints a key; the self-test shows only how many characters each key has.
+* **The keys stay with you.** You create every key, and the Claude token, yourself and put them into a folder on the
+  server that only the server's administrator account (root) can open. Nobody else sees them: not the agent, not the
+  chat, not git, not the logs. The runner never prints a key; the self-test shows only how many characters each key
+  has. If the Claude token file is missing, or others could read it, nothing starts.
 * **Three separate users inside the box.** The part that reads your key files hands each key only to the one small
   fixed program step that needs it. The AI writing and checking stories runs as a different user that the operating
-  system itself stops from reading the key folder, even if every other safety check failed. Before every run the
-  runner tests this; if the AI's user could read the keys, the run does not start.
+  system itself stops from reading the key folder, even if every other safety check failed. Only the AI steps get the
+  Claude token; the program that talks to the website never does. Before every run the runner tests this; if the AI's
+  user could read the keys, the run does not start.
+* **The AI can write only its own folder.** The desk folder, the run log and your instructions belong to root; the
+  runner program's own records belong to its user. The AI's user may write only the one folder of the step it is doing,
+  so it cannot change what the runner program later trusts. Before every run the runner checks this too (see
+  "Folders").
 * **Same guard as on the PC.** The AI has no command line, may read only its desk and the plugin, may write only its own
   stage folder, and can never call the website's newsroom API. The website still checks every story (gates G1 to G8,
   daily limit, duplicates, automatic pause), exactly as for the PC.
 * **Sealed box.** The container has its own network, no access to Docker or Coolify, a read-only system, and only three
   permissions: two to switch to the separate users, and one to stop those users' programs (without it, a stuck AI step
-  could not be stopped and would keep running and spending). Before every run the runner proves it can stop them; if
+  could not be stopped and would keep running and using your allowance). Before every run the runner proves it can stop them; if
   it cannot, the run does not start and you get an email.
 * **Time limits.** Each AI step stops after 4 hours and the whole run after 23 hours (as the PC's scheduled task). When a
   limit is reached, the step going is stopped, nothing new starts, unpublished stories are taken back and the log is
@@ -69,7 +75,7 @@ switches to paid use by itself: if both files are present it refuses to run unti
 * **Interrupted runs are cleaned up.** If the box is stopped or restarted in the middle of a run, the next start marks
   that run as interrupted (you get an email) and takes back its unpublished stories, without using Claude.
 * **No crash loops.** Each desk can start at most once a day by the clock (the start is written down before it begins), so
-  a crash or restart can never make it run again and use up money or allowance. At most two runs at once.
+  a crash or restart can never make it run again and use up your plan's allowance. At most two runs at once.
 * **Off by default.** Installing it publishes nothing until you switch it on.
 
 ## What you approve
@@ -78,9 +84,8 @@ Nothing below happens until you say so in chat:
 
 1. **Putting the runner on the production server kvm4** (a new container next to the website). This is a production
    change.
-2. **Option B only: paid API use**, with a monthly limit you choose.
-3. **The alert line in the health watch** (a one-line change to `/root/bin/naija-mirror-watch`, a server setting).
-4. Your decisions: how long the newsroom keys last (90 days today), and whether the beat desks run daily on the server.
+2. **The alert line in the health watch** (a one-line change to `/root/bin/naija-mirror-watch`, a server setting).
+3. Your decisions: how long the newsroom keys last (90 days today), and whether the beat desks run daily on the server.
 
 ## What you do (step by step, once approved)
 
@@ -103,28 +108,9 @@ scp "$env:USERPROFILE\NaijaMirrorNewsroom\NEWSROOM.md" kvm4:/root/newsroom-runne
 
 When you change NEWSROOM.md later, copy it again the same way. Every run reads it fresh.
 
-**3. The Claude credential. Choose B or A.**
-
-*B (API key, recommended).* In your web browser, at platform.claude.com: create a workspace called
-`naija-mirror-newsroom`, set its monthly spend limit to the amount you chose, add credit, then create an API key in that
-workspace and copy it. On the server:
-
-```bash
-umask 077; read -rs K; printf %s "$K" > /root/newsroom-runner/secrets/anthropic_api_key; unset K
-chmod 400 /root/newsroom-runner/secrets/anthropic_api_key; wc -c /root/newsroom-runner/secrets/anthropic_api_key
-```
-
-After `read -rs K` nothing is shown: paste the key and press Enter. The last command shows only the length.
-
-*A (subscription token, instead of B).* On the PC run `claude setup-token`, approve it in the browser and copy the token
-it prints. On the server:
-
-```bash
-umask 077; read -rs T; printf %s "$T" > /root/newsroom-runner/secrets/claude_oauth_token; unset T
-chmod 400 /root/newsroom-runner/secrets/claude_oauth_token; wc -c /root/newsroom-runner/secrets/claude_oauth_token
-```
-
-Put a reminder in your calendar 11 months from today to renew it.
+**3. Your Claude token** (your Max subscription only). Follow `deploy/newsroom-runner/OWNER-STEPS.md`, steps 1 and 2:
+you run `claude setup-token` on your PC and put the token into `/root/newsroom-runner/secrets/claude_oauth_token`
+yourself. Put a reminder in your calendar 11 months from today to renew it.
 
 **4. The three newsroom keys for the server** (new keys, separate from the PC's). On the server:
 
@@ -146,8 +132,8 @@ cd /root/newsroom-runner/src && git checkout <approved commit>
 docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build
 ```
 
-**6. Self-test.** The first one checks everything offline; the second also asks the website and Claude once (a few
-cents with option B):
+**6. Self-test.** The first one checks everything offline; the second also asks the website and Claude once (a tiny
+part of your plan's allowance):
 
 ```bash
 docker exec newsroom-runner newsroom-run --check
@@ -156,7 +142,7 @@ docker exec newsroom-runner newsroom-run --check --online
 
 Every line must start with `ok`. If one says `FAIL`, it says what to fix.
 
-**7. Alerts** (only after you approved step 3 of "What you approve"):
+**7. Alerts** (only after you approved step 2 of "What you approve"):
 
 ```bash
 install -m 755 /root/newsroom-runner/src/deploy/newsroom-runner/newsroom-runner-checks /root/bin/newsroom-runner-checks
@@ -193,7 +179,7 @@ Two ways were considered:
 2. **A claim on the website (not built):** both runners would ask the website "may I run desk X today?" before starting,
    and the website would say yes only once a day. That needs a change to the website and a release, so it was not built.
    Even if both did run, the website's duplicate check and daily limit still stop double publishing; the risk is wasted
-   money or allowance, not wrong stories.
+   allowance, not wrong stories.
 
 ## Daily use
 
@@ -204,9 +190,10 @@ Two ways were considered:
 * **Emails** come from the health watch when: a run failed; a step failed (`RUNNER STEP FAILED`); an AI step failed
   (`AI STAGE FAILED`, for example it ran out of memory or hit its 4-hour limit); a run produced no stories at all
   although the desk had room; a run hit its 23-hour limit; a run was interrupted (box stopped or restarted); the Claude
-  credential was refused or has run out of credit or allowance; the desk was paused automatically; the newsroom keys
-  expire within 14 days; no run started in the last 26 hours; or the box stopped reporting. You get one more email when
-  it is fine again.
+  token was refused or your plan's usage limit was reached; an API key or other pay-per-use setting was found (nothing
+  starts until it is removed); a desk's folders are not laid out safely; the desk was paused automatically; the
+  newsroom keys expire within 14 days; no run started in the last 26 hours; or the box stopped reporting. You get one
+  more email when it is fine again.
 * **Stop publishing at once:** as always, Admin, Newsroom desk, switch off. That stops the server and the PC alike.
 
 ## Start, stop, update, roll back
@@ -219,7 +206,7 @@ Two ways were considered:
 | Stop the box | `cd /root/newsroom-runner/src && docker compose -f deploy/newsroom-runner/docker-compose.yml stop` (a running run withdraws its unpublished stories first; allow up to 3 minutes. If that is not enough, the next start finishes the job) |
 | Update to a new approved version | `docker tag naija-mirror-newsroom-runner:local naija-mirror-newsroom-runner:previous`, then `git fetch && git checkout <commit>` and `docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build` |
 | Roll back an update | `docker tag naija-mirror-newsroom-runner:previous naija-mirror-newsroom-runner:local` and `docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --no-build` |
-| Remove it completely | `newsroom-ctl off`, then `docker compose -f deploy/newsroom-runner/docker-compose.yml down` (the data volume with the desk logs stays; add `-v` to delete it), delete `/root/newsroom-runner/secrets`, revoke the three server keys (`docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token revoke <name>`, names from `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token list`), delete the API key in the Console, remove the alert line, and switch the PC task back on |
+| Remove it completely | `newsroom-ctl off`, then `docker compose -f deploy/newsroom-runner/docker-compose.yml down` (the data volume with the desk logs stays; add `-v` to delete it), delete `/root/newsroom-runner/secrets` (this also removes your Claude token from the server), revoke the three server keys (`docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token revoke <name>`, names from `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token list`), remove the alert line, and switch the PC task back on |
 
 Nothing on the website changes when you start, stop or remove the runner.
 
@@ -230,13 +217,32 @@ old ones: `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token l
 `server-...` name with `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token revoke <name>` (the website
 runs inside its container, so every `php artisan` command goes through `docker exec`).
 
-## Renewing the Claude credential
+## Renewing the Claude token
 
-* B: create a new key in the Console workspace, do step 3 B again, then delete the old key in the Console.
-* A: once a year (or when an email says "Claude sign-in refused"), do step 3 A again.
-* Switching from A to B or back: put the new file in, then delete the other one
-  (`rm /root/newsroom-runner/secrets/claude_oauth_token` or `.../anthropic_api_key`). With both present the runner
-  refuses to run, on purpose.
+About once a year, or when an email says "Claude sign-in refused": follow "Renewing the token" in
+`deploy/newsroom-runner/OWNER-STEPS.md`. There is nothing else to switch: the runner has no other way to sign in to
+Claude, on purpose.
+
+## Folders
+
+Security review of 2026-12-12 (findings 1 and 2): the AI's user must not be able to change what the runner program or
+root later trusts. Inside the box's data volume (`/var/lib/newsroom`):
+
+| Folder or file | Belongs to | Who may write it |
+|---|---|---|
+| `desks/`, `desks/beats/`, each desk folder (`desks/main`, `desks/beats/<beat>`) | root | root only |
+| `<desk>/newsroom-runs.log`, `<desk>/NEWSROOM.md` | root | root only (never written through a link) |
+| `<desk>/run/` and everything the runner program makes in it | the runner user | the runner user only |
+| `<desk>/NEWSROOM-LOG.md` (your daily log) | the runner user | the runner user only |
+| `<desk>/run/<date>/<the step's folder>` (for example `work`, `verify/<story>`) | the runner user | the runner user and the AI's user |
+| `stage-home/` | the AI's user | the AI's user only |
+| `state/` (timetable switch, locks) | root | root only |
+
+The image makes these folders for the main desk and all six beat desks. Before every run the runner checks them (a
+folder that is a link, belongs to the wrong user or can be written by others stops the run before anything starts) and
+proves, as the AI's user, that it cannot write the desk, the runner's folders or the logs. The self-test
+(`newsroom-run --check`) shows the same checks. If a run says a desk's folders are "not laid out safely", do not change
+them by hand: tell the agent.
 
 ## Beat desks
 
@@ -248,18 +254,22 @@ older plugin a beat run is refused and nothing starts. Movement stories and corr
 
 They are switched off in the timetable. To switch some on, copy `deploy/newsroom-runner/schedule.example.json` to
 `/root/newsroom-runner/config/schedule.json`, set `"enabled": true` for the beats you want and keep `max_parallel` at 2.
-Each beat adds roughly the cost of one daily run with option B.
+Each beat desk uses roughly as much of your plan's allowance as one main-desk run (estimate), so every beat you switch
+on makes it likelier that your plan's usage limit is reached.
 
 ## What is not done, and limits
 
 * **Not installed, not switched on.** Everything in "What you do" is waiting for your approval.
 * **Checked only on the PC so far:** the tests run the real runner program against a pretend website and a pretend
-  Claude; they prove the order of the steps and that the AI never holds a key. The separate users and the reduced
-  permissions were also tried on the PC's Linux (WSL) as root with only the box's permissions (an imitation of the box,
-  not Docker): the end-to-end test passed as the three users, and without the "stop" permission the test failed as it
-  should. The image build itself could not be tried (no Docker here); a GitHub check
-  (`.github/workflows/newsroom-runner.yml`) builds the image and repeats the test inside it once the branch is on
+  Claude; they prove the order of the steps, that the AI never holds a newsroom key, that the runner refuses to start
+  with an API key present, and that the Claude token reaches only the AI steps. The separate users, the folder rules
+  and the reduced permissions were also tried on the PC's Linux (WSL) as root with only the box's permissions (an
+  imitation of the box, not Docker): the end-to-end test passed as the three users, and the AI's user could not write
+  the desk, the runner's folders or the logs. The image build itself could not be tried (no Docker here); a GitHub
+  check (`.github/workflows/newsroom-runner.yml`) builds the image and repeats the test inside it once the branch is on
   GitHub. Until that check is green, treat the box as untested.
+* **Not checked:** a real Claude run on the server with your subscription token (only a pretend Claude was used), and
+  how much of your plan's allowance one daily run uses.
 * **Not checked:** that the box can reach thenaijamirror.com through the server's own public address (the self-test
   `--check --online` shows it); how much memory Claude uses per run on Linux.
 * **Same server as the website.** The runner reads web pages chosen by an AI on the same machine as the website, Coolify
@@ -276,10 +286,11 @@ Each beat adds roughly the cost of one daily run with option B.
 |---|---|
 | `newsroom-plugin/runner/linux/newsroom-run.mjs` | the run, step for step as `newsroom.ps1`; also the self-test |
 | `newsroom-plugin/runner/linux/scheduler.mjs` | the clock and the `newsroom-ctl` commands |
-| `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and credit problems (as `stage-output.ps1`) |
+| `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and usage-limit problems (as `stage-output.ps1`) |
 | `newsroom-plugin/runner/linux/desk-lock.mjs` | one run per desk at a time |
 | `deploy/newsroom-runner/Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml` | the box |
 | `deploy/newsroom-runner/newsroom-runner-checks` | the health-watch check |
 | `deploy/newsroom-runner/schedule.example.json` | the timetable (same as the built-in one) |
+| `deploy/newsroom-runner/OWNER-STEPS.md` | how you make your Claude token and put it on the server yourself |
 | `newsroom-plugin/tests/server-runner.test.mjs`, `server-runner-e2e.test.mjs` | the tests |
 | `.github/workflows/newsroom-runner.yml` | the GitHub check (build and test only, never publishes an image) |

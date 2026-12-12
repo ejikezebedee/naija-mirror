@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo install -d -o root -g root -m 700 /tmp/nm-ci/secrets
           for r in research verify publish; do printf 'nmr_ci_%s_aaaaaaaaaaaaaaaaaaaaaaaa' "$r" | sudo tee "/tmp/nm-ci/secrets/$r.token" >/dev/null; done
-          printf 'sk-ant-api03-ci-test-value-not-a-key-xxxxxxxx' | sudo tee /tmp/nm-ci/secrets/anthropic_api_key >/dev/null
+          printf 'sk-ant-oat01-ci-test-value-not-a-real-token-xxxxxxxx' | sudo tee /tmp/nm-ci/secrets/claude_oauth_token >/dev/null
           sudo chmod 400 /tmp/nm-ci/secrets/*
           sudo install -d -m 755 /tmp/nm-ci/config /tmp/nm-ci/status
           echo '# Standing instructions (CI)' | sudo tee /tmp/nm-ci/config/NEWSROOM.md >/dev/null

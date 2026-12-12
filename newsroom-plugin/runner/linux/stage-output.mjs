@@ -1,6 +1,7 @@
 // stage-output.mjs - the server runner's reading of what one `claude -p --output-format json` stage printed. A port of
-// runner/stage-output.ps1 (review R2-24) for the Linux runner (newsroom-run.mjs), plus the messages an API-key or a
-// subscription token gives when its money or usage runs out.
+// runner/stage-output.ps1 (review R2-24) for the Linux runner (newsroom-run.mjs), plus the messages the CLI gives when
+// the owner's subscription reaches its usage limit. (The runner uses only the owner's subscription token; there is no
+// API key path. The credit phrases stay in the pattern only so such a message is never mistaken for success.)
 //
 // R2-24 still holds: the checks never look at text the model wrote, because the model quotes and summarises web pages,
 // and a page (or an ordinary news story about a failed ID check) can contain "authentication_failed" or "credit balance
@@ -12,8 +13,8 @@
 
 // The same words as stage-output.ps1 (sign-in refused or expired).
 export const SIGN_IN = /Failed to authenticate|claude auth login|authentication_failed|Invalid API key|Please run \/login|OAuth token has expired/i;
-// The Claude credential works but cannot pay for more: an API key's prepaid credit or spend limit is used up, or a
-// subscription token reached the plan's usage limit. Kept narrow on purpose: only phrases the CLI and the API print.
+// The subscription token works but the plan's usage limit is reached (shared with the owner's own Claude use). Kept
+// narrow on purpose: only phrases the CLI and the API print.
 export const CREDIT = /Credit balance is too low|Credit balance too low|usage limit reached|hit your (?:usage )?limit|exceeded your (?:current )?(?:quota|spend limit)|spend limit reached|billing_error/i;
 
 export function splitStageOutput(output) {
