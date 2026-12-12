@@ -1,0 +1,15 @@
+{
+  "timezone": "Africa/Lagos",
+  "max_parallel": 2,
+  "catchup_hours": 6,
+  "max_starts_per_day": 7,
+  "desks": [
+    { "desk": "main", "at": "07:00", "enabled": true },
+    { "desk": "nigeria", "at": "07:30", "enabled": false },
+    { "desk": "igbo", "at": "07:31", "enabled": false },
+    { "desk": "africa", "at": "09:00", "enabled": false },
+    { "desk": "europe-mideast", "at": "09:01", "enabled": false },
+    { "desk": "asia", "at": "11:00", "enabled": false },
+    { "desk": "americas", "at": "13:00", "enabled": false }
+  ]
+}

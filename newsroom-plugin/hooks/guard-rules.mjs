@@ -14,9 +14,11 @@
 //    (review R2-23). An absolute pattern is allowed only when its fixed folder part is readable like a path
 //    (so an agent can search the plugin by its full path), and its wildcard part follows the pattern rules.
 //  * WebFetch / WebSearch: no private hosts, no credentials in URLs, short query strings, no long
-//    token-like strings, never the newsroom API. This is a heuristic against accidental or careless
-//    leaks, NOT an exfiltration barrier: data split into short pieces still passes. The barrier is that
-//    nothing secret is reachable (no tokens in any stage, secret files refused).
+//    token-like strings, no newsroom key (nmr_) or Claude credential (sk-ant-) prefix, no random-looking runs of
+//    40+ base64url characters, never the newsroom API. This is a heuristic against accidental or careless
+//    leaks, NOT an exfiltration barrier: data split into short pieces (under 40 characters each, or the
+//    sk-ant- prefix broken by other characters) still passes. The barrier is that nothing secret is
+//    reachable (no tokens in any stage, secret files refused).
 // The roots come from the runner's environment: NM_DESK, NM_PLUGIN_ROOT (or CLAUDE_PLUGIN_ROOT),
 // NM_WRITE_ROOT and optionally NM_READ_ROOTS (separated by ';'). If the desk, plugin or (for writes)
 // write root is missing, every file tool is refused (fail closed).
@@ -38,6 +40,61 @@ const SECRET_PATTERN = /\.env|\.git|\.ssh|\.aws|\.claude|naija-mirror|token|cred
 // Token-like data: a single unbroken "word" of 40+ letters, digits, + or = (a secret, a key, base64). Ordinary web
 // addresses break words with / _ - . and so on (deep paths, Wikipedia and Commons titles, slugs), so they pass.
 const TOKENISH = { test: (s) => String(s).split(/[^A-Za-z0-9+=]+/).some((w) => w.length >= 40) };
+// Claude credentials: the subscription token the AI stages hold (sk-ant-oat01-...) and API keys (sk-ant-api03-...). Their
+// body is base64url, so - and _ break it into short words that TOKENISH lets through (review of 2026-12-12: 332 of 500
+// random token prefixes passed). Any address or query that names the sk-ant- prefix is refused: as written, with the
+// tabs and line breaks a browser drops taken out, as the address parser reads it (host names lower-cased and
+// IDN-mapped), and with every %XX escape decoded on its own, again and again until nothing changes (see decodedForms).
+const CLAUDE_KEY = /sk-ant-/i;
+// A run of base64url characters (letters, digits, - and _) that reads like random data rather than words: at least 40
+// characters (the same length as TOKENISH) with both capital and small letters, and at least six switches between
+// capitals, small letters and digits inside it (a capital followed by small letters, as in a Title_Case word, does not
+// count). Random base64url has about four such switches every ten characters; words, slugs, Title_Case Wikipedia
+// titles, CamelCase names, and ids without capitals (lower-case hex, UUIDs, BBC ids) have few or none, or are not
+// counted at all. Shorter random ids are ordinary in the addresses a news desk fetches (verification of 2026-12-12: a
+// 16-character minimum refused YouTube playlist and channel ids, Spotify episode ids, Google Drive file ids and share
+// links' si= and fbclid= values), so they pass; an unbroken token body (95 characters) does not.
+const RANDOM_RUN = /[A-Za-z0-9_-]{40,}/g;
+const cls = (c) => (c >= 'A' && c <= 'Z' ? 'U' : c >= 'a' && c <= 'z' ? 'L' : c >= '0' && c <= '9' ? 'D' : null);
+export function randomLooking(s) {
+  for (const run of String(s).match(RANDOM_RUN) ?? []) {
+    if (!/[A-Z]/.test(run) || !/[a-z]/.test(run)) continue;
+    let switches = 0;
+    for (let i = 1; i < run.length; i++) {
+      const a = cls(run[i - 1]); const b = cls(run[i]);
+      if (a && b && a !== b && !(a === 'U' && b === 'L')) switches++;
+    }
+    if (switches >= 6) return true;
+  }
+  return false;
+}
+// The forms of one address or query that are checked: as written with tabs and line breaks taken out (the address
+// parser drops them), then with every %XX escape decoded, each on its own (a malformed escape elsewhere, such as a
+// trailing %zz or 50%, does not stop the others from being decoded), again until nothing changes (%25 hides a %). A
+// receiving server decodes each part on its own too (verification of 2026-12-12: decodeURIComponent over the whole
+// string gave up on one bad escape, and three rounds missed a token encoded four times). null when it still changes
+// after MAX_DECODES rounds: no real address is encoded that often, so it is refused.
+const MAX_DECODES = 32;
+const ESCAPE = /%([0-9a-f]{2})/gi;
+const BROWSER_DROPS = /[\t\n\r]/g;
+export function decodedForms(s) {
+  const out = [String(s).replace(BROWSER_DROPS, '')];
+  for (let i = 0; i < MAX_DECODES; i++) {
+    const last = out[out.length - 1];
+    const d = last.replace(ESCAPE, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(BROWSER_DROPS, '');
+    if (d === last) return out;
+    out.push(d);
+  }
+  return null;
+}
+// Credential-like data in an address or a search query, or null.
+export function credentialLike(s) {
+  const forms = decodedForms(s);
+  if (forms === null) return 'token-like';
+  if (forms.some((f) => /nmr_/i.test(f) || CLAUDE_KEY.test(f))) return 'token';
+  if (forms.some((f) => TOKENISH.test(f) || randomLooking(f))) return 'token-like';
+  return null;
+}
 
 export function rootsFromEnv(env = process.env) {
   return {
@@ -187,9 +244,10 @@ function grepScope(p, roots, cwd) {
 
 const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|.*\.lan|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|\[.*\]|\d+|0x[0-9a-f]+)$/i;
 
-function safeDecode(s) {
-  try { return decodeURIComponent(s); } catch { return s; }
-}
+// Tracking parameters of share links: never needed to fetch the page, and their values are long random ids. An address
+// refused only because of one of them gets a reason that says to leave it out (the value is not let through: it could
+// carry anything).
+const TRACKING_PARAM = /^(fbclid|gclid|dclid|gbraid|wbraid|msclkid|yclid|twclid|ttclid|igshid|igsh|mc_eid|mc_cid|_hsenc|_hsmi|mkt_tok|oly_enc_id|oly_anon_id|__s|vero_id|si)$/i;
 
 export function checkUrl(raw) {
   let u;
@@ -201,7 +259,22 @@ export function checkUrl(raw) {
   if (host.split('.').some((label) => label.length > 40)) return 'unusual host names are not allowed';
   if (/(^|\.)thenaijamirror\.com$/.test(host) && /^\/api\//i.test(u.pathname)) return 'the newsroom API is called only by the runner';
   if ((u.search + u.hash).length > 256) return 'long query strings are not allowed';
-  if (/nmr_/i.test(raw) || /nmr_/i.test(safeDecode(String(raw))) || TOKENISH.test(safeDecode(u.pathname + u.search + u.hash))) return 'addresses that carry token-like data are not allowed';
+  // The newsroom keys' and Claude's prefixes anywhere in the address: as written and as parsed (host, path, query,
+  // fragment; a user part is refused above already); random looking runs in the path, query and fragment (host names
+  // are checked above).
+  const forms = [decodedForms(raw), decodedForms(u.href)];
+  if (forms.includes(null)) return 'addresses encoded over and over are not allowed';
+  if (forms.flat().some((f) => /nmr_/i.test(f) || CLAUDE_KEY.test(f))) return 'addresses that carry token-like data are not allowed';
+  if (credentialLike(u.pathname + u.search + u.hash)) {
+    const tracking = [...u.searchParams.keys()].filter((k) => TRACKING_PARAM.test(k));
+    if (tracking.length > 0) {
+      const kept = new URLSearchParams([...u.searchParams].filter(([k]) => !TRACKING_PARAM.test(k))).toString();
+      if (!credentialLike(u.pathname + (kept ? `?${kept}` : '') + u.hash)) {
+        return `addresses that carry token-like data are not allowed: leave out the tracking parameter ${[...new Set(tracking)].join(', ')} and fetch the address again`;
+      }
+    }
+    return 'addresses that carry token-like data are not allowed';
+  }
   return null;
 }
 
@@ -245,7 +318,7 @@ export function check(event, roots = rootsFromEnv()) {
   if (tool === 'WebSearch') {
     const q = String(input.query || '');
     if (q.length > 300) return 'search queries must be short';
-    if (/nmr_/i.test(q) || TOKENISH.test(q)) return 'search queries may not carry token-like data';
+    if (credentialLike(q)) return 'search queries may not carry token-like data';
     return null;
   }
 

@@ -1,0 +1,83 @@
+# The Naija Mirror newsroom server runner (docs/newsroom/SERVER-RUNNER.md). NOT installed: putting it on the server is
+# a production change that needs the owner's approval first.
+#
+# Plain `docker compose`, like the mail server (not Coolify): it is not a website and must not join Coolify's network.
+# Run from the repository root on the server:
+#   docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build
+#
+# Host folders (made by the owner; see SERVER-RUNNER.md):
+#   /root/newsroom-runner/secrets   root-only (700): research.token, verify.token, publish.token and
+#                                   claude_oauth_token (each 400). Mounted read-only. claude_oauth_token is the owner's
+#                                   own Claude subscription token, made by him with `claude setup-token` and placed by
+#                                   him (OWNER-STEPS.md). There is no API key option: the runner refuses to start if an
+#                                   API key file is in this folder or an API key variable is set below.
+#   /root/newsroom-runner/config    NEWSROOM.md (the owner's standing instructions), optional schedule.json. Read-only.
+#   /var/lib/newsroom-runner/status written by the runner (no secrets); read by /root/bin/newsroom-runner-checks.
+name: naija-mirror-newsroom-runner
+
+services:
+  runner:
+    build:
+      context: ../..
+      dockerfile: deploy/newsroom-runner/Dockerfile
+    image: naija-mirror-newsroom-runner:local
+    container_name: newsroom-runner
+    init: true
+    restart: unless-stopped
+    read_only: true
+    # Only three capabilities: SETUID and SETGID to start the runner steps and AI stages as their own users, and KILL so
+    # the orchestrator (root) can stop those users' processes at a time limit or when the container stops. Without
+    # KILL, Linux refuses root's signal to another user's process (EPERM) and a hung stage would keep running.
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt:
+      - no-new-privileges:true
+    # Fits beside the site: about 6.6 GB of the server's 16 GB were free on 2026-12-12.
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 1.5
+    pids_limit: 512
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    # Never add a Claude credential here (no API key, no auth token, no subscription token): the token is read only from
+    # its root-only file and handed only to the AI stages; with an API key variable the runner refuses to start.
+    environment:
+      NM_API_BASE: https://thenaijamirror.com/api/newsroom/v1
+    volumes:
+      - type: volume
+        source: newsroom-data
+        target: /var/lib/newsroom
+      - type: bind
+        source: /root/newsroom-runner/secrets
+        target: /run/newsroom-secrets
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /root/newsroom-runner/config
+        target: /etc/newsroom-runner
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /var/lib/newsroom-runner/status
+        target: /var/lib/newsroom-status
+        bind:
+          create_host_path: true
+    networks: [newsroom-egress]
+    # A run that is going when the container stops is asked to withdraw its unpublished stories and write its log.
+    stop_grace_period: 3m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  newsroom-data:
+
+networks:
+  # Its own network: no Docker socket, no Coolify network, no other site's containers. It reaches the newsroom API by
+  # its public address, like the PC does.
+  newsroom-egress:
+    driver: bridge
