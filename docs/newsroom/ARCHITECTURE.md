@@ -64,9 +64,11 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 
 | Role (`--role`) | Scopes | Duty |
 |---|---|---|
-| `research` | `stories:read`, `stories:submit`, `media:submit` | submits packages (and checks them), imports images |
-| `verify` | `stories:read`, `stories:verify` | records the independent verification |
-| `publish` | `stories:read`, `stories:publish`, `stories:correct`, `stories:unpublish` | publishes, corrects, unpublishes, restores |
+| `research` | `stories:read`, `stories:submit`, `media:submit` | submits packages (and checks them), imports images, proposes a missing cover photo for a live story |
+| `verify` | `stories:read`, `stories:verify` | records the independent verification of a package or a proposed cover |
+| `publish` | `stories:read`, `stories:publish`, `stories:correct`, `stories:unpublish`, `stories:cover` | publishes, corrects, unpublishes, restores, attaches a checked cover photo to a live story |
+
+A cover for a live story that has none takes the same three duties as a package, enforced by the server: the research token proposes it, a different token records the check bound to the proposal's content hash, and a third token (neither of the other two) attaches it. A publish token alone cannot put any photo in front of readers.
 
 * **Creating tokens.** Only the owner creates them, on the server: `php artisan newsroom:token create <name> --role=research|verify|publish [--days=90] [--plain]`.
   * `--plain` prints the secret alone on standard output and nothing else.
@@ -118,6 +120,10 @@ Each story passes through three tokens with separate duties. On the PC no agent 
 | POST | `/stories/{id}/corrections` | `stories:correct` | 201 | 403 `forbidden`, 404, 422 validation |
 | POST | `/stories/{id}/unpublish` | `stories:unpublish` | 200 | 403 `forbidden` or `staff_edited`, 404, 422 validation |
 | POST | `/stories/{id}/restore` | `stories:correct` | 200 | 403 `forbidden` or `staff_edited`, 404 (story or revision), 422 (validation or a revision conflict) |
+| GET | `/stories/uncovered?days=&limit=` | `stories:read` | 200: this desk's live stories with no image that no person has edited (at most 50, last 60 days), with text and sources | 422 validation |
+| POST | `/stories/{id}/cover-proposals` (`file_url`, `alt`, optional `caption` and `revision`) | `media:submit` | 201: the Commons photo is imported (licence, author, scan, reuse and text rules), the cover passes G4, G5 and G7 against the story's package, and is stored as a proposal with a `content_hash` (story revision, image file, alt text, caption, source address); readers see nothing; audited `newsroom.cover_proposed` | 403 `forbidden` or `staff_edited`, 404, 409 `has_cover`, `not_published`, `conflict`, `image_not_approved`, `duplicate`, `previously_rejected` or `image_in_use`, 422 `cover_refused` (gates; counted at the desk's "cover" stage toward the automatic pause), `licence`, `text_refused`, `refused` or validation, 423 `desk_off`, 502 `commons_unavailable` (nothing stored, key released); refusals audited `newsroom.cover_refused` |
+| POST | `/cover-proposals/{id}/verification` (`verdict`, `problems`, `content_hash`) | `stories:verify` | 200: `verified` (pass with no problems) or `refused` (final); audited `newsroom.cover_verified` / `newsroom.cover_check_failed` | 403 `same_token` (the proposing token), 404, 409 `wrong_status` or `hash_mismatch`, 422 validation |
+| POST | `/stories/{id}/cover` (`proposal_id`) | `stories:cover` | 200: inside the publication lock and a transaction that locks the image row, the story must still be live, without an image and at the checked revision, and the image's hash must still match; the cover is added as a new revision through ArticleWorkflow, publication time kept, audited `newsroom.cover_added` (with the proposing and checking tokens) | 403 `forbidden`, `staff_edited` or `same_token`, 404, 409 `not_verified`, `wrong_story`, `expired` (48 hours), `has_cover`, `not_published`, `conflict` or `cover_changed`, 423 `desk_off`, 429 `cover_daily_limit` (`cover_daily_limit`, default 12 a day, with Retry-After), 503 `busy`; refusals audited `newsroom.cover_refused` |
 
 **GET /status** returns:
 ```json

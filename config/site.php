@@ -10,6 +10,10 @@ return [
     'indexable' => (bool) env('SITE_INDEXABLE', false),
 
     'description' => 'Independent reporting and informed perspectives on Nigeria, Africa and the world.',
+
+    // The site's X (Twitter) account, e.g. "thenaijamirror" (with or without "@"), shown in link previews as
+    // twitter:site. Empty until the owner names the account; nothing is emitted while it is empty.
+    'twitter_handle' => env('SITE_TWITTER_HANDLE', ''),
     'language' => env('SITE_LANGUAGE', 'en'),
 
     // Exact host names, converted to anchored patterns for Symfony's trusted-host check.
@@ -40,7 +44,7 @@ return [
     'display_timezone_label' => env('SITE_DISPLAY_TIMEZONE_LABEL', 'WAT'),
 
     // Cache-busting suffix for /assets files. Set to the release id on deploy.
-    'asset_version' => env('ASSET_VERSION', '2026.12.12-igbo'),
+    'asset_version' => env('ASSET_VERSION', '2026.12.12-front-page'),
 
     // Sitemap shard size (Google's per-file limit is 50,000 URLs / 50MB uncompressed).
     'sitemap_shard_size' => (int) env('SITEMAP_SHARD_SIZE', 10000),

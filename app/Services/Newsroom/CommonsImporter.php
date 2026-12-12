@@ -4,6 +4,7 @@ namespace App\Services\Newsroom;
 
 use App\Models\Article;
 use App\Models\Media;
+use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -13,6 +14,7 @@ use App\Services\Media\MediaPublisher;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -92,16 +94,11 @@ class CommonsImporter
             throw $this->refuse('Only JPEG, PNG and WebP images are accepted.');
         }
         $maxBytes = (int) config('newsroom_api.media.max_bytes');
-        // A photo wider than download_width is taken as the copy Commons scales to that width (thumburl), so a large
-        // original (over the library's pixel limit, seen in the local end-to-end trial) still gives a cover.
-        $scaled = (int) ($info['width'] ?? 0) > self::downloadWidth() && is_string($info['thumburl'] ?? null);
+        [$scaled, $fileUrl, $fileHost] = self::fileAddress($info);
         if (! $scaled && (int) ($info['size'] ?? 0) > $maxBytes) {
             throw $this->refuse('The original file is larger than '.intdiv($maxBytes, 1_000_000).' MB.');
         }
-        $fileUrl = (string) ($scaled ? $info['thumburl'] : ($info['url'] ?? ''));
-        // Originals are on upload.wikimedia.org; Commons serves its scaled copies from thumb.wikimedia.org.
-        $fileHost = $scaled ? 'thumb.wikimedia.org' : 'upload.wikimedia.org';
-        if (! str_starts_with($fileUrl, 'https://'.$fileHost.'/')) {
+        if ($fileUrl === null) {
             throw $this->refuse('Commons did not give a file address on '.$fileHost.'.');
         }
 
@@ -195,23 +192,34 @@ class CommonsImporter
      */
     private function retext(Media $media, string $alt, ?string $caption, User $desk): Media
     {
-        $story = Article::query()->where('lead_media_id', $media->id)->value('id')
-            ?? Article::query()->where('body', 'like', '%media:'.$media->id.'%')->get(['id', 'body'])
-                ->first(fn (Article $a) => preg_match('/\bmedia:'.$media->id.'(?!\d)/', (string) $a->body) === 1)?->id;
-        $package = $story === null ? NewsroomPackage::query()->whereIn('status', [NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD])
-            ->get(['id', 'payload'])->first(fn (NewsroomPackage $p) => (int) ($p->payload['image_media_id'] ?? 0) === (int) $media->id) : null;
-        $recent = $media->updated_at !== null && $media->updated_at->gt(now()->subHours(self::RETEXT_HOLD_HOURS));
-        $usedBy = match (true) {
-            $story !== null => 'story #'.$story,
-            $package !== null => 'open package #'.$package->id,
-            $recent => 'a story being prepared (its text was set less than '.self::RETEXT_HOLD_HOURS.' hours ago)',
-            default => null,
-        };
-        if ($usedBy !== null) {
-            throw $this->refuse('This photo (media #'.$media->id.') is already used by '.$usedBy
-                .' with other alt text or another caption, which readers see with it. Send the same alt text and caption, or choose another photo.', 'image_in_use', 409);
-        }
-        $media->forceFill(['alt' => $alt, 'caption' => $caption])->save();
+        // The image row is locked while it is checked and changed, and NewsroomCovers::attach locks it while it compares
+        // the text with the checked cover and puts it on a story: the two never interleave.
+        $media = DB::transaction(function () use ($media, $alt, $caption) {
+            $media = Media::query()->lockForUpdate()->findOrFail($media->id);
+            $story = Article::query()->where('lead_media_id', $media->id)->value('id')
+                ?? Article::query()->where('body', 'like', '%media:'.$media->id.'%')->get(['id', 'body'])
+                    ->first(fn (Article $a) => preg_match('/\bmedia:'.$media->id.'(?!\d)/', (string) $a->body) === 1)?->id;
+            $package = $story === null ? NewsroomPackage::query()->whereIn('status', [NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD])
+                ->get(['id', 'payload'])->first(fn (NewsroomPackage $p) => (int) ($p->payload['image_media_id'] ?? 0) === (int) $media->id) : null;
+            // A cover proposed for a live story and not yet attached or refused holds the text it was checked with.
+            $cover = NewsroomCoverProposal::query()->where('media_id', $media->id)->whereIn('status', NewsroomCoverProposal::OPEN)
+                ->where('created_at', '>=', now()->subHours(NewsroomCoverProposal::EXPIRES_AFTER_HOURS))->value('id');
+            $recent = $media->updated_at !== null && $media->updated_at->gt(now()->subHours(self::RETEXT_HOLD_HOURS));
+            $usedBy = match (true) {
+                $story !== null => 'story #'.$story,
+                $package !== null => 'open package #'.$package->id,
+                $cover !== null => 'cover proposal #'.$cover,
+                $recent => 'a story being prepared (its text was set less than '.self::RETEXT_HOLD_HOURS.' hours ago)',
+                default => null,
+            };
+            if ($usedBy !== null) {
+                throw $this->refuse('This photo (media #'.$media->id.') is already used by '.$usedBy
+                    .' with other alt text or another caption, which readers see with it. Send the same alt text and caption, or choose another photo.', 'image_in_use', 409);
+            }
+            $media->forceFill(['alt' => $alt, 'caption' => $caption])->save();
+
+            return $media;
+        });
         $this->audit->record('newsroom.media_retexted', $media, [], $desk);
 
         return $media;
@@ -242,6 +250,38 @@ class CommonsImporter
         }
 
         return $media;
+    }
+
+    /**
+     * Where to download the file from: [scaled, address or null when Commons gave none we accept, host it must be on].
+     *
+     * A photo wider than download_width is taken as the copy Commons scales for iiurlwidth (thumburl), so a large
+     * original (over the library's pixel limit, seen in the local end-to-end trial) still gives a cover. Commons serves
+     * real scaled copies from thumb.wikimedia.org, in a width bucket (asked 2400, it answers a 3840-pixel copy). It never
+     * scales up: for an original no wider than that bucket (most camera and phone photos, 2448 to 3840 pixels) thumburl is
+     * the original itself on upload.wikimedia.org ("thumbnail_unscaled", checked with the live API on 2026-12-12). Such a
+     * photo is taken like any original (the original's address, on upload.wikimedia.org, under the byte limit); before
+     * this, every one of them was refused with "Commons did not give a file address on thumb.wikimedia.org" (seven covers
+     * lost on 2026-12-11 and 2026-12-12). The allowed host follows the address Commons gave, and only these two hosts.
+     *
+     * @param  array<string, mixed>  $info
+     * @return array{0: bool, 1: string|null, 2: string}
+     */
+    private static function fileAddress(array $info): array
+    {
+        $original = is_string($info['url'] ?? null) ? $info['url'] : '';
+        $thumb = is_string($info['thumburl'] ?? null) ? $info['thumburl'] : null;
+        if ((int) ($info['width'] ?? 0) > self::downloadWidth() && $thumb !== null) {
+            if (str_starts_with($thumb, 'https://thumb.wikimedia.org/')) {
+                return [true, $thumb, 'thumb.wikimedia.org'];
+            }
+            if (! str_starts_with($thumb, 'https://upload.wikimedia.org/')) {
+                return [true, null, 'thumb.wikimedia.org or upload.wikimedia.org'];
+            }
+            // Unscaled: Commons answered with the original; fall through to the original's address.
+        }
+
+        return [false, str_starts_with($original, 'https://upload.wikimedia.org/') ? $original : null, 'upload.wikimedia.org'];
     }
 
     /** Widest copy taken from Commons; wider originals are downloaded as Commons' scaled copy of this width. */

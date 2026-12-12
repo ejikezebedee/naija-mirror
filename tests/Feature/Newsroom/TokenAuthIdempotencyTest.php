@@ -123,7 +123,7 @@ class TokenAuthIdempotencyTest extends TestCase
         }
         $this->assertSame(['stories:read', 'stories:submit', 'media:submit'], config('newsroom_api.token_roles.research'));
         $this->assertSame(['stories:read', 'stories:verify'], config('newsroom_api.token_roles.verify'));
-        $this->assertSame(['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish'], config('newsroom_api.token_roles.publish'));
+        $this->assertSame(['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish', 'stories:cover'], config('newsroom_api.token_roles.publish'));
 
         // Any token combining the duties of two roles is refused.
         foreach (['stories:submit,stories:verify', 'media:submit,stories:publish', 'stories:submit,stories:correct', 'media:submit,stories:unpublish',

@@ -9,6 +9,8 @@ use App\Models\Article;
 use App\Models\ArticleRevision;
 use App\Models\ArticleSource;
 use App\Models\Correction;
+use App\Models\Media;
+use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
 use App\Models\NewsroomToken;
 use App\Models\NewsroomVerification;
@@ -19,6 +21,7 @@ use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
 use App\Services\Newsroom\EditorialGates;
 use App\Services\Newsroom\MovementChecks;
+use App\Services\Newsroom\NewsroomCovers;
 use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
@@ -473,6 +476,157 @@ class NewsroomController
         $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $this->user($request));
 
         return response()->json(['article' => $this->articleJson($article)]);
+    }
+
+    /**
+     * GET /stories/uncovered?days=&limit=: this desk's live stories that have no image at all (no cover, no
+     * illustration) and that no person has edited, with what the image-rights agent needs to choose a photo (the text
+     * readers see and the sources' outlets and titles). At most 50, from the last 60 days.
+     */
+    public function uncovered(Request $request, NewsroomCovers $covers): JsonResponse
+    {
+        $data = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:60'], 'limit' => ['nullable', 'integer', 'min:1', 'max:50']]);
+        $stories = $covers->uncovered($this->user($request), (int) ($data['days'] ?? 30), (int) ($data['limit'] ?? 20));
+        $sources = ArticleSource::query()->whereIn('article_id', $stories->pluck('id'))->orderBy('position')
+            ->get(['article_id', 'title', 'publisher', 'url', 'on_movement_site'])->groupBy('article_id');
+
+        return response()->json(['stories' => $stories->map(fn (Article $a) => [
+            'id' => $a->id,
+            'revision' => $a->revision,
+            'title' => $a->title,
+            'summary' => $a->excerpt,
+            'body' => Str::limit((string) $a->body, 12000, ''),
+            'section' => $a->category->slug,
+            'kind' => $a->kind->value,
+            'url' => $a->url(),
+            'published_at' => ($a->first_published_at ?? $a->publish_at)?->toIso8601String(),
+            // A movement's own statement is never named by its address (ArticleSource::isMovementStatement).
+            'sources' => ($sources[$a->id] ?? collect())->map(fn (ArticleSource $s) => [
+                'outlet' => $s->publisher, 'title' => $s->title, 'url' => $s->on_movement_site ? null : $s->url,
+            ])->values()->all(),
+        ])->values()->all()]);
+    }
+
+    /**
+     * POST /stories/{id}/cover-proposals (research token, media:submit): step 1 of a cover for this desk's live story
+     * that has none (NewsroomCovers::propose). Imports and gates a Wikimedia Commons photo and stores it as a proposal
+     * waiting for its independent check; readers see nothing yet. 201 with the proposal and its content_hash.
+     */
+    public function proposeCover(Request $request, int $id, NewsroomCovers $covers): JsonResponse
+    {
+        $data = $request->validate([
+            'file_url' => ['required', 'string', 'max:500'],
+            'alt' => ['required', 'string', 'min:5', 'max:300'],
+            'caption' => ['nullable', 'string', 'max:500'],
+            'revision' => ['nullable', 'integer', 'min:1'],
+        ]);
+        [$article, $refusal] = $this->coverStory($request, $id);
+        if ($refusal !== null) {
+            return $refusal;
+        }
+        try {
+            $result = $covers->propose($article, trim($data['file_url']), trim($data['alt']), isset($data['caption']) ? trim($data['caption']) : null,
+                isset($data['revision']) ? (int) $data['revision'] : null, $this->user($request), $this->token($request));
+        } catch (NewsroomRefusal $e) {
+            if ($e->status >= 500) {
+                // commons_unavailable: refused before anything was stored, so the key is released for a retry.
+                NewsroomIdempotency::markNothingWritten($request);
+            }
+
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+
+        return response()->json(['proposal' => $this->proposalJson($result['proposal'], $result['media']), 'media_created' => $result['created']], 201);
+    }
+
+    /**
+     * POST /cover-proposals/{id}/verification (verify token, stories:verify): step 2, the independent check of a
+     * proposed cover, from a token that did not propose it, bound to the proposal's content_hash.
+     */
+    public function verifyCover(Request $request, int $id, NewsroomCovers $covers): JsonResponse
+    {
+        $proposal = NewsroomCoverProposal::query()->with('media')->find($id);
+        if ($proposal === null) {
+            return AuthenticateNewsroomToken::error(404, 'not_found', 'No such cover proposal.');
+        }
+        $data = $request->validate([
+            'verdict' => ['required', Rule::in(['pass', 'fail'])],
+            'problems' => ['present', 'array', 'list', 'max:50'],
+            'problems.*' => ['string', 'max:1000'],
+            'content_hash' => ['required', 'string', 'size:64'],
+        ]);
+        try {
+            $proposal = $covers->verify($proposal, $data['verdict'], $data['content_hash'], $data['problems'], $this->user($request), $this->token($request));
+        } catch (NewsroomRefusal $e) {
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+
+        return response()->json(['proposal' => $this->proposalJson($proposal, $proposal->media)]);
+    }
+
+    /**
+     * POST /stories/{id}/cover (publish token, stories:cover) with {proposal_id}: step 3, a cover that passed its
+     * independent check goes on the story (NewsroomCovers::attach), from a token that neither proposed nor checked it.
+     */
+    public function cover(Request $request, int $id, NewsroomCovers $covers): JsonResponse
+    {
+        $data = $request->validate(['proposal_id' => ['required', 'integer', 'min:1']]);
+        [$article, $refusal] = $this->coverStory($request, $id);
+        if ($refusal !== null) {
+            return $refusal;
+        }
+        $proposal = NewsroomCoverProposal::query()->find((int) $data['proposal_id']);
+        if ($proposal === null) {
+            return AuthenticateNewsroomToken::error(404, 'not_found', 'No such cover proposal.');
+        }
+        try {
+            $result = $covers->attach($article, $proposal, $this->user($request), $this->token($request));
+        } catch (NewsroomRefusal $e) {
+            $error = AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+            if ($e->reason === 'cover_daily_limit') {
+                $error->headers->set('Retry-After', (string) max(60, now()->diffInSeconds(now()->addDay()->startOfDay())));
+            }
+
+            return $error;
+        } catch (LockTimeoutException) {
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'A publication is in progress; try again shortly.');
+        }
+
+        return response()->json([
+            'article' => $this->articleJson($result['article']),
+            'proposal' => $this->proposalJson($result['proposal'], $result['media']),
+        ]);
+    }
+
+    /**
+     * The story for a cover step: the account may add covers, and the story is this desk's own and no person has
+     * edited it.
+     *
+     * @return array{0: Article, 1: null}|array{0: null, 1: JsonResponse}
+     */
+    private function coverStory(Request $request, int $id): array
+    {
+        if (Gate::forUser($this->user($request))->denies('newsroom.ai_cover')) {
+            return [null, AuthenticateNewsroomToken::error(403, 'forbidden', 'The newsroom account may not add covers.')];
+        }
+
+        return $this->ownStory($request, $id, 'update', true);
+    }
+
+    /** @return array<string, mixed> */
+    private function proposalJson(NewsroomCoverProposal $proposal, Media $media): array
+    {
+        return [
+            'id' => $proposal->id,
+            'article_id' => $proposal->article_id,
+            'status' => $proposal->status,
+            'story_revision' => $proposal->story_revision,
+            'content_hash' => $proposal->content_hash,
+            'reason' => $proposal->reason,
+            'media' => ['id' => $media->id, 'licence' => $media->license, 'credit' => $media->credit, 'alt' => $media->alt, 'caption' => $media->caption, 'source_url' => $media->source_url],
+        ];
     }
 
     /**

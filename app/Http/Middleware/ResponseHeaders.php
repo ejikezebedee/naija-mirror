@@ -45,9 +45,10 @@ class ResponseHeaders
         if ($request->isSecure()) {
             $csp[] = 'upgrade-insecure-requests';
         }
-        // The newsletter preview renders an email (inline styles, no scripts at all): its controller sets a
-        // stricter policy of its own, which is kept for that one route only.
-        if (! ($request->routeIs('admin.newsletter.preview') && $headers->has('Content-Security-Policy'))) {
+        // The newsletter preview renders an email (inline styles, no scripts at all), and the section card is an SVG
+        // with one inline style (light and dark): their controllers set a stricter policy of their own, which is kept
+        // for those routes only.
+        if (! ($request->routeIs('admin.newsletter.preview', 'brand-card') && $headers->has('Content-Security-Policy'))) {
             $headers->set('Content-Security-Policy', implode('; ', $csp));
         }
 

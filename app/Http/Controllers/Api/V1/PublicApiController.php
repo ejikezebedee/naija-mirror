@@ -165,7 +165,7 @@ class PublicApiController
             'section' => ['name' => $a->category->name, 'slug' => $a->category->slug, 'url' => $a->category->url()],
             'topics' => $a->tags->map(fn (Tag $t) => ['name' => $t->name, 'slug' => $t->slug])->values(),
             'author' => ['name' => $a->author->name, 'url' => $a->author->slug ? route('author', $a->author->slug) : null],
-            'image' => $a->imageUrl(),
+            'image' => $a->ownImageUrl(),
             'published_at' => $a->publish_at?->toAtomString(),
             'updated_at' => $a->content_updated_at?->toAtomString(),
         ];
