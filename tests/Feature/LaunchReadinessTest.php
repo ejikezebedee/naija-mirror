@@ -161,9 +161,11 @@ class LaunchReadinessTest extends TestCase
 
         $html = $this->get('/news/budget-and-you')->assertOk()->getContent();
         $url = rawurlencode($article->url());
-        $this->assertStringContainsString('https://wa.me/?text='.rawurlencode('Budget & you').'%20'.$url, $html);
+        // Text shares and "copy" carry the short /s/ link since 2026-12-12 (SocialShareTest); Facebook keeps the canonical one.
+        $short = \App\Support\ShortLink::url($article);
+        $this->assertStringContainsString('https://wa.me/?text='.rawurlencode('Budget & you').'%20'.rawurlencode($short), $html);
         $this->assertStringContainsString('https://www.facebook.com/sharer/sharer.php?u='.$url, $html);
-        $this->assertStringContainsString('data-copy-link="'.$article->url().'"', $html);
+        $this->assertStringContainsString('data-copy-link="'.$short.'"', $html);
         preg_match_all('~<script[^>]+src="([^"]+)"~', $html, $scripts);
         foreach ($scripts[1] as $src) {
             $this->assertStringStartsWith(url('/'), $src, 'only first-party scripts load');

@@ -111,7 +111,8 @@
   if (target) target.focus();
 })();
 
-/* Article sharing: the device's own share sheet where available, and "copy link". */
+/* Article sharing: the device's own share sheet where available, and "copy (short) link". Both buttons are
+   hidden in the page and only shown here, so readers without JavaScript never see a button that does nothing. */
 (function () {
   document.querySelectorAll('[data-share]').forEach(function (button) {
     if (!navigator.share) return;
@@ -121,15 +122,13 @@
     });
   });
   document.querySelectorAll('[data-copy-link]').forEach(function (button) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+    button.hidden = false;
     button.addEventListener('click', function () {
       var status = button.parentNode.querySelector('.share-status');
       var url = button.getAttribute('data-copy-link');
       var done = function (ok) { if (status) status.textContent = ok ? 'Link copied.' : 'Copy failed: ' + url; };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(false); });
-      } else {
-        done(false);
-      }
+      navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(false); });
     });
   });
 })();

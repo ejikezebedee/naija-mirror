@@ -7,15 +7,13 @@
 @section('canonical', $article->url())
 @section('robots', $preview || ! $article->indexable || ! config('site.indexable') ? 'noindex,nofollow' : 'index,follow,max-image-preview:large,max-snippet:-1')
 @section('ogtype', 'article')
-@if($article->imageUrl())
-@section('ogimage')
-    <meta property="og:image" content="{{ $article->imageUrl(1600) }}">@if($article->imageAlt())<meta property="og:image:alt" content="{{ $article->imageAlt() }}">@endif
-@endsection
-@endif
+@php($shareImage = \App\Support\ShareImage::forArticle($article))
 @section('social')
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
     @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
+    @if($article->author)<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
+    @foreach($article->tags as $tag)<meta property="article:tag" content="{{ $tag->name }}">@endforeach
     @if($article->isPodcast() && $article->audio)
         <meta property="og:audio" content="{{ $article->audio->url() }}">
         <meta property="og:audio:type" content="{{ $article->audio->mime }}">

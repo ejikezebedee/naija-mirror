@@ -1,5 +1,21 @@
 # Changelog
 
+## Not released: link previews and short share links (branch `feature/social-share`, owner's request of 2026-12-12)
+
+- Owner's words: "make sure that if our news platform links is been shared in any social media it should display our site and try to reduce the length of the URL". Details in `docs/SOCIAL-SHARING.md`.
+- **Link previews**: preview tags moved out of the layout into `partials/social-meta.blade.php`. The layout now has a single `@include` line.
+  - Every page now has `og:image:type`, `og:image:secure_url` and its size, plus `twitter:title`, `twitter:description`, `twitter:image` and `twitter:image:alt`. `og:url` still equals canonical.
+  - Stories share the 1200-wide photo copy (it was 1600) with its exact size, and add `article:author` and `article:tag`.
+  - Stories whose picture is an SVG drawing (4 live stories) or that have no picture now show the branded card instead of a broken or empty preview.
+  - `twitter:site` appears only when `SITE_TWITTER_HANDLE` is set. It is empty, because no handle has been given.
+- **Short links**: new `/s/<code>` (story number in base 36). It forwards with a 301 to the story's unchanged `/news/` address.
+  - Only published stories forward. Anything else gets a 404. There is no open redirect, no cookie, and the link is noindex. It is not in sitemaps.
+  - The share bar uses the short link for WhatsApp, X, Telegram, email, the phone's share menu and the new "Copy short link" button, and shows it as text. Facebook and LinkedIn keep the canonical address.
+  - The copy button is now hidden unless JavaScript and the clipboard are available.
+- **New stories only**: automatic slugs keep at most 8 words (and 60 characters as before). Typed slugs over 80 characters are cut at a whole word. Existing slugs and canonical addresses are unchanged.
+- **Tests**: new `tests/Feature/SocialShareTest.php` (13 tests). One test was changed on purpose: in `LaunchReadinessTest::test_articles_offer_share_links_without_third_party_scripts`, the WhatsApp and copy assertions now expect the short link.
+- Not done: 1200x630 crops of photos, an X handle, and checking `og:locale` `en_NG` in Facebook's debugger. The owner should approve the new `/s/` address pattern before release. Not deployed.
+
 ## Not released: Igbo desk and grouped menu (branch `feature/igbo-desk`, owner's request of 2026-12-12)
 
 - **Readers**: new section **Igbo News** (`/sections/igbo`) with six sub-sections (Ohanaeze & Igbo politics, Courts & justice, Heritage & history, Culture & festivals, South-East states, Diaspora), a sub-section filter and "No stories yet." when empty. Stories from other sections join an Igbo page through its topic ("Igbo", "Igbo politics", ...), so a story can sit in both Politics and Igbo News. The header menu is now nine entries with sub-menus (Home, Politics, Igbo News, Nigeria & Africa, World, Business & Tech, Life, Opinion, More), built from `config/navigation.php`; accessible disclosure buttons, a collapsible phone menu, a new `/sections` page as the no-JavaScript target. Every earlier menu address is still in the menu; unnamed new sections go into More. Footer unchanged.

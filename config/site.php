@@ -10,6 +10,10 @@ return [
     'indexable' => (bool) env('SITE_INDEXABLE', false),
 
     'description' => 'Independent reporting and informed perspectives on Nigeria, Africa and the world.',
+
+    // The site's X (Twitter) account, e.g. "thenaijamirror" (with or without "@"), shown in link previews as
+    // twitter:site. Empty until the owner names the account; nothing is emitted while it is empty.
+    'twitter_handle' => env('SITE_TWITTER_HANDLE', ''),
     'language' => env('SITE_LANGUAGE', 'en'),
 
     // Exact host names, converted to anchored patterns for Symfony's trusted-host check.
