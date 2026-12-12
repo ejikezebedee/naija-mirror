@@ -198,7 +198,7 @@ class ComplianceController
             ['Advert frequency counts', 'Deleted after two days', 'analytics:prune'],
             ['Community reports (accountability)', 'Contact details removed after '.CommunityReport::CONTACT_RETENTION_DAYS.' days; unconfirmed reports deleted after '.CommunityReport::CLOSED_RETENTION_DAYS.' days', 'accountability:prune-reports (daily)'],
             ['Complaints', 'Complainant name and email removed '.Complaint::RETENTION_DAYS.' days after closure; the complaint record stays', 'complaints:prune (daily)'],
-            ['Comments', 'Display name and text only (no email or IP)', '—'],
+            ['Reader comments', 'Display name and text, kept with the article. No email or IP address is stored: only scrambled codes of them (for first-comment checks, limits and bans); the network-address code is removed after '.(int) config('comments.ip_retention_days').' days, expired bans are deleted', 'comments:prune (daily)'],
             ['Backups', 'Nightly on the server, kept as described in the server runbook', 'server (cron)'],
         ]]);
     }

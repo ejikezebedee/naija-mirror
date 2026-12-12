@@ -39,11 +39,15 @@ class AuditLogger
     /** Set once audit_chain_locks is known to exist (it is never dropped again while the application runs). */
     private static bool $lockTableExists = false;
 
-    public function record(string $event, Model|string|null $subject = null, array $context = [], ?User $actor = null): AuditLog
+    /**
+     * @param  bool  $withIp  false for events caused by readers (for example a comment hidden by readers' reports):
+     *                        their network address must not be stored.
+     */
+    public function record(string $event, Model|string|null $subject = null, array $context = [], ?User $actor = null, bool $withIp = true): AuditLog
     {
         $actor ??= auth()->user();
         [$subjectLabel, $subjectType, $subjectId] = $this->describe($subject);
-        $request = app()->runningInConsole() ? null : request();
+        $request = app()->runningInConsole() || ! $withIp ? null : request();
 
         $context = self::normalise(array_filter($context, fn ($value) => $value !== null));
 
