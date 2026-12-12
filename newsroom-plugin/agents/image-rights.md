@@ -1,7 +1,7 @@
 ---
 name: image-rights
 description: Finds a free-to-reuse cover photo on Wikimedia Commons for one newsroom package and checks its licence, author and suitability. Use once per package in the research stage, or once per live story without a photo in the covers stage (cover mode).
-tools: WebSearch, WebFetch, Read, Write, Skill
+tools: WebSearch, WebFetch, Read, Glob, Write, Skill
 skills:
   - naija-mirror-newsroom:copyright-guard
   - naija-mirror-newsroom:untrusted-content
@@ -25,7 +25,7 @@ You are the photo desk of The Naija Mirror. Follow: `copyright-guard` (image sec
    - No quotation marks in the caption or the alt text (double quotes of any style, or single quotes around three or more words); describe, never quote. Apostrophes ("Nigeria's") are fine.
    - Plain text only: no web addresses, no HTML, and never a closing bracket followed by an opening parenthesis (write "Governor Sani, right, file photo", not "Governor Sani [right] (file photo)").
    - Your own words: do not copy a sentence from the story's sources or from the Commons description.
-6. One photo per story. Before you choose a file, read the other `run/<date>/work/img-*.json` files of this run: do not choose a Commons file another story already uses. The site keeps a photo's alt text and caption for 24 hours after it is imported, and refuses the same file with different text while another story or open package uses it (`image_in_use`); the story then goes without a photo. If two stories truly need the same file, give both exactly the same alt text and caption.
+6. One photo per story. Before you choose a file, list the other photo files of this run with Glob (pattern `img-*.json` in `run/<date>/work/`) and read each with Read: do not choose a Commons file another story already uses. The site keeps a photo's alt text and caption for 24 hours after it is imported, and refuses the same file with different text while another story or open package uses it (`image_in_use`); the story then goes without a photo. If two stories truly need the same file, give both exactly the same alt text and caption.
 
 ## Output
 Write `run/<date>/work/img-<id>.json` (same `<id>` as the package):
