@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 /**
  * The section card in the image slots of a story without a photo (owner, 2026-12-12: "a lot of already published news
- * has no cover image"): text and brand only, says there is no photograph, light and dark; never offered as the story's
+ * has no cover image"): text and brand only, says there is no photograph, one palette for the light and dark site; never offered as the story's
  * picture to social networks, search engines or the public API.
  */
 class BrandCardTest extends TestCase
@@ -39,7 +39,7 @@ class BrandCardTest extends TestCase
         $this->get($article->category->url())->assertOk()->assertSee('src="'.$card.'"', false);
     }
 
-    public function test_the_card_is_text_only_light_and_dark_and_escaped(): void
+    public function test_the_card_is_text_only_independent_of_the_device_theme_and_escaped(): void
     {
         Category::query()->create(['slug' => 'arts-culture', 'name' => 'Arts & <Culture>', 'description' => 'x']);
         $response = $this->get('/cards/arts-culture.svg')->assertOk();
@@ -48,7 +48,10 @@ class BrandCardTest extends TestCase
         $svg = $response->getContent();
         $this->assertStringContainsString('Arts &amp; &lt;Culture&gt;', $svg);
         $this->assertStringContainsString('No photograph is available for this story', $svg);
-        $this->assertStringContainsString('prefers-color-scheme: dark', $svg);
+        // Review finding: an <img> cannot see the site's Theme setting, so the card never follows the device's setting
+        // (prefers-color-scheme) instead; it has one palette that reads on the light and the dark site.
+        $this->assertStringNotContainsString('prefers-color-scheme', $svg);
+        $this->assertStringContainsString('.bg{fill:#202620}', $svg);
         $this->assertDoesNotMatchRegularExpression('/<script|<image|href=|url\(/i', $svg);
         $this->assertNotFalse(simplexml_load_string($svg), 'well-formed XML');
 

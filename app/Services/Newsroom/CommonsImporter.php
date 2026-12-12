@@ -4,6 +4,7 @@ namespace App\Services\Newsroom;
 
 use App\Models\Article;
 use App\Models\Media;
+use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -13,6 +14,7 @@ use App\Services\Media\MediaPublisher;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -190,23 +192,34 @@ class CommonsImporter
      */
     private function retext(Media $media, string $alt, ?string $caption, User $desk): Media
     {
-        $story = Article::query()->where('lead_media_id', $media->id)->value('id')
-            ?? Article::query()->where('body', 'like', '%media:'.$media->id.'%')->get(['id', 'body'])
-                ->first(fn (Article $a) => preg_match('/\bmedia:'.$media->id.'(?!\d)/', (string) $a->body) === 1)?->id;
-        $package = $story === null ? NewsroomPackage::query()->whereIn('status', [NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD])
-            ->get(['id', 'payload'])->first(fn (NewsroomPackage $p) => (int) ($p->payload['image_media_id'] ?? 0) === (int) $media->id) : null;
-        $recent = $media->updated_at !== null && $media->updated_at->gt(now()->subHours(self::RETEXT_HOLD_HOURS));
-        $usedBy = match (true) {
-            $story !== null => 'story #'.$story,
-            $package !== null => 'open package #'.$package->id,
-            $recent => 'a story being prepared (its text was set less than '.self::RETEXT_HOLD_HOURS.' hours ago)',
-            default => null,
-        };
-        if ($usedBy !== null) {
-            throw $this->refuse('This photo (media #'.$media->id.') is already used by '.$usedBy
-                .' with other alt text or another caption, which readers see with it. Send the same alt text and caption, or choose another photo.', 'image_in_use', 409);
-        }
-        $media->forceFill(['alt' => $alt, 'caption' => $caption])->save();
+        // The image row is locked while it is checked and changed, and NewsroomCovers::attach locks it while it compares
+        // the text with the checked cover and puts it on a story: the two never interleave.
+        $media = DB::transaction(function () use ($media, $alt, $caption) {
+            $media = Media::query()->lockForUpdate()->findOrFail($media->id);
+            $story = Article::query()->where('lead_media_id', $media->id)->value('id')
+                ?? Article::query()->where('body', 'like', '%media:'.$media->id.'%')->get(['id', 'body'])
+                    ->first(fn (Article $a) => preg_match('/\bmedia:'.$media->id.'(?!\d)/', (string) $a->body) === 1)?->id;
+            $package = $story === null ? NewsroomPackage::query()->whereIn('status', [NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD])
+                ->get(['id', 'payload'])->first(fn (NewsroomPackage $p) => (int) ($p->payload['image_media_id'] ?? 0) === (int) $media->id) : null;
+            // A cover proposed for a live story and not yet attached or refused holds the text it was checked with.
+            $cover = NewsroomCoverProposal::query()->where('media_id', $media->id)->whereIn('status', NewsroomCoverProposal::OPEN)
+                ->where('created_at', '>=', now()->subHours(NewsroomCoverProposal::EXPIRES_AFTER_HOURS))->value('id');
+            $recent = $media->updated_at !== null && $media->updated_at->gt(now()->subHours(self::RETEXT_HOLD_HOURS));
+            $usedBy = match (true) {
+                $story !== null => 'story #'.$story,
+                $package !== null => 'open package #'.$package->id,
+                $cover !== null => 'cover proposal #'.$cover,
+                $recent => 'a story being prepared (its text was set less than '.self::RETEXT_HOLD_HOURS.' hours ago)',
+                default => null,
+            };
+            if ($usedBy !== null) {
+                throw $this->refuse('This photo (media #'.$media->id.') is already used by '.$usedBy
+                    .' with other alt text or another caption, which readers see with it. Send the same alt text and caption, or choose another photo.', 'image_in_use', 409);
+            }
+            $media->forceFill(['alt' => $alt, 'caption' => $caption])->save();
+
+            return $media;
+        });
         $this->audit->record('newsroom.media_retexted', $media, [], $desk);
 
         return $media;

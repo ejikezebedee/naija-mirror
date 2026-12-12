@@ -8,8 +8,10 @@ use Illuminate\Http\Response;
 /**
  * GET /cards/{section}.svg: the section card shown in a story's image slot when the story has no photo and no
  * illustration (Article::imageUrl, owner 2026-12-12: "a lot of already published news has no cover image"). It is text
- * and the brand only, says plainly that there is no photograph, and follows the reader's light or dark setting
- * (prefers-color-scheme inside the SVG). No script, no external resource; its own strict Content-Security-Policy.
+ * and the brand only and says plainly that there is no photograph. It has one dark palette that reads well on the light
+ * and the dark site alike, like a photograph does: an image shown with <img> cannot see the site's Theme setting
+ * (html[data-theme]), and prefers-color-scheme inside it would follow the device instead of the reader's choice on the
+ * site (review finding). No script, no external resource; its own strict Content-Security-Policy.
  */
 class BrandCardController
 {
@@ -38,9 +40,8 @@ class BrandCardController
         return <<<SVG
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" role="img" aria-label="{$label}: no photograph for this story">
 <style>
-.bg{fill:#eeebe2}.ink{fill:#1c201d}.muted{fill:#66665d}.accent{fill:#8b262c}.rule{stroke:#8b262c}.frame{fill:none;stroke:#cfcabf}
+.bg{fill:#202620}.ink{fill:#eeeae1}.muted{fill:#b6b6a9}.accent{fill:#efa0a2}.rule{stroke:#efa0a2}.frame{fill:none;stroke:#42483e}
 .serif{font-family:Georgia,'Times New Roman',serif}.sans{font-family:Arial,Helvetica,sans-serif}
-@media (prefers-color-scheme: dark){.bg{fill:#202620}.ink{fill:#eeeae1}.muted{fill:#b6b6a9}.accent{fill:#efa0a2}.rule{stroke:#efa0a2}.frame{stroke:#42483e}}
 </style>
 <rect class="bg" width="800" height="480"/>
 <rect class="frame" x="24" y="24" width="752" height="432" stroke-width="2"/>

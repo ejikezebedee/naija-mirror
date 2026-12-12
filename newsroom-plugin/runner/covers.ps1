@@ -3,10 +3,13 @@
 # newsroom.ps1, on the same date folder. See docs/newsroom/OPERATIONS.md, "Covers for live stories".
 #
 # Same guard pattern as newsroom.ps1:
-#  * Only the publish token is used (GET /status, GET /stories/uncovered, POST /stories/{id}/cover). It lives on this
-#    PC only as a DPAPI-encrypted file (%USERPROFILE%\.naija-mirror\tokens\publish.token.dpapi), is decrypted here and
-#    passed ONLY to the fixed runner program (nm-run.mjs), through an environment variable that exists just while that
-#    program runs. The token needs the scope stories:cover (a publish token made after this release).
+#  * A cover needs three tokens, each for its own duty, as a package does (the site refuses anything else): research
+#    proposes the photo (POST /stories/{id}/cover-proposals), verify sends the independent check (POST
+#    /cover-proposals/{id}/verification), publish lists the stories (GET /status, GET /stories/uncovered) and attaches
+#    the checked cover (POST /stories/{id}/cover). Each token lives on this PC only as a DPAPI-encrypted file
+#    (%USERPROFILE%\.naija-mirror\tokens\<role>.token.dpapi), is decrypted here and passed ONLY to the fixed runner
+#    program (nm-run.mjs), one step at a time, through an environment variable that exists just while that step runs.
+#    The publish token needs the scope stories:cover (a publish token made after this release).
 #  * The AI stages (claude -p) run without tokens, without any shell, with the allowlist guard (hooks/guard.mjs). The
 #    covers stage can read only run\<date>\runner\covers\ and the plugin and write only run\<date>\covers\; each
 #    proposed photo is checked by its own Claude process that can read only that choice and its story and write only
@@ -112,6 +115,9 @@ try {
     Invoke-Stage "check-cover" "covers-check\$folder" "$Date $storyId $folder" @(
       (Join-Path $coverFiles "cover-$storyId.json"), (Join-Path $coverFiles "story-$storyId.json")) | Out-Null
   }
+  # Three tokens, three duties: propose (research), check (verify), attach (publish).
+  Invoke-Runner "covers-propose" @("research") | Out-Null
+  Invoke-Runner "covers-verify" @("verify") | Out-Null
   Invoke-Runner "covers-submit" @("publish") | Out-Null
 } catch {
   Write-Log "!!!! covers run failed: $($_.Exception.Message)"
