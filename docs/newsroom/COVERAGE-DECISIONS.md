@@ -57,12 +57,29 @@ and our recommendation that a Nigerian media lawyer reads this document before t
 ### What the server enforces (the newsroom cannot turn these off)
 * Switch off: every movement story refused, in every section (unchanged).
 * A movement's own page is a source only in a movement story, only while the switch is on, only marked as a
-  movement's statement and naming the movement. In every other story websites run by a movement are still refused.
+  movement's statement and naming one of the movements the server watches (by name or acronym; "Nigerian Army" is
+  refused). In every other story websites run by a movement are still refused.
+* **One statement can be enough** (your intent, "Report them, attributed", added after the first review on 12
+  December): a movement story may rest on a single movement statement when its text says "The Naija Mirror could not
+  independently confirm ...", every claim taken from the statement is marked as the movement's claim, and the headline
+  attributes it. Any other claim in the story still needs two independent websites.
+* **Which website counts as the movement's.** When the statement sits on the movement's own website (a site on the
+  server's list, or one whose own name, as its page shows it, is the movement or names a movement, such as "Biafra
+  Herald"), every other page of that website in the same story is the movement's too: it must also be marked as a
+  statement, never counts as independent and is never linked, and that address may not be written anywhere readers
+  see. When an independent outlet republished the statement (its name is "Vanguard", a press-release service), that
+  outlet's other reports stay ordinary sources and may be linked. This rests on the website's name, so a movement
+  website that calls itself something neutral is not recognised by the server; the verifier is told to check.
 * The statement is never a link: the server refuses a story whose text links to a movement's website, or writes the
-  address of one it knows, and shows the statement without its address.
+  address of one it knows (subdomains such as news.ipob.org, escaped or encoded forms, and every source's title,
+  outlet and movement name included), and shows the statement without its address. Correction notes the newsroom
+  posts on a story are held to the same address rule.
 * A claim resting on the statement alone must be marked as the movement's claim, its own words must say so ("IPOB
-  said ..."), every sentence of the headline, summary and text that repeats it must attribute it, the headline must
-  attribute the movement's claim, and the story must name the movement. Every other claim still needs two independent
+  said ..."), every sentence of the headline, summary and text that repeats it must attribute it **to the movement**
+  (name it, or refer back to it with "the group" right after a sentence that names it, with a real attribution verb
+  such as said, claimed, alleged, according to, reported; "urged", "warned" or another party's "announced" do not
+  count), the headline must name the movement ("IPOB says ...", "IPOB: ..."), and the story must name the movement. A
+  quotation found only in the statement counts only as the movement's own words, never as someone else's. Every other claim still needs two independent
   websites that are not run by any movement. Quotation limits are unchanged.
 * When every source is a movement's, or a movement's claim has no independent source, the text must say "The Naija
   Mirror could not independently confirm ...".
@@ -70,9 +87,10 @@ and our recommendation that a Nigerian media lawyer reads this document before t
   "martyrs", "terrorists", "bandits"); the neutrality checklist and no opinion pieces, as before.
 * The separate daily limit for movement stories.
 
-What these checks **cannot** do: the attribution check looks for an attribution word ("said", "claimed", "according
-to" ...) in each sentence that repeats the claim's key words, so a sentence that rewords the claim completely is not
-caught, and a sentence with an attribution word for something else passes. The loaded-words check only knows its list.
+What these checks **cannot** do: the attribution check looks, in each sentence that repeats the claim's key words, for
+the movement's name (or "the group", "it" right after a sentence naming it) together with an attribution word, so a
+sentence that rewords the claim completely is not caught, and a sentence such as "IPOB members said they were afraid;
+soldiers arrested 12" passes. The loaded-words check only knows its list.
 The server cannot judge whether a story is fair, whether it amplifies a call to violence in other words, or whether a
 statement page really belongs to the movement it names.
 
