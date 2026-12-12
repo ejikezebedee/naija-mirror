@@ -77,6 +77,41 @@ class CommonsMediaTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request->url(), 'iiurlwidth=2400'));
     }
 
+    /**
+     * Simulated (Http::fake), reproducing the bug behind seven lost covers (runs of 2026-12-11 and 2026-12-12): a photo
+     * between download_width and Commons' 3840-pixel bucket (here 3000 pixels, a common camera width) is not scaled up by
+     * Commons, which answers with the original on upload.wikimedia.org as thumburl ("thumbnail_unscaled", the form the
+     * live API gave on 2026-12-12). The importer used to refuse it ("Commons did not give a file address on
+     * thumb.wikimedia.org"); it now takes the original from upload.wikimedia.org, under the byte limit.
+     */
+    public function test_simulated_a_photo_commons_does_not_scale_up_is_taken_as_the_original(): void
+    {
+        $unscaled = self::FILE_URL.'?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled';
+        $this->infoExtra = ['width' => 3000, 'height' => 2000, 'size' => 4_500_000, 'thumburl' => $unscaled, 'thumbwidth' => 3000, 'thumbheight' => 2000];
+        $this->fakeCommons('CC BY-SA 4.0', 'Jane Example');
+
+        $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => 'The Central Bank of Nigeria headquarters in Abuja'], $this->researchSecret)
+            ->assertCreated()->assertJsonPath('media.approved', true);
+        Http::assertSent(fn ($request) => $request->url() === self::FILE_URL);
+        Http::assertNotSent(fn ($request) => str_starts_with($request->url(), 'https://thumb.wikimedia.org/'));
+    }
+
+    /** Simulated: the unscaled original still meets the byte limit, and a thumburl on any other host is refused. */
+    public function test_simulated_unscaled_originals_keep_the_byte_limit_and_other_hosts_are_refused(): void
+    {
+        $alt = 'The Central Bank of Nigeria headquarters in Abuja';
+        $this->infoExtra = ['width' => 3600, 'height' => 2400, 'size' => 30_000_000, 'thumburl' => self::FILE_URL];
+        $this->fakeCommons('CC BY-SA 4.0', 'Jane Example');
+        $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => $alt], $this->researchSecret)
+            ->assertStatus(422)->assertJsonPath('error.message', 'The original file is larger than 25 MB.');
+
+        $this->infoExtra = ['width' => 5000, 'height' => 3000, 'size' => 9_000_000, 'thumburl' => 'https://images.example.org/CBN.jpg'];
+        $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => $alt], $this->researchSecret)
+            ->assertStatus(422)->assertJsonPath('error.message', 'Commons did not give a file address on thumb.wikimedia.org or upload.wikimedia.org.');
+        Http::assertNotSent(fn ($request) => in_array(parse_url($request->url(), PHP_URL_HOST), ['images.example.org', 'upload.wikimedia.org'], true));
+        $this->assertSame(0, Media::query()->count());
+    }
+
     public function test_simulated_an_image_an_editor_rejected_is_not_imported_again(): void
     {
         $this->fakeCommons('CC BY-SA 4.0', 'Jane Example');
@@ -332,10 +367,11 @@ class CommonsMediaTest extends TestCase
             'https://commons.wikimedia.org/*' => fn ($request) => Http::response(['query' => ['pages' => [[
                 // The title Commons answers: the one asked for (as MediaWiki normalises it), unless a test sets another.
                 'title' => $this->canonical ?? $this->askedTitle($request->url()),
-                'imageinfo' => [[
+                // A test's extra fields win over these defaults (size included).
+                'imageinfo' => [array_replace([
                     'url' => self::FILE_URL, 'size' => 40000, 'mime' => 'image/jpeg',
                     'extmetadata' => ['LicenseShortName' => ['value' => $this->licence], 'Artist' => ['value' => $this->artist], 'ImageDescription' => ['value' => 'Building']],
-                ] + $this->infoExtra],
+                ], $this->infoExtra)],
             ]]]], 200, ['Content-Type' => 'application/json; charset=utf-8']),
             'https://upload.wikimedia.org/*' => fn () => Http::response($this->jpeg(), 200, ['Content-Type' => 'image/jpeg']),
             'https://thumb.wikimedia.org/*' => fn () => Http::response($this->jpeg(), 200, ['Content-Type' => 'image/jpeg']),

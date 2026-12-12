@@ -320,14 +320,38 @@ class Article extends Model
         return route('article', $this->slug);
     }
 
-    /** Lead image for cards and social metadata: approved media first, then legacy illustrations. */
+    /**
+     * Image for the image slots of cards and the story page: the story's own image (ownImageUrl), or, when it has
+     * none, its section card (brandCardUrl: text and brand only, saying there is no photograph; owner 2026-12-12).
+     * Social metadata and structured data use only ownImageUrl, so a card is never offered as the story's picture.
+     */
     public function imageUrl(int $width = 1200): ?string
+    {
+        return $this->ownImageUrl($width) ?? $this->brandCardUrl();
+    }
+
+    /** The story's own image: approved media first, then legacy illustrations; null when it has neither. */
+    public function ownImageUrl(int $width = 1200): ?string
     {
         if ($this->leadMedia && $this->leadMedia->isPublic()) {
             return $this->leadMedia->url($width);
         }
 
         return in_array($this->illustration, self::ILLUSTRATIONS, true) ? asset('assets/'.$this->illustration.'.svg') : null;
+    }
+
+    /** True when the image slots show the section card because the story has no image of its own. */
+    public function usesBrandCard(): bool
+    {
+        return $this->ownImageUrl() === null && $this->brandCardUrl() !== null;
+    }
+
+    /** The section card (BrandCardController) for this story's section, or null without a usable section. */
+    public function brandCardUrl(): ?string
+    {
+        $slug = (string) $this->category->slug;
+
+        return preg_match('/^[a-z0-9-]{1,60}$/', $slug) === 1 ? route('brand-card', $slug) : null;
     }
 
     /** Featured YouTube video id, when one is set (always re-validated from the stored URL). */

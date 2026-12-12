@@ -57,6 +57,8 @@ Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag')
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');
 Route::get('/search', [SectionController::class, 'search'])->middleware('throttle:search')->name('search');
 Route::get('/news/{slug}', [ArticleController::class, 'show'])->name('article');
+// The section card in the image slot of a story without a photo (Article::imageUrl): text only, not a photograph.
+Route::get('/cards/{section}.svg', \App\Http\Controllers\Public\BrandCardController::class)->where('section', '[a-z0-9-]{1,60}')->name('brand-card');
 // Addresses used before 2026-12-05: forwarded permanently to the story's current /news/ address.
 Route::get('/article/{slug}', [ArticleController::class, 'legacy'])->name('article.legacy');
 // Short share links (/s/<base-36 story number>): forwarded permanently to the story's /news/ address, which stays

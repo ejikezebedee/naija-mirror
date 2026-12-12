@@ -7,6 +7,8 @@
 //   commands: preflight | prepare | submit | to-verify | publish | post-verify-prepare | post-verify-pending |
 //             prepare-revised | submit-revised | to-verify-revised | corrections-to-check | corrections | withdraw | report |
 //             movements-desk (prints "movements" when the owner's Movements desk is on in the saved status; no token)
+//             covers-list | covers-pending | covers-to-check | covers-propose | covers-verify | covers-submit |
+//             covers-report (covers for live stories without a photo, run by runner/covers.ps1; see nm-covers.mjs)
 //
 // Run folder run/<date>/:
 //   runner/              written only by this program (state, API answers, frozen copies); agents may read parts of it
@@ -28,6 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { call as apiCall } from './nm-api.mjs';
+import { coverDirs, coversList, coversPending, coversToCheck, coversPropose, coversVerify, coversSubmit, coversReport } from './nm-covers.mjs';
 
 export const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const CORRECTION_TYPES = ['correction', 'clarification', 'update'];
@@ -997,7 +1000,8 @@ function parseArgs(argv) {
 }
 
 const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'post-verify-prepare', 'post-verify-pending', 'prepare-revised',
-  'submit-revised', 'to-verify-revised', 'corrections-to-check', 'corrections', 'withdraw', 'report', 'movements-desk'];
+  'submit-revised', 'to-verify-revised', 'corrections-to-check', 'corrections', 'withdraw', 'report', 'movements-desk',
+  'covers-list', 'covers-pending', 'covers-to-check', 'covers-propose', 'covers-verify', 'covers-submit', 'covers-report'];
 
 async function main() {
   const { command, desk, date, beat } = parseArgs(process.argv.slice(2));
@@ -1009,6 +1013,18 @@ async function main() {
   if (beat) d.beat = beat;
   const api = (o) => apiCall(o);
   const print = (rows) => rows.forEach(([a, b]) => process.stdout.write(`${a}: ${b}\n`));
+  // Covers for live stories without a photo (runner/covers.ps1, nm-covers.mjs): their own folders and state.
+  if (command.startsWith('covers-')) {
+    const c = coverDirs(path.resolve(desk), date);
+    if (command === 'covers-list') { const r = await coversList({ c, api }); process.stdout.write(r.message + '\n'); return r.code; }
+    if (command === 'covers-pending') coversPending({ c }).forEach((id) => process.stdout.write(`${id}\n`));
+    if (command === 'covers-to-check') coversToCheck({ c }).forEach((x) => process.stdout.write(`${x.id} ${x.folder}\n`));
+    if (command === 'covers-propose') print(await coversPropose({ c, api }));
+    if (command === 'covers-verify') print(await coversVerify({ c, api }));
+    if (command === 'covers-submit') print(await coversSubmit({ c, api }));
+    if (command === 'covers-report') { const r = coversReport({ c, desk: path.resolve(desk), date }); process.stdout.write(`${r.added} covers added of ${r.total}\n`); }
+    return 0;
+  }
   if (command === 'preflight') { const r = await preflight({ d, api, now: new Date() }); process.stdout.write(r.message + '\n'); return r.code; }
   if (command === 'prepare') print(await prepare({ d, api }));
   if (command === 'submit') print(await submit({ d, api }));

@@ -77,7 +77,7 @@
             @endif
         </figure>
     @elseif($article->imageUrl())
-        <figure><img src="{{ $article->imageUrl() }}" width="800" height="480" alt="" fetchpriority="high"><figcaption>Illustration · The Naija Mirror</figcaption></figure>
+        <figure><img src="{{ $article->imageUrl() }}" width="800" height="480" alt="" fetchpriority="high"><figcaption>{{ $article->usesBrandCard() ? $article->category->name.' · no photograph is available for this story' : 'Illustration · The Naija Mirror' }}</figcaption></figure>
     @endif
 
     @if($article->factCheck && $article->factCheck->isSignedOff())
