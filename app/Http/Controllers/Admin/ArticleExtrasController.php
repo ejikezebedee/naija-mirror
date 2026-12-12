@@ -11,6 +11,7 @@ use App\Models\FactCheck;
 use App\Models\LiveUpdate;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
+use App\Services\Newsroom\DeskSections;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -55,7 +56,11 @@ class ArticleExtrasController
             'accessed_on' => ['nullable', 'date', 'before_or_equal:today'],
         ]);
 
-        $source = $article->sourceRecords()->create($data + ['position' => (int) $article->sourceRecords()->max('position') + 1]);
+        // Round 2, finding 11: a movement statement a person adds is on the movement's own site only when its host is a
+        // known movement website; otherwise it is a reprint and the outlet's other pages stay linked.
+        $host = isset($data['url']) ? parse_url((string) $data['url'], PHP_URL_HOST) : null;
+        $onMovementSite = $data['source_type'] === 'movement_statement' ? (is_string($host) && DeskSections::isMovementHost($host)) : null;
+        $source = $article->sourceRecords()->create($data + ['position' => (int) $article->sourceRecords()->max('position') + 1, 'on_movement_site' => $onMovementSite]);
         $this->workflow->snapshot($request->user(), $article->fresh(), 'source_added');
         $this->audit->record('article.source_added', $article, ['source' => $source->id]);
         $this->bumpIfPublic($article);

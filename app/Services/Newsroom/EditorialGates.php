@@ -1,0 +1,1375 @@
+<?php
+
+namespace App\Services\Newsroom;
+
+use App\Enums\ArticleStatus;
+use App\Models\Article;
+use App\Models\ArticleSource;
+use App\Models\Category;
+use App\Models\Media;
+use App\Models\NewsroomPackage;
+use App\Models\NewsroomVerification;
+use App\Services\Content\ContentRenderer;
+use App\Services\Newsroom\Fetch\FetchException;
+use App\Services\Newsroom\Fetch\SafeFetcher;
+use App\Support\ArticleSlug;
+use Illuminate\Support\Carbon;
+
+/**
+ * The server's editorial gates for automated-newsroom packages (docs/newsroom/ARCHITECTURE.md §4). The PC runs the
+ * same checks first; the server's verdict is final. One method per gate, each returning a GateResult with reasons.
+ * Package text is data: nothing in it is ever executed, followed or used to choose a rule.
+ *
+ * The payload has already passed the request's shape validation (PackageRules); these methods check its meaning.
+ *
+ * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null, movement?: string|null}
+ * @phpstan-type Claim array{id: string, text: string, consequential: bool, source_ids: list<string>, attributed_to: string}
+ * @phpstan-type Quote array{text: string, source_id: string, speaker: string}
+ */
+class EditorialGates
+{
+    /** Host names (or endings) that are never public sources. */
+    private const PRIVATE_HOST_ENDINGS = ['.local', '.localhost', '.internal', '.intranet', '.lan', '.home', '.corp', '.test', '.invalid', '.example', '.onion', '.arpa'];
+
+    public function __construct(private readonly SafeFetcher $fetcher, private readonly NewsroomAccount $account, private readonly ContentRenderer $renderer) {}
+
+    /**
+     * Gates G1-G5 and G7 plus duplicate detection, run when a package arrives (G6 needs the verification; G8 is the
+     * publication itself).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
+     */
+    public function submissionReport(array $payload, ?int $packageId = null): array
+    {
+        $gates = [
+            'G1' => $this->g1SourceAuthenticity($payload),
+            'G2' => $this->g2Dates($payload),
+            'G3' => $this->g3Corroboration($payload),
+            'G4' => $this->g4Traceability($payload),
+            'G5' => $this->g5Rights($payload),
+            'G7' => $this->g7Metadata($payload),
+            'duplicate' => $this->duplicates($payload, $packageId),
+        ];
+
+        return self::report($gates);
+    }
+
+    /**
+     * The gates re-run at publication (all but G1's network check, which ran at submission) plus G6.
+     *
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
+     */
+    public function publicationReport(NewsroomPackage $package, int $publishingTokenId): array
+    {
+        $payload = $package->payload;
+        $recorded = $package->gate_report['submission']['gates']['G1']['grounding'] ?? null;
+        $gates = [
+            'G1' => $this->g1SourceAuthenticity($payload, false, is_array($recorded) ? array_map('strval', $recorded) : null),
+            'G2' => $this->g2Dates($payload),
+            'G3' => $this->g3Corroboration($payload),
+            'G4' => $this->g4Traceability($payload),
+            'G5' => $this->g5Rights($payload),
+            'G6' => $this->g6Verification($package, $publishingTokenId),
+            'G7' => $this->g7Metadata($payload),
+            'duplicate' => $this->duplicates($payload, $package->id),
+        ];
+
+        return self::report($gates);
+    }
+
+    /** The media types G1 reads for grounding (a page whose text can be checked). */
+    private const GROUNDING_TYPES = [...SafeFetcher::HTML_TYPES, 'text/plain', ...SafeFetcher::FEED_TYPES];
+
+    /**
+     * G1 source authenticity: every source address is https, on a public host name (no IP literal, no private or
+     * reserved name), not on the blocklist; at least `min_sources` distinct registrable domains; and (when switched
+     * on) each page is fetched through SafeFetcher (which also refuses hosts that resolve to private addresses) and the
+     * source's excerpt must appear in the page's visible text as a contiguous run of words (grounding; feeds are read
+     * by TextChecks::feedText); the source's title must appear on the page the same way (its text, <title> or og:title,
+     * TextChecks::pageLabels) and its outlet on the page or in its address (outletNamed()), because both are shown to
+     * readers as the outlet's own words (title_not_found, outlet_not_found; "found" means all three were found). A
+     * source whose address redirects to another registrable domain, or to an address that fails the rules above, fails
+     * with redirected_elsewhere. Fetching is sequential and bounded:
+     * `reachability_max_bytes` per page, `fetch_timeout_seconds` per source (every redirect hop and DNS lookup
+     * included) and `fetch_deadline_seconds` for the whole package; a source not reached in time fails with
+     * deadline_exceeded. A host with no website of its own (archive, cache, translation proxy: `copy_hosts`) is refused.
+     *
+     * At publication ($checkReachability false) nothing is fetched: the grounding recorded at submission is required
+     * instead ($recordedGrounding, source id => found ...), and shown again in the report.
+     *
+     * Movements desk (owner decision of 2026-12-12): a source of type `movement_statement` (a movement's own publication,
+     * naming the movement in `movement`) is accepted only in a movement story while the movements desk is on; it may be
+     * on a movement website (config autonomist_movements.movement_domains), which every other source and package is
+     * refused, and it is fetched and grounded like any other source, so the statement is shown to be genuine.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<string, string>|null  $recordedGrounding
+     */
+    public function g1SourceAuthenticity(array $p, bool $checkReachability = true, ?array $recordedGrounding = null): GateResult
+    {
+        $reasons = [];
+        $domains = [];
+        $ids = [];
+        $movementOpen = DeskSections::isMovementStory($p) && DeskSections::movementsOpen();
+        $statementAllowed = [];
+        // Review round 1, finding 1: the website of a statement on a movement's own site is the movement's too.
+        $statementDomains = $movementOpen ? array_diff(DeskSections::movementDomainsOf($p), array_map('strtolower', array_map('strval', (array) config('autonomist_movements.movement_domains', [])))) : [];
+        foreach ($this->sources($p) as $source) {
+            $id = $source['id'];
+            if (isset($ids[$id])) {
+                $reasons[] = 'source id "'.$id.'" is used twice';
+            }
+            $ids[$id] = true;
+            $statement = DeskSections::isMovementStatement($source);
+            if ($statement && ! $movementOpen) {
+                $reasons[] = 'source '.$id.': a movement\'s own statement may be a source only in a movement story while the movements desk is on';
+
+                continue;
+            }
+            if ($statement && trim((string) ($source['movement'] ?? '')) === '') {
+                $reasons[] = 'source '.$id.' is a movement\'s statement but names no movement (give "movement": "<the movement\'s name>")';
+            } elseif ($statement && DeskSections::isStateBody((string) $source['movement'])) {
+                // MV-10 (owner, 2026-12-12): any movement's statement is accepted, listed in config or not; only a state
+                // body (army, police, a government) is refused, since its statement is an ordinary source.
+                $reasons[] = 'source '.$id.' is marked as a movement\'s statement, but "'.mb_substr((string) $source['movement'], 0, 80)
+                    .'" is a state body, not a movement (a government\'s, army\'s or police statement is an ordinary source: cite it without "type": "movement_statement")';
+            }
+            if (! $statement && DeskSections::outletNamesMovement($source)) {
+                // Round 2, finding 1: a website whose own name names a movement is the movement's, whatever the type.
+                $reasons[] = 'source '.$id.': its outlet "'.mb_substr($source['outlet'], 0, 80).'" names a movement, so the website is run by the movement: '
+                    .'mark it "type": "movement_statement" with "movement" (in a movement story while the movements desk is on), or cite an independent website';
+
+                continue;
+            }
+            if (! $statement && $statementDomains !== [] && DeskSections::isMovementSourceIn($source, $statementDomains)) {
+                $reasons[] = 'source '.$id.' is on the same website as a movement\'s own statement in this package ('
+                    .RegistrableDomain::ofUrl($source['url']).'), so it is run by the movement: mark it "type": "movement_statement" too, or cite an independent website';
+
+                continue;
+            }
+            if (! $statement && trim((string) ($source['movement'] ?? '')) !== '') {
+                $reasons[] = 'source '.$id.': only a source of type "movement_statement" names a movement';
+            }
+            $statementAllowed[$id] = $statement;
+            $problem = $this->urlProblem($source['url'], $statement, $movementOpen);
+            if ($problem !== null) {
+                $reasons[] = 'source '.$id.': '.$problem;
+
+                continue;
+            }
+            $domains[(string) RegistrableDomain::ofUrl($source['url'])] = true;
+        }
+
+        $min = (int) config('newsroom_api.gates.min_sources');
+        // F0 (owner intent, "Report them, attributed"): a movement story may rest on one movement statement alone when it
+        // says plainly that it could not be confirmed, attributes every claim from the statement and has an attributed
+        // headline (singleStatementStory). Non-movement claims still need two websites (G3).
+        if (count($domains) < $min && ! ($movementOpen && $this->singleStatementStory($p))) {
+            $reasons[] = 'the sources come from '.count($domains).' distinct website(s); at least '.$min.' are needed';
+        }
+
+        if (! config('newsroom_api.gates.check_reachability')) {
+            return GateResult::from($reasons);
+        }
+        if (! $checkReachability) {
+            foreach ($this->sources($p) as $source) {
+                $state = $recordedGrounding[$source['id']] ?? null;
+                if ($state === null) {
+                    $reasons[] = 'source '.$source['id'].': no grounding was recorded at submission; submit the package again';
+                } elseif ($state !== 'found') {
+                    $reasons[] = 'source '.$source['id'].': '.$state.' at submission';
+                }
+            }
+
+            return GateResult::from($reasons, $recordedGrounding ?? []);
+        }
+        if ($reasons !== []) {
+            return GateResult::from($reasons);
+        }
+
+        $grounding = [];
+        $deadline = now()->addSeconds((int) config('newsroom_api.gates.fetch_deadline_seconds'));
+        foreach ($this->sources($p) as $source) {
+            $id = $source['id'];
+            $remaining = now()->diffInMilliseconds($deadline, false) / 1000;
+            if ($remaining <= 0) {
+                $grounding[$id] = 'deadline_exceeded';
+                $reasons[] = 'source '.$id.': deadline_exceeded: the sources could not all be checked within '.config('newsroom_api.gates.fetch_deadline_seconds').' seconds';
+
+                continue;
+            }
+            try {
+                $page = $this->fetcher->get($source['url'], (int) config('newsroom_api.gates.reachability_max_bytes'), null, self::GROUNDING_TYPES,
+                    min((float) config('newsroom_api.gates.fetch_timeout_seconds'), $remaining));
+            } catch (FetchException $e) {
+                $grounding[$id] = 'unreachable';
+                $reasons[] = 'source '.$id.' could not be reached: '.$e->getMessage();
+
+                continue;
+            }
+            // The source is the website the address leads to: a redirect to another website (a shortener, an open
+            // redirect, an archive copy) would ground the excerpt on a page the domain count and G3 never saw.
+            $landed = RegistrableDomain::ofUrl($page->url);
+            $landedProblem = $this->urlProblem($page->url, $statementAllowed[$id] ?? false, $movementOpen);
+            if ($landed !== RegistrableDomain::ofUrl($source['url']) || $landedProblem !== null) {
+                $grounding[$id] = 'redirected_elsewhere';
+                $reasons[] = 'source '.$id.': redirected_elsewhere: the address leads to '.($landed ?? 'an address that is not a website')
+                    .($landedProblem !== null ? ' ('.$landedProblem.')' : '').'; cite the page on its own website';
+
+                continue;
+            }
+            $text = match (true) {
+                $page->contentType === 'text/plain' => $page->body,
+                in_array($page->contentType, SafeFetcher::FEED_TYPES, true) => TextChecks::feedText($page->body, $page->charset),
+                default => TextChecks::visibleText($page->body, $page->charset),
+            };
+            // The title and outlet are shown to readers in the story's source list as the outlet's own words: they must
+            // be the page's (its text, <title> or og: names), not text the desk wrote (review R2-40).
+            $named = $text."\n".(in_array($page->contentType, SafeFetcher::HTML_TYPES, true) ? TextChecks::pageLabels($page->body, $page->charset) : '');
+            $failed = [];
+            if (! TextChecks::containsWords($text, $source['excerpt'])) {
+                $failed['excerpt_not_found'] = 'the excerpt does not appear, word for word, in the text of the page';
+            }
+            if (! TextChecks::containsWords($named, $source['title'])) {
+                $failed['title_not_found'] = 'the title does not appear, word for word, on the page (its headline, <title> or og:title); copy the page\'s own headline';
+            }
+            if (! $this->outletNamed($source['outlet'], $named, $source['url'])) {
+                $failed['outlet_not_found'] = 'the outlet name appears neither on the page nor in its address; name the outlet as its own page does';
+            }
+            $grounding[$id] = $failed === [] ? 'found' : (string) array_key_first($failed);
+            foreach ($failed as $state => $why) {
+                $reasons[] = 'source '.$id.': '.$state.': '.$why;
+            }
+        }
+
+        return GateResult::from($reasons, $grounding);
+    }
+
+    /**
+     * F0: whether a movement story may rest on movement statements alone: it has a movement statement, the body carries
+     * the "could not independently confirm" line, every claim that cites a statement is attributed to a movement, and
+     * the headline attributes the claim to a movement whose statement it carries.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function singleStatementStory(array $p): bool
+    {
+        $statements = array_values(array_filter($this->sources($p), fn (array $s) => DeskSections::isMovementStatement($s)));
+        if ($statements === []) {
+            return false;
+        }
+        $texts = $this->readerTexts($p);
+        if (! MovementChecks::hasDisclosure($texts['body'])) {
+            return false;
+        }
+        $statementIds = array_flip(array_map(fn (array $s) => $s['id'], $statements));
+        foreach ($this->claims($p) as $claim) {
+            if ($claim['attributed_to'] === '' && array_intersect_key($statementIds, array_flip($claim['source_ids'])) !== []) {
+                return false;
+            }
+        }
+
+        return MovementChecks::headlineAttributes($texts['headline'], array_map(fn (array $s) => (string) ($s['movement'] ?? ''), $statements));
+    }
+
+    /**
+     * Whether a source's outlet name is the website's own: it appears, word for word, on the page (text, <title>, og:
+     * names), or it is the name in the address ("Premium Times" for premiumtimesng.com, "The Punch" for punchng.com,
+     * "Arise News" for arise.tv: the letters of the name inside the first label of the registrable domain, or that label
+     * of 4 or more letters (or "punch" for "punchng": the label without such words at its end) followed only by words
+     * outlets add to their name, OUTLET_SUFFIXES: "Arise TV Nigeria", "Punch Newspapers"). A free word after the name ("Arise Liar", "PunchNG Liars") is not the outlet's name (review R2-40).
+     */
+    private function outletNamed(string $outlet, string $named, string $url): bool
+    {
+        if (TextChecks::containsWords($named, $outlet)) {
+            return true;
+        }
+        $letters = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(TextChecks::clean($outlet)));
+        $letters = (string) preg_replace('/^the(?=[\p{L}\p{N}]{3})/u', '', $letters);
+        $label = mb_strtolower(explode('.', (string) RegistrableDomain::ofUrl($url))[0]);
+        if (mb_strlen($letters) < 3 || $label === '') {
+            return false;
+        }
+        if (str_contains($label, $letters)) {
+            return true;
+        }
+        // The name in the address, with or without the words it ends with ("punchng" is "punch" + "ng").
+        foreach (array_unique([$label, (string) preg_replace('/(?:'.self::OUTLET_SUFFIXES.')+$/u', '', $label)]) as $name) {
+            if (mb_strlen($name) >= 4 && str_starts_with($letters, $name)
+                && preg_match('/^(?:'.self::OUTLET_SUFFIXES.')+$/u', mb_substr($letters, mb_strlen($name))) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Words an outlet adds after the name in its address (outletNamed()), as letters without spaces. */
+    private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com';
+
+    /**
+     * G2 dates: the event date is not in the future (5 minutes' clock tolerance) and, for kind "news", no older than
+     * `news_max_age_hours` (other kinds: `analysis_max_age_days`). No source is dated in the future. A news story also
+     * needs at least one source whose published_at is within `news_max_age_hours` of now. Every date is ISO 8601 (see
+     * date(): YYYY-MM-DD is midnight UTC; a date and time needs Z or an offset); any other form is "not a date".
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g2Dates(array $p): GateResult
+    {
+        $reasons = [];
+        $event = $this->date($p['event_date'] ?? null);
+        if ($event === null) {
+            $reasons[] = 'event_date is missing or not a date (YYYY-MM-DD, or an ISO 8601 date and time with Z or an offset)';
+        } else {
+            if ($event->gt(now()->addMinutes(5))) {
+                $reasons[] = 'event_date is in the future';
+            }
+            if (($p['kind'] ?? null) === 'news') {
+                $hours = (int) config('newsroom_api.gates.news_max_age_hours');
+                if ($event->lt(now()->subHours($hours))) {
+                    $reasons[] = 'the event is older than '.$hours.' hours: too old for a news story (send it as analysis or explainer)';
+                }
+            } elseif ($event->lt(now()->subDays((int) config('newsroom_api.gates.analysis_max_age_days')))) {
+                $reasons[] = 'the event is older than '.config('newsroom_api.gates.analysis_max_age_days').' days';
+            }
+        }
+        $hours = (int) config('newsroom_api.gates.news_max_age_hours');
+        $fresh = 0;
+        foreach ($this->sources($p) as $source) {
+            if (! empty($source['published_at'])) {
+                $published = $this->date($source['published_at']);
+                if ($published === null) {
+                    $reasons[] = 'source '.$source['id'].': published_at is not a date (YYYY-MM-DD, or an ISO 8601 date and time with Z or an offset)';
+                } elseif ($published->gt(now()->addMinutes(5))) {
+                    $reasons[] = 'source '.$source['id'].': published_at is in the future';
+                } elseif ($published->gte(now()->subHours($hours))) {
+                    $fresh++;
+                }
+            }
+        }
+        // A news story rests on current reporting: at least one source dated within the news window (undated sources
+        // do not count).
+        if (($p['kind'] ?? null) === 'news' && $fresh === 0) {
+            $reasons[] = 'a news story needs at least one source published within the last '.$hours.' hours (sources without published_at do not count)';
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G3 corroboration: every claim marked consequential (deaths, money, accusations, election results, court rulings,
+     * health) cites sources from at least two different registrable domains.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g3Corroboration(array $p): GateResult
+    {
+        $byId = $this->sourcesById($p);
+        $reasons = [];
+        // Global coverage: in some sections (Autonomist Movements) every claim needs two independent websites.
+        $everyClaim = DeskSections::allClaimsCorroborated($p);
+        $movementStory = DeskSections::isMovementStory($p);
+        $movementDomains = DeskSections::movementDomainsOf($p);
+        foreach ($this->claims($p) as $claim) {
+            // Movements desk (owner decision of 2026-12-12, "Report them, attributed"): a claim attributed to a movement
+            // rests on that movement's own statement and says in its own text that it is the movement's claim.
+            if ($claim['attributed_to'] !== '') {
+                array_push($reasons, ...$this->attributedClaimProblems($claim, $byId, $movementStory));
+
+                continue;
+            }
+            if (! $claim['consequential'] && ! $everyClaim) {
+                continue;
+            }
+            $domains = [];
+            $movementCited = false;
+            foreach ($claim['source_ids'] as $sourceId) {
+                if (! isset($byId[$sourceId])) {
+                    continue;
+                }
+                // A website run by a movement is never an independent confirmation.
+                if (DeskSections::isMovementSourceIn($byId[$sourceId], $movementDomains)) {
+                    $movementCited = true;
+
+                    continue;
+                }
+                $domains[(string) RegistrableDomain::ofUrl($byId[$sourceId]['url'])] = true;
+            }
+            unset($domains['']);
+            if (count($domains) < 2) {
+                $reasons[] = $movementCited
+                    ? 'claim '.$claim['id'].' is backed by '.count($domains).' independent website(s) that are not run by a movement; two are needed, or, if it is the movement\'s own claim, mark it "attributed_to" the movement and write it as its claim'
+                    : 'claim '.$claim['id'].' is '.($claim['consequential'] ? 'consequential' : 'in a section where every claim needs corroboration').' but is backed by '.count($domains).' independent website(s); two are needed';
+            }
+        }
+        // Global coverage: in a movement story every quotation (declared, or quoted in the headline, summary or body)
+        // must appear in the excerpts of two different websites, so a movement's words never rest on one source.
+        if (DeskSections::isMovementStory($p)) {
+            $quotations = [];
+            foreach ((array) ($p['quotes'] ?? []) as $quote) {
+                $quotations[] = (string) ($quote['text'] ?? '');
+            }
+            foreach ($this->readerTexts($p) as $text) {
+                array_push($quotations, ...TextChecks::quotations($text));
+            }
+            array_push($quotations, ...TextChecks::blockQuotes($this->readerBody((string) ($p['body'] ?? ''))['html']));
+            $seen = [];
+            $speakers = [];
+            foreach ((array) ($p['quotes'] ?? []) as $quote) {
+                $speakers[TextChecks::normalised((string) ($quote['text'] ?? ''))][] = (string) ($quote['speaker'] ?? '');
+            }
+            foreach ($quotations as $quotation) {
+                $normalised = TextChecks::normalised($quotation);
+                if ($normalised === '' || isset($seen[$normalised])) {
+                    continue;
+                }
+                $seen[$normalised] = true;
+                // A movement's own words, found in its own statement (fetched and grounded by G1), rest on that statement,
+                // but only when the story says they are the movement's (review round 1, finding 6): the declared speaker
+                // is that movement (or names it: "IPOB spokesman ...") and every sentence quoting them attributes them to it.
+                foreach ($byId as $source) {
+                    if (DeskSections::isMovementStatement($source) && str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')
+                        && $this->quotedAsMovement($normalised, (string) ($source['movement'] ?? ''), $speakers[$normalised] ?? [], $p)) {
+                        continue 2;
+                    }
+                }
+                $domains = [];
+                foreach ($byId as $source) {
+                    if (DeskSections::isMovementSourceIn($source, $movementDomains)) {
+                        continue;
+                    }
+                    if (str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')) {
+                        $domains[(string) RegistrableDomain::ofUrl($source['url'])] = true;
+                    }
+                }
+                unset($domains['']);
+                if (count($domains) < 2) {
+                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in the excerpts of '.count($domains).' website(s) not run by a movement; two different websites are needed (or, if they are a movement\'s own words from its statement, declare the movement as the speaker and attribute them to it)';
+                }
+            }
+            array_push($reasons, ...$this->movementFramingProblems($p, $byId));
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * Why a claim attributed to a movement is not acceptable (MV-3): only in a movement story; it cites a statement by
+     * that movement (a movement_statement source naming the same movement); its own text says it is a claim.
+     *
+     * @param  Claim  $claim
+     * @param  array<string, Source>  $byId
+     * @return list<string>
+     */
+    private function attributedClaimProblems(array $claim, array $byId, bool $movementStory): array
+    {
+        $name = $claim['attributed_to'];
+        if (! $movementStory) {
+            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories'];
+        }
+        $reasons = [];
+        $cites = false;
+        foreach ($claim['source_ids'] as $sourceId) {
+            $source = $byId[$sourceId] ?? null;
+            if ($source !== null && DeskSections::isMovementStatement($source) && MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
+                $cites = true;
+            }
+        }
+        if (! $cites) {
+            $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).' but cites no statement by '.mb_substr($name, 0, 80)
+                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'")';
+        }
+        if (! MovementChecks::attributesTo($claim['text'], $name)) {
+            $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).', so its text must say so ("'.mb_substr($name, 0, 80).' said ...", claimed, alleged, according to ...)';
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * Finding 6: whether a quotation found in a movement's statement is presented as that movement's words: a declared
+     * speaker that is the movement or names it, and every headline, summary or body sentence quoting it attributes it to
+     * the movement.
+     *
+     * @param  list<string>  $speakers
+     * @param  array<string, mixed>  $p
+     */
+    private function quotedAsMovement(string $normalised, string $movement, array $speakers, array $p): bool
+    {
+        // Round 2, finding 4: the movement itself, or its name with an allowed role ("IPOB spokesman ..."); never a critic.
+        $declared = array_filter($speakers, fn (string $speaker) => MovementChecks::speakerIsMovement($speaker, $movement));
+        if (trim($movement) === '' || $declared === []) {
+            return false;
+        }
+        $referent = false;
+        $quoting = fn (string $sentence): bool => str_contains(' '.TextChecks::normalised($sentence).' ', ' '.$normalised.' ');
+        foreach ($this->readerTexts($p) as $field => $text) {
+            if (MovementChecks::unattributedTo($text, $movement, $quoting, $referent, $field === 'headline') !== []) {
+                return false;
+            }
+            $referent = $referent || MovementChecks::namesMovement($text, $movement);
+        }
+
+        return true;
+    }
+
+    /**
+     * How a movement story frames movements' claims (MV-3, MV-4): every headline, summary or body sentence that carries a
+     * claim attributed to a movement attributes it (MovementChecks::unattributedSentences); the story names that
+     * movement; the headline of a story that carries a movement's claim (an attributed claim or a movement's statement
+     * among the sources) attributes it; and when every source is run by a movement, or a movement's claim rests only on
+     * movement sources, the body says plainly that The Naija Mirror could not independently confirm it.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<string, Source>  $byId
+     * @return list<string>
+     */
+    private function movementFramingProblems(array $p, array $byId): array
+    {
+        $reasons = [];
+        $texts = $this->readerTexts($p);
+        $movementDomains = DeskSections::movementDomainsOf($p);
+        $attributed = array_values(array_filter($this->claims($p), fn (array $c) => $c['attributed_to'] !== ''));
+        $unconfirmed = [];
+        foreach ($attributed as $claim) {
+            $name = $claim['attributed_to'];
+            $referent = false;
+            foreach ($texts as $field => $text) {
+                // Readers read the headline, then the summary, then the body: a movement named in an earlier one may be
+                // referred back to ("the group said ...") at the start of the next.
+                foreach (MovementChecks::unattributedSentences($claim['text'], $name, $text, $referent, $field === 'headline') as $sentence) {
+                    $reasons[] = 'the '.$field.' states the claim '.$claim['id'].' of '.mb_substr($name, 0, 80).' without attributing it: "'.mb_substr($sentence, 0, 120)
+                        .'"; write it as the movement\'s claim, naming it or referring back to it ("IPOB said ...", "the group claimed ...", according to ...)';
+                }
+                $referent = $referent || MovementChecks::namesMovement($text, $name);
+            }
+            if (! MovementChecks::namesMovement(implode("\n", $texts), $name)) {
+                $reasons[] = 'the story never names '.mb_substr($name, 0, 80).', to whom claim '.$claim['id'].' is attributed';
+            }
+            $independent = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && ! DeskSections::isMovementSourceIn($byId[$id], $movementDomains));
+            if ($independent === []) {
+                $unconfirmed[] = $claim['id'];
+            }
+        }
+        $statements = array_filter($byId, fn (array $s) => DeskSections::isMovementStatement($s));
+        $names = array_values(array_unique(array_merge(array_map(fn (array $c) => $c['attributed_to'], $attributed), array_map(fn (array $s) => (string) ($s['movement'] ?? ''), $statements))));
+        if (($attributed !== [] || $statements !== []) && ! MovementChecks::headlineAttributes($texts['headline'], $names)) {
+            $reasons[] = 'the headline of a movement story that carries a movement\'s claim must attribute it to the movement ("<movement> says ...", "<movement>: ...", claims, alleges, accuses ...); it must not state the claim as fact';
+        }
+        $allMovement = $byId !== [] && array_filter($byId, fn (array $s) => ! DeskSections::isMovementSourceIn($s, $movementDomains)) === [];
+        if (($allMovement || $unconfirmed !== []) && ! MovementChecks::hasDisclosure($texts['body'])) {
+            $reasons[] = ($allMovement ? 'every source is run by a movement' : 'claim '.implode(', ', $unconfirmed).' rests only on a movement\'s own statement')
+                .': the body must say so plainly, for example "The Naija Mirror could not independently confirm the movement\'s account."';
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * G4 evidence-to-claim traceability: at least one claim; every claim cites at least one source id that exists in
+     * the package; every excerpt has 1 to `excerpt_max_words` words; every figure and date in the headline, summary
+     * and body appears in one excerpt with the same value and unit (TextChecks, ported from StoryChecks). The body is
+     * read as readers see it (readerTexts()): link addresses and real reference definitions are not shown, so they are
+     * not read; bare URLs, the closing "Sources:" link list and the fixed AI disclosure sentence are left out; texts
+     * are compared after NFKC, invisible-character, hyphen and digit normalisation. The cover caption (recorded by
+     * withCover()) is held to the same rule, except a year that dates the photo (TextChecks::withoutPhotoYears); the alt
+     * text, which describes what the photo shows ("two men"), is not read for figures.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g4Traceability(array $p): GateResult
+    {
+        $byId = $this->sourcesById($p);
+        $reasons = [];
+        $claims = $this->claims($p);
+        if ($claims === []) {
+            $reasons[] = 'the package lists no claims';
+        }
+        $claimIds = [];
+        foreach ($claims as $claim) {
+            if (isset($claimIds[$claim['id']])) {
+                $reasons[] = 'claim id "'.$claim['id'].'" is used twice';
+            }
+            $claimIds[$claim['id']] = true;
+            if ($claim['source_ids'] === []) {
+                $reasons[] = 'claim '.$claim['id'].' cites no source';
+            }
+            foreach ($claim['source_ids'] as $sourceId) {
+                if (! isset($byId[$sourceId])) {
+                    $reasons[] = 'claim '.$claim['id'].' cites source "'.$sourceId.'", which is not in the package';
+                }
+            }
+        }
+
+        $max = (int) config('newsroom_api.gates.excerpt_max_words');
+        $excerpts = [];
+        foreach ($byId as $source) {
+            $words = TextChecks::wordCount($source['excerpt']);
+            if ($words === 0) {
+                $reasons[] = 'source '.$source['id'].' has an empty excerpt';
+            } elseif ($words > $max) {
+                $reasons[] = 'source '.$source['id'].' excerpt has '.$words.' words; at most '.$max.' are allowed';
+            }
+            $excerpts[] = $source['excerpt'];
+        }
+
+        // The package's own dates (event_date and each source's published_at, both checked by G2) may be named in the
+        // story ("reported on 11 December") though no excerpt states them. They are written as dates ("11 December
+        // 2026"), so they back only date figures: "11 members" still needs an excerpt.
+        $dated = $excerpts;
+        foreach ([$p['event_date'] ?? null, ...array_map(fn (array $s) => $s['published_at'] ?? null, $byId)] as $value) {
+            if (($date = $this->date($value)) !== null) {
+                $dated[] = $date->format('j F Y');
+                $dated[] = $date->copy()->utc()->format('j F Y');
+            }
+        }
+        $figure = TextChecks::unsupportedFigure(implode("\n\n", $this->readerTexts($p)), $dated);
+        if ($figure !== null) {
+            $reasons[] = 'figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80).'"';
+        }
+        // The cover caption is shown under the photo: its figures are held to the same rule, except a year that dates
+        // the photo ("File photo, 2019"). The alt text describes what the photo shows ("two men shake hands"), so it is
+        // not read for figures; G5 and G7 read it.
+        $caption = $this->coverTexts($p)['cover caption'] ?? null;
+        if ($caption !== null && ($figure = TextChecks::unsupportedFigure(TextChecks::withoutPhotoYears($caption), $excerpts)) !== null) {
+            $reasons[] = 'the cover caption states a figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80)
+                .'" (a caption says who or what the photo shows, where, and the year it was taken)';
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G5 copyright and image rights, on the texts as readers see them (readerTexts(), and the cover's caption and alt
+     * text recorded by withCover(): coverTexts()): no run of `copy_run_words`
+     * words shared with any excerpt (outside attributed quotations); every declared quote is under 15 words
+     * (TextChecks::quoteWordCount: "don't" is one word), found in its source's excerpt as whole words and has a
+     * speaker; every quoted span in the headline, summary or body (TextChecks::quotations: every double quote style,
+     * single quotes around 3+ words; the copy check exempts exactly these spans) and every Markdown block quote is
+     * under 15 words and part of a declared quote or found in a source's excerpt, where it counts as a quote of that
+     * source; at most `max_quotes_per_source` quote per source; the image (if any) belongs to this desk, is not
+     * rejected, carries an allowed licence, a credit and alt text, and still shows the alt text and caption recorded in
+     * the package at submission (so the text readers get is the text the verification was bound to).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g5Rights(array $p): GateResult
+    {
+        $byId = $this->sourcesById($p);
+        $reasons = [];
+        $excerpts = array_map(fn (array $s) => $s['excerpt'], array_values($byId));
+        $texts = $this->readerTexts($p) + $this->coverTexts($p);
+
+        $run = TextChecks::copiedRun(array_values($texts), $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
+        if ($run !== null) {
+            $reasons[] = config('newsroom_api.gates.copy_run_words').' or more consecutive words copied from a source: "'.mb_substr($run, 0, 160).'"';
+        }
+
+        $perSource = [];
+        $declared = [];
+        $maxWords = (int) config('newsroom_api.gates.quote_max_words');
+        foreach ((array) ($p['quotes'] ?? []) as $index => $quote) {
+            $label = 'quote '.($index + 1);
+            $sourceId = (string) ($quote['source_id'] ?? '');
+            $text = (string) ($quote['text'] ?? '');
+            $perSource[$sourceId] = ($perSource[$sourceId] ?? 0) + 1;
+            $declared[] = TextChecks::normalised($text);
+            if (! isset($byId[$sourceId])) {
+                $reasons[] = $label.' cites source "'.$sourceId.'", which is not in the package';
+
+                continue;
+            }
+            if (TextChecks::quoteWordCount($text) > $maxWords) {
+                $reasons[] = $label.' has '.TextChecks::quoteWordCount($text).' words; quotes must be under '.($maxWords + 1).' words';
+            }
+            if (trim((string) ($quote['speaker'] ?? '')) === '') {
+                $reasons[] = $label.' names no speaker';
+            }
+            // Whole words: "willing to resign" is not in "unwilling to resign".
+            if (TextChecks::normalised($text) === '' || ! str_contains(' '.TextChecks::normalised($byId[$sourceId]['excerpt']).' ', ' '.TextChecks::normalised($text).' ')) {
+                $reasons[] = $label.' is not in the excerpt of source '.$sourceId;
+            }
+        }
+        // Every quoted span in the headline, summary and body, and every block quote: under the word limit, and either
+        // part of a declared quote or found in a source's excerpt (then it counts as one quote of that source, once
+        // however often it appears).
+        $inline = [];
+        foreach ($texts as $field => $text) {
+            $quoted = TextChecks::quotations($text);
+            if ($field === 'body') {
+                array_push($quoted, ...TextChecks::blockQuotes($this->readerBody((string) ($p['body'] ?? ''))['html']));
+            }
+            foreach ($quoted as $quotation) {
+                $normalised = TextChecks::normalised($quotation);
+                if ($normalised === '') {
+                    continue;
+                }
+                if (TextChecks::quoteWordCount($quotation) > $maxWords) {
+                    $reasons[] = 'the '.$field.' quotes '.TextChecks::quoteWordCount($quotation).' words; quotes must be under '.($maxWords + 1).' words';
+                }
+                if (array_filter($declared, fn (string $d) => $d !== '' && str_contains(' '.$d.' ', ' '.$normalised.' ')) !== []) {
+                    continue;
+                }
+                $from = null;
+                foreach ($byId as $sourceId => $source) {
+                    if (str_contains(' '.TextChecks::normalised($source['excerpt']).' ', ' '.$normalised.' ')) {
+                        $from = (string) $sourceId;
+                        break;
+                    }
+                }
+                if ($from === null) {
+                    $reasons[] = 'the '.$field.' quotes words that are not a declared quote or in a source excerpt: "'.mb_substr($quotation, 0, 80).'"';
+                } elseif (! isset($inline[$normalised])) {
+                    $inline[$normalised] = true;
+                    $perSource[$from] = ($perSource[$from] ?? 0) + 1;
+                }
+            }
+        }
+        $maxQuotes = (int) config('newsroom_api.gates.max_quotes_per_source');
+        foreach ($perSource as $sourceId => $count) {
+            if ($count > $maxQuotes) {
+                $reasons[] = 'source '.$sourceId.' is quoted '.$count.' times; at most '.$maxQuotes.' quote per source';
+            }
+        }
+
+        if (($p['image_media_id'] ?? null) !== null) {
+            $media = Media::query()->find((int) $p['image_media_id']);
+            $desk = $this->account->find();
+            if ($media === null || $desk === null || (int) $media->uploaded_by !== (int) $desk->id) {
+                $reasons[] = 'the image is not one this desk submitted through POST /media';
+            } elseif ($media->status === Media::REJECTED) {
+                $reasons[] = 'the image was rejected';
+            } else {
+                if (! LicencePolicy::accepts($media->license)) {
+                    $reasons[] = 'the image licence is not allowed: '.($media->license ?: 'unknown');
+                }
+                if (blank($media->credit)) {
+                    $reasons[] = 'the image has no credit';
+                }
+                if (blank($media->alt)) {
+                    $reasons[] = 'the image has no alt text';
+                }
+                // The caption and alt text readers get are the ones recorded in the package (and so in its content
+                // hash, which the verification is bound to) when it was submitted (review R2-37).
+                $recorded = is_array($p['cover'] ?? null) ? $p['cover'] : [];
+                $shown = self::coverOf($media);
+                if (! array_key_exists('alt', $recorded) || $recorded['alt'] !== $shown['alt'] || ($recorded['caption'] ?? null) !== $shown['caption']) {
+                    $reasons[] = 'the image\'s alt text or caption is not the one recorded when the package was submitted; submit the package again';
+                }
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * The package with the cover's alt text and caption recorded in it as "cover" (removed when there is no image, or
+     * no such image): run on every package when it arrives (POST /packages and /packages/check), before the gates and
+     * the content hash. The caption and alt text are written by the desk through POST /media and shown to readers with
+     * the photo, so they are part of what the gates (G4, G5, G7) read and what the verification is bound to; G5 refuses
+     * the package later if the image's text no longer matches (review R2-37). Any "cover" the caller sent is replaced.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function withCover(array $payload): array
+    {
+        unset($payload['cover']);
+        $media = ($payload['image_media_id'] ?? null) !== null ? Media::query()->find((int) $payload['image_media_id']) : null;
+        if ($media !== null) {
+            $payload['cover'] = self::coverOf($media);
+        }
+
+        return $payload;
+    }
+
+    /** @return array{alt: string, caption: string|null} the cover text an image shows readers */
+    private static function coverOf(Media $media): array
+    {
+        return ['alt' => (string) $media->alt, 'caption' => filled($media->caption) ? (string) $media->caption : null];
+    }
+
+    /**
+     * The cover's caption and alt text as recorded in the package, by label, for G4, G5 and G7.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array<string, string>
+     */
+    private function coverTexts(array $p): array
+    {
+        $cover = is_array($p['cover'] ?? null) ? $p['cover'] : [];
+
+        return array_filter(['cover caption' => (string) ($cover['caption'] ?? ''), 'cover alt text' => (string) ($cover['alt'] ?? '')],
+            fn (string $text) => trim($text) !== '');
+    }
+
+    /**
+     * G6 accuracy and neutrality: a verification record that passed (verdict "pass", no unsupported statement), made by
+     * a token other than the submitting one, bound to the package's current content hash; the publishing token is
+     * neither the submitting nor the verifying token (three tokens per story); politics and accountability stories
+     * carry the full neutrality checklist.
+     */
+    public function g6Verification(NewsroomPackage $package, int $publishingTokenId): GateResult
+    {
+        $reasons = [];
+        /** @var NewsroomVerification|null $verification */
+        $verification = $package->verifications()->first();
+        if ($verification === null) {
+            $reasons[] = 'no independent verification has been recorded';
+        } else {
+            if ((int) $verification->newsroom_token_id === (int) $package->newsroom_token_id) {
+                $reasons[] = 'the verification came from the submitting token';
+            }
+            if ($publishingTokenId === (int) $verification->newsroom_token_id || $publishingTokenId === (int) $package->verified_by_token_id) {
+                $reasons[] = 'the verifying token may not publish the package it verified';
+            }
+            if (! hash_equals($package->content_hash, $verification->content_hash) || ! hash_equals($package->content_hash, NewsroomPackage::hashPayload($package->payload))) {
+                $reasons[] = 'the verification does not match the package content';
+            }
+            if (! $verification->passed || $verification->verdict !== 'pass' || $verification->unsupported_statements !== []) {
+                $reasons[] = 'the verification did not pass';
+            }
+        }
+        if ($publishingTokenId === (int) $package->newsroom_token_id) {
+            $reasons[] = 'the submitting token may not publish its own package';
+        }
+        foreach ($this->unconfirmedNeutrality($package->payload) as $field) {
+            $reasons[] = 'the neutrality checklist item "'.$field.'" is not confirmed (required for this section or kind)';
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * G7 SEO and metadata: headline and summary lengths, an existing section, an allowed kind (an opinion headline starts
+     * "Editorial:"), the full neutrality checklist where needed (needsNeutrality), a free slug (current or
+     * earlier addresses of any story), body length, and a body that embeds nothing (no images, charts or videos) and,
+     * as rendered by the site's Markdown renderer, links only to the package's own sources or to this site; script and
+     * data addresses are named and refused. Each source's title and outlet and the cover's caption and alt text are
+     * plain text (TextChecks::plainTextProblem: no markup, web addresses or Markdown links) and an outlet has at most
+     * `outlet_max_words` words.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function g7Metadata(array $p): GateResult
+    {
+        $reasons = [];
+        $gates = (array) config('newsroom_api.gates');
+        foreach (['headline' => 'headline', 'summary' => 'summary'] as $field => $label) {
+            $length = mb_strlen(trim((string) ($p[$field] ?? '')));
+            if ($length < $gates[$field]['min'] || $length > $gates[$field]['max']) {
+                $reasons[] = 'the '.$label.' has '.$length.' characters; '.$gates[$field]['min'].' to '.$gates[$field]['max'].' are required';
+            }
+        }
+        if (! Category::query()->where('slug', (string) ($p['section'] ?? ''))->exists()) {
+            $reasons[] = 'section "'.mb_substr((string) ($p['section'] ?? ''), 0, 60).'" does not exist';
+        }
+        // Global coverage: allowed sections, sections the owner has not switched on, no editorials (DeskSections).
+        array_push($reasons, ...DeskSections::problems($p));
+        if (! in_array($p['kind'] ?? null, (array) config('newsroom_api.kinds'), true)) {
+            $reasons[] = 'kind must be one of: '.implode(', ', (array) config('newsroom_api.kinds'));
+        }
+        $prefix = (string) config('newsroom_api.opinion_headline_prefix');
+        if (($p['kind'] ?? null) === 'opinion' && ! str_starts_with(trim((string) ($p['headline'] ?? '')), $prefix)) {
+            $reasons[] = 'an opinion piece is a house editorial: its headline must start with "'.$prefix.'"';
+        }
+        if (($missing = $this->unconfirmedNeutrality($p)) !== []) {
+            $reasons[] = 'this section or kind needs the full neutrality checklist, every item true ('
+                .implode(', ', (array) config('newsroom_api.gates.neutrality_checklist')).'); not confirmed: '.implode(', ', $missing);
+        }
+        if (filled($p['slug'] ?? null)) {
+            $slug = ArticleSlug::normalise((string) $p['slug']);
+            if ($slug === '' || $slug !== $p['slug'] || strlen($slug) > (int) $gates['slug_max']) {
+                $reasons[] = 'the slug must be lower-case letters, numbers and dashes, at most '.$gates['slug_max'].' characters';
+            } elseif (! ArticleSlug::isFree($slug)) {
+                $reasons[] = 'the slug "'.$slug.'" is used (now or earlier) by another story';
+            }
+        }
+
+        $body = (string) ($p['body'] ?? '');
+        $words = Article::countWords($body);
+        if ($words < $gates['body_words']['min'] || $words > $gates['body_words']['max']) {
+            $reasons[] = 'the body has '.$words.' words; '.$gates['body_words']['min'].' to '.$gates['body_words']['max'].' are required';
+        }
+        if (preg_match('/!\[|\[(?:chart|video):\d+\]|\bmedia:\d+/i', $body) === 1) {
+            $reasons[] = 'the body may not embed images, charts or videos (send the image as image_media_id)';
+        }
+        foreach ($this->links($body) as $link) {
+            if (preg_match('/^\s*(?:javascript|data|vbscript)\s*:/i', $link) === 1) {
+                $reasons[] = 'the body links to a script or data address, which is never allowed: '.mb_substr($link, 0, 120);
+            }
+        }
+        foreach ($this->renderedLinks($body) as $href) {
+            // Movements desk (owner decision of 2026-12-12): a movement's statement, or any movement website, is never linked.
+            if ($this->movementLink($href, $p)) {
+                $reasons[] = 'the body links to a movement\'s own website or statement, which is never linked to readers: '.mb_substr($href, 0, 120);
+
+                continue;
+            }
+            if (! $this->allowedLink($href, $p)) {
+                $reasons[] = $href === ''
+                    ? 'the body has a link without a usable address (unsafe addresses are emptied when the story is shown)'
+                    : 'the body links to an address that is not one of the sources or this site: '.mb_substr($href, 0, 120);
+            }
+        }
+        // Movements desk: readers are never sent to a movement website, not even by its address written as text: in the
+        // raw and the rendered body, the headline, summary, cover texts and every source's title, outlet and movement
+        // (review round 1, findings 2, 3, 9 and 14; subdomains, Markdown escapes and HTML entities included).
+        $raw = ['headline' => (string) ($p['headline'] ?? ''), 'summary' => (string) ($p['summary'] ?? ''), 'body' => $body,
+            'body as shown' => TextChecks::renderedText($this->renderer->render($body))] + $this->coverTexts($p);
+        foreach ($this->sources($p) as $source) {
+            $raw['source '.$source['id'].' title'] = $source['title'];
+            $raw['source '.$source['id'].' outlet'] = $source['outlet'];
+            $raw['source '.$source['id'].' movement'] = (string) ($source['movement'] ?? '');
+        }
+        foreach ($raw as $field => $text) {
+            if (($domain = MovementChecks::namedAddress($text, DeskSections::movementDomainsOf($p))) !== null) {
+                $reasons[] = 'the '.$field.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers';
+            }
+        }
+        // Movements desk (MV-4): no loaded, endorsing or celebratory words in the desk's own voice.
+        if (DeskSections::isMovementStory($p)) {
+            foreach ($this->readerTexts($p) + $this->coverTexts($p) as $field => $text) {
+                if (($terms = MovementChecks::loadedTerms($text)) !== []) {
+                    $reasons[] = 'the '.$field.' uses loaded or celebratory words in the desk\'s own voice ('.implode(', ', $terms).'): attribute them to whoever used them, or leave them out';
+                }
+            }
+        }
+        // Texts shown to readers as plain text: each source's title and outlet (the story's source list) and the cover's
+        // caption and alt text (reviews R2-37, R2-40), and the movement a statement is by.
+        $plain = $this->coverTexts($p);
+        $maxOutletWords = (int) $gates['outlet_max_words'];
+        foreach ($this->sources($p) as $source) {
+            $plain['source '.$source['id'].' title'] = $source['title'];
+            $plain['source '.$source['id'].' outlet'] = $source['outlet'];
+            if (trim((string) ($source['movement'] ?? '')) !== '') {
+                $plain['source '.$source['id'].' movement'] = (string) $source['movement'];
+                if (TextChecks::wordCount((string) $source['movement']) > $maxOutletWords) {
+                    $reasons[] = 'source '.$source['id'].': the movement name has '.TextChecks::wordCount((string) $source['movement']).' words; at most '.$maxOutletWords;
+                }
+            }
+            if (TextChecks::wordCount($source['outlet']) > $maxOutletWords) {
+                $reasons[] = 'source '.$source['id'].': the outlet name has '.TextChecks::wordCount($source['outlet']).' words; at most '.$maxOutletWords.' (the name of the website or body, nothing more)';
+            }
+        }
+        foreach ($plain as $label => $text) {
+            if (($problem = TextChecks::plainTextProblem($text)) !== null) {
+                $reasons[] = 'the '.$label.' is shown as plain text, but '.$problem;
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * Duplicate detection: a similar headline (Jaccard similarity of words >= `title_similarity`) or two shared source
+     * addresses (one when the package has a single source; addresses compared with normaliseUrl) with
+     *  - a story that is published or scheduled, with its publication time in the last `duplicate_days` days (drafts,
+     *    stories in review and archived stories do not count), or
+     *  - another package still in the pipeline (submitted, verified, held or review) created in the last
+     *    `duplicate_package_hours` hours (refused and published packages do not count).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function duplicates(array $p, ?int $packageId = null): GateResult
+    {
+        $since = now()->subDays((int) config('newsroom_api.gates.duplicate_days'));
+        $packagesSince = now()->subHours((int) config('newsroom_api.gates.duplicate_package_hours'));
+        $headline = (string) ($p['headline'] ?? '');
+        $urls = array_values(array_unique(array_map(fn (array $s) => self::normaliseUrl($s['url']), $this->sources($p))));
+        $needed = min(2, max(1, count($urls)));
+        $reasons = [];
+
+        $articles = Article::query()->whereIn('status', [ArticleStatus::Published->value, ArticleStatus::Scheduled->value])
+            ->whereNotNull('publish_at')->where('publish_at', '>=', $since)->get(['id', 'title', 'slug']);
+        $articleUrls = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])
+            ->groupBy('article_id');
+        foreach ($articles as $article) {
+            $shared = count(array_intersect($urls, ($articleUrls[$article->id] ?? collect())->map(fn ($s) => self::normaliseUrl((string) $s->url))->all()));
+            if (self::similarTitles($headline, (string) $article->title) || $shared >= $needed) {
+                $reasons[] = 'looks like a duplicate of story #'.$article->id.' ('.$article->slug.')';
+            }
+        }
+
+        $packages = NewsroomPackage::query()->where('created_at', '>=', $packagesSince)
+            ->whereIn('status', [NewsroomPackage::SUBMITTED, NewsroomPackage::VERIFIED, NewsroomPackage::HELD, NewsroomPackage::REVIEW])
+            ->when($packageId, fn ($q) => $q->where('id', '!=', $packageId))->get();
+        foreach ($packages as $package) {
+            $otherUrls = array_map(fn ($s) => self::normaliseUrl((string) ($s['url'] ?? '')), (array) ($package->payload['sources'] ?? []));
+            $shared = count(array_intersect($urls, $otherUrls));
+            if (self::similarTitles($headline, $package->headline()) || $shared >= $needed) {
+                $reasons[] = 'looks like a duplicate of package #'.$package->id.', which is still open';
+            }
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * The neutrality checklist items not confirmed (not exactly true) in a package that needs the checklist.
+     *
+     * @param  array<string, mixed>  $p
+     * @return list<string>
+     */
+    private function unconfirmedNeutrality(array $p): array
+    {
+        if (! $this->needsNeutrality($p)) {
+            return [];
+        }
+        $given = is_array($p['neutrality'] ?? null) ? $p['neutrality'] : [];
+
+        return array_values(array_filter((array) config('newsroom_api.gates.neutrality_checklist'), fn (string $field) => ($given[$field] ?? null) !== true));
+    }
+
+    /**
+     * Whether a package needs the full neutrality checklist: every opinion piece, every movement story
+     * (DeskSections::isMovementStory, whatever its section), and stories in a neutrality section (config
+     * gates.neutrality_sections) or one of its sub-sections.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function needsNeutrality(array $p): bool
+    {
+        if (($p['kind'] ?? null) === 'opinion' || DeskSections::isMovementStory($p)) {
+            return true;
+        }
+        // Igbo desk: a story also listed on a neutrality page (`also_in` igbo-politics or igbo-courts) needs it too.
+        if (array_intersect((array) ($p['also_in'] ?? []), (array) config('newsroom_api.gates.neutrality_sections')) !== []) {
+            return true;
+        }
+        $category = Category::query()->where('slug', (string) ($p['section'] ?? ''))->first();
+        if ($category === null) {
+            return false;
+        }
+        $sections = (array) config('newsroom_api.gates.neutrality_sections');
+        $parent = $category->parent_id ? Category::query()->whereKey($category->parent_id)->value('slug') : null;
+
+        return in_array($category->slug, $sections, true) || in_array($parent, $sections, true);
+    }
+
+    /** Query parameters that only track a visit or pick a page format, dropped by normaliseUrl (utm_* as well). */
+    private const TRACKING_PARAMETERS = ['fbclid', 'gclid', 'mc_cid', 'mc_eid', 'ref', 'ref_src', 'amp'];
+
+    /**
+     * An address in a comparable form: lower-case scheme and host, no "www.", no fragment, no trailing slash, no
+     * tracking parameters (utm_*, fbclid, gclid, mc_cid, mc_eid, ref, ref_src, amp, and outputType=amp), the
+     * remaining parameters sorted.
+     */
+    public static function normaliseUrl(string $url): string
+    {
+        $parts = parse_url(trim($url));
+        if ($parts === false || ! isset($parts['host'])) {
+            return strtolower(trim($url));
+        }
+        $host = strtolower($parts['host']);
+        $host = str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+        $query = '';
+        if (isset($parts['query'])) {
+            parse_str($parts['query'], $params);
+            $params = array_filter($params, fn ($value, $key) => ! str_starts_with(strtolower((string) $key), 'utm_')
+                && ! in_array(strtolower((string) $key), self::TRACKING_PARAMETERS, true)
+                && ! (strtolower((string) $key) === 'outputtype' && is_string($value) && strtolower($value) === 'amp'), ARRAY_FILTER_USE_BOTH);
+            ksort($params);
+            $query = $params === [] ? '' : '?'.http_build_query($params);
+        }
+
+        return strtolower($parts['scheme'] ?? 'https').'://'.$host.rtrim($parts['path'] ?? '', '/').$query;
+    }
+
+    public static function similarTitles(string $a, string $b): bool
+    {
+        $words = fn (string $t) => array_fill_keys(array_filter(explode(' ', TextChecks::normalised($t))), true);
+        $wa = $words($a);
+        $wb = $words($b);
+        if ($wa === [] || $wb === []) {
+            return false;
+        }
+
+        return count(array_intersect_key($wa, $wb)) / count($wa + $wb) >= (float) config('newsroom_api.gates.title_similarity');
+    }
+
+    /**
+     * Why an address is not acceptable as a source, or null. $movementStatement: the source is a movement's statement
+     * in a movement story while the movements desk is on, so a movement website is accepted; $movementOpen: the package
+     * is such a movement story (the refusal then says how to mark a statement).
+     */
+    private function urlProblem(string $url, bool $movementStatement = false, bool $movementOpen = false): ?string
+    {
+        $parts = parse_url($url);
+        if ($parts === false || preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 || ! isset($parts['host'])) {
+            return 'not a valid address';
+        }
+        if (strtolower($parts['scheme'] ?? '') !== 'https') {
+            return 'only https addresses are accepted';
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return 'addresses with user information are refused';
+        }
+        if (isset($parts['port']) && (int) $parts['port'] !== 443) {
+            return 'only the standard https port is accepted';
+        }
+        $host = rtrim(strtolower($parts['host']), '.');
+        if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false || preg_match('/^[0-9.]+$|^0x/i', $host) === 1) {
+            return 'IP addresses are not accepted as sources';
+        }
+        if (! str_contains($host, '.') || $host === 'localhost') {
+            return 'private host names are not accepted';
+        }
+        foreach (self::PRIVATE_HOST_ENDINGS as $ending) {
+            if (str_ends_with($host, $ending)) {
+                return 'private host names are not accepted';
+            }
+        }
+        $domain = RegistrableDomain::of($host);
+        if ($domain === null) {
+            return 'the host has no registrable domain';
+        }
+        foreach ((array) config('newsroom_api.gates.blocklist') as $blocked) {
+            if (RegistrableDomain::hostMatches($host, (string) $blocked)) {
+                return 'the website '.$blocked.' is on the blocklist';
+            }
+        }
+        // Global coverage: a website run by a separatist movement is never a source (never linked, never an independent
+        // confirmation), in any package; config autonomist_movements.movement_domains.
+        if (DeskSections::isMovementHost($host) && ! ($movementStatement && $movementOpen)) {
+            return $movementOpen
+                ? 'the website '.$domain.' is run by a separatist or autonomist movement: to cite its own statement, mark it "type": "movement_statement" and name the movement ("movement": "<name>"); it is then never linked and never counts as an independent website'
+                : 'the website '.$domain.' is run by a separatist or autonomist movement; cite independent outlets or official sources that report what it said';
+        }
+        // An archive, cache or translation-proxy copy would count one outlet's page as a second, independent website.
+        foreach ((array) config('newsroom_api.gates.copy_hosts') as $copy) {
+            if (RegistrableDomain::hostMatches($host, (string) $copy)) {
+                return 'the website '.$copy.' serves copies of other websites\' pages (archive, cache or translation); cite the original address';
+            }
+        }
+        // Any other host that carries a page's address in its own (a reader proxy such as r.jina.ai/https://..., a
+        // translation or "unpaywall" service: ?u=https%3A%2F%2F...) serves that page under its own name too. Decoded
+        // up to three times, so a doubly encoded address is found as well.
+        $carried = ($parts['path'] ?? '').'?'.($parts['query'] ?? '');
+        for ($i = 0; $i < 3 && str_contains($carried, '%'); $i++) {
+            $carried = rawurldecode($carried);
+        }
+        if (preg_match('~(?<![a-z])https?:/~i', $carried) === 1) {
+            return 'the address carries another address, so it serves a copy of another page (reader, translation or archive service); cite the original address';
+        }
+
+        return null;
+    }
+
+    /**
+     * The address of every link in the body as readers will get it: the body rendered by the site's own Markdown
+     * renderer (ContentRenderer, the one story pages use), then every <a> read from the HTML. This sees what a pattern
+     * over the Markdown can miss (entity-encoded schemes, reference links, autolinks, nested brackets).
+     *
+     * @return list<string>
+     */
+    private function renderedLinks(string $body): array
+    {
+        $html = $this->renderer->render($body);
+        if (trim($html) === '') {
+            return [];
+        }
+        $document = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8"><body>'.$html.'</body>', LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $links = [];
+        foreach ($document->getElementsByTagName('a') as $anchor) {
+            $links[] = trim($anchor->getAttribute('href'));
+        }
+
+        return $links;
+    }
+
+    /**
+     * A rendered link is allowed when it points to one of the package's sources (compared with normaliseUrl), to this
+     * site (the host of config app.url, with or without "www.", over https) or is a path on this site ("/politics/...").
+     * Anything else, empty addresses (what the renderer leaves of javascript:, data: and other unsafe addresses),
+     * protocol-relative addresses and other schemes (mailto:, http:) is refused.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function allowedLink(string $href, array $p): bool
+    {
+        if ($href === '' || str_starts_with($href, '//') || str_starts_with($href, '\\')) {
+            return false;
+        }
+        if (str_starts_with($href, '/')) {
+            return ! str_contains($href, '\\');
+        }
+        $parts = parse_url($href);
+        if ($parts === false || strtolower($parts['scheme'] ?? '') !== 'https' || ! isset($parts['host']) || isset($parts['user']) || isset($parts['port'])) {
+            return false;
+        }
+        $site = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        $site = str_starts_with($site, 'www.') ? substr($site, 4) : $site;
+        $host = strtolower($parts['host']);
+        if ($site !== '' && ($host === $site || $host === 'www.'.$site)) {
+            return true;
+        }
+        $link = self::normaliseUrl(rawurldecode($href));
+        $movementDomains = DeskSections::movementDomainsOf($p);
+        foreach ($this->sources($p) as $source) {
+            if (DeskSections::isMovementSourceIn($source, $movementDomains)) {
+                continue;
+            }
+            if (self::normaliseUrl(rawurldecode($source['url'])) === $link) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a rendered link goes to a movement's own website (config autonomist_movements.movement_domains) or to a
+     * source of the package that is a movement's statement or on such a website (movements desk: never linked).
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function movementLink(string $href, array $p): bool
+    {
+        if (DeskSections::isMovementSourceIn(['url' => $href], DeskSections::movementDomainsOf($p))) {
+            return true;
+        }
+        $link = self::normaliseUrl(rawurldecode($href));
+        foreach ($this->sources($p) as $source) {
+            if (DeskSections::isMovementStatement($source) && self::normaliseUrl(rawurldecode($source['url'])) === $link) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Link addresses written in the Markdown (inline, reference definitions, autolinks), as written; used to name
+     * script and data addresses, which the renderer would otherwise silently empty.
+     *
+     * @return list<string>
+     */
+    private function links(string $body): array
+    {
+        preg_match_all('/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)|<((?:https?|ftp|mailto|javascript|data):[^>\s]+)>/mi', $body, $matches);
+
+        return array_values(array_filter(array_merge($matches[1], $matches[2], $matches[3]), fn ($link) => $link !== ''));
+    }
+
+    /**
+     * An ISO 8601 date or date-time, or null: a date alone ("2026-12-10") is midnight UTC; a date and time
+     * ("2026-12-10T18:30:00+01:00", "2026-12-10 18:30Z", seconds and fractions optional) needs Z or an offset.
+     * Anything else (relative words such as "yesterday" or "2 hours ago", which would be read again against the clock
+     * at every run, "12/11/2026", which PHP reads month first, a date without a year, an impossible date) is refused.
+     */
+    private function date(mixed $value): ?Carbon
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+        $value = trim($value);
+        $time = '(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d{1,6})?)?(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?))';
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})'.$time.'?$/', $value, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return null;
+        }
+        try {
+            return isset($m[4]) ? Carbon::parse($value) : Carbon::createFromFormat('!Y-m-d', $value, 'UTC');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The body as last rendered by readerBody(): [body, its HTML, its text as readers see it].
+     *
+     * @var array{0: string, 1: string, 2: string}|null
+     */
+    private ?array $readerBody = null;
+
+    /**
+     * The headline, summary and body as readers see them, for G4 and G5: the headline and summary are shown as plain
+     * text; the body is shown as rendered Markdown, so it is read from the HTML of the site's own renderer
+     * (ContentRenderer, which story pages use) without its closing lines (TextChecks::withoutClosingLines). Bare web
+     * addresses are left out of all three.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array{headline: string, summary: string, body: string}
+     */
+    private function readerTexts(array $p): array
+    {
+        return [
+            'headline' => TextChecks::withoutAddresses((string) ($p['headline'] ?? '')),
+            'summary' => TextChecks::withoutAddresses((string) ($p['summary'] ?? '')),
+            'body' => $this->readerBody((string) ($p['body'] ?? ''))['text'],
+        ];
+    }
+
+    /**
+     * The body's rendered HTML and its text as readers see it (one render per body: G4 and G5 both read it).
+     *
+     * @return array{html: string, text: string}
+     */
+    private function readerBody(string $body): array
+    {
+        if ($this->readerBody === null || $this->readerBody[0] !== $body) {
+            $html = $this->renderer->render(TextChecks::withoutClosingLines($body));
+            $this->readerBody = [$body, $html, TextChecks::withoutAddresses(TextChecks::renderedText($html))];
+        }
+
+        return ['html' => $this->readerBody[1], 'text' => $this->readerBody[2]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return list<Source>
+     */
+    private function sources(array $p): array
+    {
+        return array_values((array) ($p['sources'] ?? []));
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array<string, Source>
+     */
+    private function sourcesById(array $p): array
+    {
+        $byId = [];
+        foreach ($this->sources($p) as $source) {
+            $byId[$source['id']] ??= $source;
+        }
+
+        return $byId;
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return list<Claim>
+     */
+    private function claims(array $p): array
+    {
+        return array_values(array_map(fn (array $c) => [
+            'id' => (string) $c['id'], 'text' => (string) $c['text'], 'consequential' => (bool) ($c['consequential'] ?? false),
+            'source_ids' => array_values(array_map('strval', (array) ($c['source_ids'] ?? []))),
+            'attributed_to' => trim((string) ($c['attributed_to'] ?? '')),
+        ], (array) ($p['claims'] ?? [])));
+    }
+
+    /**
+     * @param  array<string, GateResult>  $gates
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
+     */
+    private static function report(array $gates): array
+    {
+        $passed = true;
+        $out = [];
+        foreach ($gates as $name => $result) {
+            $passed = $passed && $result->pass;
+            $out[$name] = $result->toArray();
+        }
+
+        return ['passed' => $passed, 'gates' => $out];
+    }
+}

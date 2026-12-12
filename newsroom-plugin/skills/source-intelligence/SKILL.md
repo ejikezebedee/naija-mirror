@@ -1,0 +1,39 @@
+---
+name: source-intelligence
+description: Which Nigerian, African and international sources The Naija Mirror trusts and how much, how to treat state media, and the world-coverage rotation. Use when discovering stories or choosing sources.
+---
+
+# Source intelligence
+
+Tiers guide trust; every story still needs two independent sources and the verification protocol. A source's tier never replaces opening and reading it.
+
+## Tier 1 — primary and official (best for facts and figures)
+Federal and state government sites (`*.gov.ng`), National Assembly (nass.gov.ng), Presidency statements, INEC (inecnigeria.org), CBN (cbn.gov.ng), NBS (nigerianstat.gov.ng), NCDC (ncdc.gov.ng), courts and law reports, EFCC/ICPC releases, NGX (ngxgroup.com), company filings; AU, ECOWAS, UN agencies, WHO, IMF, World Bank; foreign governments' official sites. Official sources speak for themselves: attribute ("the CBN said"), do not treat as independent confirmation of their own claims. Many of these publish documents as PDF files; a package may cite only web pages (HTML), so cite their press-release or news pages, never the PDF itself.
+
+## Tier 2 — established news organisations with editorial standards
+Nigeria: Premium Times, Channels TV, The Punch, Vanguard, The Guardian (Nigeria), BusinessDay, The Cable, Daily Trust, ThisDay, Leadership, Nairametrics (business), News Agency of Nigeria (state wire — attribute as NAN), Arise News, HumAngle (conflict), Foundation for Investigative Journalism.
+Africa: Reuters/AFP/AP Africa desks, BBC Africa, Africa News, The East African, Daily Maverick, Nation (Kenya), Mail & Guardian, RFI Afrique, Jeune Afrique, Agence de presse africaine.
+World: Reuters, Associated Press, AFP, BBC, Al Jazeera, DW, France 24, The Guardian, Financial Times, Bloomberg, The New York Times, Washington Post, NHK World, Yonhap, The Hindu, Dawn, South China Morning Post, Kyiv Independent, Meduza (independent Russian).
+
+## Tier 3 — use only as leads, confirm elsewhere
+Smaller blogs and aggregators (e.g. Legit.ng, Linda Ikeji, Information Nigeria), sports sites (Complete Sports, acceptable for sports facts with a second source), press-release wires, social media posts by verified official accounts (primary for "X said", not for facts about others).
+
+## Never
+Satire sites, content farms, sites that copy others wholesale, anonymous blogs, AI-generated news sites, partisan campaign sites as fact sources (only as "the campaign said").
+
+## State media
+For Russia, Belarus, China, North Korea, Iran and similar, state media (TASS, RIA, Xinhua, CGTN, KCNA, IRNA) may be used only to report what that government says — always named: "Russian state news agency TASS reported" — plus at least one independent source for any fact.
+
+## World rotation
+World gets 4 to 6 stories a day, rotating so each region appears at least every second day (check `NEWSROOM-LOG.md`): Russia and Belarus; China, Japan, the Koreas; South Asia; the Middle East incl. Iran, Iraq, Syria, Turkey; Europe; South America; the Caribbean; the US and others when major. The Sahel (Burkina Faso, Mali, Niger) at least every second day, filed under Africa.
+
+## Local outlets and the daily coverage rotation (global coverage, owner's request of 2026-12-11)
+The owner wants news from every African country's own local outlets, "news that is not making it out", plus direct English-language news from Asia and the Americas.
+* Local outlets per place, with language, English availability, ownership notes and whether the address was confirmed: `references/outlets-africa.md` (54 countries, Western Sahara and the territories named in the movements list), `references/outlets-asia.md`, `references/outlets-americas.md`. Prefer them to international media for news from those places; the tiers above still apply (a local outlet is a lead or a Tier 2 source on its own merits, state outlets follow the state-media rule). An address marked **unconfirmed** must be opened and checked before use. The machine-readable registry is `references/outlet-registry.json`; the pages are generated from it by `bin/nm-coverage.mjs`.
+* Daily rotation: `references/coverage-rotation.md` names, for each day of the month, the African, Asian and American places and the movement groups to look at that day, so every one is looked at each month. Nigeria is every day. It adds to the world rotation above.
+<!-- igbo-desk: begin (owner's request of 2026-12-12) -->
+* Igbo beat, every day: `references/igbo-beat.md` (watch topics, sub-sections, outlets to read first), generated from `references/igbo-beat.json` by `bin/nm-coverage.mjs`.
+<!-- igbo-desk: end -->
+* Movements: `references/movements-watch.md` is the owner's list of movements by country, a research aid only. Every movement story follows `editorial-style/references/autonomist-movements.md`, is marked `"movement": true`, and is filed only by the movements desk while `status.json` shows `sections.movements_desk: true` and `sections.movements_open: true`. A page on a website run by a movement is a source only in a movement story, as `"type": "movement_statement"` naming the movement, and is never linked (the server refuses an unmarked one on the movement websites it knows, and every such page in any other story).
+* Sections: Asia and Americas stories go to `asia` or `americas` (sub-sections of World), African ones to `africa`; set the package's `countries` to the places the story is about (the slugs shown in the headings of these pages, at most 3; a place shown without a slug is not a value).
+

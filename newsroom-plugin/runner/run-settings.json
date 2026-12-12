@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch",
+      "Agent",
+      "Task",
+      "Skill",
+      "TodoWrite",
+      "Read",
+      "Glob",
+      "Grep",
+      "Write",
+      "Edit",
+      "MultiEdit"
+    ],
+    "deny": [
+      "Bash",
+      "PowerShell",
+      "NotebookEdit",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.naija-mirror/**)",
+      "Read(~/.claude/**)",
+      "Read(**/.env)",
+      "Read(**/.env.*)"
+    ]
+  }
+}

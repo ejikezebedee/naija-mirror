@@ -200,6 +200,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/staff/{user}/sign-out', [Admin\StaffController::class, 'revokeSessions'])->name('staff.revoke');
     Route::post('/staff/{user}/reset-mfa', [Admin\StaffController::class, 'resetMfa'])->name('staff.reset-mfa');
 
+    // The automated newsroom (owner and administrators): switch, limits, pause, packages, tokens, unpublishing.
+    Route::get('/newsroom-desk', [Admin\NewsroomDeskController::class, 'index'])->name('newsroom-desk.index');
+    Route::put('/newsroom-desk/settings', [Admin\NewsroomDeskController::class, 'updateSettings'])->name('newsroom-desk.settings');
+    Route::post('/newsroom-desk/resume', [Admin\NewsroomDeskController::class, 'resume'])->name('newsroom-desk.resume');
+    Route::post('/newsroom-desk/articles/{article}/unpublish', [Admin\NewsroomDeskController::class, 'unpublish'])->name('newsroom-desk.unpublish');
+
     Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
     Route::put('/settings', [Admin\SettingsController::class, 'update'])->name('settings.update');
     Route::get('/settings/history/{key}', [Admin\SettingsController::class, 'history'])->where('key', '[a-z_]+\.[a-z_]+')->name('settings.history');

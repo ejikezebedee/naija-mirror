@@ -8,6 +8,7 @@ use App\Http\Controllers\Public\ArticleController;
 use App\Http\Controllers\Public\DataController;
 use App\Http\Controllers\Public\VideoCaptionController;
 use App\Http\Controllers\Public\ComplaintController;
+use App\Http\Controllers\Public\CoverageController;
 use App\Http\Controllers\Public\AudienceController;
 use App\Http\Controllers\Public\CommentController;
 use App\Http\Controllers\Public\EnquiryController;
@@ -25,8 +26,14 @@ Route::get('/', [SectionController::class, 'home'])->name('home');
 Route::get('/politics', [SectionController::class, 'politics'])->name('politics');
 require __DIR__.'/politics.php';
 Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->name('politics.topic');
-Route::get('/sections/{slug}', [SectionController::class, 'section'])->name('section');
+// Every section, grouped as in the header menu (config/navigation.php): where a menu group goes without JavaScript.
+Route::get('/sections', [SectionController::class, 'index'])->name('sections');
+Route::get('/sections/{slug}',[SectionController::class, 'section'])->name('section');
 Route::get('/podcast', [PodcastController::class, 'index'])->name('podcast');
+// Global coverage: country pages and the Autonomist Movements hub (config/coverage.php, config/autonomist_movements.php)
+Route::get('/countries/{slug}', [CoverageController::class, 'country'])->where('slug', '[a-z-]+')->name('country');
+Route::get('/autonomist-movements', [CoverageController::class, 'movements'])->name('movements');
+Route::get('/autonomist-movements/{slug}', [CoverageController::class, 'movementsCountry'])->where('slug', '[a-z-]+')->name('movements.country');
 // Government Accountability Centre
 Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/', [AccountabilityController::class, 'hub']);

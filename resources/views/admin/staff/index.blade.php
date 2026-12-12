@@ -58,7 +58,7 @@
             <summary><strong>What each role can do</strong></summary>
             <dl class="role-guide">
                 @foreach(\App\Enums\Role::cases() as $role)
-                    @if($role->value !== 'reader')<dt>{{ $role->label() }}</dt><dd>{{ $role->summary() }}</dd>@endif
+                    @if($role->value !== 'reader' && $role->isPerson())<dt>{{ $role->label() }}</dt><dd>{{ $role->summary() }}</dd>@endif
                 @endforeach
             </dl>
             <p class="muted">Section editors and multimedia producers are tied to sections through <a href="{{ route('admin.desks') }}">Desks</a>.</p>

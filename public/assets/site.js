@@ -231,3 +231,76 @@
     observer.observe(end);
   }
 })();
+
+/*
+ * Header menu with sub-menus (config/navigation.php). Disclosure pattern (WAI-ARIA APG "disclosure navigation"):
+ * each group keeps its link and gets a button with aria-expanded/aria-controls that shows its list. Enter or Space on
+ * the button opens it, Escape closes it and returns focus to the button, arrow keys move within an open list, and a
+ * click or focus outside closes it. On phones the "Menu" button shows or hides the whole list; groups open in place.
+ * Without JavaScript the buttons stay hidden and every group's link goes to a page listing its sections.
+ */
+(function () {
+  var nav = document.querySelector('[data-nav]');
+  if (!nav) return;
+  var menuButton = nav.querySelector('.nav-menu-button');
+  var list = nav.querySelector('.nav-list');
+  var toggles = Array.prototype.slice.call(nav.querySelectorAll('.nav-toggle'));
+  var isOpen = function (b) { return b.getAttribute('aria-expanded') === 'true'; };
+
+  function setOpen(button, open) {
+    var sub = document.getElementById(button.getAttribute('aria-controls'));
+    if (!sub) return;
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    sub.hidden = !open;
+    button.parentNode.classList.toggle('is-open', open);
+  }
+
+  function closeAll(except) {
+    toggles.forEach(function (b) { if (b !== except) setOpen(b, false); });
+  }
+
+  toggles.forEach(function (button) {
+    button.hidden = false;
+    button.addEventListener('click', function () {
+      var open = !isOpen(button);
+      closeAll(button);
+      setOpen(button, open);
+    });
+    button.parentNode.addEventListener('keydown', function (e) {
+      var sub = document.getElementById(button.getAttribute('aria-controls'));
+      if (e.key === 'Escape' && isOpen(button)) {
+        setOpen(button, false);
+        button.focus();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && sub && !sub.hidden) {
+        var links = Array.prototype.slice.call(sub.querySelectorAll('a'));
+        var i = links.indexOf(document.activeElement);
+        var next = e.key === 'ArrowDown' ? (i + 1) % links.length : (i <= 0 ? links.length - 1 : i - 1);
+        if (links[next]) { links[next].focus(); e.preventDefault(); }
+      }
+    });
+  });
+
+  if (menuButton && list) {
+    menuButton.hidden = false;
+    nav.classList.add('nav-ready');
+    menuButton.addEventListener('click', function () {
+      var open = !isOpen(menuButton);
+      menuButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+      nav.classList.toggle('nav-open', open);
+      if (!open) closeAll(null);
+    });
+  }
+
+  document.addEventListener('click', function (e) { if (!nav.contains(e.target)) closeAll(null); });
+  nav.addEventListener('focusout', function (e) { if (e.relatedTarget && !nav.contains(e.relatedTarget)) closeAll(null); });
+  nav.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && menuButton && isOpen(menuButton) && !toggles.some(isOpen)) {
+      menuButton.click();
+      menuButton.focus();
+    }
+  });
+})();

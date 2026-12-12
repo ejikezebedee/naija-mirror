@@ -9,18 +9,43 @@
 @endpush
 @section('content')
 <header class="section-hero">
-    <div class="kicker">The Naija Mirror / {{ $category?->parent?->name ?? ($isSearch ? 'Search' : 'Sections') }}</div>
+    @if(isset($kicker))
+        <div class="kicker">The Naija Mirror / @if(! empty($kickerUrl))<a href="{{ $kickerUrl }}">{{ $kicker }}</a>@else{{ $kicker }}@endif</div>
+    @else
+        <div class="kicker">The Naija Mirror / {{ $category?->parent?->name ?? ($isSearch ? 'Search' : 'Sections') }}</div>
+    @endif
     <h1>{{ $title }}</h1>
     @if($category)
         <p>{{ $category->description }}</p>
-        @if($category->children->count())
+        {{-- Igbo News: the sub-section filter, on the section page and on each sub-section page (App\Support\IgboSection). --}}
+        @if(! empty($subsectionFilter))
+            <nav class="topic-nav subsection-filter" aria-label="Filter {{ $category->parent?->name ?? $category->name }} by sub-section">
+                @foreach($subsectionFilter as $sub)<a href="{{ $sub['url'] }}" @if($sub['current']) aria-current="page" @endif>{{ $sub['name'] }}</a>@endforeach
+            </nav>
+        @elseif($category->children->count())
             <nav class="topic-nav" aria-label="{{ $category->name }} topics">
                 @foreach($category->children as $topic)<a href="{{ $topic->url() }}">{{ $topic->name }}</a>@endforeach
                 @if($category->isPolitics())<a href="{{ route('politics.data') }}" class="topic-data">Political database</a>@endif
             </nav>
         @endif
+        {{-- Region sections (Africa, Asia, Americas): a country filter (config/coverage.php). --}}
+        @php($regionPlaces = \App\Support\Coverage::placesForCategory($category))
+        @if($regionPlaces !== [])
+            <details class="country-filter">
+                <summary>Filter by country or territory ({{ array_sum(array_map('count', $regionPlaces)) }})</summary>
+                @foreach($regionPlaces as $group => $places)
+                    <div class="country-group">
+                        @if($group !== '')<h2>{{ $group }}</h2>@endif
+                        <nav class="topic-nav" aria-label="{{ $group !== '' ? $group : $category->name }}: countries">
+                            @foreach($places as $place)<a href="{{ $place['url'] }}">{{ $place['name'] }}</a>@endforeach
+                        </nav>
+                    </div>
+                @endforeach
+            </details>
+        @endif
     @elseif($description && ! $isSearch)
         <p>{{ $description }}</p>
+        @if(! empty($note))<p class="muted">{{ $note }}</p>@endif
     @endif
     @if($isSearch)
         <form action="{{ route('search') }}" method="get" role="search" class="inline-form search-large">
@@ -35,7 +60,7 @@
     @forelse($articles as $item)
         @include('partials.card')
     @empty
-        <p>{{ $isSearch ? (request()->filled('q') ? 'No articles match your search.' : 'Enter at least two characters to search.') : 'No published articles yet.' }}</p>
+        <p>{{ $isSearch ? (request()->filled('q') ? 'No articles match your search.' : 'Enter at least two characters to search.') : ($emptyText ?? 'No published articles yet.') }}</p>
     @endforelse
 </div>
 {{ $articles->links() }}

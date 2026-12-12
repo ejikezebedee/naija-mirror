@@ -55,7 +55,7 @@ class LoginController
         $dummyHash ??= Hash::make('timing-equaliser');
         $valid = Hash::check($data['password'], $user?->password ?? $dummyHash);
 
-        if (! $user || ! $valid || ! $user->canAccess('newsroom.access')) {
+        if (! $user || ! $valid || $user->is_system || ! $user->canAccess('newsroom.access')) {
             RateLimiter::hit($throttleKey, config('newsroom.login_decay_seconds'));
             $this->audit->record('auth.failed', $user ?? 'Unknown account', ['reason' => $user ? ($valid ? 'no_access' : 'password') : 'unknown_email']);
 
@@ -146,7 +146,7 @@ class LoginController
         }
         try {
             $user = $this->passkeys->verify($data['credential'], $request->session(), 'login')->user;
-            if (! $user->canAccess('newsroom.access')) {
+            if ($user->is_system || ! $user->canAccess('newsroom.access')) {
                 throw ValidationException::withMessages(['passkey' => 'This account has no newsroom access.']);
             }
         } catch (ValidationException $e) {
@@ -212,6 +212,8 @@ class LoginController
 
     private function complete(Request $request, User $user, string $method): RedirectResponse
     {
+        // Last line of defence: no path may sign in a system account (the automated newsroom).
+        abort_if($user->is_system, 403);
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
         $request->session()->put('auth.epoch', $user->session_epoch);

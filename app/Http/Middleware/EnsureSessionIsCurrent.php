@@ -19,7 +19,7 @@ class EnsureSessionIsCurrent
 
         if ($user !== null) {
             $sessionEpoch = $request->session()->get('auth.epoch');
-            if (! $user->is_active || $sessionEpoch === null || (int) $sessionEpoch !== (int) $user->session_epoch) {
+            if (! $user->is_active || $user->is_system || $sessionEpoch === null || (int) $sessionEpoch !== (int) $user->session_epoch) {
                 Auth::guard('web')->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();

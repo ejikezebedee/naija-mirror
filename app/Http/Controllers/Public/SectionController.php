@@ -12,6 +12,8 @@ use App\Services\ContentCache;
 use App\Services\HomePage;
 use App\Services\Search\SearchIndex;
 use App\Services\Seo\SchemaBuilder;
+use App\Support\IgboSection;
+use App\Support\Navigation;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -50,6 +52,12 @@ class SectionController
         return $this->listing($request, $this->articles()->where('category_id', $category->id), $category->name, $category);
     }
 
+    /** Every section, grouped as in the header menu: the page a menu group links to without JavaScript. */
+    public function index(): View
+    {
+        return view('sections', ['groups' => $this->cache->remember('nav:v2', fn () => Navigation::build(), 300, 3600)]);
+    }
+
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse
     {
         $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)->firstOrFail();
@@ -57,12 +65,22 @@ class SectionController
             return redirect()->to($category->url(), 301);
         }
         $ids = $category->children->pluck('id')->push($category->id)->all();
+        // Igbo News: the page also lists stories from other sections that carry its topic, and has a sub-section filter.
+        $query = IgboSection::scope($this->articles(), $category, $ids);
+        $extra = IgboSection::covers($category) ? ['subsectionFilter' => IgboSection::filter($category), 'emptyText' => 'No stories yet.'] : [];
 
-        return $this->listing($request, $this->articles()->whereIn('category_id', $ids), $category->name, $category);
+        return $this->listing($request, $query, $category->name, $category, extra: $extra);
     }
 
-    public function tag(Request $request, Tag $tag): View
+    public function tag(Request $request, Tag $tag): View|\Illuminate\Http\RedirectResponse
     {
+        // A topic that stands for a place the site follows has its country page (global coverage); the page number
+        // goes along, so page N of the topic lands on page N of the country.
+        if ($tag->url() !== route('tag', $tag->slug)) {
+            $page = filter_var($request->query('page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]);
+
+            return redirect()->to($tag->url().($page !== false ? '?page='.$page : ''), 301);
+        }
         $query = $this->articles()->whereHas('tags', fn ($q) => $q->whereKey($tag->id));
 
         return $this->listing($request, $query, $tag->name, null, $tag->description ?: 'Reporting on '.$tag->name.' from The Naija Mirror.', thinUnder: 3);
@@ -111,11 +129,12 @@ class SectionController
         ]);
     }
 
-    private function listing(Request $request, Builder $query, string $title, ?Category $category, ?string $description = null, int $thinUnder = 1): View
+    /** @param  array<string, mixed>  $extra  further view data (Igbo News: subsectionFilter, emptyText) */
+    private function listing(Request $request, Builder $query, string $title, ?Category $category, ?string $description = null, int $thinUnder = 1, array $extra = []): View
     {
         $articles = $this->paginate($request, $query);
 
-        return view('listing', [
+        return view('listing', $extra + [
             'articles' => $articles,
             'title' => $title,
             'description' => $description ?? $category?->description ?? $title,

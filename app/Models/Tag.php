@@ -16,6 +16,18 @@ class Tag extends Model
 
     public function url(): string
     {
+        // A topic that stands for a place the site follows is that place's country page (config/coverage.php); a
+        // topic that only shares the slug keeps its own page (Coverage::countryOfTag).
+        $country = \App\Support\Coverage::countryOfTag($this);
+        if ($country !== null) {
+            return route('country', $country);
+        }
+        // A topic that cross-lists stories on Igbo News ("Igbo", "Igbo politics", ...) is that section's page.
+        $igbo = \App\Support\IgboSection::sectionOfTag($this);
+        if ($igbo !== null) {
+            return route('section', $igbo);
+        }
+
         return route('tag', $this->slug);
     }
 }

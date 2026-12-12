@@ -1,0 +1,220 @@
+<?php
+
+namespace App\Services\Newsroom;
+
+use App\Models\NewsroomPackage;
+use App\Models\Setting;
+use App\Services\AuditLogger;
+use App\Services\NewsroomNotifier;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * The automated newsroom's switch, limits and pause (settings `newsroom.ai_*`, defaults in config/newsroom_api.php).
+ *
+ * - kill switch: `newsroom.ai_enabled` (off by default);
+ * - daily limit (default 30) and minimum gap between publications (default 120 s), counted from published packages;
+ * - the Movements desk switch `newsroom.ai_movements_desk` (DeskSections::movementsDeskOn) and the separate daily cap
+ *   for movement stories `newsroom.ai_movement_daily_limit` (default 15 since MV-10, 0 = no separate cap; owner
+ *   decisions of 2026-12-12: the cap keeps general news in the run, it is not a limit on the movements' news);
+ * - automatic pause after `refusals_to_pause` server refusals in a row at one stage (default 5; failed verifications:
+ *   `refusals_to_pause_verification`, default 25), or any retraction of an
+ *   AI story; only the owner (screen or `php artisan newsroom:resume`) lifts it. Each stage (submit, verification,
+ *   publish) keeps its own count, set back to 0 only by a success at that same stage (an accepted submission, a passing
+ *   verification, a publication). So the verification pass that comes just before each publish cannot clear the count of
+ *   publication refusals, and accepted submissions cannot clear the count of failed verifications;
+ * - these settings are read from the database on every call (Setting::uncached), never from the settings cache, so a
+ *   stale cached copy can never hide a pause or a switched-off desk.
+ */
+class NewsroomDesk
+{
+    public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals_submit', 'refusals_verification', 'refusals_publish',
+        'movements_desk', 'movement_daily_limit'];
+
+    /** The stages whose server refusals are counted, each on its own. */
+    public const STAGES = ['submit', 'verification', 'publish'];
+
+    public function __construct(private readonly AuditLogger $audit, private readonly NewsroomNotifier $notifier) {}
+
+    public function enabled(): bool
+    {
+        return (bool) Setting::uncached('newsroom.ai_enabled', (bool) config('newsroom_api.enabled'));
+    }
+
+    public function dailyLimit(): int
+    {
+        return (int) Setting::uncached('newsroom.ai_daily_limit', (int) config('newsroom_api.daily_limit'));
+    }
+
+    public function gapSeconds(): int
+    {
+        return (int) Setting::uncached('newsroom.ai_gap_seconds', (int) config('newsroom_api.min_gap_seconds'));
+    }
+
+    /** The owner's Movements desk switch (DeskSections::movementsDeskOn). */
+    public function movementsDesk(): bool
+    {
+        return DeskSections::movementsDeskOn();
+    }
+
+    /** At most this many movement stories a day (published or sent to review); 0 means no separate cap. */
+    public function movementDailyLimit(): int
+    {
+        return max(0, (int) Setting::uncached('newsroom.ai_movement_daily_limit', (int) config('newsroom_api.sections.movement_daily_limit', 15)));
+    }
+
+    /**
+     * Movement stories published (or sent to review) by the API since midnight, app time: packages marked
+     * `movement: true` (the server refuses an unmarked movement story while the desk is open).
+     */
+    public function movementsPublishedToday(): int
+    {
+        return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+            ->where('published_at', '>=', now()->startOfDay())->get(['id', 'payload'])
+            ->filter(fn (NewsroomPackage $package) => (($package->payload ?? [])['movement'] ?? null) === true)->count();
+    }
+
+    public function pausedReason(): ?string
+    {
+        $reason = Setting::uncached('newsroom.ai_paused_reason');
+
+        return is_string($reason) && $reason !== '' ? $reason : null;
+    }
+
+    /** Refusals in a row at one stage; without a stage, the highest of the stages (the one closest to a pause). */
+    public function refusals(?string $stage = null): int
+    {
+        if ($stage === null) {
+            return max(array_map(fn (string $s) => $this->refusals($s), self::STAGES));
+        }
+
+        return (int) Setting::uncached('newsroom.ai_refusals_'.$this->stage($stage), 0);
+    }
+
+    public function put(string $name, mixed $value, ?int $userId = null): void
+    {
+        if (! in_array($name, self::KEYS, true)) {
+            throw new \InvalidArgumentException('Unknown newsroom setting "'.$name.'".');
+        }
+        Setting::put('newsroom.ai_'.$name, $value, $userId);
+    }
+
+    /** Stories published (or sent to review) by the API since midnight, app time. */
+    public function publishedToday(): int
+    {
+        return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+            ->where('published_at', '>=', now()->startOfDay())->count();
+    }
+
+    public function lastPublishedAt(): ?Carbon
+    {
+        $value = NewsroomPackage::query()->whereNotNull('published_at')->max('published_at');
+
+        return $value === null ? null : Carbon::parse($value);
+    }
+
+    /**
+     * Null when the desk may publish now; otherwise why not: ['code' => ..., 'message' => ..., 'retry_after' => seconds|null].
+     * With the package's payload, a movement story is also held once the movement daily limit is reached
+     * (movement_daily_limit).
+     *
+     * @param  array<string, mixed>|null  $payload
+     * @return array{code: string, message: string, retry_after: int|null}|null
+     */
+    public function publishBlock(?array $payload = null): ?array
+    {
+        if (! $this->enabled()) {
+            return ['code' => 'desk_disabled', 'message' => 'The automated newsroom is switched off.', 'retry_after' => null];
+        }
+        if (($reason = $this->pausedReason()) !== null) {
+            return ['code' => 'desk_paused', 'message' => 'The automated newsroom is paused: '.$reason, 'retry_after' => null];
+        }
+        $limit = $this->dailyLimit();
+        if ($this->publishedToday() >= $limit) {
+            return ['code' => 'daily_limit', 'message' => 'The daily limit of '.$limit.' stories is reached.',
+                'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay()))];
+        }
+        $movementLimit = $this->movementDailyLimit();
+        if ($payload !== null && $movementLimit > 0 && DeskSections::isMovementStory($payload) && $this->movementsPublishedToday() >= $movementLimit) {
+            return ['code' => 'movement_daily_limit', 'message' => 'The daily limit of '.$movementLimit.' movement stories is reached.',
+                'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay()))];
+        }
+        $gap = $this->gapSeconds();
+        $last = $this->lastPublishedAt();
+        if ($gap > 0 && $last !== null && $last->gt(now()->subSeconds($gap))) {
+            return ['code' => 'min_gap', 'message' => 'Less than '.$gap.' seconds since the last story.',
+                'retry_after' => (int) max(1, $gap - (int) $last->diffInSeconds(now()))];
+        }
+
+        return null;
+    }
+
+    /**
+     * Stop the desk until the owner resumes it: keep the first reason, audit it and tell the people who manage the
+     * automated newsroom. A desk that is already paused keeps its first reason.
+     */
+    public function pause(string $reason): void
+    {
+        if ($this->pausedReason() !== null) {
+            return;
+        }
+        $reason = Str::limit($reason, 480);
+        $this->put('paused_reason', $reason);
+        $this->audit->record('newsroom.paused', 'Automated newsroom', ['reason' => $reason]);
+        try {
+            $this->notifier->toAbility('newsroom.ai_manage', 'newsroom_ai', 'The automated newsroom paused itself: '.$reason, route('admin.newsroom-desk.index'));
+        } catch (\Throwable $e) {
+            // A notification problem must not undo the pause (or the correction that caused it).
+            report($e);
+        }
+    }
+
+    public function resume(?int $userId = null): bool
+    {
+        if ($this->pausedReason() === null && $this->refusals() === 0) {
+            return false;
+        }
+        $this->put('paused_reason', null, $userId);
+        foreach (self::STAGES as $stage) {
+            if ($this->refusals($stage) !== 0) {
+                $this->put('refusals_'.$stage, 0, $userId);
+            }
+        }
+        $this->audit->record('newsroom.resumed', 'Automated newsroom', ['by' => $userId === null ? 'console' : 'user #'.$userId]);
+
+        return true;
+    }
+
+    /**
+     * One more server refusal at a stage (submit, verification or publish); pauses the desk when that stage has had
+     * `refusals_to_pause` in a row (`refusals_to_pause_verification` for failed verifications). Only a success at the same stage (resetRefusals) breaks the run.
+     */
+    public function recordRefusal(string $stage, string $what): void
+    {
+        $refusals = $this->refusals($stage) + 1;
+        $this->put('refusals_'.$stage, $refusals);
+        $limit = $this->stage($stage) === 'verification'
+            ? (int) config('newsroom_api.refusals_to_pause_verification', 25)
+            : (int) config('newsroom_api.refusals_to_pause');
+        if ($refusals >= max(1, $limit)) {
+            $this->pause($limit.' server refusals in a row at the '.$stage.' stage (last: '.$what.')');
+        }
+    }
+
+    /** A success at a stage: that stage's count goes back to 0 (the other stages keep theirs). */
+    public function resetRefusals(string $stage): void
+    {
+        if ($this->refusals($stage) !== 0) {
+            $this->put('refusals_'.$stage, 0);
+        }
+    }
+
+    private function stage(string $stage): string
+    {
+        if (! in_array($stage, self::STAGES, true)) {
+            throw new \InvalidArgumentException('Unknown newsroom stage "'.$stage.'".');
+        }
+
+        return $stage;
+    }
+}

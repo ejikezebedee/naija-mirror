@@ -1,0 +1,13 @@
+{
+  "description": "Naija Mirror newsroom guard (NR-SEC-1 v2): allowlist of tools, folders and web addresses. No shell, no tokens, no server access.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

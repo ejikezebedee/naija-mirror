@@ -30,7 +30,7 @@ Last updated: **2026-12-01, Stage 3 release**. Read this first in a new session,
 | Task | How |
 |---|---|
 | Release | Merge to `main` → wait for "Laravel checks" and "Production image" on GitHub → `ssh kvm4 /root/bin/naija-mirror-deploy staging sha-<12>` → check → same with `production` (owner's OK). The script backs up first and aborts if that fails, waits for 6 healthy containers (`meilisearch` has no health check), migrates, smoke-tests. **Compose changes** (new services or settings) are not part of the script: edit the server copy `/root/naija-mirror-<env>-compose.yml` (keep a dated backup; staging has its password label, production its www redirect), then send it base64-encoded as `docker_compose_raw` with `/root/bin/coolify-api PATCH /services/<uuid>`, before running the script |
-| Roll back | Run the release script with the previous tag (see `/var/log/naija-mirror-deploy.log`) |
+| Roll back | Run the release script with the previous tag (see `/var/log/naija-mirror-deploy.log`). **Only for a release that contains the AI newsroom** (branch `feature/newsroom-api`): first run `php artisan newsroom:before-rollback`, then `php artisan newsroom:before-rollback --confirm` in the app container (older images do not know the role `ai_desk`); see `docs/newsroom/DEPLOYMENT-READINESS.md` §3 |
 | Change a setting in production | No `tinker` in the image. Write a small PHP bootstrap script, `docker cp` it into `app-hrqivekvguedt1qcbt9ykqey`, run it with `php`, delete it (`docker exec -u root … rm`). Record an audit entry (`AuditLogger`) as the owner, and `ContentCache::bump()` when pages show the value |
 | Backup / restore check | Nightly 02:15 UTC (`/root/bin/naija-mirror-backup`); drill: `/root/bin/naija-mirror-restore-drill` |
 | Health watch | `/root/bin/naija-mirror-watch` (cron every 5 min). Alerts after a problem is seen on **two runs in a row**, plus one "OK again" email. Test: `NM_WATCH_TEST=1 /root/bin/naija-mirror-watch` |
@@ -70,6 +70,11 @@ Mistakes worth remembering: three false "Server problem" emails while building t
 - Images (`/brand/*.png`) do not send `nosniff` (base image's `performance.conf`); low priority.
 - Releases restart the service (~30–40 s offline); zero-downtime releases before traffic grows.
 - Coolify 2FA; hPanel firewall as a second layer; pin GitHub Actions in `ci.yml`.
+
+**AI newsroom v2 (branch `feature/newsroom-api`, not released):**
+- The daily AI newsroom moves from root SSH to a checked newsroom API with three separate keys. Built and tested locally (commit `3d6d0c4`); **not deployed**. The Windows task still runs v1 until the owner switches it.
+- Read: `docs/newsroom/DEPLOYMENT-READINESS.md` (release order, rollback, open owner decisions), `docs/newsroom/TEST-EVIDENCE.md` (what was tested and what was not), `docs/newsroom/SECURITY-ASSESSMENT.md` (controls and remaining risks), `docs/newsroom/OPERATIONS.md` (daily running).
+- Release needs the owner's words to merge the named pull request and a separate yes for production.
 
 ## 5a. Podcast (branch `feature/podcast`, 2026-12-01)
 

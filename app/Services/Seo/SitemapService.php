@@ -6,6 +6,8 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\Coverage;
+use App\Support\IgboSection;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
 
@@ -74,20 +76,51 @@ class SitemapService
     {
         yield ['loc' => route('home')];
         foreach (Category::query()->with('parent')->orderBy('position')->get() as $category) {
-            $ids = $category->isPolitics() ? $category->children()->pluck('id')->push($category->id)->all() : [$category->id];
+            // A section's page lists its sub-sections' stories too (World: Asia, Americas), so they date its entry.
+            $ids = $category->children()->pluck('id')->push($category->id)->all();
             // The Podcast hub lists every episode, whichever section it was filed under.
             $hub = $category->slug === 'podcast' && $category->parent_id === null;
+            // Igbo News pages also list stories from other sections that carry their topic (IgboSection).
+            $igboTopics = IgboSection::topicSlugsFor($category);
             $latest = Article::query()->indexable()
-                ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast')))
+                ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast'))
+                    ->when($igboTopics !== [], fn ($q) => $q->orWhereHas('tags', fn ($t) => $t->whereIn('tags.slug', $igboTopics))))
                 ->max('publish_at');
-            if ($latest) {
+            // The Autonomist Movements hub is listed once, below.
+            if ($latest && $category->url() !== route('movements')) {
                 yield ['loc' => $category->url(), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
             }
         }
-        // Topic pages are listed only when they have enough reporting to be useful (thin-page guard).
+        // The Autonomist Movements hub shows only news (owner's decision of 2026-12-12, MV-9): it is listed once it has a
+        // story, dated by its latest one; its per-country story lists follow the thin-page guard below (global coverage).
+        $movements = Category::query()->where('slug', Coverage::MOVEMENTS_SECTION)->whereNull('parent_id')->first();
+        if ($movements) {
+            $sectionIds = $movements->children()->pluck('id')->push($movements->id)->all();
+            $latest = Article::query()->indexable()->whereIn('category_id', $sectionIds)->max('publish_at');
+            if ($latest) {
+                yield ['loc' => route('movements'), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
+            }
+            foreach (array_keys(Coverage::movementGroups()) as $country) {
+                if (Coverage::hasMovementFilter($country) && $this->countryStories($country)->whereIn('category_id', $sectionIds)->count() >= 3) {
+                    yield ['loc' => route('movements.country', $country)];
+                }
+            }
+        }
+        // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). Topics that
+        // stand for a place the site follows are listed once, as its country page, counted across its topics. Topics
+        // that cross-list on Igbo News are their section's page, which is listed with the sections above.
+        $countries = [];
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
-            if ($tag->articles_count >= 3) {
+            $country = Coverage::countryOfTag($tag);
+            if ($country !== null) {
+                $countries[$country] = true;
+            } elseif ($tag->articles_count >= 3 && IgboSection::sectionOfTag($tag) === null) {
                 yield ['loc' => $tag->url()];
+            }
+        }
+        foreach (array_keys($countries) as $country) {
+            if ($this->countryStories($country)->count() >= 3) {
+                yield ['loc' => route('country', $country)];
             }
         }
         foreach (User::query()->whereHas('articles', fn ($q) => $q->indexable())->get() as $author) {
@@ -96,6 +129,14 @@ class SitemapService
         foreach (['about', 'policy', 'corrections', 'contact'] as $page) {
             yield ['loc' => route($page)];
         }
+    }
+
+    /** Indexable stories tagged with the topic(s) that stand for a place (Coverage::countryTagIds). */
+    private function countryStories(string $country): \Illuminate\Database\Eloquent\Builder
+    {
+        $ids = Coverage::countryTagIds($country);
+
+        return Article::query()->indexable()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $ids === [] ? [0] : $ids));
     }
 
     private function politics(): iterable
