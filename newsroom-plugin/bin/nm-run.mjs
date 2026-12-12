@@ -55,6 +55,8 @@ const PACKAGE_KEYS = ['headline', 'summary', 'body', 'section', 'kind', 'event_d
 PACKAGE_KEYS.push('countries');
 // global-coverage (review of 2026-12-11): `movement: true` marks a story about a separatist movement (server movement rules).
 PACKAGE_KEYS.push('movement');
+// igbo-desk (owner's request of 2026-12-12): `also_in` lists Igbo pages that also show the story (server PackageRules).
+PACKAGE_KEYS.push('also_in');
 // Movements desk (owner decisions of 2026-12-12): a source of type movement_statement names its `movement`; a claim
 // that rests on a movement's own statement names it in `attributed_to` (server PackageRules / EditorialGates G1, G3).
 const ITEM_KEYS = {

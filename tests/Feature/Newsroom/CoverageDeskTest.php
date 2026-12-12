@@ -46,7 +46,7 @@ class CoverageDeskTest extends TestCase
         $status->assertJsonPath('sections.closed', ['autonomist-movements'])
             ->assertJsonPath('sections.movements_open', false)
             ->assertJsonPath('sections.all_claims_corroborated', ['autonomist-movements'])
-            ->assertJsonPath('sections.no_opinion', ['autonomist-movements'])
+            ->assertJsonPath('sections.no_opinion', ['autonomist-movements', 'igbo'])
             ->assertJsonPath('sections.max_countries', 3);
         $this->assertContains('asia', $status->json('sections.allowed'));
         $this->assertContains('americas', $status->json('sections.allowed'));

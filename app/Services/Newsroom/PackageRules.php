@@ -66,6 +66,9 @@ final class PackageRules
             'countries.*' => ['string', 'distinct', Rule::in(array_keys((array) config('coverage.countries')))],
             // Global coverage: true for a story about a separatist or autonomist movement (DeskSections movement rules).
             'movement' => ['nullable', 'boolean'],
+            // Igbo desk: Igbo pages that also list the story (section and sub-section slugs, App\Support\IgboSection).
+            'also_in' => ['nullable', 'array', 'list', 'max:2'],
+            'also_in.*' => ['string', 'distinct', Rule::in(\App\Support\IgboSection::slugs())],
             'neutrality' => ['nullable', 'array:'.implode(',', $keys)],
             'neutrality.*' => [function (string $attribute, mixed $value, \Closure $fail) use ($keys): void {
                 if (! is_bool($value)) {
@@ -93,6 +96,9 @@ final class PackageRules
         // Only sent when given, so packages without places keep the content hash they had before this field existed.
         if (array_key_exists('countries', $data) && $data['countries'] === null) {
             unset($data['countries']);
+        }
+        if (array_key_exists('also_in', $data) && ($data['also_in'] === null || $data['also_in'] === [])) {
+            unset($data['also_in']);
         }
         // Kept only when true (a real boolean), for the same reason: false or absent leaves the hash unchanged.
         if (array_key_exists('movement', $data) && filter_var($data['movement'], FILTER_VALIDATE_BOOLEAN) === true) {

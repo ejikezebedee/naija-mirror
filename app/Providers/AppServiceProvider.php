@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Enums\Role;
-use App\Models\Category;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\View;
@@ -42,9 +41,8 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.public', function ($view) {
             $cache = app(ContentCache::class);
-            $view->with('navCategories', $cache->remember('nav', fn () => Category::query()
-                ->whereNull('parent_id')->orderBy('position')->get()
-                ->map(fn (Category $c) => ['name' => $c->name, 'url' => $c->url()])->all(), 300, 3600));
+            // The header menu, grouped with sub-menus (config/navigation.php, App\Support\Navigation).
+            $view->with('navGroups', $cache->remember('nav:v2', fn () => \App\Support\Navigation::build(), 300, 3600));
             $view->with('publisher', ['name' => Setting::get('publisher.legal_name')]);
             $view->with('consentRequired', filled(config('services.ga4_measurement_id')));
         });

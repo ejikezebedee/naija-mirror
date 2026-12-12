@@ -101,7 +101,7 @@ return [
         'outlet_max_words' => 10,
         // G7 (submission) and G6 (publication): sections (slug, and their sub-sections) whose stories, and every opinion
         // piece, need the full neutrality checklist, every item true.
-        'neutrality_sections' => ['politics', 'accountability', 'autonomist-movements'],
+        'neutrality_sections' => ['politics', 'accountability', 'autonomist-movements', 'igbo-politics', 'igbo-courts'],
         'neutrality_checklist' => ['claims_attributed', 'sides_represented', 'no_loaded_language', 'facts_separate_from_analysis'],
         // Duplicates (title similarity is the Jaccard index of word sets): published or scheduled stories from the last duplicate_days days, and packages still in the
         // pipeline (submitted, verified, held, review) from the last duplicate_package_hours hours.
@@ -116,6 +116,8 @@ return [
         'allowed' => [
             'politics', 'business', 'technology', 'africa', 'world', 'asia', 'americas', 'education', 'science', 'health',
             'culture', 'entertainment', 'sports', 'opinion', 'accountability', 'autonomist-movements',
+            // Igbo desk (owner's request of 2026-12-12, docs/newsroom/IGBO-DESK.md): ordinary news rules G1-G8 apply.
+            'igbo',
         ],
         // Sections closed to the desk until the owner switches them on. Autonomist Movements: the owner's Movements desk
         // switch on the newsroom screen (setting `newsroom.ai_movements_desk`, DeskSections::movementsDeskOn) decides; the
@@ -133,7 +135,7 @@ return [
         // the movement's claim (owner decision of 2026-12-12, docs/newsroom/COVERAGE-DECISIONS.md).
         'all_claims_corroborated' => ['autonomist-movements'],
         // No house editorials here, nor in any movement story.
-        'no_opinion' => ['autonomist-movements'],
+        'no_opinion' => ['autonomist-movements', 'igbo'],
         // When true, a movement story the gates accept goes to Review (a person approves it in the newsroom) instead of
         // being published. The owner decided on 2026-12-12 that movement stories publish on their own ("Automatic"), so
         // the default is false; NEWSROOM_MOVEMENT_HUMAN_REVIEW=true brings the review back.

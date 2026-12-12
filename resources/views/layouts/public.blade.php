@@ -63,11 +63,27 @@
         </a>
         <p>{{ config('site.tagline') }}</p>
     </div>
-    <nav aria-label="Sections" class="nav">
-        <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>Home</a>
-        @foreach($navCategories as $nav)
-            <a href="{{ $nav['url'] }}" @if(url()->current() === $nav['url']) aria-current="page" @endif>{{ $nav['name'] }}</a>
-        @endforeach
+    {{-- Header menu (config/navigation.php). Disclosure pattern: each group is a link plus a button that opens its
+         sub-menu (public/assets/site.js). Without JavaScript the buttons stay hidden and each group's link goes to a
+         page that lists its sections. On phones the "Menu" button folds the whole list away. --}}
+    <nav aria-label="Sections" class="nav" data-nav>
+        <button type="button" class="nav-menu-button" aria-expanded="false" aria-controls="nav-list" hidden>Menu</button>
+        <ul class="nav-list" id="nav-list">
+            @foreach($navGroups as $nav)
+                @php($current = url()->current() === $nav['url'] || collect($nav['items'] ?? [])->contains('url', url()->current()))
+                <li class="nav-item{{ isset($nav['items']) ? ' nav-has-sub' : '' }}">
+                    <a href="{{ $nav['url'] }}" @if(url()->current() === $nav['url']) aria-current="page" @elseif($current) class="nav-current" @endif>{{ $nav['label'] }}</a>
+                    @isset($nav['items'])
+                        <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-sub-{{ $nav['key'] }}" hidden><span class="sr">{{ $nav['label'] }}: show sections</span></button>
+                        <ul class="nav-sub" id="nav-sub-{{ $nav['key'] }}" hidden>
+                            @foreach($nav['items'] as $sub)
+                                <li><a href="{{ $sub['url'] }}" @if(url()->current() === $sub['url']) aria-current="page" @endif>{{ $sub['label'] }}</a></li>
+                            @endforeach
+                        </ul>
+                    @endisset
+                </li>
+            @endforeach
+        </ul>
     </nav>
     <div class="subline">
         <span class="kicker">The independent edition</span>

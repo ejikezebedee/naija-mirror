@@ -1035,6 +1035,10 @@ class EditorialGates
         if (($p['kind'] ?? null) === 'opinion' || DeskSections::isMovementStory($p)) {
             return true;
         }
+        // Igbo desk: a story also listed on a neutrality page (`also_in` igbo-politics or igbo-courts) needs it too.
+        if (array_intersect((array) ($p['also_in'] ?? []), (array) config('newsroom_api.gates.neutrality_sections')) !== []) {
+            return true;
+        }
         $category = Category::query()->where('slug', (string) ($p['section'] ?? ''))->first();
         if ($category === null) {
             return false;

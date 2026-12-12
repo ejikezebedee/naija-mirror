@@ -22,6 +22,11 @@ class Tag extends Model
         if ($country !== null) {
             return route('country', $country);
         }
+        // A topic that cross-lists stories on Igbo News ("Igbo", "Igbo politics", ...) is that section's page.
+        $igbo = \App\Support\IgboSection::sectionOfTag($this);
+        if ($igbo !== null) {
+            return route('section', $igbo);
+        }
 
         return route('tag', $this->slug);
     }

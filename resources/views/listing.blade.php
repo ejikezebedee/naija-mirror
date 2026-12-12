@@ -17,7 +17,12 @@
     <h1>{{ $title }}</h1>
     @if($category)
         <p>{{ $category->description }}</p>
-        @if($category->children->count())
+        {{-- Igbo News: the sub-section filter, on the section page and on each sub-section page (App\Support\IgboSection). --}}
+        @if(! empty($subsectionFilter))
+            <nav class="topic-nav subsection-filter" aria-label="Filter {{ $category->parent?->name ?? $category->name }} by sub-section">
+                @foreach($subsectionFilter as $sub)<a href="{{ $sub['url'] }}" @if($sub['current']) aria-current="page" @endif>{{ $sub['name'] }}</a>@endforeach
+            </nav>
+        @elseif($category->children->count())
             <nav class="topic-nav" aria-label="{{ $category->name }} topics">
                 @foreach($category->children as $topic)<a href="{{ $topic->url() }}">{{ $topic->name }}</a>@endforeach
                 @if($category->isPolitics())<a href="{{ route('politics.data') }}" class="topic-data">Political database</a>@endif
@@ -55,7 +60,7 @@
     @forelse($articles as $item)
         @include('partials.card')
     @empty
-        <p>{{ $isSearch ? (request()->filled('q') ? 'No articles match your search.' : 'Enter at least two characters to search.') : 'No published articles yet.' }}</p>
+        <p>{{ $isSearch ? (request()->filled('q') ? 'No articles match your search.' : 'Enter at least two characters to search.') : ($emptyText ?? 'No published articles yet.') }}</p>
     @endforelse
 </div>
 {{ $articles->links() }}

@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
 use App\Support\Coverage;
+use App\Support\IgboSection;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
 
@@ -79,8 +80,11 @@ class SitemapService
             $ids = $category->children()->pluck('id')->push($category->id)->all();
             // The Podcast hub lists every episode, whichever section it was filed under.
             $hub = $category->slug === 'podcast' && $category->parent_id === null;
+            // Igbo News pages also list stories from other sections that carry their topic (IgboSection).
+            $igboTopics = IgboSection::topicSlugsFor($category);
             $latest = Article::query()->indexable()
-                ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast')))
+                ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast'))
+                    ->when($igboTopics !== [], fn ($q) => $q->orWhereHas('tags', fn ($t) => $t->whereIn('tags.slug', $igboTopics))))
                 ->max('publish_at');
             // The Autonomist Movements hub is listed once, below.
             if ($latest && $category->url() !== route('movements')) {
@@ -103,13 +107,14 @@ class SitemapService
             }
         }
         // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). Topics that
-        // stand for a place the site follows are listed once, as its country page, counted across its topics.
+        // stand for a place the site follows are listed once, as its country page, counted across its topics. Topics
+        // that cross-list on Igbo News are their section's page, which is listed with the sections above.
         $countries = [];
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
             $country = Coverage::countryOfTag($tag);
             if ($country !== null) {
                 $countries[$country] = true;
-            } elseif ($tag->articles_count >= 3) {
+            } elseif ($tag->articles_count >= 3 && IgboSection::sectionOfTag($tag) === null) {
                 yield ['loc' => $tag->url()];
             }
         }
