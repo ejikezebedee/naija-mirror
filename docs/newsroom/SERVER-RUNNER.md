@@ -253,8 +253,10 @@ closed again. Root then checks that the AI's user owns nothing there; if that fa
 AI step, which all run as the same user, could still change every earlier step's files.
 
 Before the take-back, every process of the AI's user is stopped (security review of 2026-12-12): first politely, then
-by force, as that user and by root. If even one is still running after that, the folder is not taken back and the run
-stops with an alert ("could not be stopped"): restart the container. The take-back itself also refuses to go on if
+by force, as that user and by root. Even when the process list shows none, one forced stop of all of that user's
+processes is still sent, and a process whose main part has ended while other parts of it still run (it looks dead in
+the process list) is counted as running (check of 2026-12-12). If even one is still running after that, the folder is
+not taken back and the run stops with an alert ("could not be stopped"): restart the container. The take-back itself also refuses to go on if
 anything in the folder changes while it works (a folder replaced by a link, a file removed or added): it never follows a
 link, and on Linux it works inside the folders it has opened, so a swapped name cannot send it elsewhere. That also
 stops the run ("changed while it was taken back").
@@ -309,9 +311,12 @@ on makes it likelier that your plan's usage limit is reached.
   23-hour limit of a run still applies while it waits.
 * **The guard's web-address check is a second line, not a wall.** The AI steps hold the subscription token (the Claude
   program needs it), and the guard stops them reading their own environment. Since the review of 2026-12-12 the
-  web-address and search check refuses anything with the token's `sk-ant-` beginning (however it is written), newsroom
-  keys, and runs of 32 or more random-looking letters and digits (almost always; shorter pieces can pass). Data cut
-  into small pieces would still pass; the real protection is that the AI cannot read the token file or other keys.
+  web-address and search check refuses anything with the token's `sk-ant-` beginning (however often it is encoded, and
+  also in the host name), newsroom keys, and runs of 40 or more random-looking letters and digits. Shorter random
+  pieces pass on purpose: YouTube, Spotify, Google Drive and share links carry ids that look like that (a shorter limit
+  refused them, check of 2026-12-12). A link refused only because of a tracking part such as `fbclid` gets a reason
+  that says to leave it out. Data cut into small pieces would still pass; the real protection is that the AI cannot
+  read the token file or other keys.
 * **The health watch runs on the same server**, so it cannot tell you if the whole server is down. An outside check
   remains open (it would be a new outside service, so your decision).
 * **Covers for live stories** (`covers.ps1`, branch `feature/newsroom-covers`) are a separate PC script and are not part

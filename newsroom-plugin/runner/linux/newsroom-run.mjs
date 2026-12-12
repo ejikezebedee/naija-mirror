@@ -500,8 +500,11 @@ export function stageMustNotWrite(desk, runDir = null) {
 export const KILL_ALL_CODE = "try{process.kill(-1,process.argv[1])}catch(e){if(e.code!=='ESRCH')process.exit(4)}";
 
 // The live processes that have `uid` as their real, effective, saved or file-system user (/proc/<pid>/status). A
-// zombie runs nothing (the container's init reaps it) and is not counted; a process whose status cannot be read for
-// another reason than having ended is counted (unknown is not safe). null when the process list cannot be read.
+// zombie that runs nothing (the container's init reaps it) is not counted. A process whose main thread has ended while
+// its other threads run on (pthread_exit) also shows as a zombie, and its live threads have no /proc/<pid> of their own,
+// so a zombie is counted when its status says it has more than one thread, or when any of its threads
+// (/proc/<pid>/task/*) is not a zombie (verification of 2026-12-12). A process or thread whose status cannot be read
+// for another reason than having ended is counted (unknown is not safe). null when the process list cannot be read.
 export function processesOfUser(uid, { procRoot = '/proc', readdir = fs.readdirSync, readFile = fs.readFileSync } = {}) {
   let names;
   try { names = readdir(procRoot); } catch { return null; }
@@ -513,12 +516,27 @@ export function processesOfUser(uid, { procRoot = '/proc', readdir = fs.readdirS
       if (e.code !== 'ENOENT' && e.code !== 'ESRCH') out.push(Number(n));
       continue;
     }
-    const state = /^State:\s+(\S)/m.exec(text)?.[1];
-    if (state === 'Z' || state === 'X') continue;
+    if (ended(text) && !liveThreads(text, path.join(procRoot, String(n), 'task'), { readdir, readFile })) continue;
     const u = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(text);
     if (!u || u.slice(1, 5).map(Number).includes(uid)) out.push(Number(n));
   }
   return out;
+}
+
+const ended = (status) => /^State:\s+[ZX]/m.test(status);
+
+// For a zombie process: whether any of its threads still runs (see processesOfUser).
+function liveThreads(status, taskDir, { readdir, readFile }) {
+  if (Number(/^Threads:\s+(\d+)/m.exec(status)?.[1] ?? 1) > 1) return true;
+  let tids;
+  try { tids = readdir(taskDir); } catch (e) { return e.code !== 'ENOENT' && e.code !== 'ESRCH'; }
+  for (const t of tids) {
+    if (!/^\d+$/.test(String(t))) continue;
+    try { if (!ended(String(readFile(path.join(taskDir, String(t), 'status'), 'utf8')))) return true; } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ESRCH') return true;
+    }
+  }
+  return false;
 }
 
 // Root's own SIGKILL for one listed process, after checking once more that it is still that user's (a process id
@@ -535,13 +553,22 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Stops every process of user `uid`: SIGTERM to all of them (kill(-1) as that user), a grace period, then SIGKILL (as
 // that user, and by root for each one still listed), twice. Returns { found, left }: how many were alive at first and
 // which are still alive at the end (left null: the process list could not be read, so nothing can be promised).
+// When none is listed, one SIGKILL to all of them (kill(-1) as that user) is still sent: it is called only while no
+// process of that user should run (the stage turn is held), and it also ends one the list could not see (verification
+// of 2026-12-12: a zombie main thread with live threads was once missed). The list is then read again.
 export async function stopUserProcesses({ uid, gid, exec = runProcess, node = process.execPath, env = baseEnv(), list = (u) => processesOfUser(u), kill = rootKill, pollMs = 200, termGraceMs = 3000, killWaitMs = 3000 } = {}) {
-  const first = list(uid);
+  const killAll = (sig) => exec(node, ['-e', KILL_ALL_CODE, sig], { env, cwd: '/', uid, gid, timeoutMs: 30000, kind: 'probe', step: 'kill-stage-user' });
+  let first = list(uid);
   if (first === null) return { found: 0, left: null };
-  if (first.length === 0) return { found: 0, left: [] };
+  if (first.length === 0) {
+    await killAll('SIGKILL');
+    first = list(uid);
+    if (first === null) return { found: 0, left: null };
+    if (first.length === 0) return { found: 0, left: [] };
+  }
   let left = first;
   for (const [sig, waitMs] of [['SIGTERM', termGraceMs], ['SIGKILL', killWaitMs], ['SIGKILL', killWaitMs]]) {
-    await exec(node, ['-e', KILL_ALL_CODE, sig], { env, cwd: '/', uid, gid, timeoutMs: 30000, kind: 'probe', step: 'kill-stage-user' });
+    await killAll(sig);
     if (sig === 'SIGKILL') for (const pid of left) kill(pid, uid);
     const end = Date.now() + waitMs;
     for (;;) {

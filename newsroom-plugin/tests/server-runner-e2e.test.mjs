@@ -313,3 +313,45 @@ test('SR-E2E-3: the stage user\'s escaped processes are really stopped; one that
     assert.ok(await goneSoon(survivor.pid));
   } finally { try { survivor.kill('SIGKILL'); } catch { /* ended */ } }
 });
+
+// Verification of 2026-12-12: a stage-user process whose main thread has ended (pthread_exit) while another thread runs
+// on shows in /proc as a zombie ('Zsl <defunct>'), and its live thread has no /proc/<pid> of its own. It was not listed,
+// so nothing was stopped and the seal went ahead beside it. Now it is listed (more than one thread), and the SIGKILL
+// that is sent as the stage user even when none is listed ends it too. Linux as root with NM_E2E_UIDS and python3 only.
+const ZOMBIE_LEADER = "import ctypes,os,threading,time\ndef beat():\n    while True: time.sleep(0.2)\nthreading.Thread(target=beat).start()\nctypes.CDLL('libc.so.6').pthread_exit(None)";
+const LAUNCH = `import subprocess,sys\np=subprocess.Popen([sys.executable,'-c',${JSON.stringify(ZOMBIE_LEADER)}],start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\nprint(p.pid)`;
+const statusOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/status`, 'utf8'); } catch { return ''; } };
+const runsThreads = (pid) => { const s = statusOf(pid); return /^Threads:\s+(\d+)/m.test(s) && Number(/^Threads:\s+(\d+)/m.exec(s)[1]) > 1; };
+async function zombieLeader(env) {
+  const r = spawnSync('python3', ['-c', LAUNCH], { uid: ids.stageUid, gid: ids.gid, encoding: 'utf8', env, cwd: '/' });
+  const pid = Number(r.stdout.trim());
+  assert.ok(pid > 0, r.stderr);
+  for (let i = 0; i < 100 && !/^State:\s+Z/m.test(statusOf(pid)); i++) await new Promise((res) => setTimeout(res, 50));
+  const s = statusOf(pid);
+  assert.match(s, /^State:\s+Z/m, `the main thread ended: ${s.split('\n').slice(0, 3).join(' | ')}`);
+  assert.ok(runsThreads(pid), 'another thread still runs');
+  return pid;
+}
+async function threadsGone(pid) {
+  for (let i = 0; i < 60; i++) { if (!runsThreads(pid) && !processesOfUser(ids.stageUid).includes(pid)) return true; await new Promise((r) => setTimeout(r, 50)); }
+  return false;
+}
+test('SR-E2E-4: a stage-user process whose main thread ended while another runs on is listed and stopped', { skip: !ids && 'needs root on Linux with NM_E2E_UIDS' }, async () => {
+  if (spawnSync('python3', ['--version']).status !== 0) return; // no python3: cannot be set up here
+  const env = { PATH: process.env.PATH };
+  const a = await zombieLeader(env);
+  try {
+    assert.ok(processesOfUser(ids.stageUid).includes(a), 'listed as the stage user\'s (it still runs)');
+    const r = await stopUserProcesses({ uid: ids.stageUid, gid: ids.gid, env, termGraceMs: 1000, killWaitMs: 2000 });
+    assert.ok(r.found >= 1, JSON.stringify(r));
+    assert.deepEqual(r.left, []);
+    assert.ok(await threadsGone(a), 'its last thread has ended');
+  } finally { try { process.kill(a, 'SIGKILL'); } catch { /* ended */ } }
+  // A list that cannot see it at all (as before the fix): the SIGKILL sent as the stage user still ends it.
+  const b = await zombieLeader(env);
+  try {
+    const r = await stopUserProcesses({ uid: ids.stageUid, gid: ids.gid, env, list: () => [] });
+    assert.deepEqual(r, { found: 0, left: [] });
+    assert.ok(await threadsGone(b), 'ended by the kill(-1) as the stage user');
+  } finally { try { process.kill(b, 'SIGKILL'); } catch { /* ended */ } }
+});

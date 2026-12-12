@@ -189,15 +189,43 @@ test('SEAL-7: processesOfUser counts every live process with the user as real, e
     22: 'Name:\tdead\nState:\tZ (zombie)\nUid:\t10002\t10002\t10002\t10002\n',
     23: 'Name:\trunner\nState:\tS (sleeping)\nUid:\t10001\t10001\t10001\t10001\n',
     24: 'Name:\tsaved\nState:\tS (sleeping)\nUid:\t0\t0\t10002\t0\n',
+    // Verification of 2026-12-12: a main thread that called pthread_exit while another thread runs on shows as a zombie
+    // ('Zsl <defunct>' in ps), and the live thread has no /proc/<pid> of its own. Seen with Threads: 2 ...
+    27: 'Name:\tpython3\nState:\tZ (zombie)\nUid:\t10002\t10002\t10002\t10002\nThreads:\t2\n',
+    // ... and, without a Threads line, through its task folder; a zombie of another user is still not counted.
+    28: 'Name:\tpython3\nState:\tZ (zombie)\nUid:\t10002\t10002\t10002\t10002\n',
+    29: 'Name:\tother\nState:\tZ (zombie)\nUid:\t10001\t10001\t10001\t10001\nThreads:\t2\n',
+    // A zombie whose only other thread is a zombie too, and one whose threads cannot be listed (counted: unknown).
+    30: 'Name:\tdead2\nState:\tX (dead)\nUid:\t10002\t10002\t10002\t10002\nThreads:\t1\n',
+    31: 'Name:\tdead3\nState:\tZ (zombie)\nUid:\t10002\t10002\t10002\t10002\nThreads:\t1\n',
   };
-  const readdir = () => [...Object.keys(fake), '25', '26', 'self', 'net'];
+  const tasks = {
+    22: { 22: fake[22] },
+    28: { 28: fake[28], 640: 'Name:\tpython3\nState:\tS (sleeping)\nUid:\t10002\t10002\t10002\t10002\n' },
+    30: { 30: fake[30], 650: 'Name:\tx\nState:\tZ (zombie)\n', 651: null },
+  };
+  const readdir = (p) => {
+    const parts = p.split(/[\\/]/);
+    if (parts.at(-1) !== 'task') return [...Object.keys(fake), '25', '26', 'self', 'net'];
+    const pid = parts.at(-2);
+    if (pid === '31') throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    if (!tasks[pid]) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+    return Object.keys(tasks[pid]);
+  };
   const readFile = (p) => {
-    const pid = path.basename(path.dirname(p));
+    const parts = p.split(/[\\/]/);
+    const pid = parts.at(-2);
+    if (parts.at(-3) === 'task') {
+      const t = tasks[parts.at(-4)][pid];
+      if (t === null) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      return t;
+    }
     if (pid === '25') throw Object.assign(new Error('gone'), { code: 'ENOENT' });
     if (pid === '26') throw Object.assign(new Error('denied'), { code: 'EACCES' });
     return fake[pid];
   };
-  assert.deepEqual(processesOfUser(10002, { readdir, readFile }).sort((a, b) => a - b), [20, 21, 24, 26], 'zombies and ended processes are not counted; an unreadable one is');
+  assert.deepEqual(processesOfUser(10002, { readdir, readFile }).sort((a, b) => a - b), [20, 21, 24, 26, 27, 28, 31],
+    'zombies that run nothing and ended processes are not counted; an unreadable one is, and so is a zombie with a live thread');
   assert.equal(processesOfUser(10002, { readdir: () => { throw new Error('no /proc'); } }), null);
   if (linux) assert.ok(processesOfUser(process.getuid()).includes(process.pid), 'the real /proc lists this process');
 });
@@ -218,8 +246,24 @@ test('SEAL-8: stopUserProcesses signals all of the user\'s processes as that use
     list: () => alive, kill: (pid) => { killed.push(pid); alive = alive.filter((p) => p !== pid); }, pollMs: 1, termGraceMs: 20, killWaitMs: 20, env: {}, node: 'node' });
   assert.deepEqual(r2, { found: 2, left: [] }, 'one ended at SIGTERM, the other at root\'s SIGKILL');
   assert.deepEqual(killed, [42]);
-  assert.deepEqual(await stopUserProcesses({ uid: 10002, exec, list: () => [], env: {} }), { found: 0, left: [] }, 'nobody to stop: nothing run');
+  // Nobody listed: one SIGKILL to all of the user's processes is still sent as that user (it also ends one the list
+  // could not see; verification of 2026-12-12), then the list is read again.
+  calls.length = 0;
+  assert.deepEqual(await stopUserProcesses({ uid: 10002, gid: 10000, exec, list: () => [], env: {}, node: 'node' }), { found: 0, left: [] });
+  assert.deepEqual(calls.map((c) => [c.args[1], c.args[2], c.uid, c.gid, c.step]), [[KILL_ALL_CODE, 'SIGKILL', 10002, 10000, 'kill-stage-user']], 'one kill(-1) as the stage user');
+  // One that shows up only after that SIGKILL goes through the full rounds; a list that cannot be read promises nothing.
+  calls.length = 0;
+  let late = [];
+  let runs = 0;
+  const r3 = await stopUserProcesses({ uid: 10002, gid: 10000, exec: async (c, a, o) => { if (runs++ === 0) late = [43]; return exec(c, a, o); },
+    list: () => late, kill: (pid) => { late = late.filter((p) => p !== pid); }, pollMs: 1, termGraceMs: 20, killWaitMs: 20, env: {}, node: 'node' });
+  assert.deepEqual(r3, { found: 1, left: [] });
+  assert.deepEqual(calls.map((c) => c.args[2]), ['SIGKILL', 'SIGTERM', 'SIGKILL'], 'the first SIGKILL, then the rounds until it was gone');
+  calls.length = 0;
   assert.deepEqual(await stopUserProcesses({ uid: 10002, exec, list: () => null, env: {} }), { found: 0, left: null });
+  assert.equal(calls.length, 0, 'unreadable list: nothing run, the caller stops the run');
+  let reads = 0;
+  assert.deepEqual(await stopUserProcesses({ uid: 10002, exec, list: () => (reads++ === 0 ? [] : null), env: {} }), { found: 0, left: null }, 'unreadable after the SIGKILL');
   // KILL_ALL_CODE itself: kill(-1) as a user with no other process is fine (ESRCH is not an error).
   assert.match(KILL_ALL_CODE, /process\.kill\(-1,process\.argv\[1\]\)/);
 });

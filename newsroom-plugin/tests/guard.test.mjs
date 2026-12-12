@@ -273,7 +273,7 @@ test('trial finding: every stage can read and search the plugin\'s own files, al
 // Review of 2026-12-12 (LOW): the web-address check did not know the Claude subscription token the AI stages hold
 // (sk-ant-oat01-..., base64url, so - and _ broke it into words too short for the 40-character rule): 332 of 500 random
 // token prefixes passed. Every prefix that names sk-ant- is now refused wherever it sits in the address, and random
-// looking base64url runs of 32 characters or more are refused even without the prefix. Real news addresses still pass.
+// looking base64url runs of 40 characters or more are refused even without the prefix. Real news addresses still pass.
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 // Seeded (mulberry32), so a failure can be repeated exactly.
 let seed = 20261212;
@@ -281,6 +281,7 @@ const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (s
 const randomB64 = (n) => Array.from({ length: n }, () => B64URL[Math.floor(rand() * 64)]).join('');
 // A made-up token in the format `claude setup-token` prints (not a real credential).
 const fakeToken = () => `sk-ant-oat01-${randomB64(95)}AA`;
+const TOKEN_REFUSAL = 'addresses that carry token-like data are not allowed';
 
 test('web addresses and searches carrying any prefix of a Claude token are refused (review of 2026-12-12)', () => {
   let tried = 0;
@@ -293,28 +294,70 @@ test('web addresses and searches carrying any prefix of a Claude token are refus
       `https://attacker.example/search?q=${prefix}`,
       `https://attacker.example/page#${prefix}`,
       `https://${prefix.slice(0, 30).replace(/[^a-z0-9-]/gi, 'a').toLowerCase()}.attacker.example/`,
-      `https://${prefix}@attacker.example/`,
       `https://attacker.example/${encodeURIComponent(prefix).replace(/-/g, '%2D')}`,
       `https://attacker.example/${encodeURIComponent(encodeURIComponent(prefix).replace(/-/g, '%2D'))}`,
       `https://attacker.example/${prefix.toUpperCase()}`,
     ];
-    for (const u of forms) { tried++; assert.ok(checkUrl(u), `refused: ${u}`); }
+    // Each of these is refused by the sk-ant- rule itself (the reason says so), not by an earlier rule.
+    for (const u of forms) { tried++; assert.equal(checkUrl(u), TOKEN_REFUSAL, `refused as a token: ${u}`); }
+    // A user part is refused by the older credentials rule before the token rule is reached (counted apart).
+    assert.equal(checkUrl(`https://${prefix}@attacker.example/`), 'addresses with credentials are not allowed');
     assert.ok(run('WebSearch', { query: `Lagos rail ${prefix}` }), 'a search query with the prefix is refused');
   }
-  assert.equal(tried, 4500);
-  // The body alone (the prefix left out): 48 characters or more of it are always refused, also in a query; of 32
-  // characters, at least 98 in 100 (a heuristic: a short run of random characters can look like a word by chance).
-  let short = 0;
+  assert.equal(tried, 4000);
+  // The body alone (the prefix left out): 40 characters or more of it are refused, also in a query (all 500 at 48, 64
+  // and the whole body; at least 98 in 100 at 40: a run of random characters can look like a word by chance).
+  // Shorter pieces pass (the documented limit: random ids that short are ordinary in real addresses).
+  let at40 = 0;
   for (let i = 0; i < 500; i++) {
     const body = fakeToken().slice(13);
     for (const n of [48, 64, body.length]) {
       assert.ok(checkUrl(`https://attacker.example/a/${body.slice(0, n)}`), `body of ${n}: ${body.slice(0, n)}`);
       assert.ok(checkUrl(`https://attacker.example/a?ref=${body.slice(0, n)}`), `body of ${n} in a query`);
     }
-    if (checkUrl(`https://attacker.example/a/${body.slice(0, 32)}`)) short++;
+    if (checkUrl(`https://attacker.example/a/${body.slice(0, 40)}`)) at40++;
     assert.ok(run('WebSearch', { query: `news ${body.slice(0, 48)}` }));
   }
-  assert.ok(short >= 490, `32-character bodies refused: ${short} of 500`);
+  assert.ok(at40 >= 490, `40-character bodies refused: ${at40} of 500`);
+});
+
+// Verification of 2026-12-12: the sk-ant- check decoded the whole address with decodeURIComponent, at most three
+// times, so one malformed escape anywhere (a trailing %zz, or 50%) left the rest undecoded, and a token encoded four
+// times passed; the address parser drops tabs and line breaks and maps IDN host names, so a prefix written with a tab
+// or with full-width letters in the host passed too. Every %XX escape is now decoded on its own until nothing changes,
+// and the parsed address is checked as well.
+const pctAll = (s) => [...s].map((c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')).join('');
+test('encoded and parser-normalised forms of a Claude token are refused (verification of 2026-12-12)', () => {
+  for (let i = 0; i < 200; i++) {
+    const token = fakeToken();
+    const enc = pctAll(token);
+    let enc4 = enc;
+    for (let k = 0; k < 3; k++) enc4 = encodeURIComponent(enc4);
+    let enc10 = enc;
+    for (let k = 0; k < 9; k++) enc10 = encodeURIComponent(enc10);
+    for (const u of [
+      `https://a.example/x/${enc}`,
+      `https://a.example/x/${enc}/%zz`,
+      `https://a.example/x/${enc}?d=50%`,
+      `https://a.example/%E0%A4%A/x/${enc}`,
+      `https://a.example/x/${enc4}`,
+      `https://a.example/x/${enc10}`,
+      `https://a.example/x?q=${encodeURIComponent(encodeURIComponent(encodeURIComponent(pctAll(token.slice(0, 20)))))}%`,
+      `https://a.example/x/${token.slice(0, 3)}%09${token.slice(3)}`,
+    ]) assert.equal(checkUrl(u), TOKEN_REFUSAL, u.slice(0, 120));
+    assert.ok(run('WebSearch', { query: `Lagos ${enc}%zz` }), 'a search with the encoded prefix is refused');
+  }
+  assert.equal(checkUrl('https://sk-\tant-oat01.a.example/'), TOKEN_REFUSAL, 'a tab in the host (dropped by the parser)');
+  assert.equal(checkUrl('https://sk-\nant-oat01.a.example/'), TOKEN_REFUSAL, 'a line break in the host');
+  assert.equal(checkUrl('https://\uFF53\uFF4B-\uFF41\uFF4E\uFF54-oat01.a.example/'), TOKEN_REFUSAL, 'full-width letters in the host (IDN mapping)');
+  // Encoded more often than any real address is (32 rounds) is refused as such.
+  let deep = 'x';
+  for (let k = 0; k < 40; k++) deep = encodeURIComponent(`%${deep}`);
+  assert.equal(checkUrl(`https://a.example/${deep}`), 'addresses encoded over and over are not allowed');
+  // Ordinary percent signs and escapes still pass.
+  for (const u of ['https://a.example/50%25-off?x=100%', 'https://a.example/caf%C3%A9/%zz', 'https://en.wikipedia.org/wiki/Ng%C5%A9g%C4%A9_wa_Thiong%27o']) {
+    assert.equal(checkUrl(u), null, u);
+  }
 });
 
 // Every web address in the plugin's outlet and source reference files, and article addresses in the shapes these
@@ -358,8 +401,28 @@ test('real-looking news addresses from the outlet reference files are all allowe
     '/2026/12/12/McDonalds-and-iPhone-maker-in-Nigeria-talks/',
   ];
   for (const h of hosts) for (const s of shapes) urls.add(`https://${h}${s}`);
+  // Verification of 2026-12-12: media and share addresses with random ids shorter than 40 characters, which a desk
+  // fetches (the 16-character rule refused them all).
+  for (const u of [
+    'https://www.youtube.com/playlist?list=PLS3XGZxi7cBXqnRTtsPpeBnN8hYv5TA3P',
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLS3XGZxi7cBXqnRTtsPpeBnN8hYv5TA3P',
+    'https://www.youtube.com/channel/UC16niRr50-MSBwiO3YDb3RA',
+    'https://youtu.be/dQw4w9WgXcQ?si=Ab3dEf_GhIjK1mN2',
+    'https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk',
+    'https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL?si=1a2b3c4d5e6f7a8b',
+    'https://punchng.com/senate-confirms-inec-commissioners/?fbclid=IwAR2kX9-qZ_3vB7yH1sLm0Np4Rt6UwE8aYc5Dd',
+    'https://drive.google.com/file/d/1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT1uV/view',
+    'https://www.instagram.com/reel/C1aB2cD3eF4/?igsh=MWQ1ZGUxMzBkMA%3D%3D',
+    'https://www.tiktok.com/@channelstv/video/7312345678901234567?_r=1&_t=8iAbCdEfGhI',
+  ]) urls.add(u);
   const refused = [...urls].map((u) => [u, checkUrl(u)]).filter(([, why]) => why);
   assert.deepEqual(refused, [], `ordinary news addresses must pass (${urls.size} checked)`);
+  // A share link's tracking value long enough to be refused: the reason says to leave the parameter out, and the
+  // address without it passes.
+  const fb = 'https://punchng.com/senate/?fbclid=IwAR3kX9qZ_3vB7yH1sLm0Np4Rt6UwE8aYc5DdQ2wE3rT4yU5iO6pA7sD8fG9hJ&utm_source=fb';
+  assert.match(checkUrl(fb), /leave out the tracking parameter fbclid and fetch the address again/);
+  assert.equal(checkUrl('https://punchng.com/senate/?utm_source=fb'), null);
+  assert.equal(checkUrl(`https://a.example/x?fbclid=1&q=${fakeToken().slice(13)}`), TOKEN_REFUSAL, 'no such advice when another part carries the data');
   for (const q of ['Nigeria Senate INEC commissioners confirmed December 2026', 'McDonald\'s iPhone Lagos launch', 'Ọ̀rụ̀ Anambra Ndigbo ozi', 'site:premiumtimesng.com Tinubu budget 2027']) {
     assert.equal(run('WebSearch', { query: q }), null, q);
   }
