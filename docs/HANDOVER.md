@@ -7,7 +7,7 @@ Last updated: **2026-12-12 evening, releases of PRs #38 to #46** (see 5f). Read 
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-1ebcde4a4263`** (PRs #43 to #46, released 2026-12-12). Rollback target: **`sha-42a4634195c1`** (PR #42), then `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a` — read 5b/5e/5f before rolling back |
+| Live site | https://thenaijamirror.com, image **`sha-ff6df94be498`** (PR #48 getID3 security update, released 2026-12-12 16:22Z). Rollback target: **`sha-1ebcde4a4263`** (PRs #43 to #46), then `sha-42a4634195c1`, `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a` — read 5b/5e/5f before rolling back |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`); the release script sends each image there first |
 | Code | `main` = `1ebcde4` (PR #46). Everything up to PR #46 merged and released. Open: PR #35 (reader comments), PR #41 (this handover), PR #47 (server runner, not installed) |
 | Content | Stories by the owner and by the AI newsroom (22 AI stories went live on 2026-12-12, see 5f); old `/article/...` links forward. No podcast episode yet |
@@ -142,11 +142,12 @@ The owner asked to turn the site into an enterprise news platform following `Mas
 | 2 | #39 movements desk | `1239f0a` | `sha-1239f0af4100` |
 | 3 | #40 Igbo section and grouped menu | `db83a7a` | `sha-db83a7a2c500` |
 | 4 | #42 front page in blocks and two-row header (owner: "Yes, release it") | `42a4634` | `sha-42a4634195c1` |
-| 5 | #43 regional beat desks, #44 excerpt and writing rules, #45 link previews and short `/s/` share links, #46 covers for live stories (Commons download fix, section cards) (owner: "Yes, release both") | `1ebcde4` | `sha-1ebcde4a4263` (**current production**) |
+| 5 | #43 regional beat desks, #44 excerpt and writing rules, #45 link previews and short `/s/` share links, #46 covers for live stories (Commons download fix, section cards) (owner: "Yes, release both") | `1ebcde4` | `sha-1ebcde4a4263` |
+| 6 | #48 getID3 1.9.29 (five upstream security fixes; a crafted M4A podcast upload could exhaust memory) (owner: "Yes, release it") | `ff6df94` | `sha-ff6df94be498` (**current production**) |
 
-Release 5 added one migration, `newsroom_cover_proposals` (a new table only; older images do not use it).
+Release 6 has no migration. Release 5 added one migration, `newsroom_cover_proposals` (a new table only; older images do not use it).
 
-Rollback target: **`sha-42a4634195c1`**. Older ones, newest first: `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a`. The newsroom rollback step in section 3 still applies.
+Rollback target: **`sha-1ebcde4a4263`**. Older ones, newest first: `sha-42a4634195c1`, `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a`. The newsroom rollback step in section 3 still applies.
 
 **Daily AI newsroom on the owner's PC:** the Windows task "Naija Mirror newsroom" (daily at 07:00, time limit 23 hours) runs the v2 runner `newsroom-plugin/runner/newsroom.ps1` from the main checkout (switched 2026-12-12). Log: `%USERPROFILE%\NaijaMirrorNewsroom\newsroom-runs.log`. **Never `tail -F` that log**: it locks the file and the runner loses log lines. Since PR #43 the regional beat desks (`runner/newsroom-beats.ps1`) run alongside it, each in `%USERPROFILE%\NaijaMirrorNewsroom\beats\<beat>` with its own log.
 
@@ -171,3 +172,7 @@ Rollback target: **`sha-42a4634195c1`**. Older ones, newest first: `sha-db83a7a2
 - All article writes go through `App\Services\Editorial\ArticleWorkflow`; new permissions go into `App\Enums\Role::PERMISSIONS`; no new Larastan baseline entries.
 - Never print secrets. Where they live: Coolify (encrypted envs), `/root/mailserver/secrets/` and `/root/*.txt` on the server (root-only), `../.toolchain` locally.
 - Explain things to the owner in plain language, step by step; the owner is not a server specialist.
+
+### Later on 2026-12-12
+- Second Windows scheduled task **"Naija Mirror newsroom beats"** (owner: "Yes, create it"): daily 07:20, runs `newsroom-plugin\runner\newsroom-beats.ps1 -Beats nigeria,igbo,africa,asia,americas,europe-mideast` from the main checkout. The 07:00 task "Naija Mirror newsroom" runs only the main desk (with the movements stage when the movements switch is on).
+- Movements: one story live so far (`abia-court-strikes-out-kanu-suit-against-ejiofor`). Igbo: none on 2026-12-12 before a rerun from the main checkout (first run refused by G4/G5).
