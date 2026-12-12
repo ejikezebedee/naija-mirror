@@ -61,6 +61,17 @@ Route::get('/news/{slug}', [ArticleController::class, 'show'])->name('article');
 Route::get('/cards/{section}.svg', \App\Http\Controllers\Public\BrandCardController::class)->where('section', '[a-z0-9-]{1,60}')->name('brand-card');
 // Addresses used before 2026-12-05: forwarded permanently to the story's current /news/ address.
 Route::get('/article/{slug}', [ArticleController::class, 'legacy'])->name('article.legacy');
+// Short share links (/s/<base-36 story number>): forwarded permanently to the story's /news/ address, which stays
+// canonical. No session or cookies, so the forward can be cached. Rate limited per reader address.
+Route::get('/s/{code}', \App\Http\Controllers\Public\ShortLinkController::class)->where('code', \App\Support\ShortLink::PATTERN)
+    ->middleware('throttle:short-links')->name('short')->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+        \App\Http\Middleware\EnsureSessionIsCurrent::class,
+    ]);
 // Reader analytics beacon (see App\Services\Analytics\Tracker). No session, cookies or CSRF token:
 // it is sent by this site's own pages, checked by origin, and stores no personal data.
 Route::post('/hit', HitController::class)->middleware('throttle:analytics')->name('analytics.hit')->withoutMiddleware([

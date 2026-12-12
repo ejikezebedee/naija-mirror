@@ -9,22 +9,7 @@
 @endguest
 <meta name="robots" content="@yield('robots', config('site.indexable') ? 'index,follow,max-image-preview:large' : 'noindex,nofollow')">
 <link rel="canonical" href="@yield('canonical', url()->current())">
-<meta property="og:site_name" content="{{ config('app.name') }}">
-<meta property="og:locale" content="en_NG">
-<meta property="og:title" content="@yield('title', config('app.name'))">
-<meta property="og:description" content="@yield('description', config('site.description'))">
-<meta property="og:url" content="@yield('canonical', url()->current())">
-<meta property="og:type" content="@yield('ogtype', 'website')">
-<meta name="twitter:card" content="summary_large_image">
-@hasSection('ogimage')
-@yield('ogimage')
-@else
-<meta property="og:image" content="{{ asset('brand/og-default.jpg') }}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{ config('app.name') }} logo">
-@endif
-@yield('social')
+@include('partials.social-meta')
 @include('partials.brand-head')
 @stack('head')
 <link rel="alternate" type="application/rss+xml" title="{{ config('app.name') }}" href="{{ route('feed') }}">
