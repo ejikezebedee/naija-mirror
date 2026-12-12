@@ -17,6 +17,10 @@ return [
 
     // Server refusals in a row that pause the desk until the owner resumes it (submission and publication stages).
     'refusals_to_pause' => 5,
+
+    // Covers for live AI stories without a photo (App\Services\Newsroom\NewsroomCovers): at most this many attached a
+    // day, enforced by the server whatever the runner does (owner, 2026-12-12; 0 = no covers).
+    'cover_daily_limit' => (int) env('NEWSROOM_AI_COVER_DAILY_LIMIT', 12),
     // Failed verifications in a row that pause it. Higher: a failed verification is the safety check doing its job (the
     // local end-to-end trial saw most first drafts refused for small, fixable problems); only a long unbroken run, about a
     // whole day without one pass, points to a broken pipeline.
@@ -40,15 +44,19 @@ return [
 
     'scopes' => [
         'stories:read', 'stories:submit', 'media:submit', 'stories:verify', 'stories:publish', 'stories:correct', 'stories:unpublish',
+        // Attaching a checked cover photo to a live AI story that has none (POST /stories/{id}/cover; owner, 2026-12-12).
+        // The photo is proposed with media:submit (research) and checked with stories:verify (verify) first.
+        'stories:cover',
     ],
 
     // Separation of duties: the three token roles (`newsroom:token create --role=...`). A token may hold the duty scopes
     // (everything but stories:read) of ONE role only; the command refuses, and authentication rejects, any token that
-    // combines two roles' duties. Every package needs three different tokens: submitter, verifier and publisher.
+    // combines two roles' duties. Every package needs three different tokens: submitter, verifier and publisher. So does
+    // every cover for a live story: proposer (media:submit), checker (stories:verify) and attacher (stories:cover).
     'token_roles' => [
         'research' => ['stories:read', 'stories:submit', 'media:submit'],
         'verify' => ['stories:read', 'stories:verify'],
-        'publish' => ['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish'],
+        'publish' => ['stories:read', 'stories:publish', 'stories:correct', 'stories:unpublish', 'stories:cover'],
     ],
 
     // Story kinds the automated desk may publish. Opinion only as a labelled house editorial (headline starts

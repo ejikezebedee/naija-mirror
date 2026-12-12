@@ -357,6 +357,7 @@ class ReaderCommentsReviewFixesTest extends TestCase
     public function test_privacy_notice_describes_ban_codes_accurately(): void
     {
         $text = file_get_contents(resource_path('content/pages/privacy.md'));
-        $this->assertStringContainsString('kept with a ban for as long as the ban lasts', $text);
+        $this->assertStringContainsString('A ban keeps its email or network code for as long as the ban lasts', $text);
+        $this->assertStringContainsString('deleted automatically after 90 days', $text);
     }
 }

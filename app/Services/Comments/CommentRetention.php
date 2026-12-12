@@ -15,8 +15,9 @@ final class CommentRetention
         $cutoff = now()->subDays(max(1, (int) config('comments.ip_retention_days', 90)));
 
         return [
-            'comments' => Comment::query()->where(fn ($q) => $q->whereNotNull('ip_hash')->orWhereNotNull('net_hash'))
-                ->where('created_at', '<', $cutoff)->update(['ip_hash' => null, 'net_hash' => null]),
+            // fingerprint: the daily network code on comments sent through the earlier form (no longer written).
+            'comments' => Comment::query()->where(fn ($q) => $q->whereNotNull('ip_hash')->orWhereNotNull('net_hash')->orWhereNotNull('fingerprint'))
+                ->where('created_at', '<', $cutoff)->update(['ip_hash' => null, 'net_hash' => null, 'fingerprint' => null]),
             // A report keeps its reason; only the code that stopped one reader reporting twice goes.
             'reports' => CommentReport::query()->whereNotNull('reporter_hash')->where('created_at', '<', $cutoff)->update(['reporter_hash' => null]),
             'bans' => CommentBan::query()->whereNotNull('expires_at')->where('expires_at', '<', now())->delete(),

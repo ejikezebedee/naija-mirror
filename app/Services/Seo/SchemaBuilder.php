@@ -224,6 +224,6 @@ class SchemaBuilder
                 ->values()->all();
         }
 
-        return $article->imageUrl() ? [$article->imageUrl()] : [];
+        return $article->ownImageUrl() ? [$article->ownImageUrl()] : [];
     }
 }

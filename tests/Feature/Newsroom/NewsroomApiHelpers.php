@@ -47,7 +47,7 @@ trait NewsroomApiHelpers
         // Separation of duties: three tokens, one per role (config newsroom_api.token_roles), as `newsroom:token --role` makes them.
         [$this->researchToken, $this->researchSecret] = NewsroomToken::issue('research-pc', ['stories:submit', 'media:submit', 'stories:read'], 90);
         [$this->verifyToken, $this->verifySecret] = NewsroomToken::issue('verify-pc', ['stories:verify', 'stories:read'], 90);
-        [$this->publishToken, $this->publishSecret] = NewsroomToken::issue('publish-pc', ['stories:publish', 'stories:correct', 'stories:unpublish', 'stories:read'], 90);
+        [$this->publishToken, $this->publishSecret] = NewsroomToken::issue('publish-pc', ['stories:publish', 'stories:correct', 'stories:unpublish', 'stories:cover', 'stories:read'], 90);
         Setting::put('newsroom.ai_enabled', true);
     }
 

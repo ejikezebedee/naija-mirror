@@ -521,6 +521,17 @@ class ReaderCommentsTest extends TestCase
         $this->artisan('comments:prune')->assertSuccessful();
     }
 
+    public function test_retention_also_clears_the_daily_code_of_comments_from_the_earlier_form(): void
+    {
+        $legacy = Comment::create(['article_id' => $this->story->id, 'display_name' => 'L', 'body' => 'Sent with the old form', 'status' => 'approved', 'fingerprint' => str_repeat('a', 64)]);
+        $legacy->forceFill(['created_at' => now()->subDays(91)])->save();
+        $recent = Comment::create(['article_id' => $this->story->id, 'display_name' => 'R', 'body' => 'Recent old-form one', 'status' => 'pending', 'fingerprint' => str_repeat('b', 64)]);
+
+        $this->assertSame(1, CommentRetention::prune()['comments']);
+        $this->assertNull($legacy->fresh()->fingerprint);
+        $this->assertSame(str_repeat('b', 64), $recent->fresh()->fingerprint);
+    }
+
     public function test_migration_rolls_back_and_reapplies_keeping_existing_comments(): void
     {
         Comment::create(['article_id' => $this->story->id, 'display_name' => 'Kept', 'body' => 'Survives a rollback', 'status' => 'approved']);

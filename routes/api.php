@@ -34,6 +34,7 @@ Route::prefix('newsroom/v1')->name('api.newsroom.')->group(function () {
 
     Route::get('/status', [$api, 'status'])->middleware($auth)->name('status');
     Route::get('/stories', [$api, 'stories'])->middleware($auth.':stories:read')->name('stories');
+    Route::get('/stories/uncovered', [$api, 'uncovered'])->middleware($auth.':stories:read')->name('stories.uncovered');
     Route::post('/media', [$api, 'media'])->middleware([$auth.':media:submit', $idempotent])->name('media');
     Route::post('/packages', [$api, 'submit'])->middleware([$auth.':stories:submit', $idempotent])->name('packages');
     // A dry run: the Idempotency-Key is required but never stored, so every check runs the gates again.
@@ -43,5 +44,10 @@ Route::prefix('newsroom/v1')->name('api.newsroom.')->group(function () {
     Route::post('/packages/{id}/publish', [$api, 'publish'])->whereNumber('id')->middleware([$auth.':stories:publish', $idempotent])->name('publish');
     Route::post('/stories/{id}/corrections', [$api, 'correct'])->whereNumber('id')->middleware([$auth.':stories:correct', $idempotent])->name('corrections');
     Route::post('/stories/{id}/unpublish', [$api, 'unpublish'])->whereNumber('id')->middleware([$auth.':stories:unpublish', $idempotent])->name('unpublish');
+    // A cover photo for a live AI story that has none (owner, 2026-12-12); never replaces an image. Three tokens, as for
+    // a package: research proposes, verify checks (bound to the proposal's content hash), publish attaches.
+    Route::post('/stories/{id}/cover-proposals', [$api, 'proposeCover'])->whereNumber('id')->middleware([$auth.':media:submit', $idempotent])->name('cover-proposals');
+    Route::post('/cover-proposals/{id}/verification', [$api, 'verifyCover'])->whereNumber('id')->middleware([$auth.':stories:verify', $idempotent])->name('cover-verification');
+    Route::post('/stories/{id}/cover', [$api, 'cover'])->whereNumber('id')->middleware([$auth.':stories:cover', $idempotent])->name('cover');
     Route::post('/stories/{id}/restore', [$api, 'restore'])->whereNumber('id')->middleware([$auth.':stories:correct', $idempotent])->name('restore');
 });

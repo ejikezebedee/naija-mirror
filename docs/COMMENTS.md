@@ -91,14 +91,34 @@ The word lists are in `config/comments.php` and change with a release.
 - No email address and no network address is stored: only keyed one-way codes (HMAC-SHA256 with a secret
   derived from the app key, or `COMMENTS_HASH_KEY` if set). If that secret changes, existing bans and "trusted
   commenter" status stop matching.
-- Network-address codes on comments and reports are removed after 90 days (`comments:prune`, daily at 03:35).
-  Expired bans are deleted.
-- **For your decision:** a network ban keeps that network's code **for as long as the ban lasts**, so a permanent
-  network ban keeps it until a moderator lifts the ban, longer than the 90 days above. The privacy notice now says
-  this. If you would rather have a hard limit, we can cap network bans at 1 year (the longest timed option).
+- Network-address codes on comments and reports are removed after 90 days (`comments:prune`, daily at 03:35),
+  and so is the daily code on comments sent through the earlier comment form (`fingerprint`). Expired bans are
+  deleted.
+- A ban keeps its code **for as long as the ban lasts**, so a ban without an end date keeps it until a moderator
+  lifts the ban, longer than the 90 days above. Decided on 2026-12-12 (the owner left it to the engineer): kept,
+  because a moderator needs a lasting ban for a persistent abuser; the privacy notice says so. Prefer a timed ban
+  (1, 7, 30 or 365 days) for a network code, since many readers can share one address.
 - The browser check stores nothing in the browser and contacts no one. No tracking.
-- The privacy notice (`/privacy`) was updated to describe this. **Please read the new "Reader comments" paragraph
-  before release**: it is legal text.
+- **What a reader can and cannot do:** there is no "delete my comment" button and the newsroom screen cannot search
+  by email address. A deletion request comes through the contact form (Privacy request) with the story and display
+  name; a moderator deletes the comments (Delete, with the confirm box). Deleting a comment also deletes its
+  replies, including other readers' replies, and its reports. The privacy notice says all of this.
+
+### The privacy notice text
+
+The standard text is `resources/content/pages/privacy.md`, but the live page shows the copy kept in Publisher
+settings ("Privacy notice"), which was copied from that file on 2026-12-03. The migration
+`2026_12_12_000900_privacy_notice_comments_and_statistics` updates the live copy when this branch is released:
+it replaces each changed paragraph (reader comments and automated decisions, reading statistics, the short-lived
+counters line, the new "Sharing stories" section, the 14-day backups line) only where the live text still has the
+earlier standard wording, and keeps the previous text under "History" in Publisher settings. **After the release,
+open `/privacy` and check that it has the "Deleting your comments" paragraph.** If it does not, someone had edited
+that paragraph in Publisher settings: copy the "Reader comments" section from `privacy.md` into the setting by
+hand. Rolling the migration back puts the earlier wording back.
+
+The text describes what the code does today. Change it first if any of these change: Cloudflare Turnstile is
+switched on (the reader's network address would go to Cloudflare), automatic closing of old discussions is
+switched on (`COMMENTS_CLOSE_AFTER_DAYS`), the 90-day period, or the ban lengths.
 
 ## Optional: Cloudflare Turnstile (OFF; needs your approval)
 
