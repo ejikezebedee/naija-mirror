@@ -68,6 +68,7 @@ jobs:
             newsroom-runner:ci
           sleep 5
           docker exec nm-ci-clock newsroom-ctl health
-          docker exec nm-ci-clock newsroom-ctl status | tee /tmp/nm-ci/ctl.txt
-          grep -q 'Timetable: OFF' /tmp/nm-ci/ctl.txt
+          # /tmp/nm-ci belongs to root (made by sudo install above); this step's own files go to the runner's temp folder.
+          docker exec nm-ci-clock newsroom-ctl status | tee "$RUNNER_TEMP/nm-ci-ctl.txt"
+          grep -q 'Timetable: OFF' "$RUNNER_TEMP/nm-ci-ctl.txt"
           docker rm -f nm-ci-clock
