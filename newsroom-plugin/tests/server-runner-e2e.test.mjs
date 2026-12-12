@@ -5,7 +5,8 @@
 // and publication, that each key reaches only its own API calls, and that no AI stage process ever holds a key.
 //
 // Run as root on Linux with NM_E2E_UIDS=<runner uid>,<stage uid>,<group> (the CI job runs it inside the image), the
-// stages and runner steps also run as those separate users, and the test checks the stage user cannot read the keys.
+// stages and runner steps also run as those separate users, and the test checks the stage user cannot read the keys,
+// and that the root orchestrator can really stop those users' processes (the container's KILL capability).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runDesk } from '../runner/linux/newsroom-run.mjs';
+import { runDesk, runProcess } from '../runner/linux/newsroom-run.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATE = new Date().toISOString().slice(0, 10);
@@ -92,7 +93,10 @@ function prepareDirs() {
   const fake = path.join(root, 'fake-claude.mjs');
   fs.writeFileSync(fake, FAKE_CLAUDE, { mode: 0o755 });
   if (ids) {
-    // The layout the image creates: shared desk folders for the two users, a home for the stage user.
+    // The layout the image creates: shared desk folders for the two users, a home for the stage user. Root joins the
+    // desk group first (as runDesk does): without CAP_FSETID, chmod drops the setgid bit of a folder whose group the
+    // caller is not in. Giving stage-home to the stage user needs CHOWN, which only this test container gets.
+    process.setgroups([ids.gid]);
     fs.chmodSync(root, 0o755);
     fs.mkdirSync(path.join(dataRoot, 'desks'), { recursive: true });
     fs.chownSync(path.join(dataRoot, 'desks'), 0, ids.gid);
@@ -113,6 +117,7 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
       apiBase: 'http://127.0.0.1:8000/api/newsroom/v1',
       claudeCmd: [process.execPath, fake],
       ids, requireIdentity: !!ids,
+      preflightRetryMs: [],
       stderr: () => {},
     });
     const desk = path.join(dataRoot, 'desks', 'main');
@@ -153,5 +158,45 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
     for (const v of [...Object.values(KEYS), CLAUDE_KEY]) assert.ok(!log.includes(v), 'no key in the run log');
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// Review of 2026-12-12: without the KILL capability, root may not signal another user's process (EPERM), and a hung
+// stage would keep running after its time limit. Here a child of each user that ignores SIGTERM, with a grandchild of
+// its own, must really end at its time limit, and a stop by the run's abort signal must end it too.
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
+async function goneSoon(pid) {
+  for (let i = 0; i < 60; i++) { if (!alive(pid)) return true; await new Promise((r) => setTimeout(r, 50)); }
+  return false;
+}
+const STUBBORN = "const {spawn}=require('child_process');process.on('SIGTERM',()=>{});const g=spawn(process.execPath,['-e','process.on(\"SIGTERM\",()=>{});setTimeout(()=>{},60000)'],{stdio:'ignore'});console.log('grandchild '+g.pid+' uid '+(process.getuid?process.getuid():''));setTimeout(()=>{},60000)";
+
+test('SR-E2E-2: a child that ignores the stop signal really ends at its time limit, as the separate users', async () => {
+  const users = ids ? [['runner', ids.runnerUid], ['stage', ids.stageUid]] : [['this user', null]];
+  for (const [who, uid] of users) {
+    let child = null;
+    const r = await runProcess(process.execPath, ['-e', STUBBORN], {
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, cwd: os.tmpdir(), uid, gid: ids?.gid, timeoutMs: 1000, killGraceMs: 500,
+      track: (c) => { if (c) child = c; },
+    });
+    assert.equal(r.code, 124, `${who}: ${r.out}`);
+    assert.ok(!r.stillRunning, `${who}: the runner was allowed to signal it`);
+    if (uid !== null) assert.match(r.out, new RegExp(`uid ${uid}\\b`), `${who}: ran as its own user`);
+    assert.ok(await goneSoon(child.pid), `${who}: the child has ended`);
+    const g = Number(/grandchild (\d+)/.exec(r.out)?.[1]);
+    if (process.platform !== 'win32') assert.ok(g && await goneSoon(g), `${who}: the grandchild has ended too`);
+    else if (g && alive(g)) process.kill(g);
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 300);
+    let c2 = null;
+    const r2 = await runProcess(process.execPath, ['-e', STUBBORN], {
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, cwd: os.tmpdir(), uid, gid: ids?.gid, signal: stop.signal, killGraceMs: 500,
+      track: (c) => { if (c) c2 = c; },
+    });
+    assert.match(r2.out, /stopped by the runner: the run is ending/, who);
+    assert.ok(!r2.stillRunning && await goneSoon(c2.pid), `${who}: stopped by the abort signal`);
+    const g2 = Number(/grandchild (\d+)/.exec(r2.out)?.[1]);
+    if (process.platform !== 'win32') assert.ok(g2 && await goneSoon(g2), `${who}: the abort also ended the grandchild`);
+    else if (g2 && alive(g2)) process.kill(g2);
   }
 });

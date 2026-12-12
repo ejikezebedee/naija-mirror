@@ -45,18 +45,20 @@ jobs:
           echo '# Standing instructions (CI)' | sudo tee /tmp/nm-ci/config/NEWSROOM.md >/dev/null
       - name: Self-test inside the image (users, key isolation, Claude Code version)
         run: |
-          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
             --tmpfs /tmp -v nm-ci-data:/var/lib/newsroom \
             -v /tmp/nm-ci/secrets:/run/newsroom-secrets:ro -v /tmp/nm-ci/config:/etc/newsroom-runner:ro -v /tmp/nm-ci/status:/var/lib/newsroom-status \
             newsroom-runner:ci newsroom-run --check
+      # The test itself also needs CHOWN, only to lay out its own temporary desk folders the way the image does (the
+      # runner never needs it; docker-compose.yml does not grant it).
       - name: End-to-end dry run inside the image, as the separate runner and stage users
         run: |
-          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+          docker run --rm --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add CHOWN --security-opt no-new-privileges:true \
             --tmpfs /tmp -v "$PWD/newsroom-plugin:/src/newsroom-plugin:ro" -e NM_E2E_UIDS=10001,10002,10000 \
             newsroom-runner:ci node --test /src/newsroom-plugin/tests/server-runner-e2e.test.mjs
       - name: The clock starts and reports healthy, switched off
         run: |
-          docker run -d --name nm-ci-clock --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true \
+          docker run -d --name nm-ci-clock --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
             --tmpfs /tmp -v nm-ci-data:/var/lib/newsroom \
             -v /tmp/nm-ci/secrets:/run/newsroom-secrets:ro -v /tmp/nm-ci/config:/etc/newsroom-runner:ro -v /tmp/nm-ci/status:/var/lib/newsroom-status \
             newsroom-runner:ci

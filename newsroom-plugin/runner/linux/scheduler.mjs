@@ -17,11 +17,14 @@
 //  * Missed times are caught up for catchup_hours (6 by default), for example after the server restarted at 07:00;
 //    after that the desk waits for the next day.
 //  * Off by default: installing the container publishes nothing until the owner switches it on.
+//  * A run that ends without writing its final status (killed, crashed, container stopped mid-run) is marked
+//    "interrupted" with a problem line for the health watch. After a restart, the interrupted runs of today and
+//    yesterday get a finish-only run (newsroom-run --finish: withdraw and report, no Claude), as newsroom.ps1 -Finish.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BEATS, localDate, parseArgs as runArgs } from './newsroom-run.mjs';
+import { BEATS, localDate, parseArgs as runArgs, deskPaths } from './newsroom-run.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUN_JS = path.join(HERE, 'newsroom-run.mjs');
@@ -165,6 +168,33 @@ function writeRefusal(statusDir, desk, date, code, why) {
   });
 }
 
+// A run that ended without writing its final status (killed by a signal, a crash of the runner itself, or the
+// container stopped before it finished) still says "running". It is marked as interrupted, with a problem line, so
+// the health watch emails about it (review of 2026-12-12). Returns the status as it was, or null if nothing changed.
+export function markInterrupted(statusDir, desk, { date = null, how }) {
+  const file = path.join(statusDir, `desk-${desk}.json`);
+  let prev;
+  try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  if (prev?.result !== 'running' || (date && prev.date !== date)) return null;
+  const now = new Date();
+  writeJsonAtomic(file, {
+    ...prev, result: 'interrupted', exit: null,
+    problems: [...(Array.isArray(prev.problems) ? prev.problems : []),
+      `the ${desk} desk run of ${prev.date} stopped before it finished (${String(how).replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 120)})`],
+    ended_at: now.toISOString(), ended_epoch: Math.floor(now / 1000),
+  });
+  return prev;
+}
+
+// Interrupted runs of the last two days whose run folder has a runner state: their unpublished packages are taken back
+// by a finish-only run (newsroom-run --finish, no Claude, as newsroom.ps1 -Finish). Pure apart from reading files.
+export function finishCandidates(dataRoot, interrupted, today) {
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  return interrupted.filter(({ desk, date }) => DESKS.includes(desk) && /^\d{4}-\d{2}-\d{2}$/.test(String(date))
+    && (date === today || date === yesterday)
+    && fs.existsSync(path.join(deskPaths({ dataRoot, beat: desk === 'main' ? null : desk }).desk, 'run', date, 'runner', 'state.json')));
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The daemon
 
@@ -176,20 +206,36 @@ async function daemon(cfg) {
   let stopping = false;
   let lastProblem = null;
 
-  function start(desk, date, how) {
-    const args = [RUN_JS, ...(desk === 'main' ? [] : ['--beat', desk]), '--date', date];
+  function start(desk, date, how, { finish = false } = {}) {
+    const args = [RUN_JS, ...(desk === 'main' ? [] : ['--beat', desk]), '--date', date, ...(finish ? ['--finish'] : [])];
     say(`starting the ${desk} desk for ${date} (${how})`);
     const child = spawn(process.execPath, args, { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
     let lastErr = '';
     child.stdout.on('data', (b) => process.stdout.write(`[${desk}] ${b}`));
     child.stderr.on('data', (b) => { lastErr = String(b).trim().split('\n').pop(); process.stdout.write(`[${desk}] ${b}`); });
     running.set(desk, child);
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       running.delete(desk);
-      say(`the ${desk} desk run ended (exit ${code})`);
+      say(`the ${desk} desk run ended (${code === null ? `signal ${signal}` : `exit ${code}`})`);
       if (code === 2 || code === 3) writeRefusal(cfg.statusDir, desk, date, code, lastErr);
+      else if (code !== 0) markInterrupted(cfg.statusDir, desk, { date, how: code === null ? `stopped by signal ${signal}` : `exit ${code}: ${lastErr || 'see docker logs'}` });
     });
     child.on('error', (e) => { running.delete(desk); writeRefusal(cfg.statusDir, desk, date, 1, e.message); });
+  }
+
+  // After a restart nothing is running yet, so a desk status that still says "running" belongs to a run that was cut
+  // off (for example Docker killed it at the end of the stop grace period). Mark it, then take back its unpublished
+  // packages with a finish-only run. This needs no Claude and runs even when the timetable is off.
+  function recover() {
+    const interrupted = [];
+    for (const desk of DESKS) {
+      const prev = markInterrupted(cfg.statusDir, desk, { how: 'the newsroom-runner container stopped or restarted during the run' });
+      if (prev) { interrupted.push({ desk, date: prev.date }); say(`the ${desk} desk run of ${prev.date} was interrupted`); }
+    }
+    const { schedule } = loadSchedule(cfg.configDir);
+    for (const { desk, date } of finishCandidates(cfg.dataRoot, interrupted, localDate(new Date(), schedule?.timezone ?? DEFAULT_SCHEDULE.timezone))) {
+      start(desk, date, 'finish only, after an interrupted run', { finish: true });
+    }
   }
 
   function tick() {
@@ -240,6 +286,7 @@ async function daemon(cfg) {
     });
   }
   say(`started; timetable ${enabledSince(p) ? 'ON' : 'OFF (switch on with: newsroom-ctl on)'}`);
+  try { recover(); } catch (e) { say(`recovery of interrupted runs failed: ${e.message}`); }
   tick();
   setInterval(() => { try { tick(); } catch (e) { say(`tick failed: ${e.message}`); } }, TICK_MS);
 }

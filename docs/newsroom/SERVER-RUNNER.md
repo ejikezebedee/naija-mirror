@@ -57,8 +57,17 @@ switches to paid use by itself: if both files are present it refuses to run unti
 * **Same guard as on the PC.** The AI has no command line, may read only its desk and the plugin, may write only its own
   stage folder, and can never call the website's newsroom API. The website still checks every story (gates G1 to G8,
   daily limit, duplicates, automatic pause), exactly as for the PC.
-* **Sealed box.** The container has its own network, no access to Docker or Coolify, a read-only system, and only the two
-  permissions it needs to switch users.
+* **Sealed box.** The container has its own network, no access to Docker or Coolify, a read-only system, and only three
+  permissions: two to switch to the separate users, and one to stop those users' programs (without it, a stuck AI step
+  could not be stopped and would keep running and spending). Before every run the runner proves it can stop them; if
+  it cannot, the run does not start and you get an email.
+* **Time limits.** Each AI step stops after 4 hours and the whole run after 23 hours (as the PC's scheduled task). When a
+  limit is reached, the step going is stopped, nothing new starts, unpublished stories are taken back and the log is
+  written.
+* **Short website outages do not cost the day.** If the website does not answer the first check (for example while it is
+  restarting for a release), the runner tries again after 2, 5, 10, 15 and 30 minutes. A refused key is not retried.
+* **Interrupted runs are cleaned up.** If the box is stopped or restarted in the middle of a run, the next start marks
+  that run as interrupted (you get an email) and takes back its unpublished stories, without using Claude.
 * **No crash loops.** Each desk can start at most once a day by the clock (the start is written down before it begins), so
   a crash or restart can never make it run again and use up money or allowance. At most two runs at once.
 * **Off by default.** Installing it publishes nothing until you switch it on.
@@ -192,10 +201,12 @@ Two ways were considered:
   last run of each desk with its result (for example `ok (2 published, 5 not published)`) and any problems.
 * **The day's log for you:** `ssh kvm4 docker exec newsroom-runner cat /var/lib/newsroom/desks/main/NEWSROOM-LOG.md`
 * **The detailed run log:** `ssh kvm4 docker exec newsroom-runner tail -n 100 /var/lib/newsroom/desks/main/newsroom-runs.log`
-* **Emails** come from the health watch when: a run failed; a step failed (`RUNNER STEP FAILED`); the Claude credential
-  was refused or has run out of credit or allowance; the desk was paused automatically; the newsroom keys expire within
-  14 days; no run started in the last 26 hours; or the box stopped reporting. You get one more email when it is fine
-  again.
+* **Emails** come from the health watch when: a run failed; a step failed (`RUNNER STEP FAILED`); an AI step failed
+  (`AI STAGE FAILED`, for example it ran out of memory or hit its 4-hour limit); a run produced no stories at all
+  although the desk had room; a run hit its 23-hour limit; a run was interrupted (box stopped or restarted); the Claude
+  credential was refused or has run out of credit or allowance; the desk was paused automatically; the newsroom keys
+  expire within 14 days; no run started in the last 26 hours; or the box stopped reporting. You get one more email when
+  it is fine again.
 * **Stop publishing at once:** as always, Admin, Newsroom desk, switch off. That stops the server and the PC alike.
 
 ## Start, stop, update, roll back
@@ -205,10 +216,10 @@ Two ways were considered:
 | Pause the timetable (a running run finishes) | `docker exec newsroom-runner newsroom-ctl off` |
 | Resume | `docker exec newsroom-runner newsroom-ctl on` |
 | Run one desk now | `docker exec newsroom-runner newsroom-ctl run main` (or a beat name) |
-| Stop the box | `cd /root/newsroom-runner/src && docker compose -f deploy/newsroom-runner/docker-compose.yml stop` (a running run withdraws its unpublished stories first; allow up to 3 minutes) |
+| Stop the box | `cd /root/newsroom-runner/src && docker compose -f deploy/newsroom-runner/docker-compose.yml stop` (a running run withdraws its unpublished stories first; allow up to 3 minutes. If that is not enough, the next start finishes the job) |
 | Update to a new approved version | `docker tag naija-mirror-newsroom-runner:local naija-mirror-newsroom-runner:previous`, then `git fetch && git checkout <commit>` and `docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --build` |
 | Roll back an update | `docker tag naija-mirror-newsroom-runner:previous naija-mirror-newsroom-runner:local` and `docker compose -f deploy/newsroom-runner/docker-compose.yml up -d --no-build` |
-| Remove it completely | `newsroom-ctl off`, then `docker compose -f deploy/newsroom-runner/docker-compose.yml down` (the data volume with the desk logs stays; add `-v` to delete it), delete `/root/newsroom-runner/secrets`, revoke the three server keys (`php artisan newsroom:token revoke <name>`), delete the API key in the Console, remove the alert line, and switch the PC task back on |
+| Remove it completely | `newsroom-ctl off`, then `docker compose -f deploy/newsroom-runner/docker-compose.yml down` (the data volume with the desk logs stays; add `-v` to delete it), delete `/root/newsroom-runner/secrets`, revoke the three server keys (`docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token revoke <name>`, names from `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token list`), delete the API key in the Console, remove the alert line, and switch the PC task back on |
 
 Nothing on the website changes when you start, stop or remove the runner.
 
@@ -216,7 +227,8 @@ Nothing on the website changes when you start, stop or remove the runner.
 
 They last 90 days. The runner emails you 14 days before. Do step 4 again (it replaces the three files), then revoke the
 old ones: `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token list` shows the names; revoke each old
-`server-...` name with `php artisan newsroom:token revoke <name>`.
+`server-...` name with `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token revoke <name>` (the website
+runs inside its container, so every `php artisan` command goes through `docker exec`).
 
 ## Renewing the Claude credential
 
@@ -229,9 +241,10 @@ old ones: `docker exec app-hrqivekvguedt1qcbt9ykqey php artisan newsroom:token l
 ## Beat desks
 
 The runner knows the same six beats as the PC (africa, asia, americas, europe-mideast, nigeria, igbo), each in its own
-folder beside the main desk, with its own log and lock. A beat run needs the beat-desk version of the plugin (branch
-`feature/newsroom-beats`); with an older plugin a beat run is refused and nothing starts. Movement stories and
-corrections stay with the main desk.
+folder beside the main desk, with its own log and lock. Every step of a beat run tells the runner program its beat, so
+a beat can use only its share of the day's stories (at most half of what is left, never more than 10), as on the PC. A
+beat run needs the beat-desk version of the plugin (branch `feature/newsroom-beats`, with that share rule); with an
+older plugin a beat run is refused and nothing starts. Movement stories and corrections stay with the main desk.
 
 They are switched off in the timetable. To switch some on, copy `deploy/newsroom-runner/schedule.example.json` to
 `/root/newsroom-runner/config/schedule.json`, set `"enabled": true` for the beats you want and keep `max_parallel` at 2.
@@ -241,10 +254,12 @@ Each beat adds roughly the cost of one daily run with option B.
 
 * **Not installed, not switched on.** Everything in "What you do" is waiting for your approval.
 * **Checked only on the PC so far:** the tests run the real runner program against a pretend website and a pretend
-  Claude; they prove the order of the steps and that the AI never holds a key. The separate-users protection and the
-  image build could not be tried on the PC (no Docker here); a GitHub check (`.github/workflows/newsroom-runner.yml`)
-  builds the image and repeats the test inside it as the three users once the branch is on GitHub. Until that check is
-  green, treat the users protection as untested.
+  Claude; they prove the order of the steps and that the AI never holds a key. The separate users and the reduced
+  permissions were also tried on the PC's Linux (WSL) as root with only the box's permissions (an imitation of the box,
+  not Docker): the end-to-end test passed as the three users, and without the "stop" permission the test failed as it
+  should. The image build itself could not be tried (no Docker here); a GitHub check
+  (`.github/workflows/newsroom-runner.yml`) builds the image and repeats the test inside it once the branch is on
+  GitHub. Until that check is green, treat the box as untested.
 * **Not checked:** that the box can reach thenaijamirror.com through the server's own public address (the self-test
   `--check --online` shows it); how much memory Claude uses per run on Linux.
 * **Same server as the website.** The runner reads web pages chosen by an AI on the same machine as the website, Coolify

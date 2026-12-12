@@ -5,8 +5,8 @@
 #   docker build -f deploy/newsroom-runner/Dockerfile -t naija-mirror-newsroom-runner:local .
 #
 # Three users, so the operating system keeps the keys away from the AI:
-#   root (only the SETUID and SETGID capabilities; see docker-compose.yml)  the clock and the run orchestrator: read the
-#                                                                           owner's key files, start the two below
+#   root (only SETUID, SETGID and KILL; see docker-compose.yml)            the clock and the run orchestrator: read the
+#                                                                           owner's key files, start and stop the two below
 #   nmrunner 10001                                                          the fixed runner program (nm-run.mjs), gets
 #                                                                           only the keys of its step, as environment
 #   nmstage  10002                                                          the AI stages (claude -p): no newsroom key,
@@ -67,8 +67,8 @@ RUN install -d -o root -g root -m 755 /var/lib/newsroom \
  && install -d -o root -g root -m 755 /var/lib/newsroom-status /etc/newsroom-runner \
  && install -d -o root -g root -m 700 /run/newsroom-secrets
 
-# Root, on purpose: switching to the two users needs SETUID and SETGID. docker-compose.yml drops every other
-# capability, sets no-new-privileges and a read-only root file system.
+# Root, on purpose: switching to the two users needs SETUID and SETGID, and stopping their processes needs KILL.
+# docker-compose.yml drops every other capability, sets no-new-privileges and a read-only root file system.
 WORKDIR /var/lib/newsroom
 HEALTHCHECK --interval=60s --timeout=15s --start-period=90s --retries=3 \
   CMD ["node", "/opt/newsroom/plugin/runner/linux/scheduler.mjs", "health"]

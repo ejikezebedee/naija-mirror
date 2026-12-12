@@ -9,10 +9,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  runDesk, parseArgs, parseIds, BEATS, TOKEN_ENV, readClaudeCredential, readToken, beatsSupported, keyExpiry, localDate, LIST_LINE,
+  runDesk, parseArgs, parseIds, BEATS, TOKEN_ENV, readClaudeCredential, readToken, beatsSupported, keyExpiry, deskRoom, localDate, LIST_LINE,
+  runProcess, signalChild, DEFAULTS,
 } from '../runner/linux/newsroom-run.mjs';
 import { testSignInProblem, testCreditProblem, stageText } from '../runner/linux/stage-output.mjs';
-import { due, validateSchedule, DEFAULT_SCHEDULE, claim, claimedToday, paths as schedPaths, health } from '../runner/linux/scheduler.mjs';
+import { due, validateSchedule, DEFAULT_SCHEDULE, claim, claimedToday, paths as schedPaths, health, markInterrupted, finishCandidates } from '../runner/linux/scheduler.mjs';
 import * as deskLock from '../runner/linux/desk-lock.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,11 +31,13 @@ function secretsDir({ claude = { anthropic_api_key: CLAUDE_KEY }, keys = KEYS } 
   return dir;
 }
 
-// A plugin folder whose research stage knows beat desks (as after branch feature/newsroom-beats is merged).
-function beatPlugin() {
+// A plugin folder whose research stage and runner know beat desks (as after branch feature/newsroom-beats is merged).
+function beatPlugin({ runnerShare = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-plugin-'));
   fs.mkdirSync(path.join(dir, 'commands'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'commands', 'research.md'), 'argument-hint: YYYY-MM-DD [beat=<beat>]\n');
+  fs.writeFileSync(path.join(dir, 'bin', 'nm-run.mjs'), runnerShare ? 'export function beatShare(remaining) {}\n' : '// no beats\n');
   return dir;
 }
 
@@ -102,6 +105,7 @@ test('SR-1: a main run follows newsroom.ps1 step for step', async () => {
   const r = await runDesk({ ...s, exec });
   assert.equal(r.exit, 0);
   assert.deepEqual(calls.map((c) => `${c.kind}:${c.step}`), EXPECTED);
+  assert.ok(calls.filter((c) => c.kind === 'runner').every((c) => !c.args.includes('--beat')), 'the main desk passes no --beat');
   const verify = calls.filter((c) => c.step === 'verify');
   assert.deepEqual(verify.map((c) => c.prompt), [`/naija-mirror-newsroom:verify ${DATE} c1`, `/naija-mirror-newsroom:verify ${DATE} c2`, `/naija-mirror-newsroom:verify ${DATE} c1 verify-r2`]);
   const desk = path.join(s.dataRoot, 'desks', 'main');
@@ -281,6 +285,8 @@ test('SR-7: beat desks: same allowlist, own folder beside the main desk, no move
   assert.ok(!steps.includes('stage:movements') && !steps.includes('runner:movements-desk'));
   assert.ok(!steps.includes('stage:corrections') && !steps.includes('stage:check-correction') && !steps.includes('runner:corrections'));
   assert.equal(calls.find((c) => c.step === 'research').prompt, `/naija-mirror-newsroom:research ${DATE} beat=europe-mideast`);
+  // Every runner step (lists included) gets --beat, so nm-run.mjs holds the beat to its share of the day (beatShare()).
+  for (const c of calls.filter((x) => x.kind === 'runner')) assert.deepEqual(c.args.slice(-2), ['--beat', 'europe-mideast'], `${c.step} gets --beat`);
   const desk = path.join(s.dataRoot, 'desks', 'beats', 'europe-mideast');
   assert.equal(calls[0].cwd, desk);
   assert.ok(!desk.startsWith(path.join(s.dataRoot, 'desks', 'main') + path.sep), 'not inside the main desk, so the main desk\'s stages cannot reach it');
@@ -290,7 +296,8 @@ test('SR-7: beat desks: same allowlist, own folder beside the main desk, no move
 });
 
 test('SR-7: an unknown beat, a bad date or a plugin without beat desks starts nothing and creates nothing', async () => {
-  for (const [opts, msg] of [[{ beat: 'mars' }, /Unknown beat/], [{ beat: 'Africa' }, /Unknown beat/], [{ date: '12-12-2026' }, /YYYY-MM-DD/], [{ beat: 'africa', plugin }, /no beat desks yet/]]) {
+  for (const [opts, msg] of [[{ beat: 'mars' }, /Unknown beat/], [{ beat: 'Africa' }, /Unknown beat/], [{ date: '12-12-2026' }, /YYYY-MM-DD/], [{ beat: 'africa', plugin }, /no beat desks yet/],
+    [{ beat: 'africa', plugin: beatPlugin({ runnerShare: false }) }, /no beat desks yet/]]) {
     const s = setup();
     const errs = [];
     const { exec, calls } = fakeExec();
@@ -300,8 +307,9 @@ test('SR-7: an unknown beat, a bad date or a plugin without beat desks starts no
     assert.equal(calls.length, 0);
     assert.ok(!fs.existsSync(path.join(s.dataRoot, 'desks')), 'no desk folder created');
   }
-  assert.equal(beatsSupported(plugin), /beat=<beat>/.test(read(plugin, 'commands', 'research.md')));
+  assert.equal(beatsSupported(plugin), /beat=<beat>/.test(read(plugin, 'commands', 'research.md')) && /\bbeatShare\b/.test(read(plugin, 'bin', 'nm-run.mjs')));
   assert.equal(beatsSupported(beatPlugin()), true);
+  assert.equal(beatsSupported(beatPlugin({ runnerShare: false })), false, 'research knows beats but the runner has no beat share: refused');
 });
 
 test('SR-8: one runner per desk: a live lock refuses the second run (exit 3)', async () => {
@@ -455,7 +463,13 @@ test('SR-15: container and compose files keep the safety settings', () => {
   const compose = read(repo, 'deploy', 'newsroom-runner', 'docker-compose.yml');
   assert.match(compose, /read_only: true/);
   assert.match(compose, /cap_drop: \[ALL\]/);
-  assert.match(compose, /cap_add: \[SETUID, SETGID\]/);
+  assert.match(compose, /cap_add: \[SETUID, SETGID, KILL\]/, 'KILL: the orchestrator must be able to stop the two users\' processes');
+  assert.doesNotMatch(compose.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'), /CHOWN|DAC_|SYS_|NET_/);
+  const ci = read(repo, '.github', 'workflows', 'newsroom-runner.yml');
+  const runs = ci.split('\n').filter((l) => /docker run/.test(l));
+  assert.equal(runs.length, 3);
+  for (const l of runs) assert.match(l, /--cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL /, 'CI runs the image with the same capabilities');
+  assert.equal(runs.filter((l) => /--cap-add CHOWN/.test(l)).length, 1, 'CHOWN only for the end-to-end test\'s own folder layout');
   assert.match(compose, /no-new-privileges:true/);
   assert.match(compose, /mem_limit: 3g/);
   const settings = compose.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
@@ -487,4 +501,185 @@ test('SR-16: the health-watch check prints stable problem lines and nothing when
   assert.equal(run(), 'newsroom runner: the scheduler has not reported for over 15 minutes (is the newsroom-runner container running?)\nnewsroom main desk: no run started in the last 26 hours\n');
   w('scheduler.json', { heartbeat_epoch: now - 1000, enabled: false });
   assert.equal(run(), '', 'switched off by the owner: no alerts about missing runs');
+});
+
+// ---- review of 2026-12-12: stopping children, time limit, failures that must alert, retries, interrupted runs ----
+
+test('SR-17: an AI stage that fails (time limit, out of memory, crash) raises an alert and the run goes on', async () => {
+  const s = setup();
+  const { exec, calls } = fakeExec({ lists: FULL_LISTS, stageOut: { research: { code: 137, out: '' }, verify: { code: 124, out: '[stopped by the runner after 240 minutes]' } } });
+  const r = await runDesk({ ...s, exec });
+  assert.equal(r.exit, 0, 'as on the PC, one failed stage does not end the run');
+  assert.deepEqual(calls.map((c) => `${c.kind}:${c.step}`), EXPECTED);
+  assert.ok(r.problems.includes('AI STAGE FAILED: research (exit 137, killed (out of memory?))'), r.problems.join('\n'));
+  assert.ok(r.problems.includes('AI STAGE FAILED: verify (exit 124, stopped at its time limit)'), r.problems.join('\n'));
+  assert.equal(r.problems.filter((p) => /verify/.test(p)).length, 1, 'the same failure of several packages is one alert line');
+  assert.equal(r.result, 'ok-with-problems');
+  assert.match(fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8'), /!!!! AI STAGE FAILED: research \(exit 137/);
+});
+
+test('SR-17: a run that produced no story at all although the desk had room raises an alert; a full desk does not', async () => {
+  const nothing = (statusJson) => {
+    const f = fakeExec({ statusJson });
+    const exec = async (cmd, args, opts) => (opts.kind === 'runner' && args[1] === 'report' ? { code: 0, out: '0 published, 0 not published\n' } : f.exec(cmd, args, opts));
+    return exec;
+  };
+  const r = await runDesk({ ...setup(), exec: nothing({ desk: { remaining_today: 5 } }) });
+  assert.equal(r.summary, '0 published, 0 not published');
+  assert.deepEqual(r.problems, ['the run produced no stories at all (0 published, 0 not published) although the desk had room today']);
+  assert.equal(r.result, 'ok-with-problems');
+  const full = await runDesk({ ...setup(), exec: nothing({ desk: { remaining_today: 0 } }) });
+  assert.deepEqual(full.problems, [], 'the daily limit was already reached: nothing to publish is normal');
+  assert.equal(deskRoom('/nonexistent'), null);
+});
+
+test('SR-18: a preflight that fails during a short outage is tried again; a refused key is not', async () => {
+  const s = setup();
+  let fails = 2;
+  const f = fakeExec({ lists: FULL_LISTS });
+  const exec = async (cmd, args, opts) => {
+    if (opts.kind === 'runner' && args[1] === 'preflight' && fails > 0) { fails--; f.calls.push({ kind: 'runner', step: 'preflight' }); return { code: 1, out: 'runner error: status check failed: server_error (502)\n' }; }
+    return f.exec(cmd, args, opts);
+  };
+  const r = await runDesk({ ...s, exec, preflightRetryMs: [5, 5, 5] });
+  assert.equal(r.exit, 0);
+  assert.deepEqual(r.problems, [], 'recovered: no alert');
+  assert.equal(f.calls.filter((c) => c.step === 'preflight').length, 3);
+  const log = fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8');
+  assert.match(log, /preflight failed \(exit 1\); trying again in 0 minutes \(attempt 2 of 4\)/);
+  assert.match(log, /preflight worked on attempt 3/);
+  // Still failing after the last retry: the run fails, with one clear alert.
+  const down = fakeExec({ preflight: { code: 1, out: 'runner error: status check failed: network error\n' } });
+  const r2 = await runDesk({ ...setup(), exec: down.exec, preflightRetryMs: [5, 5] });
+  assert.equal(r2.exit, 1);
+  assert.equal(down.calls.filter((c) => c.step === 'preflight').length, 3);
+  assert.deepEqual(r2.problems, ['RUNNER STEP FAILED: preflight (exit 1)', 'run failed: preflight failed']);
+  // A refused key: no retry.
+  const refused = fakeExec({ preflight: { code: 1, out: 'runner error: status check failed: unauthenticated\n' } });
+  const r3 = await runDesk({ ...setup(), exec: refused.exec, preflightRetryMs: [5, 5] });
+  assert.equal(refused.calls.filter((c) => c.step === 'preflight').length, 1);
+  assert.ok(r3.problems.some((p) => /a newsroom key has expired or was revoked/.test(p)));
+});
+
+// A fake exec whose steps end only when the runner's stop signal fires (like a hung claude), for the named steps.
+function hangingExec(hang, { stillRunning = false } = {}) {
+  const f = fakeExec({ lists: FULL_LISTS });
+  const exec = (cmd, args, opts) => {
+    const step = opts.kind === 'runner' ? args[1] : /^\/naija-mirror-newsroom:([a-z-]+)/.exec(args[args.indexOf('-p') + 1])?.[1];
+    if (!hang.includes(step)) return f.exec(cmd, args, opts);
+    f.calls.push({ kind: opts.kind, step, signalled: !!opts.signal });
+    return new Promise((resolve) => {
+      const end = () => resolve(stillRunning ? { code: 125, out: '[the runner could not stop it]', stillRunning: true } : { code: 128, out: '[stopped by the runner: the run is ending]' });
+      if (opts.signal?.aborted) end(); else opts.signal?.addEventListener('abort', end, { once: true });
+    });
+  };
+  return { exec, calls: f.calls };
+}
+
+test('SR-19: the 23-hour time limit stops the step going, starts nothing new, still withdraws and reports', async () => {
+  const s = setup();
+  const { exec, calls } = hangingExec(['research']);
+  const r = await runDesk({ ...s, exec, maxRunMs: 50 });
+  assert.equal(r.exit, 1);
+  assert.deepEqual(calls.map((c) => `${c.kind}:${c.step}`), ['runner:preflight', 'stage:research', 'runner:withdraw', 'runner:report']);
+  assert.ok(r.problems.includes('run stopped at its 0-hour time limit'), r.problems.join('\n'));
+  assert.ok(r.problems.some((p) => /run failed: the run reached its 0-hour time limit/.test(p)));
+  assert.ok(!r.problems.some((p) => /AI STAGE FAILED/.test(p)), 'the stop itself is not reported as a stage failure');
+  assert.equal(DEFAULTS.maxRunMs, 23 * 3600 * 1000, 'as the PC task and the beat watchdog');
+  assert.equal(DEFAULTS.preflightRetryMs.reduce((a, b) => a + b, 0), 62 * 60 * 1000, 'preflight retries for about an hour');
+});
+
+test('SR-19: the container stopping ends the step going; withdraw and report still run', async () => {
+  const s = setup();
+  const controller = new AbortController();
+  const { exec, calls } = hangingExec(['publish']);
+  const p = runDesk({ ...s, exec, signal: controller.signal });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  controller.abort();
+  const r = await p;
+  assert.equal(r.exit, 1);
+  const steps = calls.map((c) => `${c.kind}:${c.step}`);
+  assert.deepEqual(steps.slice(-3), ['runner:publish', 'runner:withdraw', 'runner:report']);
+  assert.ok(r.problems.some((p2) => /run failed: the container is shutting down/.test(p2)));
+});
+
+test('SR-20: a step that cannot be stopped: nothing else runs beside it, not even withdraw, and the owner is told', async () => {
+  const s = setup();
+  const { exec, calls } = hangingExec(['publish'], { stillRunning: true });
+  const r = await runDesk({ ...s, exec, maxRunMs: 50 });
+  assert.equal(r.exit, 1);
+  assert.equal(calls.at(-1).step, 'publish', 'withdraw and report were not started');
+  assert.ok(r.problems.some((p) => /runner step publish could not be stopped .* restart the newsroom-runner container/.test(p)), r.problems.join('\n'));
+  assert.match(fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8'), /withdraw and report are NOT run beside it/);
+});
+
+test('SR-21: runProcess really ends a child that ignores SIGTERM, and on Linux the processes it started too', async () => {
+  // A child that ignores SIGTERM and starts a grandchild in its own process group; it prints the grandchild's pid.
+  const code = "const {spawn}=require('child_process');process.on('SIGTERM',()=>{});const g=spawn(process.execPath,['-e','process.on(\"SIGTERM\",()=>{});setInterval(()=>{},1000)'],{stdio:'ignore'});console.log('grandchild '+g.pid);setInterval(()=>{},1000)";
+  let child = null;
+  const t0 = Date.now();
+  const r = await runProcess(process.execPath, ['-e', code], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, timeoutMs: 800, killGraceMs: 400, track: (c) => { if (c) child = c; } });
+  assert.equal(r.code, 124);
+  assert.ok(!r.stillRunning);
+  assert.match(r.out, /\[stopped by the runner after 0 minutes\]/);
+  assert.ok(Date.now() - t0 < 10000);
+  const gone = async (pid) => {
+    for (let i = 0; i < 40; i++) { try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; } await new Promise((res) => setTimeout(res, 50)); }
+    return false;
+  };
+  assert.ok(await gone(child.pid), 'the child has ended');
+  const g = Number(/grandchild (\d+)/.exec(r.out)?.[1]);
+  if (process.platform !== 'win32') assert.ok(g && await gone(g), 'the grandchild in its process group has ended too');
+  else if (g) { try { process.kill(g); } catch { /* already gone */ } }
+  // An abort signal stops it the same way.
+  const c2 = new AbortController();
+  setTimeout(() => c2.abort(), 200);
+  const r2 = await runProcess(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, signal: c2.signal, killGraceMs: 400 });
+  assert.match(r2.out, /stopped by the runner: the run is ending/);
+  // A child that may not be signalled is reported as still running, never as ended.
+  assert.equal(signalChild({ pid: undefined, exitCode: null, kill: () => { const e = new Error('kill EPERM'); e.code = 'EPERM'; throw e; } }, 'SIGTERM'), 'denied');
+  assert.equal(signalChild(null, 'SIGTERM'), 'stopped');
+});
+
+test('SR-22: finish-only run (after an interrupted run): only withdraw and report, and an alert', async () => {
+  const s = setup();
+  const runner = path.join(s.dataRoot, 'desks', 'main', 'run', DATE, 'runner');
+  fs.mkdirSync(runner, { recursive: true });
+  fs.writeFileSync(path.join(runner, 'state.json'), '{"packages":{}}');
+  const { exec, calls } = fakeExec();
+  const r = await runDesk({ ...s, exec, finish: true });
+  assert.equal(r.exit, 0);
+  assert.equal(r.result, 'finish-only');
+  assert.deepEqual(calls.map((c) => c.step), ['withdraw', 'report']);
+  assert.deepEqual(r.problems, [`the run of ${DATE} was interrupted before it ended; its unpublished stories were taken back (see the run log)`]);
+  assert.equal(parseArgs(['--finish', '--date', DATE], {}).finish, true);
+  assert.equal(parseArgs(['--date', DATE], {}).finish, false);
+});
+
+test('SR-23: the scheduler marks a run that ended without its final status, and picks the ones to finish', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-int-'));
+  const statusDir = path.join(root, 'status');
+  fs.mkdirSync(statusDir);
+  const w = (desk, o) => fs.writeFileSync(path.join(statusDir, `desk-${desk}.json`), JSON.stringify(o));
+  w('main', { desk: 'main', date: DATE, result: 'running', problems: [], started_epoch: 1 });
+  const prev = markInterrupted(statusDir, 'main', { date: DATE, how: 'stopped by signal SIGKILL' });
+  assert.equal(prev.result, 'running');
+  const now = JSON.parse(fs.readFileSync(path.join(statusDir, 'desk-main.json'), 'utf8'));
+  assert.equal(now.result, 'interrupted');
+  assert.deepEqual(now.problems, [`the main desk run of ${DATE} stopped before it finished (stopped by signal SIGKILL)`]);
+  assert.ok(now.ended_epoch > 0, 'ended: the 26-hour window of the health check starts');
+  assert.equal(markInterrupted(statusDir, 'main', { date: DATE, how: 'x' }), null, 'only a status that still says running');
+  w('igbo', { desk: 'igbo', date: DATE, result: 'failed', problems: ['run failed: x'] });
+  assert.equal(markInterrupted(statusDir, 'igbo', { date: DATE, how: 'exit 1' }), null, 'a final status written by the run is kept');
+  w('asia', { desk: 'asia', date: '2026-12-11', result: 'running' });
+  assert.equal(markInterrupted(statusDir, 'asia', { date: DATE, how: 'exit 1' }), null, 'another day\'s run is not touched');
+  // Finish-only runs: today or yesterday, and only where the run left a runner state.
+  const dataRoot = path.join(root, 'data');
+  for (const [desk, date] of [['main', DATE], ['nigeria', '2026-12-11']]) {
+    const d = path.join(dataRoot, 'desks', ...(desk === 'main' ? ['main'] : ['beats', desk]), 'run', date, 'runner');
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'state.json'), '{}');
+  }
+  const picked = finishCandidates(dataRoot, [{ desk: 'main', date: DATE }, { desk: 'nigeria', date: '2026-12-11' }, { desk: 'igbo', date: DATE }, { desk: 'main', date: '2026-12-01' }, { desk: 'mars', date: DATE }], DATE);
+  assert.deepEqual(picked, [{ desk: 'main', date: DATE }, { desk: 'nigeria', date: '2026-12-11' }]);
 });

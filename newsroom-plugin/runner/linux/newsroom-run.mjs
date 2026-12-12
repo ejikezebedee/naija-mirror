@@ -5,6 +5,9 @@
 // codes and log lines. See docs/newsroom/SERVER-RUNNER.md.
 //
 //   node newsroom-run.mjs [--beat <beat>] [--date YYYY-MM-DD]      one run of the main desk, or of one beat desk
+//   node newsroom-run.mjs ... --finish                              only take back the unpublished packages of an
+//                                                                   interrupted run and write the log (newsroom.ps1
+//                                                                   -Finish); the scheduler starts it after a restart
 //   node newsroom-run.mjs --check [--online]                        self-test (offline; --online also asks the site
 //                                                                   and Claude once)
 //
@@ -21,7 +24,10 @@
 //    the PC. Never --bare: bare mode skips the plugin hooks, which would switch the guard off.
 //  * Before every run the users are checked: if a stage user could read the key folder, the run does not start.
 //  * Each desk has one runner at a time (lock in the runner's own state folder); beat desks have their own folders,
-//    beside the main desk (not inside it), so the main desk's stages cannot reach them.
+//    beside the main desk (not inside it), so the main desk's stages cannot reach them. Every runner step of a beat run
+//    gets --beat, so nm-run.mjs holds the beat to its share of the day.
+//  * Time limits: 4 hours per AI stage, 23 hours per run. A stopped child is waited for until it has really ended
+//    (with its process group); before every run the orchestrator proves it can stop both users' processes.
 //
 // Exit codes, as newsroom.ps1 and newsroom-beats: 0 run done (or desk off/paused), 1 run failed, 2 bad use or unsafe
 // set-up (nothing started), 3 another runner is working this desk (nothing started).
@@ -64,7 +70,15 @@ export const DEFAULTS = {
   // A publish step may wait out the owner's minimum gap for up to 16 hours (nm-run LIMITS.maxTotalGapWaitSeconds).
   runnerTimeoutMs: 18 * 3600 * 1000,
   finalStepTimeoutMs: 10 * 60 * 1000,
+  // The whole run stops after 23 hours, as the PC's scheduled task (newsroom.ps1) and the beat runs' watchdog
+  // (feature/newsroom-beats -MaxHours): the step going then is stopped, and withdraw and the owner's log still run.
+  maxRunMs: 23 * 3600 * 1000,
+  // A preflight that fails for a reason other than a refused key (the site restarting for a release, a short outage)
+  // is tried again after these waits, about an hour in all. Preflight uses no Claude, so retrying costs nothing.
+  preflightRetryMs: [2, 5, 10, 15, 30].map((m) => m * 60 * 1000),
 };
+// A newsroom key the site refused will not start working by waiting: no retry.
+const KEY_REFUSED = /status check failed: (unauthenticated|forbidden|token_)/;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small helpers
@@ -87,10 +101,14 @@ export function parseIds(env = process.env) {
   return { runnerUid, stageUid, gid };
 }
 
-// The plugin's research stage understands "<date> beat=<beat>" only after branch feature/newsroom-beats is merged. A
-// beat run on an older plugin would hand research an argument it refuses, so it is not started at all.
+// The plugin's research stage understands "<date> beat=<beat>", and bin/nm-run.mjs understands --beat (and holds the
+// beat to its share of the day, beatShare()), only after branch feature/newsroom-beats is merged. A beat run on an
+// older plugin would run without that share, so it is not started at all.
 export function beatsSupported(plugin) {
-  try { return /beat=<beat>/.test(fs.readFileSync(path.join(plugin, 'commands', 'research.md'), 'utf8')); } catch { return false; }
+  try {
+    return /beat=<beat>/.test(fs.readFileSync(path.join(plugin, 'commands', 'research.md'), 'utf8'))
+      && /\bbeatShare\b/.test(fs.readFileSync(path.join(plugin, 'bin', 'nm-run.mjs'), 'utf8'));
+  } catch { return false; }
 }
 
 export function deskPaths({ dataRoot, beat }) {
@@ -159,31 +177,64 @@ export function baseEnv(env = process.env) {
   return out;
 }
 
-export function runProcess(cmd, args, { env, cwd, uid, gid, timeoutMs, track } = {}) {
+// On Linux every child leads its own process group, so stopping it also stops what it started (claude -p starts hook
+// processes of its own). Returns 'stopped' (signal sent, or nothing left to signal) or 'denied' (EPERM: this process
+// may not signal it, for example when the container lacks the KILL capability; review of 2026-12-12).
+const GROUPS = process.platform !== 'win32';
+export function signalChild(child, signal) {
+  if (!child) return 'stopped';
+  if (GROUPS && Number.isInteger(child.pid)) {
+    try { process.kill(-child.pid, signal); return 'stopped'; } catch (e) {
+      if (e.code === 'ESRCH') return 'stopped';
+      if (e.code === 'EPERM') return 'denied';
+    }
+  }
+  if (child.exitCode !== null && child.exitCode !== undefined) return 'stopped';
+  try {
+    if (Number.isInteger(child.pid)) { process.kill(child.pid, signal); return 'stopped'; }
+    child.kill(signal); return 'stopped';
+  } catch (e) { return e.code === 'ESRCH' ? 'stopped' : 'denied'; }
+}
+
+// Runs one child process. It ends at timeoutMs, or when `signal` (an AbortSignal) fires: SIGTERM, then SIGKILL after
+// killGraceMs. The promise resolves only when the child has really ended ('close'), never merely because a stop was
+// asked for. If the child cannot be signalled at all, the result says so (stillRunning: true) so the caller can stop
+// the run instead of carrying on beside a process that is still working.
+export function runProcess(cmd, args, { env, cwd, uid, gid, timeoutMs, track, signal, killGraceMs = 10000 } = {}) {
   return new Promise((resolve) => {
     let child;
-    const opts = { env, cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true };
+    const opts = { env, cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: GROUPS };
     if (uid !== undefined && uid !== null) { opts.uid = uid; opts.gid = gid; }
     try { child = spawn(cmd, args, opts); } catch (e) { resolve({ code: 1, out: `could not start: ${e.message}` }); return; }
-    const chunks = []; let size = 0; let truncated = false; let timedOut = false; let done = false;
+    const chunks = []; let size = 0; let truncated = false; let stopped = null; let done = false; let spawned = false;
     const take = (b) => { if (size < MAX_OUT) { chunks.push(b); size += b.length; } else truncated = true; };
     child.stdout.on('data', take); child.stderr.on('data', take);
+    child.on('spawn', () => { spawned = true; });
     track?.(child);
-    let killer = null;
-    const timer = timeoutMs ? setTimeout(() => {
-      timedOut = true; child.kill('SIGTERM');
-      killer = setTimeout(() => child.kill('SIGKILL'), 10000);
-    }, timeoutMs) : null;
-    const finish = (code, extra = '') => {
+    let killer = null; let timer = null;
+    const finish = (code, extra = '', stillRunning = false) => {
       if (done) return; done = true;
-      if (timer) clearTimeout(timer); if (killer) clearTimeout(killer); track?.(null);
+      if (timer) clearTimeout(timer); if (killer) clearTimeout(killer); signal?.removeEventListener('abort', onAbort); track?.(null);
       let out = Buffer.concat(chunks).toString('utf8') + extra;
       if (truncated) out += '\n[output cut off by the runner]';
-      if (timedOut) out += `\n[stopped by the runner after ${Math.round(timeoutMs / 60000)} minutes]`;
-      resolve({ code: timedOut ? 124 : code, out });
+      if (stillRunning) { resolve({ code, out, stillRunning: true }); return; }
+      if (stopped === 'timeout') out += `\n[stopped by the runner after ${Math.round(timeoutMs / 60000)} minutes]`;
+      if (stopped === 'abort') out += '\n[stopped by the runner: the run is ending]';
+      resolve({ code: stopped === 'timeout' ? 124 : code, out });
     };
-    child.on('error', (e) => finish(1, `could not start: ${e.message}`));
-    child.on('close', (code, signal) => finish(code ?? (signal ? 128 : 1)));
+    const denied = (sig) => finish(125, `\n[the runner could not stop it with ${sig}: no permission to signal it (EPERM); it may still be running]`, true);
+    const stop = (why) => {
+      if (done || stopped) return;
+      stopped = why;
+      if (signalChild(child, 'SIGTERM') === 'denied') { denied('SIGTERM'); return; }
+      killer = setTimeout(() => { if (signalChild(child, 'SIGKILL') === 'denied') denied('SIGKILL'); }, killGraceMs);
+    };
+    function onAbort() { stop('abort'); }
+    if (timeoutMs) timer = setTimeout(() => stop('timeout'), timeoutMs);
+    if (signal?.aborted) stop('abort'); else signal?.addEventListener('abort', onAbort, { once: true });
+    // After a successful start, 'error' can only mean a failed signal; the child is still running, so wait for 'close'.
+    child.on('error', (e) => { if (!spawned) finish(1, `could not start: ${e.message}`); });
+    child.on('close', (code, sig) => finish(code ?? (sig ? 128 : 1)));
   });
 }
 
@@ -220,6 +271,9 @@ export async function runDesk(input = {}) {
   }
   process.umask(0o002);
   fs.mkdirSync(desk, { recursive: true });
+  // The desk belongs to the desk group even if its parent folder lost its setgid bit: the owner may give its own folder
+  // to a group it has joined (no CHOWN capability needed), and only then does chmod keep the setgid bit.
+  if (ids) { try { fs.chownSync(desk, -1, ids.gid); } catch { /* not the owner (created by the image) */ } }
   // setgid (new files keep the desk group) + sticky (only a file's owner may delete or rename it, so a stage cannot
   // swap the runner's log or NEWSROOM.md for its own copy).
   try { fs.chmodSync(desk, 0o3775); } catch { /* not the owner (tests, or created by the image) */ }
@@ -235,17 +289,35 @@ export async function runDesk(input = {}) {
   const settings = path.join(o.plugin, 'runner', 'run-settings.json');
   const secrets = new Set();
   const problems = [];
-  const label = beat ? `beat ${beat} ` : '';
+  const finish = o.finish === true;
+  const label = finish ? `${beat ? `beat ${beat} ` : ''}finish-only ` : beat ? `beat ${beat} ` : '';
   const node = o.nodeCmd ?? process.execPath;
   const claude = o.claudeCmd ?? ['claude'];
   const base = baseEnv(o.env ?? process.env);
-  let current = null;
-  let aborted = false;
+  // Every runner step gets the beat, so nm-run.mjs holds a beat run to its share of the day (beatShare()), as
+  // newsroom.ps1 -Beat does on the PC.
+  const beatArgs = beat ? ['--beat', beat] : [];
+  // One stop for the whole run: the container shutting down, or the 23-hour time limit. It ends the step that is going
+  // (runProcess stops it and waits until it has really ended) and no new step starts, except withdraw and the report.
+  const stopRun = new AbortController();
+  let stopReason = null;
+  let unstoppable = null;
   let summary = null;
   let credentialKind = null;
   let keyExpires = null;
-  const onAbort = () => { aborted = true; if (current) current.kill('SIGTERM'); };
+  const endRun = (why) => { if (!stopReason) stopReason = why; stopRun.abort(); };
+  const onAbort = () => endRun('the container is shutting down');
   o.signal?.addEventListener('abort', onAbort, { once: true });
+  if (o.signal?.aborted) onAbort();
+  const checkGoing = () => { if (stopReason) throw new Error(stopReason); };
+  // A child that could not be stopped may still be working (writing the run folder, or publishing). Nothing else is
+  // started beside it, not even withdraw, and the owner is told.
+  const checkStopped = (what, r) => {
+    if (!r?.stillRunning) return;
+    unstoppable = what;
+    problem(`${what} could not be stopped (no permission to signal it) and may still be running: restart the newsroom-runner container`);
+    throw new Error(`${what} could not be stopped`);
+  };
 
   rotateLog(logFile);
   const log = (text) => {
@@ -254,41 +326,49 @@ export async function runDesk(input = {}) {
   const problem = (text) => { const t = oneLine(text); if (!problems.includes(t)) problems.push(t); };
   const status = writeStatus.bind(null, o.statusDir, deskName);
   const startedAt = now();
-  status({ desk: deskName, beat, date, result: 'running', started_at: startedAt.toISOString(), started_epoch: Math.floor(startedAt / 1000), problems: [], runner: VERSION });
+  status({ desk: deskName, beat, date, result: 'running', finish_only: finish, started_at: startedAt.toISOString(), started_epoch: Math.floor(startedAt / 1000), problems: [], runner: VERSION });
 
-  const track = (c) => { current = c; };
   const asRunner = ids ? { uid: ids.runnerUid, gid: ids.gid } : {};
   const asStage = ids ? { uid: ids.stageUid, gid: ids.gid } : {};
+  const sleep = (ms) => new Promise((resolve) => {
+    const t = setTimeout(done, ms);
+    function done() { clearTimeout(t); stopRun.signal.removeEventListener('abort', done); resolve(); }
+    stopRun.signal.addEventListener('abort', done, { once: true });
+  });
 
   // Runs one step of the fixed runner program with only the keys that step needs (newsroom.ps1 Invoke-Runner). A step
   // that fails is logged loudly (review R2-51); the run goes on, because later steps (withdraw, report) must still run.
-  async function runner(step, roles, { final = false } = {}) {
-    if (aborted && !final) throw new Error('the container is shutting down');
-    let code = 1; let out = '';
+  async function runner(step, roles, { final = false, quiet = false } = {}) {
+    if (!final) checkGoing();
+    let code = 1; let out = ''; let r = null;
     const env = { ...base, NM_API_BASE: o.apiBase };
     try {
-      for (const r of roles) { const t = readToken(o.secretsDir, r, strict); secrets.add(t); env[TOKEN_ENV[r]] = t; }
-      ({ code, out } = await exec(node, [runnerJs, step, '--desk', desk, '--date', date],
-        { env, cwd: desk, ...asRunner, timeoutMs: final ? o.finalStepTimeoutMs : o.runnerTimeoutMs, track, kind: 'runner', step, roles }));
+      for (const role of roles) { const t = readToken(o.secretsDir, role, strict); secrets.add(t); env[TOKEN_ENV[role]] = t; }
+      r = await exec(node, [runnerJs, step, '--desk', desk, '--date', date, ...beatArgs],
+        { env, cwd: desk, ...asRunner, timeoutMs: final ? o.finalStepTimeoutMs : o.runnerTimeoutMs, signal: final ? undefined : stopRun.signal, kind: 'runner', step, roles });
+      ({ code, out } = r);
     } catch (e) {
       out = `could not start: ${e.message}`; code = 1;
     } finally {
-      for (const r of Object.keys(TOKEN_ENV)) delete env[TOKEN_ENV[r]];
+      for (const role of Object.keys(TOKEN_ENV)) delete env[TOKEN_ENV[role]];
     }
     log(`runner ${step} (exit ${code})\n${out}`);
-    if (code !== 0 && code !== 10) {
+    if (code !== 0 && code !== 10 && !quiet) {
       log(`!!!! RUNNER STEP FAILED: ${step} (exit ${code}). See the lines above; the rest of the run continues.`);
       problem(`RUNNER STEP FAILED: ${step} (exit ${code})${/could not start: (.*)/.exec(out)?.[1] ? ': ' + /could not start: (.*)/.exec(out)[1] : ''}`);
     }
+    checkStopped(`runner step ${step}`, r);
     return { code, out };
   }
 
   // Lists from the runner (no keys at all): ids to verify, or "<story id> <check folder>" pairs.
   async function list(step) {
-    if (aborted) throw new Error('the container is shutting down');
-    const { code, out } = await exec(node, [runnerJs, step, '--desk', desk, '--date', date],
-      { env: { ...base, NM_API_BASE: o.apiBase }, cwd: desk, ...asRunner, timeoutMs: o.finalStepTimeoutMs, track, kind: 'runner', step, roles: [] });
+    checkGoing();
+    const r = await exec(node, [runnerJs, step, '--desk', desk, '--date', date, ...beatArgs],
+      { env: { ...base, NM_API_BASE: o.apiBase }, cwd: desk, ...asRunner, timeoutMs: o.finalStepTimeoutMs, signal: stopRun.signal, kind: 'runner', step, roles: [] });
+    const { code, out } = r;
     log(`runner ${step} (exit ${code})\n${out}`);
+    checkStopped(`runner step ${step}`, r);
     if (code !== 0) { log(`!!!! RUNNER STEP FAILED: ${step} (exit ${code})`); problem(`RUNNER STEP FAILED: ${step} (exit ${code})`); return []; }
     return out.split(/\r?\n/).map((l) => l.trim()).filter((l) => LIST_LINE.test(l));
   }
@@ -296,7 +376,7 @@ export async function runDesk(input = {}) {
   // Runs one AI stage: no keys in the environment, no shell, writes only into run/<date>/<writeFolder>. With readRoots,
   // the stage may read only those files, the plugin and its own write folder (not the whole desk).
   async function stage(command, writeFolder, args = date, readRoots = []) {
-    if (aborted) throw new Error('the container is shutting down');
+    checkGoing();
     const credential = readClaudeCredential(o.secretsDir, strict);
     secrets.add(credential.value);
     credentialKind = credential.kind;
@@ -317,8 +397,10 @@ export async function runDesk(input = {}) {
     const prompt = `/naija-mirror-newsroom:${command} ${args}`;
     const argv = [...claude.slice(1), '-p', prompt, '--output-format', 'json', '--plugin-dir', o.plugin, '--settings', settings,
       '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk'];
-    const { code, out } = await exec(claude[0], argv, { env, cwd: desk, ...asStage, timeoutMs: o.stageTimeoutMs, track, kind: 'stage', step: command });
+    const r = await exec(claude[0], argv, { env, cwd: desk, ...asStage, timeoutMs: o.stageTimeoutMs, signal: stopRun.signal, kind: 'stage', step: command });
+    const { code, out } = r;
     log(`stage ${command} ${args} (exit ${code})\n${stageText(out)}`);
+    checkStopped(`AI stage ${command}`, r);
     // Only the CLI's own output is examined, never the model's text (review R2-24).
     if (testSignInProblem(out, code)) {
       log('!!!! SIGN-IN PROBLEM: the server\'s Claude credential was refused or has expired. Renew it (SERVER-RUNNER.md, "Renewing the Claude credential").');
@@ -330,10 +412,26 @@ export async function runDesk(input = {}) {
       problem(`Claude usage or credit used up (${credential.kind})`);
       throw new Error('Claude usage or credit problem');
     }
+    // Any other failure (time limit, out of memory, a crash of the CLI) is an alert too, so a newsroom that quietly
+    // produces nothing every day is noticed (review of 2026-12-12). The run goes on, as on the PC.
+    if (code !== 0 && !stopReason) {
+      const why = code === 124 ? ', stopped at its time limit' : code === 137 ? ', killed (out of memory?)' : '';
+      log(`!!!! AI STAGE FAILED: ${command} (exit ${code}${why}). See the lines above; the rest of the run continues.`);
+      problem(`AI STAGE FAILED: ${command} (exit ${code}${why})`);
+    }
     return code;
   }
 
-  // Proof, before every run, that neither child user can read the key folder or any key file.
+  // A process of the given user that ignores SIGTERM, ended by the runner within seconds: proof that the runner can
+  // stop its children (needs the container's KILL capability). It ends by itself after 30 s in any case.
+  async function stopCheck(who, as) {
+    const r = await exec(node, ['-e', "process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),30000);setInterval(()=>{},1000)"],
+      { env: baseEnv(o.env ?? process.env), cwd: '/', ...as, timeoutMs: 1500, killGraceMs: 1500, kind: 'probe', step: `stop-${who}` });
+    if (r.stillRunning || r.code !== 124) throw new Error(`stop self-check failed: the runner cannot stop a process of the ${who} user (exit ${r.code}; is the container's KILL capability missing?)`);
+  }
+
+  // Proof, before every run, that neither child user can read the key folder or any key file, and that the runner can
+  // stop both users' processes.
   async function isolationCheck() {
     if (!ids) return;
     const targets = [o.secretsDir, ...fs.readdirSync(o.secretsDir).map((f) => path.join(o.secretsDir, f))];
@@ -341,6 +439,7 @@ export async function runDesk(input = {}) {
     for (const [who, as] of [['runner', asRunner], ['stage', asStage]]) {
       const r = await exec(node, ['-e', probe, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', ...as, timeoutMs: 60000, kind: 'probe', step: who });
       if (r.code !== 0) throw new Error(`key isolation self-check failed: the ${who} user can reach the secrets folder (exit ${r.code})`);
+      await stopCheck(who, as);
     }
   }
 
@@ -352,83 +451,113 @@ export async function runDesk(input = {}) {
     await exec(node, ['-e', code, stageHome], { env: baseEnv(o.env ?? process.env), cwd: '/', ...asStage, timeoutMs: 120000, kind: 'probe', step: 'prune' });
   }
 
+  // Preflight, tried again after a short outage (the site restarting for a release). A refused key is not retried.
+  async function preflight() {
+    const waits = o.preflightRetryMs ?? [];
+    for (let attempt = 0; ; attempt++) {
+      const last = attempt >= waits.length;
+      const pre = await runner('preflight', ['research'], { quiet: !last });
+      if (pre.code === 0 || pre.code === 10 || last || KEY_REFUSED.test(pre.out) || stopReason) {
+        if (attempt > 0 && (pre.code === 0 || pre.code === 10)) log(`preflight worked on attempt ${attempt + 1}`);
+        return pre;
+      }
+      log(`preflight failed (exit ${pre.code}); trying again in ${Math.round(waits[attempt] / 60000)} minutes (attempt ${attempt + 2} of ${waits.length + 1})`);
+      await sleep(waits[attempt]);
+      checkGoing();
+    }
+  }
+
   log(`==== newsroom v2 ${label}run for ${date} started (server runner, ${VERSION})`);
   const runStart = now();
+  const runLimit = finish || !o.maxRunMs ? null : setTimeout(() => {
+    log(`!!!! TIME LIMIT: the run has taken ${Math.round(o.maxRunMs / 3600000)} hours; the step going now is stopped, then unpublished stories are taken back and the log is written.`);
+    problem(`run stopped at its ${Math.round(o.maxRunMs / 3600000)}-hour time limit`);
+    endRun(`the run reached its ${Math.round(o.maxRunMs / 3600000)}-hour time limit`);
+  }, o.maxRunMs);
   let exit = 0;
-  let result = 'ok';
+  let result = finish ? 'finish-only' : 'ok';
+  let room = null;
   try {
     secretsDirOk(o.secretsDir, strict);
     await isolationCheck();
-    await pruneStageHome();
-    // The owner's standing instructions, fresh for every run (as beat desks do on the PC).
-    const newsroomMd = path.join(o.configDir, 'NEWSROOM.md');
-    if (fs.existsSync(newsroomMd)) {
-      const target = path.join(desk, 'NEWSROOM.md');
-      try { fs.unlinkSync(target); } catch { /* none yet */ }
-      fs.copyFileSync(newsroomMd, target);
-      log(`${beat ? `beat desk ${beat}` : 'main desk'} (folder ${desk}): NEWSROOM.md copied from ${newsroomMd}`);
-    } else if (fs.existsSync(path.join(desk, 'NEWSROOM.md'))) {
-      log(`NEWSROOM.md not found in ${o.configDir}: the desk's own copy is used`);
+    if (finish) {
+      // Only the end of a run that was interrupted (container stopped or killed before it ended): the finally block
+      // takes back its unpublished packages and writes the owner's log, as newsroom.ps1 -Finish on the PC.
+      log(`finish only: taking back the unpublished packages of the ${beat ? `beat ${beat} ` : ''}run of ${date} and writing the owner's log`);
+      problem(`the run of ${date} was interrupted before it ended; its unpublished stories were taken back (see the run log)`);
     } else {
-      throw new Error(`NEWSROOM.md is missing (put it in ${o.configDir}; see SERVER-RUNNER.md)`);
-    }
-
-    const pre = await runner('preflight', ['research']);
-    keyExpires = keyExpiry(runDir);
-    if (keyExpires && (new Date(keyExpires) - now()) / 86400000 < KEY_WARNING_DAYS) {
-      log(`!!!! NEWSROOM KEYS EXPIRE SOON: ${keyExpires.slice(0, 10)}. Renew them (SERVER-RUNNER.md, "Renewing the newsroom keys").`);
-      problem(`newsroom keys expire on ${keyExpires.slice(0, 10)}: renew them`);
-    }
-    if (pre.code === 10) {
-      log('desk is switched off or paused: nothing to do');
-      const paused = /desk paused(?:: (.*))?/.exec(pre.out);
-      result = paused ? 'desk-paused' : 'desk-off';
-      if (paused) problem(`desk paused${paused[1] ? ': ' + paused[1] : ''}`);
-    } else {
-      if (pre.code !== 0) throw new Error(`preflight failed${/status check failed: unauthenticated/.test(pre.out) ? ' (a newsroom key has expired or was revoked)' : ''}`);
-
-      await stage('research', 'work', beat ? `${date} beat=${beat}` : date);
-      // Movements desk: a separate stage, only when the saved status says the owner's switch is on. A beat desk never
-      // runs it: the main desk owns the movements desk.
-      if (beat) log('beat desk: movements stage skipped (the main desk runs it)');
-      else if ((await list('movements-desk')).length > 0) await stage('movements', 'work');
-      else log('movements desk is off: movements stage skipped');
-      await runner('prepare', ['research']);
-      await stage('revise', 'work'); // one revision round for packages the server's check refused
-      await runner('prepare', ['research']);
-      await runner('submit', ['research']);
-      // Independent verification: a separate Claude process for each package, one at a time.
-      const submitted = path.join(runDir, 'submitted');
-      for (const id of await list('to-verify')) {
-        await stage('verify', path.join('verify', id), `${date} ${id}`, [path.join(submitted, `pkg-${id}.json`), path.join(submitted, `img-${id}.json`)]);
+      await pruneStageHome();
+      // The owner's standing instructions, fresh for every run (as beat desks do on the PC).
+      const newsroomMd = path.join(o.configDir, 'NEWSROOM.md');
+      if (fs.existsSync(newsroomMd)) {
+        const target = path.join(desk, 'NEWSROOM.md');
+        try { fs.unlinkSync(target); } catch { /* none yet */ }
+        fs.copyFileSync(newsroomMd, target);
+        log(`${beat ? `beat desk ${beat}` : 'main desk'} (folder ${desk}): NEWSROOM.md copied from ${newsroomMd}`);
+      } else if (fs.existsSync(path.join(desk, 'NEWSROOM.md'))) {
+        log(`NEWSROOM.md not found in ${o.configDir}: the desk's own copy is used`);
+      } else {
+        throw new Error(`NEWSROOM.md is missing (put it in ${o.configDir}; see SERVER-RUNNER.md)`);
       }
-      await runner('publish', ['verify', 'publish']);
-      // Post-verify revision round, at most once per story per run (see newsroom.ps1).
-      const elapsed = (now() - runStart) / 3600000;
-      if (elapsed >= ROUND_LATEST_HOUR) log(`post-verify revision round skipped: the run has already taken ${elapsed.toFixed(1)} hours`);
-      else await runner('post-verify-prepare', ['research']);
-      if (elapsed < ROUND_LATEST_HOUR && (await list('post-verify-pending')).length > 0) {
-        await stage('revise', 'work', `${date} post-verify`);
-        await runner('prepare-revised', ['research']);
-        await runner('submit-revised', ['research']);
-        for (const id of await list('to-verify-revised')) {
-          await stage('verify', path.join('verify-r2', id), `${date} ${id} verify-r2`, [path.join(submitted, `pkg-${id}.json`), path.join(submitted, `img-${id}.json`)]);
+
+      const pre = await preflight();
+      keyExpires = keyExpiry(runDir);
+      room = deskRoom(runDir);
+      if (keyExpires && (new Date(keyExpires) - now()) / 86400000 < KEY_WARNING_DAYS) {
+        log(`!!!! NEWSROOM KEYS EXPIRE SOON: ${keyExpires.slice(0, 10)}. Renew them (SERVER-RUNNER.md, "Renewing the newsroom keys").`);
+        problem(`newsroom keys expire on ${keyExpires.slice(0, 10)}: renew them`);
+      }
+      if (pre.code === 10) {
+        log('desk is switched off or paused: nothing to do');
+        const paused = /desk paused(?:: (.*))?/.exec(pre.out);
+        result = paused ? 'desk-paused' : 'desk-off';
+        if (paused) problem(`desk paused${paused[1] ? ': ' + paused[1] : ''}`);
+      } else {
+        if (pre.code !== 0) throw new Error(`preflight failed${KEY_REFUSED.test(pre.out) ? ' (a newsroom key has expired or was revoked)' : ''}`);
+
+        await stage('research', 'work', beat ? `${date} beat=${beat}` : date);
+        // Movements desk: a separate stage, only when the saved status says the owner's switch is on. A beat desk never
+        // runs it: the main desk owns the movements desk.
+        if (beat) log('beat desk: movements stage skipped (the main desk runs it)');
+        else if ((await list('movements-desk')).length > 0) await stage('movements', 'work');
+        else log('movements desk is off: movements stage skipped');
+        await runner('prepare', ['research']);
+        await stage('revise', 'work'); // one revision round for packages the server's check refused
+        await runner('prepare', ['research']);
+        await runner('submit', ['research']);
+        // Independent verification: a separate Claude process for each package, one at a time.
+        const submitted = path.join(runDir, 'submitted');
+        for (const id of await list('to-verify')) {
+          await stage('verify', path.join('verify', id), `${date} ${id}`, [path.join(submitted, `pkg-${id}.json`), path.join(submitted, `img-${id}.json`)]);
         }
         await runner('publish', ['verify', 'publish']);
-      }
-      // Corrections cover all the desk's stories of the last 7 days: the main desk's work, so a beat desk skips them.
-      if (beat) {
-        log('beat desk: corrections stages skipped (the main desk runs them)');
-      } else {
-        await stage('corrections', 'corrections');
-        // Independent check of each proposed correction (its own Claude process) before the runner files it.
-        for (const pair of await list('corrections-to-check')) {
-          const [storyId, folder] = pair.split(' ');
-          if (!folder) continue;
-          await stage('check-correction', path.join('corrections-check', folder), `${date} ${storyId} ${folder}`,
-            [path.join(runDir, 'runner', 'corrections', `corr-${storyId}.json`), path.join(runDir, 'runner', 'recent-ai-stories.json')]);
+        // Post-verify revision round, at most once per story per run (see newsroom.ps1).
+        const elapsed = (now() - runStart) / 3600000;
+        if (elapsed >= ROUND_LATEST_HOUR) log(`post-verify revision round skipped: the run has already taken ${elapsed.toFixed(1)} hours`);
+        else await runner('post-verify-prepare', ['research']);
+        if (elapsed < ROUND_LATEST_HOUR && (await list('post-verify-pending')).length > 0) {
+          await stage('revise', 'work', `${date} post-verify`);
+          await runner('prepare-revised', ['research']);
+          await runner('submit-revised', ['research']);
+          for (const id of await list('to-verify-revised')) {
+            await stage('verify', path.join('verify-r2', id), `${date} ${id} verify-r2`, [path.join(submitted, `pkg-${id}.json`), path.join(submitted, `img-${id}.json`)]);
+          }
+          await runner('publish', ['verify', 'publish']);
         }
-        await runner('corrections', ['publish']);
+        // Corrections cover all the desk's stories of the last 7 days: the main desk's work, so a beat desk skips them.
+        if (beat) {
+          log('beat desk: corrections stages skipped (the main desk runs them)');
+        } else {
+          await stage('corrections', 'corrections');
+          // Independent check of each proposed correction (its own Claude process) before the runner files it.
+          for (const pair of await list('corrections-to-check')) {
+            const [storyId, folder] = pair.split(' ');
+            if (!folder) continue;
+            await stage('check-correction', path.join('corrections-check', folder), `${date} ${storyId} ${folder}`,
+              [path.join(runDir, 'runner', 'corrections', `corr-${storyId}.json`), path.join(runDir, 'runner', 'recent-ai-stories.json')]);
+          }
+          await runner('corrections', ['publish']);
+        }
       }
     }
   } catch (e) {
@@ -437,16 +566,28 @@ export async function runDesk(input = {}) {
     exit = 1;
     result = 'failed';
   } finally {
-    // Take back every package of this run that was not published, so it does not block tomorrow's research as an open
-    // duplicate. Then write the owner's log. Both run even while the container is shutting down.
-    if (fs.existsSync(path.join(runDir, 'runner', 'state.json'))) await runner('withdraw', ['research'], { final: true });
-    const rep = await runner('report', [], { final: true });
-    summary = /(\d+ published, \d+ not published)/.exec(rep.out)?.[1] ?? null;
+    if (runLimit) clearTimeout(runLimit);
+    if (unstoppable) {
+      // Withdraw and report would run beside a step that may still be changing the run's state: not started.
+      log(`!!!! ${unstoppable} could not be stopped: withdraw and report are NOT run beside it. Restart the newsroom-runner container; the next start takes back this run's unpublished stories.`);
+    } else {
+      // Take back every package of this run that was not published, so it does not block tomorrow's research as an
+      // open duplicate. Then write the owner's log. Both run even while the container is shutting down.
+      if (fs.existsSync(path.join(runDir, 'runner', 'state.json'))) await runner('withdraw', ['research'], { final: true });
+      const rep = await runner('report', [], { final: true });
+      summary = /(\d+ published, \d+ not published)/.exec(rep.out)?.[1] ?? null;
+    }
+    // A run that went through every step but produced no story at all, although the desk had room today, is worth an
+    // alert: day after day of nothing would otherwise go unnoticed (review of 2026-12-12).
+    if (!finish && result === 'ok' && summary === '0 published, 0 not published' && room !== 0 && !stopReason) {
+      log('!!!! NO STORIES: the run went through every step but produced no story at all. See the stage lines above.');
+      problem('the run produced no stories at all (0 published, 0 not published) although the desk had room today');
+    }
     log(`==== newsroom v2 ${label}run for ${date} ended (exit ${exit})`);
     const endedAt = now();
     if (exit === 0 && problems.length > 0 && result === 'ok') result = 'ok-with-problems';
     status({
-      desk: deskName, beat, date, result, exit, problems, summary, runner: VERSION,
+      desk: deskName, beat, date, result, exit, problems, summary, runner: VERSION, finish_only: finish,
       started_at: startedAt.toISOString(), started_epoch: Math.floor(startedAt / 1000),
       ended_at: endedAt.toISOString(), ended_epoch: Math.floor(endedAt / 1000),
       claude_credential: credentialKind, newsroom_keys_expire: keyExpires,
@@ -464,6 +605,14 @@ export function keyExpiry(runDir) {
     const s = JSON.parse(fs.readFileSync(path.join(runDir, 'runner', 'status.json'), 'utf8'));
     const v = s?.token?.expires_at;
     return typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null;
+  } catch { return null; }
+}
+
+// Stories the desk may still publish today, from the same saved status (desk.remaining_today); null when unknown.
+export function deskRoom(runDir) {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(runDir, 'runner', 'status.json'), 'utf8'))?.desk?.remaining_today;
+    return Number.isInteger(v) ? v : null;
   } catch { return null; }
 }
 
@@ -519,6 +668,10 @@ export async function selfCheck(input = {}) {
       for (const [who, uid] of [['runner', ids.runnerUid], ['stage', ids.stageUid]]) {
         const r = await exec(o.nodeCmd ?? process.execPath, ['-e', probe, ...targets], { env: baseEnv(o.env ?? process.env), cwd: '/', uid, gid: ids.gid, timeoutMs: 60000 });
         line(r.code === 0, `the ${who} user cannot read the secrets folder or any key file`);
+        // The runner must be able to stop that user's processes at a time limit (needs the KILL capability).
+        const k = await exec(o.nodeCmd ?? process.execPath, ['-e', "process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),30000);setInterval(()=>{},1000)"],
+          { env: baseEnv(o.env ?? process.env), cwd: '/', uid, gid: ids.gid, timeoutMs: 1500, killGraceMs: 1500 });
+        line(k.code === 124 && !k.stillRunning, `the runner can stop a process of the ${who} user${k.stillRunning ? ' (it cannot: is the KILL capability missing?)' : ''}`);
       }
     }
   } catch (e) { line(false, e.message); }
@@ -547,7 +700,7 @@ export async function selfCheck(input = {}) {
 
 export function parseArgs(argv, env = process.env) {
   const o = {};
-  const flags = new Set(['--check', '--online', '--help']);
+  const flags = new Set(['--check', '--online', '--help', '--finish']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (flags.has(a)) { o[a.slice(2)] = true; continue; }
@@ -556,7 +709,7 @@ export function parseArgs(argv, env = process.env) {
     o[m[1]] = argv[++i];
   }
   return {
-    check: !!o.check, online: !!o.online, help: !!o.help,
+    check: !!o.check, online: !!o.online, help: !!o.help, finish: !!o.finish,
     beat: o.beat ?? null,
     date: o.date,
     dataRoot: o['data-root'] ?? env.NM_DATA_ROOT ?? DEFAULTS.dataRoot,
@@ -572,7 +725,7 @@ export function parseArgs(argv, env = process.env) {
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   if (a.bad || a.help) {
-    process.stderr.write('usage: newsroom-run [--beat <beat>] [--date YYYY-MM-DD]\n       newsroom-run --check [--online]\n'
+    process.stderr.write('usage: newsroom-run [--beat <beat>] [--date YYYY-MM-DD] [--finish]\n       newsroom-run --check [--online]\n'
       + `beats: ${BEATS.join(', ')}\n`);
     return a.help ? 0 : 2;
   }

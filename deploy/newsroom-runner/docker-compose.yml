@@ -22,8 +22,11 @@ services:
     init: true
     restart: unless-stopped
     read_only: true
+    # Only three capabilities: SETUID and SETGID to start the runner steps and AI stages as their own users, and KILL so
+    # the orchestrator (root) can stop those users' processes at a time limit or when the container stops. Without
+    # KILL, Linux refuses root's signal to another user's process (EPERM) and a hung stage would keep running.
     cap_drop: [ALL]
-    cap_add: [SETUID, SETGID]
+    cap_add: [SETUID, SETGID, KILL]
     security_opt:
       - no-new-privileges:true
     # Fits beside the site: about 6.6 GB of the server's 16 GB were free on 2026-12-12.
