@@ -184,3 +184,33 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .mv-claim{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid currentColor;border-radius:2px;font-size:9px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
 .mv-list p{margin:4px 0 0;color:var(--muted);font-size:14px}
 .mv-credit{font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:20px;padding-top:10px}
+/* Header menu with sub-menus (config/navigation.php, site.js). Theme variables only, so light, dark and system all work. */
+.nav-list{list-style:none;margin:0;padding:0;display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap}
+.nav-item{position:relative;display:flex;align-items:center;gap:2px}
+.nav a.nav-current{color:var(--accent)}
+.nav-toggle{border:0;background:none;padding:4px 6px;line-height:1;color:inherit;min-width:24px;min-height:24px}
+.nav-toggle::after{content:"";display:inline-block;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;vertical-align:middle}
+.nav-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
+.nav-toggle:hover{color:var(--accent);filter:none}
+.nav-sub{list-style:none;margin:0;padding:6px 0;position:absolute;top:calc(100% + 12px);left:-12px;min-width:220px;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--ink);box-shadow:0 8px 24px #0003;z-index:40;text-align:left}
+.nav-item:nth-last-child(-n+2) .nav-sub{left:auto;right:-12px}
+.nav-sub a{display:block;padding:8px 14px;font-size:13px;white-space:nowrap}
+.nav-sub a:hover,.nav-sub a:focus-visible{background:var(--soft);color:var(--accent)}
+.nav-menu-button{display:none;font-weight:bold;font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:6px 14px}
+.nav-menu-button[aria-expanded=true]{background:var(--nav);color:var(--navink);border-color:var(--nav)}
+.sections-index{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px;margin-bottom:30px}
+.sections-index h2{font:700 24px var(--serif);border-top:2px solid var(--ink);padding-top:10px;margin:0 0 8px}
+.sections-index ul{list-style:none;padding:0;margin:0}.sections-index li{border-bottom:1px solid var(--line);padding:7px 0}
+.subsection-filter a[aria-current=page]{background:var(--nav);color:var(--navink);border-color:var(--nav)}
+@media(max-width:720px){
+.nav-list{justify-content:flex-start;flex-wrap:nowrap;gap:17px}
+.nav.nav-ready{display:block;overflow:visible;white-space:normal}
+.nav-ready .nav-menu-button{display:inline-block}
+.nav-ready .nav-list{display:none;flex-direction:column;align-items:stretch;gap:0;margin-top:10px}
+.nav-ready.nav-open .nav-list{display:flex}
+.nav-ready .nav-item{flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line)}
+.nav-ready .nav-item>a{flex:1;padding:10px 0;font-size:14px}
+.nav-ready .nav-toggle{padding:10px 14px;min-width:44px;min-height:44px}
+.nav-ready .nav-sub{position:static;flex-basis:100%;min-width:0;box-shadow:none;border:0;border-left:3px solid var(--accent);background:transparent;margin:0 0 8px;padding:0}
+.nav-ready .nav-sub a{white-space:normal;font-size:14px;font-weight:normal}
+}

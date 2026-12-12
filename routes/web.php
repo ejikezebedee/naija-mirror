@@ -25,7 +25,9 @@ Route::get('/', [SectionController::class, 'home'])->name('home');
 Route::get('/politics', [SectionController::class, 'politics'])->name('politics');
 require __DIR__.'/politics.php';
 Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->name('politics.topic');
-Route::get('/sections/{slug}', [SectionController::class, 'section'])->name('section');
+// Every section, grouped as in the header menu (config/navigation.php): where a menu group goes without JavaScript.
+Route::get('/sections', [SectionController::class, 'index'])->name('sections');
+Route::get('/sections/{slug}',[SectionController::class, 'section'])->name('section');
 Route::get('/podcast', [PodcastController::class, 'index'])->name('podcast');
 // Global coverage: country pages and the Autonomist Movements hub (config/coverage.php, config/autonomist_movements.php)
 Route::get('/countries/{slug}', [CoverageController::class, 'country'])->where('slug', '[a-z-]+')->name('country');
