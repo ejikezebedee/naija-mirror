@@ -188,18 +188,20 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .sections-index h2{font:700 24px var(--serif);border-top:2px solid var(--ink);padding-top:10px;margin:0 0 8px}
 .sections-index ul{list-style:none;padding:0;margin:0}.sections-index li{border-bottom:1px solid var(--line);padding:7px 0}
 .subsection-filter a[aria-current=page]{background:var(--nav);color:var(--navink);border-color:var(--nav)}
-/* Two-row header navigation (config/navigation.php; owner's request of 2026-12-12). No JavaScript: a row that does
-   not fit scrolls sideways (phones), every link stays reachable. The current section is underlined in the accent. */
+/* Two-row header navigation (config/navigation.php; owner's request of 2026-12-12). No JavaScript: on wider screens
+   a row that does not fit wraps onto a second line (nothing hidden from mouse users); on phones it scrolls sideways
+   with a fade at the edge. Every link stays reachable. The current section is underlined in the accent. */
 .nav.nav-rows{display:block;padding:0;overflow:visible;white-space:normal}
-.nav-row{list-style:none;margin:0;padding:2px 6px;display:flex;gap:0 22px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
-.nav-row::-webkit-scrollbar{display:none}
-.nav-row>li{flex:0 0 auto}.nav-row>li:first-child{margin-left:auto}.nav-row>li:last-child{margin-right:auto}
-.nav-row a{display:inline-block;padding:9px 0 7px;border-bottom:3px solid transparent}
+.nav-row{list-style:none;margin:0;padding:2px 6px;display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px;white-space:nowrap}
+.nav-row>li{flex:0 0 auto}
+.nav-row a{display:inline-block;padding:9px 5px 7px;border-bottom:3px solid transparent}
 .nav-row a:hover{color:var(--accent);text-decoration:none;border-bottom-color:currentColor}
+/* The focus ring is drawn inside the link (and underlined), so a row that scrolls sideways on phones never clips it. */
+.nav-row a:focus-visible{outline-offset:-3px;border-bottom-color:currentColor}
 .nav-row a.is-active{color:var(--accent);border-bottom-color:var(--accent);text-decoration:none}
 .nav-primary{font-size:13px}
-.nav-secondary{border-top:1px solid var(--line);font-weight:normal;font-size:13px;gap:0 20px}
-.nav-secondary a{padding:7px 0 5px}
+.nav-secondary{border-top:1px solid var(--line);font-weight:normal;font-size:13px;gap:0 10px}
+.nav-secondary a{padding:7px 5px 5px}
 /* Front page and section pages as blocks. */
 .news-block{margin:20px 0 32px}
 .news-block-top{margin-top:16px}
@@ -237,8 +239,8 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .footer-sections{border-top:1px solid var(--line);padding-top:14px;font-weight:bold}
 .footer nav{gap:8px 18px}
 @media(max-width:1000px){
-.nav-row{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:28px}
 .lead-block,.lead-block.no-side{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+.lead-block.no-media{grid-template-columns:minmax(0,1fr)}
 .lead-block .lb-side{grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .lb-side-story{border-bottom:0;margin:0;padding:0}
 .card-row{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -253,5 +255,7 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .card-row,.headline-row,.ranked-list{grid-template-columns:minmax(0,1fr)}
 .headline-row li{border-left:0;padding-left:0;border-bottom:1px solid var(--line);padding-bottom:10px}
 .newsletter.newsletter-band{grid-template-columns:minmax(0,1fr);padding:18px 16px}
-.nav-row{gap:0 18px}
+.nav-row{flex-wrap:nowrap;justify-content:flex-start;gap:0 8px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:28px}
+.nav-row::-webkit-scrollbar{display:none}
+.nav-row>li:first-child{margin-left:auto}.nav-row>li:last-child{margin-right:auto}
 }

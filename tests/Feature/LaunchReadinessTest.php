@@ -40,12 +40,19 @@ class LaunchReadinessTest extends TestCase
         foreach (range(1, 10) as $i) {
             $this->published($editor, $sports, ['title' => "Sports story $i", 'slug' => "sports-$i", 'publish_at' => now()->subMinutes($i)]);
         }
+        // Three older stories in a section without a front-page block: with no readership they fill "Latest".
+        $accountability = $this->category('accountability');
+        foreach (range(1, 3) as $i) {
+            $this->published($editor, $accountability, ['title' => "Accountability story $i", 'slug' => "accountability-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
+        }
 
         $data = app(HomePage::class)->build();
+        // "Latest" (shown when there is no real readership) counts too: it never repeats a story from above.
+        $this->assertSame(['accountability-1', 'accountability-2', 'accountability-3'], $data['latest']->pluck('slug')->all());
         $ids = collect([$data['lead']])->merge($data['briefing'])
-            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['more'])->pluck('id');
+            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['latest'])->merge($data['more'])->pluck('id');
         $this->assertSame($ids->count(), $ids->unique()->count(), 'no article appears twice');
-        $this->assertSame(20, $ids->count(), 'every published article has a place');
+        $this->assertSame(23, $ids->count(), 'every published article has a place');
 
         $slugs = collect($data['sections'])->map(fn ($s) => $s['category']->slug)->all();
         $this->assertContains('business', $slugs);

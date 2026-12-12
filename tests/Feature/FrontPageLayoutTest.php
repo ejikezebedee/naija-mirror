@@ -46,12 +46,18 @@ class FrontPageLayoutTest extends TestCase
         $politics = $this->category('politics');
         $africa = $this->category('africa');
         $this->category('business'); // no stories: its block must not appear
-        // 16 Africa stories: the lead and the 12 top stories, and three left for the Africa block.
+        $accountability = $this->category('accountability'); // no front-page block of its own
+        // 16 Africa stories: the lead and the 12 top stories, and three left for the Africa block. Every story has an
+        // image (a site illustration), so the lazy-loading checks below have images to look at.
         foreach (range(1, 16) as $i) {
-            $this->published($editor, $africa, ['title' => "Africa story $i", 'slug' => "africa-$i", 'excerpt' => "Africa summary $i", 'publish_at' => now()->subMinutes($i * 10)]);
+            $this->published($editor, $africa, ['title' => "Africa story $i", 'slug' => "africa-$i", 'excerpt' => "Africa summary $i", 'illustration' => 'city', 'publish_at' => now()->subMinutes($i * 10)]);
         }
         foreach (range(1, 6) as $i) {
-            $this->published($editor, $politics, ['title' => "Politics story $i", 'slug' => "politics-$i", 'excerpt' => "Politics summary $i", 'publish_at' => now()->subDays(1)->subMinutes($i)]);
+            $this->published($editor, $politics, ['title' => "Politics story $i", 'slug' => "politics-$i", 'excerpt' => "Politics summary $i", 'illustration' => 'governance', 'publish_at' => now()->subDays(1)->subMinutes($i)]);
+        }
+        // 12 older stories in a section without a block: ten fill "Latest", two "More from the Mirror".
+        foreach (range(1, 12) as $i) {
+            $this->published($editor, $accountability, ['title' => "Accountability story $i", 'slug' => "accountability-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
         }
         $this->published($editor, $politics, ['title' => 'Senate <script>alert(1)</script> vote', 'slug' => 'escaped', 'publish_at' => now()->subDays(2)]);
 
@@ -86,13 +92,26 @@ class FrontPageLayoutTest extends TestCase
         $this->assertStringNotContainsString('Most read', $html);
         $ranked = $this->block($html, '<section class="news-block ranked"[^>]*>');
         $this->assertSame(10, substr_count($ranked, '<li>'));
+        // "Latest" never repeats a story shown above: here, the ten newest stories not already on the page.
+        $this->assertStringNotContainsString('Africa story', $ranked);
+        $this->assertStringNotContainsString('Politics story', $ranked);
+        foreach (range(1, 10) as $i) {
+            $this->assertStringContainsString('>Accountability story '.$i.'<', $ranked);
+            $this->assertSame(1, substr_count($html, 'href="'.route('article', "accountability-$i").'"'), "accountability-$i appears once");
+        }
 
         // Everything escaped; the newsletter band uses the existing sign-up route.
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringContainsString('Senate &lt;script&gt;alert(1)&lt;/script&gt; vote', $html);
         $this->assertMatchesRegularExpression('~<section class="wrap newsletter newsletter-band" id="newsletter"[^>]*>.*action="'.preg_quote(route('newsletter.subscribe'), '~').'"~s', $html);
-        // Images below the lead are lazy.
-        $this->assertDoesNotMatchRegularExpression('~class="news-card".*?<img(?![^>]*loading="lazy")~s', $html);
+        // Images below the top block are lazy: the four cards, and the section block's lead and side images.
+        $this->assertSame(4, substr_count($cards, '<img'));
+        preg_match_all('~<img\b[^>]*>~', $cards.$politicsBlock, $images);
+        $this->assertGreaterThanOrEqual(6, count($images[0]));
+        foreach ($images[0] as $img) {
+            $this->assertStringContainsString('loading="lazy"', $img);
+        }
+        $this->assertMatchesRegularExpression('~<article class="lb-side-story">\s*<a [^>]*><img [^>]*loading="lazy"~', $politicsBlock);
     }
 
     public function test_most_read_appears_only_with_real_human_readers(): void
@@ -156,6 +175,76 @@ class FrontPageLayoutTest extends TestCase
         // No JavaScript menu any more.
         $this->assertStringNotContainsString('nav-toggle', $sport);
         $this->assertStringNotContainsString('nav-menu-button', $sport);
+    }
+
+    public function test_autonomist_movements_pages_belong_to_africa_not_nigeria(): void
+    {
+        $editor = $this->staff();
+        $this->category('africa');
+        $this->category('accountability');
+        $this->category('igbo');
+        $movements = $this->category('autonomist-movements');
+        app(ContentCache::class)->bump();
+        $story = $this->published($editor, $movements, ['title' => 'Talks on Western Sahara resume', 'slug' => 'western-sahara-talks']);
+
+        foreach ([$story->url(), route('movements')] as $path) {
+            $html = $this->get($path)->assertOk()->getContent();
+            preg_match('~<ul class="nav-row nav-primary">(.*?)</ul>~s', $html, $primary);
+            $this->assertNotEmpty($primary, $path);
+            $this->assertMatchesRegularExpression('~<a href="'.preg_quote(route('section', 'africa'), '~').'"\s+class="is-active" aria-current="true">Africa</a>~', $primary[1], $path);
+            $this->assertDoesNotMatchRegularExpression('~<a href="'.preg_quote(route('country', 'nigeria'), '~').'"\s+class="is-active"~', $primary[1], $path);
+            $this->assertStringContainsString('data-nav-sub="africa"', $html, $path);
+        }
+    }
+
+    public function test_building_the_navigation_reads_the_sections_in_one_query(): void
+    {
+        $world = $this->world();
+        $politics = $this->category('politics');
+        foreach (['elections', 'parties', 'courts'] as $slug) {
+            $this->category($slug, $politics);
+        }
+        $this->category('igbo');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $rows = \App\Support\Navigation::build();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertCount(1, $queries, 'one query for all sections, no lookup per sub-section');
+        // The politics topics still link to their politics pages (Category::url() reads the parent).
+        $politicsRow = collect($rows)->firstWhere('key', 'politics');
+        $this->assertContains(Category::query()->where('slug', 'elections')->firstOrFail()->url(), array_column($politicsRow['sub'], 'url'));
+        $this->assertContains(route('section', 'asia'), array_column(collect($rows)->firstWhere('key', 'world')['sub'], 'url'));
+        $this->assertNotNull($world);
+    }
+
+    public function test_the_stylesheet_keeps_the_header_usable_with_keyboard_and_mouse(): void
+    {
+        // A static check of public/assets/site.css (no browser in this suite): the focus ring of header links is drawn
+        // inside the link, so a sideways-scrolling row cannot clip it; above phone width the rows wrap instead of
+        // hiding links behind an invisible scrollbar; on tablets a lead without an image takes the full width.
+        $css = (string) file_get_contents(public_path('assets/site.css'));
+        $this->assertMatchesRegularExpression('~\.nav-row a:focus-visible\{[^}]*outline-offset:-3px~', $css);
+        preg_match('~\n\.nav-row\{([^}]*)\}~', $css, $base);
+        $this->assertNotEmpty($base);
+        $this->assertStringContainsString('flex-wrap:wrap', $base[1]);
+        $this->assertStringNotContainsString('overflow-x', $base[1]);
+        $this->assertStringNotContainsString('scrollbar-width:none', $base[1]);
+        $media = function (string $width) use ($css): string {
+            $start = strpos($css, '@media(max-width:'.$width.'px){'."\n");
+            $this->assertNotFalse($start, $width);
+            $end = strpos($css, "\n}", $start);
+
+            return substr($css, $start, $end - $start);
+        };
+        $phone = $media('720');
+        $this->assertStringContainsString('overflow-x:auto', $phone);
+        $this->assertStringContainsString('.nav-row::-webkit-scrollbar{display:none}', $phone);
+        $this->assertStringNotContainsString('.nav-row', $media('1000'));
+        $this->assertStringContainsString('.lead-block.no-media{grid-template-columns:minmax(0,1fr)}', $media('1000'));
+        $this->assertSame(1, substr_count($css, '.nav-row::-webkit-scrollbar'), 'the scrollbar is hidden only on phones');
     }
 
     public function test_section_pages_open_with_the_lead_block_and_keep_pagination(): void

@@ -18,6 +18,11 @@ final class Navigation
     public static function build(): array
     {
         $categories = Category::query()->orderBy('position')->orderBy('id')->get(['id', 'parent_id', 'name', 'slug']);
+        // Category::url() reads the parent (politics topics); give each its parent from this one query, no N+1.
+        $byId = $categories->keyBy('id');
+        foreach ($categories as $category) {
+            $category->setRelation('parent', $category->parent_id !== null ? $byId->get($category->parent_id) : null);
+        }
         $bySlug = $categories->keyBy('slug');
         $named = [];
         $rows = [];
@@ -104,8 +109,9 @@ final class Navigation
     }
 
     /**
-     * The footer's section row: the main sections, then what sits under "More" (Podcast, Science, ...), then a link to
-     * every section. So every section is one click away from every page.
+     * The footer's section row: the main sections, then the front page's news regions (Asia, Americas, Autonomist
+     * Movements, ...), then what sits under "More" (Podcast, Science, ...), then a link to every section. So every
+     * section is one click away from every page.
      *
      * @param  list<array{key: string, label: string, url: string, sub: list<array{label: string, url: string}>, roots: list<string>}>  $rows
      * @return list<array{label: string, url: string}>
@@ -113,6 +119,7 @@ final class Navigation
     public static function footer(array $rows): array
     {
         $links = [];
+        $regions = [];
         $more = [];
         foreach ($rows as $row) {
             if ($row['key'] === 'more') {
@@ -120,10 +127,13 @@ final class Navigation
 
                 continue;
             }
+            if ($row['key'] === 'home') {
+                $regions = $row['sub'];
+            }
             $links[] = ['label' => $row['label'], 'url' => $row['url']];
         }
 
-        return self::unique([...$links, ...$more, ['label' => 'All sections', 'url' => route('sections')]]);
+        return self::unique([...$links, ...$regions, ...$more, ['label' => 'All sections', 'url' => route('sections')]]);
     }
 
     /**

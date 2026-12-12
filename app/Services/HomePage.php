@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * story with its top stories beside it, a row of four cards, a row of five headlines, then one block per section
  * (lead, side list, cards). Every block is optional: a section with no stories is left out. No article appears twice
  * in these blocks. The numbered list is "Most read" only when real human readership exists (article_views, bot
- * views subtracted), otherwise "Latest" by time; being a ranking, it may repeat a story shown above.
+ * views subtracted); being a readership ranking, it may repeat a story shown above. Otherwise it is "Latest": the
+ * newest stories not shown anywhere else on the page, so it never repeats one.
  */
 class HomePage
 {
@@ -69,7 +70,6 @@ class HomePage
         $topSize = self::TOP_SIDE + self::TOP_CARDS + self::TOP_HEADLINES;
         $briefing = $pinned->concat($this->take($this->articles()->whereNotIn('id', $this->shown)->limit(max(0, $topSize - $pinned->count()))->get()));
         $trending = $this->trending();
-        $latest = $trending->isEmpty() ? $this->articles()->limit(self::RANKED_SIZE)->get() : collect();
 
         $sections = [];
         foreach (self::configuredSections() as $slug) {
@@ -92,6 +92,10 @@ class HomePage
                 $sections[] = ['category' => $category, 'articles' => $items];
             }
         }
+
+        // Without real readership the numbered list is "Latest": the newest stories not already on the page (it
+        // used to repeat the top block's headlines), so on a small site it may be short or absent.
+        $latest = $trending->isEmpty() ? $this->take($this->articles()->whereNotIn('id', $this->shown)->limit(self::RANKED_SIZE)->get()) : collect();
 
         $more = $this->take($this->articles()->whereNotIn('id', $this->shown)->limit(6)->get());
 

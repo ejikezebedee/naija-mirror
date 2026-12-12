@@ -62,13 +62,13 @@
     @endforeach
 
     {{-- "Most read" only from real human readership (article_views, bots subtracted, at least three stories);
-         otherwise the newest stories, numbered by time and labelled "Latest". --}}
+         otherwise the newest stories not already shown above, numbered by time and labelled "Latest". --}}
     @php($ranked = $trending->isNotEmpty() ? $trending : $latest)
     @if($ranked->isNotEmpty())
         <section class="news-block ranked" aria-labelledby="ranked-title" data-area="{{ $trending->isNotEmpty() ? 'Home: Most read' : 'Home: Latest' }}">
             <div class="block-head">
                 <h2 class="block-label" id="ranked-title">{{ $trending->isNotEmpty() ? 'Most read' : 'Latest' }}</h2>
-                <span class="block-note">{{ $trending->isNotEmpty() ? 'This week, counted from reader visits' : 'Newest first' }}</span>
+                <span class="block-note">{{ $trending->isNotEmpty() ? 'This week, counted from reader visits' : 'More recent stories, newest first' }}</span>
             </div>
             <ol class="ranked-list" role="list">
                 @foreach($ranked as $item)

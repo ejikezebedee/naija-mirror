@@ -37,7 +37,9 @@ return [
             'key' => 'nigeria',
             'label' => 'Nigeria',
             'country' => 'nigeria',
-            'sub' => [['section' => 'igbo'], ['section' => 'autonomist-movements'], ['section' => 'accountability']],
+            // Not Autonomist Movements: it covers movements across Africa, so its pages belong to the Africa entry
+            // (Navigation::current() picks the first entry whose sub-links hold the page's section).
+            'sub' => [['section' => 'igbo'], ['section' => 'accountability']],
         ],
         ['key' => 'africa', 'label' => 'Africa', 'section' => 'africa', 'sub' => [['country' => 'nigeria'], ['section' => 'autonomist-movements']]],
         ['key' => 'world', 'label' => 'World', 'section' => 'world'],

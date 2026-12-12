@@ -144,16 +144,30 @@ class IgboSectionTest extends TestCase
     public function test_every_old_menu_address_is_reachable_and_new_sections_are_not_lost(): void
     {
         $this->seedSections();
-        // Header and footer of the front page, plus the /sections page.
-        $html = $this->get('/')->assertOk()->getContent().$this->get('/sections')->assertOk()->getContent();
-        $this->assertStringContainsString('<a href="'.route('home').'"', $html);
+        // Row 1 of the header: exactly these entries, in this order (on every page).
+        $front = $this->get('/')->assertOk()->getContent();
+        preg_match('~<ul class="nav-row nav-primary">(.*?)</ul>~s', $front, $primary);
+        $this->assertNotEmpty($primary);
+        preg_match_all('~<a href="[^"]*"[^>]*>([^<]+)</a>~', $primary[1], $labels);
+        $this->assertSame(['Home', 'Politics', 'Igbo News', 'Nigeria', 'Africa', 'World', 'Business', 'Technology', 'Health', 'Culture', 'Sport', 'Opinion', 'More'], $labels[1]);
+
+        // The footer's section row alone, on an article page (not the front page or /sections), reaches every old
+        // menu address: every section is one click away from every page.
+        $story = $this->published($this->staff(), Category::query()->where('slug', 'business')->firstOrFail(), ['slug' => 'footer-check']);
+        $page = $this->get($story->url())->assertOk()->getContent();
+        preg_match('~<nav aria-label="Footer sections" class="footer-sections">(.*?)</nav>~s', $page, $footer);
+        $this->assertNotEmpty($footer);
         foreach (self::OLD_MENU as $slug) {
             $url = Category::query()->where('slug', $slug)->firstOrFail()->url();
-            $this->assertStringContainsString('<a href="'.$url.'"', $html, $slug);
+            $this->assertStringContainsString('<a href="'.$url.'"', $footer[1], $slug);
         }
-        $this->assertStringContainsString('<a href="'.route('country', 'nigeria').'"', $html);
+        foreach ([route('home'), route('country', 'nigeria'), route('section', 'igbo'), route('sections')] as $url) {
+            $this->assertStringContainsString('<a href="'.$url.'"', $footer[1], $url);
+        }
+        // The Igbo sub-sections are on the /sections page (and in the Igbo second row, tested above).
+        preg_match('~<main id="main"[^>]*>(.*?)</main>~s', $this->get('/sections')->assertOk()->getContent(), $index);
         foreach (IgboSection::slugs() as $slug) {
-            $this->assertStringContainsString('<a href="'.route('section', $slug).'"', $html, $slug);
+            $this->assertStringContainsString('<a href="'.route('section', $slug).'"', $index[1], $slug);
         }
 
         // A section an editor adds later appears under "More" (its second row and the /sections page).
