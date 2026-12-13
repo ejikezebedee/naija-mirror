@@ -22,7 +22,7 @@ class AccountabilityCentreTest extends TestCase
         return $extra + ['title' => 'Ikot Ekpene–Aba road rehabilitation', 'sector' => 'roads', 'state' => 'Akwa Ibom', 'lga' => 'Ikot Ekpene',
             'agency' => 'Federal Ministry of Works', 'project_status' => 'stalled', 'budget_ngn' => 12500000000, 'released_ngn' => 4000000000,
             'spent_ngn' => 3100000000, 'expected_completion_on' => '2024-06-30', 'summary' => 'Work stopped in 2024.',
-            'official_url' => 'https://works.gov.ng/projects/ikot-ekpene-aba'];
+            'official_url' => 'https://works.gov.ng/projects/ikot-ekpene-aba', 'amount_source_url' => 'https://works.gov.ng/projects/ikot-ekpene-aba/award.pdf'];
     }
 
     /** A record saved directly (fillable fields + slug), live or draft. */
@@ -166,5 +166,52 @@ class AccountabilityCentreTest extends TestCase
         $this->artisan('accountability:prune-reports')->assertExitCode(0);
         $this->assertNull($old->fresh()->contact);
         $this->assertNull($rejected->fresh());
+    }
+    public function test_amounts_need_the_document_that_states_them_and_a_promise_needs_its_source(): void
+    {
+        $editor = $this->staff(Role::Editor);
+        $this->signIn($editor)->post('/admin/politics/projects', $this->projectInput(['amount_source_url' => null]))
+            ->assertSessionHasErrors('amount_source_url');
+        $this->signIn($editor)->post('/admin/politics/projects', $this->projectInput(['promise_text' => 'Finished by December.']))
+            ->assertSessionHasErrors('promise_source_url');
+        $this->assertSame(0, PublicProject::query()->count());
+
+        $project = $this->publishedProject(['promise_text' => 'The road will be finished by December.', 'promise_source_url' => 'https://example.gov.ng/budget-speech']);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'politics.public project.created']);
+        $this->get('/accountability/projects/'.$project->slug)->assertOk()
+            ->assertSee('What was promised')->assertSee('The road will be finished by December.')->assertSee('https://example.gov.ng/budget-speech')
+            ->assertSee('₦12.5bn')->assertSee('this official document')->assertSee('Responsible office')->assertSee('Latest documented update')
+            ->assertSee($project->url());
+
+        // A record whose amounts have no document (for example one entered before this rule) shows no figure.
+        $legacy = $this->record(PublicProject::class, ['title' => 'Legacy clinic', 'sector' => 'health', 'state' => 'Imo', 'project_status' => 'ongoing', 'budget_ngn' => 900_000_000,
+            'official_url' => 'https://example.gov.ng/clinic'], 'legacy-clinic');
+        $this->get('/accountability/projects/legacy-clinic')->assertOk()->assertSee('Not verified')->assertDontSee('₦900m');
+        $this->get('/accountability/projects?state=Imo')->assertOk()->assertSee($legacy->title)->assertSee('Not verified')->assertDontSee('₦900m');
+    }
+
+    public function test_the_tracker_table_is_accessible_and_shows_the_latest_documented_update(): void
+    {
+        $project = $this->publishedProject();
+        $project->updates()->create(['happened_on' => '2026-11-02', 'title' => 'Ministry statement: work resumed', 'source_url' => 'https://works.gov.ng/news/1']);
+        $project->updates()->create(['happened_on' => '2026-03-01', 'title' => 'Older site visit']);
+
+        $page = $this->get('/accountability/projects')->assertOk()
+            ->assertSee('<caption>', false)->assertSee('<th scope="row">', false)->assertSee('<th scope="col">Responsible office</th>', false)
+            ->assertSee('<th scope="col">Latest documented update</th>', false)
+            ->assertSee('Ministry statement: work resumed')->assertDontSee('Older site visit')
+            ->assertSee('Federal Ministry of Works')->assertSee('₦12.5bn')->assertSee('Official record');
+        $this->assertStringContainsString('role="region"', $page->getContent());
+    }
+
+    public function test_an_empty_tracker_says_records_are_being_added_and_stays_out_of_the_index(): void
+    {
+        $this->record(PublicProject::class, $this->projectInput(['title' => 'Unverified Owerri road']), 'unverified-owerri-road', live: false);
+
+        $this->get('/accountability/projects')->assertOk()
+            ->assertSee('The first verified records are being added.')->assertDontSee('Unverified Owerri road')
+            ->assertSee('<meta name="robots" content="noindex,follow">', false);
+        $this->get('/accountability/projects?state=Imo')->assertOk()->assertSee('No verified projects match these filters yet.');
+        $this->get('/accountability/projects/unverified-owerri-road')->assertNotFound();
     }
 }

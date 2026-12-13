@@ -21,6 +21,7 @@
     <section class="pol-section" aria-labelledby="acc-trackers">
         <h2 id="acc-trackers">Trackers</h2>
         <ul class="acc-trackers">
+            <li><a href="{{ route('hub', 'imo-south-east-promises') }}">Imo and the South East: promises versus delivery</a><span>Our South East accountability page</span></li>
             <li><a href="{{ route('accountability.projects') }}">Public project tracker</a><span>Announced and completed projects</span></li>
             <li><a href="{{ route('accountability.budgets') }}">Budget tracker</a><span>Approved allocations against documented spending</span></li>
             <li><a href="{{ route('accountability.promises') }}">Promise tracker</a><span>Public commitments and what became of them</span></li>

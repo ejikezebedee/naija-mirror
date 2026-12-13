@@ -36,6 +36,8 @@ Route::get('/podcast', [PodcastController::class, 'index'])->middleware('page-ca
 Route::get('/countries/{slug}', [CoverageController::class, 'country'])->where('slug', '[a-z-]+')->middleware('page-cache')->name('country');
 Route::get('/autonomist-movements', [CoverageController::class, 'movements'])->middleware('page-cache')->name('movements');
 Route::get('/autonomist-movements/{slug}', [CoverageController::class, 'movementsCountry'])->where('slug', '[a-z-]+')->middleware('page-cache')->name('movements.country');
+// Durable coverage hubs (config/hubs.php, App\Support\Hubs): one persistent page per hub.
+Route::get('/hubs/{slug}', [\App\Http\Controllers\Public\HubController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}')->name('hub');
 // Government Accountability Centre
 Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/', [AccountabilityController::class, 'hub']);
