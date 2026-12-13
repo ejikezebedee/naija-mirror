@@ -21,19 +21,21 @@ use Illuminate\Support\Facades\Route;
 
 /*
 | Public website
+| Routes with 'page-cache' are kept ready-built on the server for readers who are not signed in
+| (App\Http\Middleware\CacheAnonymousPages: never for staff, previews, admin, forms or search).
 */
-Route::get('/', [SectionController::class, 'home'])->name('home');
-Route::get('/politics', [SectionController::class, 'politics'])->name('politics');
+Route::get('/', [SectionController::class, 'home'])->middleware('page-cache')->name('home');
+Route::get('/politics', [SectionController::class, 'politics'])->middleware('page-cache')->name('politics');
 require __DIR__.'/politics.php';
-Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->name('politics.topic');
+Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->middleware('page-cache')->name('politics.topic');
 // Every section, grouped as in the header menu (config/navigation.php): where a menu group goes without JavaScript.
-Route::get('/sections', [SectionController::class, 'index'])->name('sections');
-Route::get('/sections/{slug}',[SectionController::class, 'section'])->name('section');
-Route::get('/podcast', [PodcastController::class, 'index'])->name('podcast');
+Route::get('/sections', [SectionController::class, 'index'])->middleware('page-cache')->name('sections');
+Route::get('/sections/{slug}',[SectionController::class, 'section'])->middleware('page-cache')->name('section');
+Route::get('/podcast', [PodcastController::class, 'index'])->middleware('page-cache')->name('podcast');
 // Global coverage: country pages and the Autonomist Movements hub (config/coverage.php, config/autonomist_movements.php)
-Route::get('/countries/{slug}', [CoverageController::class, 'country'])->where('slug', '[a-z-]+')->name('country');
-Route::get('/autonomist-movements', [CoverageController::class, 'movements'])->name('movements');
-Route::get('/autonomist-movements/{slug}', [CoverageController::class, 'movementsCountry'])->where('slug', '[a-z-]+')->name('movements.country');
+Route::get('/countries/{slug}', [CoverageController::class, 'country'])->where('slug', '[a-z-]+')->middleware('page-cache')->name('country');
+Route::get('/autonomist-movements', [CoverageController::class, 'movements'])->middleware('page-cache')->name('movements');
+Route::get('/autonomist-movements/{slug}', [CoverageController::class, 'movementsCountry'])->where('slug', '[a-z-]+')->middleware('page-cache')->name('movements.country');
 // Government Accountability Centre
 Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/', [AccountabilityController::class, 'hub']);
@@ -54,10 +56,10 @@ Route::get('/data', [DataController::class, 'index'])->name('data');
 Route::get('/data/{slug}', [DataController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('data.show');
 Route::get('/data/{slug}/download.csv', [DataController::class, 'csv'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('data.csv');
 Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podcast.feed');
-Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->name('tag');
-Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->name('author');
+Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->middleware('page-cache')->name('tag');
+Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->middleware('page-cache')->name('author');
 Route::get('/search', [SectionController::class, 'search'])->middleware('throttle:search')->name('search');
-Route::get('/news/{slug}', [ArticleController::class, 'show'])->name('article');
+Route::get('/news/{slug}', [ArticleController::class, 'show'])->middleware('page-cache')->name('article');
 // The section card in the image slot of a story without a photo (Article::imageUrl): text only, not a photograph.
 Route::get('/cards/{section}.svg', \App\Http\Controllers\Public\BrandCardController::class)->where('section', '[a-z0-9-]{1,60}')->name('brand-card');
 // Addresses used before 2026-12-05: forwarded permanently to the story's current /news/ address.
@@ -95,11 +97,11 @@ Route::get('/ad/{creative}/{slot}/{token}', AdClickController::class)->whereNumb
     ]);
 Route::get('/preview/{article}', [ArticleController::class, 'sharedPreview'])->middleware('signed')->name('preview.shared');
 
-Route::get('/about', [PageController::class, 'about'])->name('about');
-Route::get('/editorial-policy', [PageController::class, 'policy'])->name('policy');
-Route::get('/privacy', [PageController::class, 'privacy'])->name('privacy');
+Route::get('/about', [PageController::class, 'about'])->middleware('page-cache')->name('about');
+Route::get('/editorial-policy', [PageController::class, 'policy'])->middleware('page-cache')->name('policy');
+Route::get('/privacy', [PageController::class, 'privacy'])->middleware('page-cache')->name('privacy');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
-Route::get('/corrections', [PageController::class, 'corrections'])->name('corrections');
+Route::get('/corrections', [PageController::class, 'corrections'])->middleware('page-cache')->name('corrections');
 Route::get('/cookies', [PageController::class, 'cookies'])->name('cookies');
 Route::view('/developers', 'pages.developers')->name('developers');
 Route::post('/contact', [EnquiryController::class, 'store'])->middleware('throttle:contact')->name('contact.send');

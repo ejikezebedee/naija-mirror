@@ -60,6 +60,17 @@ class Article extends Model
 
     public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
 
+    /**
+     * Any change to a story record, from any code path (workflow, newsroom jobs, scripts), starts a new generation of
+     * the public caches, the server-side page cache included (audit brief P1 item 9: editorial invalidation). The
+     * publishing workflow bumps too; this is the safety net for writes that do not go through it.
+     */
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(\App\Services\ContentCache::class)->bump());
+        static::deleted(fn () => app(\App\Services\ContentCache::class)->bump());
+    }
+
     protected $fillable = [
         'category_id', 'user_id', 'title', 'slug', 'excerpt', 'body', 'body_format', 'sources', 'correction', 'kind',
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',

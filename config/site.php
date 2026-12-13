@@ -24,6 +24,11 @@ return [
 
     // Send HSTS only once HTTPS has been verified end to end in the target environment.
     'hsts' => (bool) env('SITE_HSTS', false),
+    // Server-side cache of public pages for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages).
+    // PAGE_CACHE=false turns it off without a code change; the TTL bounds how long a new comment or a scheduled story
+    // can take to appear (editorial changes show at once).
+    'page_cache' => (bool) env('PAGE_CACHE', true),
+    'page_cache_ttl' => (int) env('PAGE_CACHE_TTL', 60),
     'hsts_max_age' => (int) env('SITE_HSTS_MAX_AGE', 31536000),
 
     // Hosts SEO editors may redirect to (owners may redirect anywhere). Comma separated.

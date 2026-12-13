@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CacheAnonymousPages;
 use App\Http\Middleware\EditorialAccess;
 use App\Http\Middleware\EnsureMfaVerified;
 use App\Http\Middleware\EnsureSessionIsCurrent;
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'editorial' => EditorialAccess::class,
             'mfa' => EnsureMfaVerified::class,
+            'page-cache' => CacheAnonymousPages::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
