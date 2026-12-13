@@ -107,13 +107,11 @@ class SitemapService
                 }
             }
         }
-        // Coverage hubs (config/hubs.php) follow the same thin-page guard as their pages (HubController): listed once
-        // they have three stories, or verified tracker or election records, dated by their latest story.
+        // Coverage hubs (config/hubs.php): listed exactly when their page is indexable (Hubs::indexable, the rule the
+        // page's robots tag uses: three published stories or a verified record), dated by their latest indexable story.
         foreach (array_keys(Hubs::all()) as $slug) {
-            $stories = Hubs::stories((string) $slug)->where('indexable', true);
-            $records = Hubs::trackerProjects((string) $slug, 1)->count() + Hubs::trackerPromises((string) $slug, 1)->count();
-            if ((clone $stories)->count() >= 3 || $records > 0) {
-                $latest = $stories->max('publish_at');
+            if (Hubs::indexable((string) $slug)) {
+                $latest = Hubs::stories((string) $slug)->where('indexable', true)->max('publish_at');
                 yield array_filter(['loc' => Hubs::url((string) $slug), 'lastmod' => $latest ? date(DATE_ATOM, strtotime($latest.' UTC')) : null]);
             }
         }

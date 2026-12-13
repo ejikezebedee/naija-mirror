@@ -63,6 +63,12 @@ class PublicProject extends Model
         return $this->belongsTo(PoliticalFigure::class);
     }
 
+    /** The linked official, only when that record is itself published and verified (an unchecked name is never shown). */
+    public function liveFigure(): ?PoliticalFigure
+    {
+        return $this->figure?->isLive() ? $this->figure : null;
+    }
+
     /** @return HasMany<CommunityReport, $this> */
     public function communityReports(): HasMany
     {

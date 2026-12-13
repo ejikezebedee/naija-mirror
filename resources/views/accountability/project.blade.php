@@ -16,7 +16,7 @@
     <dl class="acc-facts">
         @if($project->lga)<div><dt>Location</dt><dd>{{ $project->lga }}</dd></div>@endif
         <div><dt>Responsible office</dt><dd>{{ $project->agency ?: 'Not recorded' }}</dd></div>
-        @if($project->figure)<div><dt>Official</dt><dd><a href="{{ $project->figure->url() }}">{{ $project->figure->name }}</a></dd></div>@endif
+        @if($official = $project->liveFigure())<div><dt>Official</dt><dd><a href="{{ $official->url() }}">{{ $official->name }}</a></dd></div>@endif
         @if($project->contractor)<div><dt>Contractor</dt><dd>{{ $project->contractor }}</dd></div>@endif
         @if($project->announced_on)<div><dt>Announced</dt><dd>{{ $project->announced_on->format('j F Y') }}</dd></div>@endif
         @if($project->expected_completion_on)<div><dt>Promised completion</dt><dd>{{ $project->expected_completion_on->format('j F Y') }}</dd></div>@endif

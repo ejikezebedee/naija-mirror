@@ -209,4 +209,91 @@ class CoverageHubsTest extends TestCase
         $this->get('/admin/politics/projects')->assertRedirect('/login');
         $this->signIn($this->staff(Role::Author))->post('/admin/politics/projects', ['title' => 'x'])->assertForbidden();
     }
+    private function figure(string $name, bool $live): \App\Models\PoliticalFigure
+    {
+        $figure = new \App\Models\PoliticalFigure(['name' => $name, 'current_role' => 'Governor']);
+        $figure->forceFill(['slug' => \Illuminate\Support\Str::slug($name), 'status' => $live ? 'published' : 'draft',
+            'verified_at' => $live ? now() : null, 'published_at' => $live ? now() : null])->save();
+
+        return $figure;
+    }
+
+    public function test_the_page_robots_tag_and_the_sitemap_follow_one_rule(): void
+    {
+        config(['site.indexable' => true]);
+        $this->category('politics');
+        $check = function (string $slug, bool $expected) {
+            app(\App\Services\ContentCache::class)->bump();
+            $this->assertSame($expected, Hubs::indexable($slug), $slug);
+            $robots = $expected ? 'index,follow,max-image-preview:large' : 'noindex,follow';
+            $this->get('/hubs/'.$slug)->assertOk()->assertSee('<meta name="robots" content="'.$robots.'">', false);
+            $sitemap = $this->get('/sitemaps/pages.xml')->assertOk();
+            $expected ? $sitemap->assertSee(route('hub', $slug)) : $sitemap->assertDontSee(route('hub', $slug));
+        };
+        foreach (self::HUBS as $slug) {
+            $check($slug, false);
+        }
+
+        // A verified election record alone makes the elections hub indexable, on its page and in the sitemap alike.
+        $ng = new Country(['name' => 'Nigeria', 'iso_code' => 'NG']);
+        $ng->forceFill(['slug' => 'nigeria'])->save();
+        $election = new Election(['country_id' => $ng->id, 'name' => '2027 presidential election', 'election_type' => 'presidential', 'official_url' => 'https://inecnigeria.org']);
+        $election->forceFill(['slug' => '2027-presidential', 'status' => 'published', 'verified_at' => now(), 'published_at' => now()])->save();
+        $check('nigeria-elections-explained', true);
+
+        // Two stories are still thin; the third makes the hub indexable.
+        $author = $this->staff();
+        $this->published($author, $this->section('igbo-diaspora'), ['title' => 'Diaspora one']);
+        $this->published($author, $this->section('igbo-diaspora'), ['title' => 'Diaspora two']);
+        $check('igbo-culture-diaspora', false);
+        $this->published($author, $this->section('igbo-diaspora'), ['title' => 'Diaspora three']);
+        $check('igbo-culture-diaspora', true);
+
+        $this->liveProject('Owerri–Okigwe road rehabilitation', 'Imo');
+        $check('imo-south-east-promises', true);
+    }
+
+    public function test_an_officials_name_is_shown_only_when_that_official_is_verified(): void
+    {
+        $hidden = $this->figure('Unverified Official Name', live: false);
+        $shown = $this->figure('Verified Official Name', live: true);
+        $this->liveProject('Orlu road', 'Imo', extra: ['figure_id' => $hidden->id]);
+        $this->liveProject('Okigwe road', 'Imo', extra: ['figure_id' => $shown->id]);
+        $promise = new \App\Models\PublicCommitment(['title' => 'Free water in Owerri', 'figure_id' => $hidden->id, 'made_by' => 'Imo State Government',
+            'sector' => 'water', 'state' => 'Imo', 'commitment_status' => 'in_progress', 'official_url' => 'https://example.gov.ng/water']);
+        $promise->forceFill(['slug' => 'free-water-owerri', 'status' => 'published', 'verified_at' => now(), 'published_at' => now()])->save();
+
+        foreach (['/hubs/imo-south-east-promises', '/accountability/projects', '/accountability/projects/orlu-road', '/accountability/promises',
+            '/accountability/promises/free-water-owerri', '/accountability'] as $url) {
+            $this->get($url)->assertOk()->assertDontSee('Unverified Official Name');
+        }
+        $this->get('/hubs/imo-south-east-promises')->assertSee('Verified Official Name')->assertSee('Imo State Government');
+        $this->get('/accountability/promises/free-water-owerri')->assertSee('Imo State Government');
+        $this->assertSame('Imo State Government', $this->getJson('/api/v1/promises')->assertOk()->json('data.0.made_by'));
+    }
+
+    public function test_the_api_gives_amounts_only_with_their_document(): void
+    {
+        $this->liveProject('Unsourced amounts road', 'Imo', extra: ['budget_ngn' => 5_000_000_000, 'spent_ngn' => 1_000_000_000]);
+        $this->liveProject('Sourced amounts road', 'Imo', extra: ['budget_ngn' => 7_000_000_000, 'amount_source_url' => 'https://example.gov.ng/q3.pdf']);
+
+        $rows = collect($this->getJson('/api/v1/public-projects?state=Imo')->assertOk()->json('data'))->keyBy('title');
+        $this->assertNull($rows['Unsourced amounts road']['budget_ngn']);
+        $this->assertNull($rows['Unsourced amounts road']['spent_ngn']);
+        $this->assertNull($rows['Unsourced amounts road']['amount_source_url']);
+        $this->assertSame(7_000_000_000, $rows['Sourced amounts road']['budget_ngn']);
+        $this->assertSame('https://example.gov.ng/q3.pdf', $rows['Sourced amounts road']['amount_source_url']);
+        $spec = json_decode((string) file_get_contents(resource_path('api/openapi-v1.json')), true);
+        $this->assertArrayHasKey('amount_source_url', $spec['components']['schemas']['PublicProject']['properties']);
+    }
+
+    public function test_the_table_shows_the_verified_figures_that_exist(): void
+    {
+        $this->liveProject('Spending-only road', 'Imo', extra: ['released_ngn' => 2_000_000_000, 'spent_ngn' => 1_500_000_000,
+            'amount_source_url' => 'https://example.gov.ng/q3.pdf']);
+        $this->liveProject('Source without figures road', 'Imo', extra: ['amount_source_url' => 'https://example.gov.ng/q3.pdf']);
+
+        $this->get('/accountability/projects?state=Imo')->assertOk()
+            ->assertSee('Released ₦2bn')->assertSee('Spent ₦1.5bn')->assertDontSee('<span class="muted">Not verified</span>', false)->assertSee('No figure in the document');
+    }
 }

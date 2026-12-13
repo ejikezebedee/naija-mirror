@@ -20,11 +20,16 @@
     @foreach($projects as $p)
         <tr>
             <th scope="row"><a href="{{ $p->url() }}">{{ $p->title }}</a><br><span class="muted">{{ $A::SECTORS[$p->sector] ?? $p->sector }} · {{ $A::STATES[$p->state] ?? $p->state }}@if($p->lga), {{ $p->lga }}@endif</span></th>
-            <td>{{ $p->agency ?: 'Not recorded' }}@if($p->figure)<br><span class="muted">{{ $p->figure->name }}</span>@endif</td>
+            <td>{{ $p->agency ?: 'Not recorded' }}@if($official = $p->liveFigure())<br><span class="muted">{{ $official->name }}</span>@endif</td>
             <td>@if($p->promise_text){{ \Illuminate\Support\Str::limit($p->promise_text, 140) }}@else<span class="muted">No documented promise recorded</span>@endif
                 @if($p->announced_on)<br><span class="muted">Announced {{ $p->announced_on->format('j M Y') }}</span>@endif</td>
-            <td>@if($p->amountsVerified() && $p->budget_ngn !== null){{ $A::naira($p->budget_ngn) }}@if($pct = $A::percent($p->spent_ngn, $p->budget_ngn))<br><span class="muted">{{ $pct }}% spent</span>@endif
-                @else<span class="muted">Not verified</span>@endif</td>
+            <td>@if(! $p->amountsVerified())<span class="muted">Not verified</span>
+                @elseif($p->budget_ngn === null && $p->released_ngn === null && $p->spent_ngn === null)<span class="muted">No figure in the document</span>
+                @else
+                    @if($p->budget_ngn !== null)<div>Budget {{ $A::naira($p->budget_ngn) }}</div>@endif
+                    @if($p->released_ngn !== null)<div class="muted">Released {{ $A::naira($p->released_ngn) }}</div>@endif
+                    @if($p->spent_ngn !== null)<div class="muted">Spent {{ $A::naira($p->spent_ngn) }}@if($pct = $A::percent($p->spent_ngn, $p->budget_ngn)) ({{ $pct }}%)@endif</div>@endif
+                @endif</td>
             <td><span class="acc-status acc-{{ $p->project_status }}">{{ $p->statusLabel() }}</span>@if($p->isOverdue())<br><span class="acc-late">Past promised date</span>@endif</td>
             <td>@if($p->latestUpdate)<time datetime="{{ $p->latestUpdate->happened_on->toDateString() }}">{{ $p->latestUpdate->happened_on->format('j M Y') }}</time><br>{{ \Illuminate\Support\Str::limit($p->latestUpdate->title, 90) }}
                 @else<span class="muted">None yet</span>@endif</td>

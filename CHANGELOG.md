@@ -14,6 +14,12 @@
   - New table columns: responsible office, promise, verified amount, status, latest documented update and source. It has a caption, row headers and sideways scrolling on phones.
   - An empty tracker says "The first verified records are being added" and is noindexed.
   - Changes made in the political database screens now refresh the public content cache.
+- **Review fixes (main-session review of PR #56)**:
+  - The public API (`/api/v1/public-projects`) now gives amounts only with their document. It adds `amount_source_url`, and the OpenAPI schema is updated.
+  - A linked official's name is shown only when that official's record is verified. This applies to the table, project and promise pages, the hubs and the promises API.
+  - Hub pages and the sitemap now use one rule (`Hubs::indexable`), so a hub is listed exactly when its page may be indexed. Election records now count, as they do on the page.
+  - The tracker table shows whichever verified amounts exist, for example spending without a budget.
+  - `ApiAndNotificationsTest`'s project now has the document for its amount.
 - **Not seeded**: no tracker record is added by code. Records go public only after a named staff verifier checks them. Candidate Imo projects and their official sources are listed for the editors in `docs/newsroom/HUBS-AND-TRACKER.md`.
 - **Data**: one additive migration, `2026_12_13_000400_tracker_promise_and_amount_source`. It adds three nullable columns to `public_projects`, and `down()` drops them.
 - **Tests**:

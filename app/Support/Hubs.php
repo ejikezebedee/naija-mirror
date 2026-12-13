@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\Country;
+use App\Models\Election;
 use App\Models\PublicCommitment;
 use App\Models\PublicProject;
 use App\Models\Tag;
@@ -18,6 +20,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class Hubs
 {
+    /** A hub with fewer stories than this and no verified records is kept out of search indexes and the sitemap. */
+    public const THIN_UNDER = 3;
+
     /** @return array<string, array<string, mixed>> */
     public static function all(): array
     {
@@ -98,6 +103,39 @@ final class Hubs
         }
 
         return PublicCommitment::query()->live()->whereIn('state', $states)->with('figure')->orderByDesc('made_on')->limit($limit)->get();
+    }
+
+    /**
+     * Verified election records for Nigeria from the political database, newest first, for hubs with 'elections'.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, Election>
+     */
+    public static function elections(string $slug, int $limit = 10): \Illuminate\Database\Eloquent\Collection
+    {
+        $nigeria = (self::get($slug)['elections'] ?? false) ? Country::query()->where('iso_code', 'NG')->value('id') : null;
+
+        return $nigeria ? Election::query()->live()->where('country_id', $nigeria)->orderByDesc('election_date')->limit($limit)->get()
+            : new \Illuminate\Database\Eloquent\Collection;
+    }
+
+    /** Verified records the hub shows: tracker projects and promises of its states, and its election records. */
+    public static function recordCount(string $slug): int
+    {
+        return self::trackerProjects($slug)->count() + self::trackerPromises($slug)->count() + self::elections($slug)->count();
+    }
+
+    /**
+     * The one rule for whether a hub may be indexed, shared by its page (robots) and the sitemap: at least THIN_UNDER
+     * published stories, or at least one verified record. Callers that already counted may pass the counts.
+     */
+    public static function indexable(string $slug, ?int $stories = null, ?int $records = null): bool
+    {
+        if (self::get($slug) === null) {
+            return false;
+        }
+        $records ??= self::recordCount($slug);
+
+        return $records > 0 || ($stories ?? self::stories($slug)->count()) >= self::THIN_UNDER;
     }
 
     /**
