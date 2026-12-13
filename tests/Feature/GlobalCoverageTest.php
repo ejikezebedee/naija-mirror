@@ -25,7 +25,14 @@ class GlobalCoverageTest extends TestCase
     public function test_the_owner_lists_are_complete(): void
     {
         $regions = config('coverage.regions');
-        $this->assertCount(54, $regions['africa']['groups']['']);
+        // The 54 countries by African Union region (owner's follow-up, 13 December 2026), then Western Sahara.
+        $this->assertSame(['North Africa', 'West Africa', 'Central Africa', 'East Africa', 'Southern Africa', 'Disputed territory'], array_keys($regions['africa']['groups']));
+        $african = array_merge(...array_values(array_slice($regions['africa']['groups'], 0, 5)));
+        $this->assertCount(54, $african);
+        $this->assertCount(54, array_unique($african), 'each African country in one region only');
+        $this->assertSame([6, 15, 9, 14, 10], array_map('count', array_values(array_slice($regions['africa']['groups'], 0, 5))));
+        $this->assertContains('nigeria', $regions['africa']['groups']['West Africa']);
+        $this->assertContains('egypt', $regions['africa']['groups']['North Africa']);
         $this->assertSame(['western-sahara'], $regions['africa']['groups']['Disputed territory']);
         $this->assertCount(53, array_merge(...array_values($regions['asia']['groups'])));
         $this->assertCount(58, array_merge(...array_values($regions['americas']['groups'])));
@@ -48,6 +55,7 @@ class GlobalCoverageTest extends TestCase
     {
         $registry = json_decode((string) file_get_contents(base_path('newsroom-plugin/skills/source-intelligence/references/outlet-registry.json')), true);
         $places = array_column($registry['places'], 'slug');
+        $held = [];
         foreach (array_keys(config('coverage.countries')) as $slug) {
             $this->assertContains($slug, $places, 'outlet registry lacks '.$slug);
         }
@@ -62,8 +70,25 @@ class GlobalCoverageTest extends TestCase
                 if (str_starts_with($outlet['url'], 'http://')) {
                     $this->assertStringContainsString('never cited', $outlet['notes'], $outlet['name']);
                 }
-                $this->assertContains($outlet['status'], ['confirmed', 'unconfirmed'], $outlet['name']);
+                // Outlet review of 2026-12-13 (tools/coverage/README.md): an outlet on hold is listed but never a source
+                // (the newsroom runner refuses to submit a story citing it); status "hold" goes with quality "hold" only.
+                $this->assertContains($outlet['status'], ['confirmed', 'unconfirmed', 'hold'], $outlet['name']);
+                $this->assertSame($outlet['status'] === 'hold', ($outlet['quality'] ?? null) === 'hold', $outlet['name']);
+                $this->assertContains($outlet['quality'] ?? 'unreviewed', ['unreviewed', 'approved', 'caution', 'hold'], $outlet['name']);
+                if (in_array($outlet['quality'] ?? null, ['caution', 'hold'], true)) {
+                    $this->assertNotSame('', $outlet['quality_kind'] ?? '', $outlet['name']);
+                    $this->assertNotSame('', $outlet['quality_note'] ?? '', $outlet['name']);
+                }
+                $held[] = $outlet['status'] === 'hold' ? $outlet['name'] : null;
             }
+        }
+        $held = array_values(array_filter($held));
+        $this->assertCount(14, $held);
+        $this->assertSame(count($held), $registry['counts']['hold']);
+        $this->assertContains('HumAngle', $held);
+        $hosts = array_map(fn (array $o): string => (string) parse_url($o['url'], PHP_URL_HOST), array_merge(...array_column($registry['places'], 'outlets')));
+        foreach (['agenda.ge', 'newsday.co.tt', 'abpinfos.com', 'al-masdaronline.net', 'www.searchlight.vc'] as $rejected) {
+            $this->assertNotContains($rejected, $hosts, 'rejected by the outlet review: '.$rejected);
         }
     }
 
@@ -169,7 +194,8 @@ class GlobalCoverageTest extends TestCase
     {
         $this->category('africa');
         $this->get('/sections/africa')->assertOk()->assertSee('Filter by country or territory (55)')
-            ->assertSee(route('country', 'nigeria'), false)->assertSee(route('country', 'western-sahara'), false)->assertSee('Disputed territory');
+            ->assertSee(route('country', 'nigeria'), false)->assertSee(route('country', 'western-sahara'), false)->assertSee('Disputed territory')
+            ->assertSeeInOrder(['<h2>North Africa</h2>', '<h2>West Africa</h2>', '<h2>Central Africa</h2>', '<h2>East Africa</h2>', '<h2>Southern Africa</h2>', '<h2>Disputed territory</h2>'], false);
         $this->get('/sections/asia')->assertOk()->assertSee('Central Asia')->assertSee(route('country', 'hong-kong'), false);
         $this->get('/sections/americas')->assertOk()->assertSee('Territories and dependencies')->assertSee('Falkland Islands (Islas Malvinas)');
         $this->category('business');

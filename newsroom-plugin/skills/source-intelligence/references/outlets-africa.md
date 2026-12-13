@@ -2,9 +2,9 @@
 
 # Local outlets: Africa (and territories named in the movements list)
 
-62 places, 214 outlets, 15 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.
+62 places, 255 outlets, 25 unconfirmed, 5 on hold. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say "Added on 13 December 2026" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: "confirmed" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a "quality" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): "approved"; "caution" (a lead source: credit it and corroborate its claims; quality_note says why); "hold" (status "hold": never a source for automatic publishing). Rejected outlets were removed.
 
-Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
+Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. An outlet **on hold** is never a source: do not cite it (the runner does not submit a story that cites it). An outlet marked **caution** is a lead source: credit it by name and corroborate its claims with another source as the tiers require; its note says why (state-owned, party-linked, aggregator: credit the original, opinion-heavy). A caution outlet is not a reason to drop a story that otherwise qualifies. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
 
 ### Algeria (`algeria`)
 
@@ -35,6 +35,7 @@ Benin .bj domains failed DNS lookup on 2026-12-11 (abp.bj, ortb.bj). The Agence 
 | Banouto | https://www.banouto.bj | French | no | private | confirmed | News and investigations: politics, society, economy, enquêtes. |
 | 24 Heures au Bénin | https://www.24haubenin.info | French | no | private | confirmed | Independent online daily founded in 2009 (its own description). |
 | La Nation | https://www.lanationbenin.info | French | no | state | **unconfirmed** | Government-owned daily, per Wikipedia, which links this domain; the newest evidence is a 2021 archived copy. The site did not resolve on 2026-12-11. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| La Nouvelle Tribune | https://lanouvelletribune.info/ | French | no | private | confirmed; **caution** | Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent daily (opposition-leaning), web edition run by a Canadian company): Real, active outlet. The domain carries years of the Benin daily's own history: its 2018 suspension by the HAAC, its 2022 return to print, and its 2025 recognition. The site posts many dated stories every day. Points for caution: RSF has described the paper as close to the opposition. Its legal notice names a Quebec numbered company (EF Service Network, Longueuil, Canada) as publisher and site manager, not a Cotonou entity. The sidebar carries sports-betting ads. Much of the coverage is wider West African news, so check that a story is its own reporting before crediting it. |
 
 ### Botswana (`botswana`)
 
@@ -44,6 +45,7 @@ Benin .bj domains failed DNS lookup on 2026-12-11 (abp.bj, ortb.bj). The Agence 
 | The Botswana Gazette | https://www.thegazette.news | English | yes | private | confirmed |  |
 | Weekend Post | https://www.weekendpost.co.bw | English | yes | private | confirmed |  |
 | Daily News (DailyNews) | https://dailynews.gov.bw | English | yes | state | confirmed | Government newspaper of the Department of Information Services; carries Botswana Press Agency (BOPA) copy. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| Sunday Standard | https://www.sundaystandard.info/ | English | yes | private | **hold: never a source** | Private weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, independent weekly (claimed), not verified): The homepage and RSS feed both return a Cloudflare 'Just a moment...' challenge (HTTP 403) to curl and WebFetch. A web search for sundaystandard.info found no articles from the site. I could not confirm that it is active, who publishes it, or that the domain still belongs to the newspaper. Keep it out of automatic publishing until someone opens it by hand. |
 
 ### Burkina Faso (`burkina-faso`)
 
@@ -53,6 +55,7 @@ Benin .bj domains failed DNS lookup on 2026-12-11 (abp.bj, ortb.bj). The Agence 
 | L'Observateur Paalga | https://www.lobservateur.bf/ | French | no | private | confirmed | Private daily (library guide). Homepage footer dated 2011-2014 but carries Dec 2026 articles. RSF reports Burkina Faso has blocked several news sites; outlets affected not identified here. |
 | Sidwaya | https://www.sidwaya.info/ | French | no | state | confirmed | State daily published by Les Editions Sidwaya, a state public establishment (EPE), per State Media Monitor (statemediamonitor.com/?p=842) and Wikipedia (cited by an independent review on 2026-12-11; not re-opened by the compiler). |
 | Agence d'Information du Burkina (AIB) | https://www.aib.media/ | French | no | state | confirmed | Government press agency; State Media Monitor classifies it as state-controlled. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| Burkina24 | https://burkina24.com/ | French | no | private | confirmed | Private online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Burundi (`burundi`)
 
@@ -127,6 +130,7 @@ No state outlet listed: the state agency ATPE was found in search results, but n
 | Agence Ivoirienne de Presse (AIP) | https://www.aip.ci | French | partial | state | confirmed | National press agency; the site has an FR/EN language switch. |
 | Linfodrome | https://www.linfodrome.com | French | no | private | confirmed | Calls itself an independent news source for Côte d'Ivoire. Only the site title loaded; no headlines seen. |
 | KOACI | https://www.koaci.com | French | no | private | confirmed | Mainly covers Côte d'Ivoire, with a pan-African section. |
+| Abidjan.net | https://news.abidjan.net/ | French | no | unknown | confirmed; **caution** | Republishes local press; open the original. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator). Review 2026-12-13 (caution, aggregator / news portal with some original content): Active Ivorian portal, part of a network that includes aBamako, aOuaga and aDakar. It mixes its own items with republished AFP, RFI, Reuters and AIP copy, and also runs classifieds and a directory. The page does not clearly name its publisher; links point to Weblogy. Use it only as a pointer and credit the original outlet. |
 
 ### DR Congo (`dr-congo`)
 
@@ -145,6 +149,7 @@ No state outlet listed: the state agency ATPE was found in search results, but n
 | Agence Djiboutienne d'Information (ADI) | https://www.adi.dj | French, English, Arabic | partial | state | confirmed | National news agency. Has an English section. |
 | Radiodiffusion Television de Djibouti (RTD) | https://www.rtd.dj | French | no | public broadcaster | confirmed | Describes itself as the national radio and TV broadcaster. |
 | La Voix de Djibouti (LVD) | https://www.lavoixdedjibouti.info | French, Somali | no | exile | confirmed | Founded in 2010 by the Djiboutian diaspora as a shortwave radio station. Linked to the opposition MRD party (RSF, CPJ). Blocked inside Djibouti, and its contributors have been arrested several times. RSF calls it the only independent outlet. Still active: items dated Nov 2026. |
+| Human Village | https://www.human-village.org/ | French | no | private | confirmed; **caution** | Independent magazine. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent magazine (French)): An active Djiboutian magazine with its own editorial content and recent dated items. The site names the outlet. It has a small output and works as a French-language lead source. |
 
 ### Egypt (`egypt`)
 
@@ -154,6 +159,7 @@ No state outlet listed: the state agency ATPE was found in search results, but n
 | Egypt Independent | https://www.egyptindependent.com/ | English | yes | private | confirmed | English-language site of Al-Masry Al-Youm (footer); Wikipedia describes Al-Masry Al-Youm as a privately owned daily founded 2004. The Arabic parent site almasryalyoum.com could not be fetched. |
 | Mada Masr | https://www.madamasr.com/en/ | Arabic, English | yes | private | **unconfirmed** | Independent online outlet founded 2013. Blocked inside Egypt since June 2017; offices raided 2019 (HRW). RSF reports a court ordered closure of the site, asset confiscation and detention of its editor (Wikipedia dates the order 27 Oct 2026); check current status before use. |
 | Ahram Online | https://english.ahram.org.eg/ | English | yes | state | **unconfirmed** | English site of the Al-Ahram publishing house; search results describe Al-Ahram as state-run. Search results show ahram.org.eg as Al-Ahram's domain, not the english. subdomain. |
+| Daily News Egypt | https://dailynewsegypt.com/ | English | yes | private | confirmed; **caution** | Business and politics. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent English-language daily (business/politics)): Active with many dated stories from today. Long-established English-language Egyptian outlet. Egypt's media climate is restrictive, so the house rule of crediting and corroborating applies as usual. |
 
 ### Equatorial Guinea (`equatorial-guinea`)
 
@@ -193,6 +199,10 @@ Addis Standard (addisstandard.com) blocked the fetch (HTTP 403), and the Ethiopi
 | The Reporter Ethiopia | https://www.thereporterethiopia.com | English | yes | private | confirmed | English edition. The Amharic edition is at ethiopianreporter.com. |
 | Addis Fortune | https://addisfortune.news | English | yes | private | confirmed | Calls itself 'The Largest English Weekly in Ethiopia'. Copyright is held by Independent News & Media P.L.C., Addis Abeba. |
 | Ethiopian Broadcasting Corporation (EBC) | https://www.ebc.et | Amharic, English, Afan Oromo, Arabic | partial | public broadcaster | confirmed | National broadcaster. The homepage is in Amharic, with links to English and Afan Oromo versions. |
+| Addis Standard | https://addisstandard.com/ | English | yes | private | **unconfirmed** | Leading English outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Ethiopia Insight | https://www.ethiopia-insight.com/ | English | yes | private | confirmed; **caution** | Analysis and reporting. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent analysis/opinion outlet): Active, with dated pieces on 10, 11 and 12 Dec 2026. The site is mostly analysis and 'Viewpoint' opinion by outside writers, with little straight news. The About page names its founder (William Davison, a former Bloomberg Ethiopia correspondent) but no legal publisher or base, and it is funded by donations. Treat pieces as commentary unless they are clearly reported, and corroborate. |
+| Ethiopian News Agency | https://www.ena.et/web/eng/ | English | yes | state | **unconfirmed**; **caution** | State agency: government's position. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire). Review 2026-12-13 (caution, state news agency): A real, active state wire service. It reports the government's position, so its claims must be credited as ENA/state and corroborated. The page title is 'ENA - ENA English - ENA', so the registry's title check failing was a false negative. |
+| Borkena | https://borkena.com/ | English | yes | exile | confirmed; **caution** | Diaspora site; confirm elsewhere. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile). Review 2026-12-13 (caution, diaspora/exile news and opinion site): Active, but it is a diaspora site that mixes news with a lot of opinion, and parts of it read as partisan. Acceptable as a lead source only if its claims are credited and corroborated. curl got an intermittent 502 from the server, but WebFetch loaded the page. |
 
 ### Gabon (`gabon`)
 
@@ -211,6 +221,7 @@ Addis Standard (addisstandard.com) blocked the fetch (HTTP 403), and the Ethiopi
 | Foroyaa | https://foroyaa.net/ | English | yes | unknown | confirmed | Serrekunda-based newspaper. |
 | The Standard | https://standard.gm/ | English | yes | unknown | confirmed | Active with Dec 2026 stories. |
 | Gambia Radio & Television Service (GRTS) | https://grts.gm/ | English | yes | public broadcaster | confirmed | Public broadcaster; latest web articles seen were dated Nov 2026. |
+| Kerr Fatou | https://www.kerrfatou.com/ | English | yes | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Ghana (`ghana`)
 
@@ -220,6 +231,7 @@ Addis Standard (addisstandard.com) blocked the fetch (HTTP 403), and the Ethiopi
 | MyJoyOnline | https://www.myjoyonline.com | English | yes | private | confirmed | Published by The Multimedia Group. |
 | Citi Newsroom | https://citinewsroom.com | English | yes | private | confirmed | News site of Citi FM / Citi TV (the broadcaster link is from general knowledge). |
 | Ghana News Agency (GNA) | https://gna.org.gh | English | yes | state | confirmed | National news agency. |
+| GhanaWeb | https://www.ghanaweb.com/ | English | yes | unknown | **unconfirmed**; **caution** | Mixes own and copied stories; open the original. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator). Review 2026-12-13 (caution, aggregator (mixed own and copied stories, per registry)): The homepage and the RSS feed both returned a bot-check page ('Challenge Validation'). I did not try to get past it. Search found GhanaWeb reports from 27 Oct and 4 Nov 2026 cited elsewhere, but I could not observe current content or ownership. The registry itself marks it unconfirmed and notes that it mixes copied stories. Keep it out of automatic publishing until a person checks it. |
 
 ### Guinea (`guinea`)
 
@@ -229,6 +241,8 @@ Addis Standard (addisstandard.com) blocked the fetch (HTTP 403), and the Ethiopi
 | Africaguinee | https://www.africaguinee.com/ | French | no | private | confirmed | Created 2006 by journalist Mamadou Kaba Souaré. |
 | GuineeMatin | https://guineematin.com/ | French | no | unknown | **unconfirmed** | A library guide notes access was restricted inside Guinea for a time in 2023. |
 | Agence Guinéenne de Presse (AGP) | https://agpguinee.com/ | French | no | state | confirmed | Government press agency. |
+| Guinee360 | https://www.guinee360.com/ | French | no | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Mosaïque Guinée | https://mosaiqueguinee.com/ | French | no | private | confirmed; **caution** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent online outlet): Active Guinean news site with many stories dated in the last few days. |
 
 ### Guinea-Bissau (`guinea-bissau`)
 
@@ -248,6 +262,7 @@ KBC (kbc.co.ke, the state broadcaster) timed out and could not be checked, so it
 | The Standard | https://www.standardmedia.co.ke | English | yes | private | confirmed | Owned by Standard Group (listed on the NSE as SGL), which also runs KTN. Main rival to the Nation. |
 | The Star | https://www.the-star.co.ke | English | yes | private | confirmed |  |
 | Kenya News Agency (KNA) | https://www.kenyanews.go.ke | English, Swahili | yes | state | confirmed | Government news agency (.go.ke domain). Tagline: 'Information For Development'. |
+| Citizen Digital | https://citizen.digital/ | English | yes | private | confirmed | Royal Media Services. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Lesotho (`lesotho`)
 
@@ -286,6 +301,7 @@ No state agency or broadcaster could be confirmed: the guessed domains taratra.m
 | L'Express de Madagascar | https://lexpress.mg | French | no | unknown | confirmed |  |
 | Newsmada (Les Nouvelles / Taratra) | https://newsmada.com | French, Malagasy | no | private | confirmed | Antananarivo-based site that brings together Les Nouvelles (French) and Taratra (Malagasy). |
 | Madagascar Tribune | https://www.madagascar-tribune.com | French | no | unknown | confirmed | Active, with items dated 11 Dec 2026. |
+| Midi Madagasikara | https://midi-madagasikara.mg/ | French | no | private | **unconfirmed** | Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Malawi (`malawi`)
 
@@ -295,6 +311,7 @@ No state agency or broadcaster could be confirmed: the guessed domains taratra.m
 | Nation Online (The Nation) | https://www.mwnation.com | English, Chichewa | yes | private | confirmed |  |
 | Times 360 Malawi (Times Group) | https://times.mw | English | yes | private | confirmed |  |
 | MBC (Malawi Broadcasting Corporation) | https://www.mbc.mw | English | yes | public broadcaster | confirmed |  |
+| Malawi24 | https://malawi24.com/ | English | yes | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Mali (`mali`)
 
@@ -304,6 +321,7 @@ No state agency or broadcaster could be confirmed: the guessed domains taratra.m
 | Maliweb | https://www.maliweb.net/ | French | no | unknown | confirmed | Largely aggregates articles from Malian newspapers (library guides); cite the original paper where possible. |
 | Malijet | https://malijet.com/ | French | no | unknown | confirmed | National news site covering politics, society, economy. |
 | Agence Malienne de Presse et Publicité (AMAP) | https://www.amap.ml/ | French | no | state | confirmed | Government press agency; State Media Monitor reports state subsidy ~24% of 2024 revenue. |
+| Studio Tamani | https://www.studiotamani.org/ | French | no | private | confirmed | Fondation Hirondelle radio. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Mauritania (`mauritania`)
 
@@ -323,6 +341,7 @@ L'Express (lexpress.mu) blocked the fetch (HTTP 403) and could not be checked by
 | Le Mauricien | https://www.lemauricien.com | French, English | partial | private | confirmed | Calls itself a 'Site Independant d'information et d'opinion'. |
 | Defimedia (Le Defi Media Group) | https://defimedia.info | French, English | partial | private | confirmed | Le Defi Media Group, Port Louis. English content runs in its News on Sunday section. |
 | Mauritius Broadcasting Corporation (MBC) | https://www.mbc.mu | French, English | partial | public broadcaster | confirmed | National broadcaster. Its Actualites section carries news and newscasts. |
+| L'Express | https://lexpress.mu/ | French | no | private | **unconfirmed** | Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Morocco (`morocco`)
 
@@ -332,6 +351,7 @@ L'Express (lexpress.mu) blocked the fetch (HTTP 403) and could not be checked by
 | Le360 | https://fr.le360.ma/ | French, Arabic | no | unknown | confirmed | Digital news platform; le360.ma redirects to fr.le360.ma. |
 | Morocco World News | https://www.moroccoworldnews.com/ | English | yes | private | confirmed | English-language online outlet based in Rabat; Wikipedia's list gives its affiliation as independent. |
 | Maghreb Arabe Presse (MAP) | https://www.mapexpress.ma/ | Arabic, French | partial | state | **unconfirmed** | State news agency founded 1959. English service not verified (site blocked). |
+| Le Desk | https://ledesk.ma/ | French | no | private | **hold: never a source** | Investigative; partly paywalled. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, independent investigative outlet): The outlet is real. RSF's Media Ownership Monitor and search results say it was founded in 2015 by Ali Amar and Fatima Zahra Lqadiri, is owned by Pulse Media SARL in Casablanca, and is an ICIJ partner. The homepage and RSS feed both return 403 to automated requests. The newest dated articles found by search are from April to June 2026, so I could not confirm current activity. Partly paywalled. |
 
 ### Mozambique (`mozambique`)
 
@@ -341,6 +361,8 @@ L'Express (lexpress.mu) blocked the fetch (HTTP 403) and could not be checked by
 | Jornal Notícias | https://www.jornalnoticias.co.mz | Portuguese | no | state | confirmed | Majority-owned by the central bank, Banco de Moçambique (cited by an independent review on 2026-12-11; not re-opened); an academic study (2008-09) describes it as tending to defend the State. |
 | O País | https://opais.co.mz | Portuguese | no | private | confirmed | Same study contrasts it with Notícias for investigative work. |
 | Club of Mozambique | https://www.clubofmozambique.com | English, Portuguese | yes | private | confirmed | English-language Mozambique news, strong on business. |
+| Zitamar News | https://www.zitamar.com/ | English | yes | private | confirmed | English; Cabo Delgado coverage. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Carta de Moçambique | https://cartamz.com/ | Portuguese | no | private | **hold: never a source** | Independent online. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, independent online outlet): Search shows it is a real outlet with a named director (Marcelo Mosse). I could not confirm it is currently active: the homepage and the feed both rate-limited my requests. Keep it out of automatic publishing until someone opens the site manually. |
 
 ### Namibia (`namibia`)
 
@@ -350,6 +372,7 @@ L'Express (lexpress.mu) blocked the fetch (HTTP 403) and could not be checked by
 | New Era | https://neweralive.na | English, Namibian languages | yes | state | confirmed | Carries some stories in local languages including Silozi; files datelined Katima Mulilo (Zambezi). |
 | NBC News (Namibian Broadcasting Corporation) | https://nbcnews.na | English | yes | public broadcaster | confirmed | Has a Katima Mulilo office and frequent Zambezi region coverage; NBC also runs Nwanyi FM (Zambezi-area station). |
 | NAMPA (Namibia Press Agency) | https://www.nampa.org | English | yes | state | confirmed | State-owned agency (Namibia Press Agency Act 1992); CPJ has criticised it for self-censorship. |
+| Namibian Sun | https://www.namibiansun.com/ | English | yes | private | confirmed | Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Niger (`niger`)
 
@@ -359,6 +382,7 @@ L'Express (lexpress.mu) blocked the fetch (HTTP 403) and could not be checked by
 | Tamtam Info | https://www.tamtaminfo.com/ | French | no | unknown | confirmed | Politics, society and economy news; also publishes a magazine. |
 | Le Sahel (ONEP) | https://www.lesahel.org/ | French | no | state | confirmed | Daily of the state publisher ONEP, primarily state-funded; a 2026 review classifies ONEP as state-controlled. |
 | Agence Nigérienne de Presse (ANP) | https://www.anp.ne/ | French | no | state | confirmed | State news agency founded 1987; classified as state-controlled. |
+| Aïr Info | https://airinfoagadez.com/ | French | no | private | confirmed | Agadez-based; northern Niger. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Nigeria (`nigeria`)
 
@@ -370,6 +394,12 @@ Regional and local outlets only (national titles already used are excluded). Nor
 | Ikengaonline | https://ikengaonline.com | English | yes | private | confirmed | South-East (sections for Abia, Anambra, Ebonyi, Enugu, Imo). Launched in 2022 by the African Centre for Transparency (founders Osmund Agbo and Chido Onumah) with an accountability focus, per TheCable and ICIR reports in search results. |
 | TheMiddleBelt Reporters | https://www.themiddlebelt.ng | English | yes | private | confirmed | Middle Belt / North Central (Benue, Nasarawa, Kaduna). Calls itself a regional platform for under-reported stories. Publishes less often: latest item seen was 4 Nov 2026. |
 | Kano Focus | https://kanofocus.com | English | yes | private | confirmed | Kano State (North-West): news, reports and analysis. |
+| Premium Times | https://www.premiumtimesng.com/ | English | yes | private | **unconfirmed** | Tier 2. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
+| The Punch | https://punchng.com/ | English | yes | private | confirmed | Tier 2. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| The Cable | https://www.thecable.ng/ | English | yes | private | **unconfirmed** | Tier 2. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Daily Trust | https://dailytrust.com/ | English | yes | private | confirmed | Tier 2; strong in the north. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| HumAngle | https://humanglemedia.com/ | English | yes | private | **hold: never a source** | Conflict and humanitarian. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). Review 2026-12-13 (hold, investigative / conflict reporting (reputation; not verified this session)): Every automated request hits a 'Vercel Security Checkpoint' (HTTP 429): the homepage, the RSS feed and an article URL. Search shows a HumAngle conflict investigation on humanglemedia.com, but I could not date it, so I could not confirm recent activity. It is probably a strong source, but the bot block means the automated pipeline cannot read it anyway. Recheck by hand before enabling. |
+| The Sun | https://thesun.ng/ | English | yes | private | confirmed; **caution** | Strong in the south-east. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). The listed address https://sunnewsonline.com redirected to this one. Review 2026-12-13 (caution, private national daily owned by a politician): Real and very active. Its owner, Orji Uzor Kalu, is a serving APC senator (background knowledge, not checked during this review), which makes it party-linked. Credit its political claims and corroborate them. The listed sunnewsonline.com redirects to thesun.ng, according to the batch notes. |
 
 ### Rwanda (`rwanda`)
 
@@ -396,6 +426,7 @@ Regional and local outlets only (national titles already used are excluded). Nor
 | Le Quotidien | https://www.lequotidien.sn/ | French | no | private | confirmed | Daily owned by Groupe Avenir Communication SA (directory). |
 | Le Soleil | https://www.lesoleil.sn/ | French | no | state | confirmed | Its About page (lesoleil.sn/a-propos) says publisher SSPP Le Soleil is a public-majority company whose director-general the state appoints (cited by an independent review on 2026-12-11; not re-opened by the compiler). |
 | Agence de Presse Sénégalaise (APS) | https://aps.sn/ | French | no | state | confirmed | National press agency. |
+| Seneweb | https://www.seneweb.com/ | French | no | unknown | confirmed; **caution** | Republishes; open the original. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator). Review 2026-12-13 (caution, aggregator / news portal): Real and active, but largely a portal that republishes other outlets' stories (the registry says so too). Leads must be traced back to, and credited to, the original source. Owner is identifiable (Salam Madior Fall), though only in older sources. |
 
 ### Seychelles (`seychelles`)
 
@@ -405,6 +436,8 @@ Only two outlets could be confirmed. Seychelles News Agency (seychellesnewsagenc
 |---|---|---|---|---|---|---|
 | Seychelles Nation | https://www.nation.sc | English, French, Seychellois Creole | yes | state | confirmed | Published by the National Information Services Agency. |
 | Seychelles Broadcasting Corporation (SBC) | https://www.sbc.sc | English, Seychellois Creole, French | yes | public broadcaster | confirmed | Describes itself as the national public broadcaster. Has an SBC News section. |
+| Seychelles News Agency | https://www.seychellesnewsagency.com/ | English | yes | state | **unconfirmed**; **caution** | State agency. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire). Review 2026-12-13 (caution, state news agency): State-owned. The homepage, RSS feed and an article page all returned 403, so I could not see current content. Search says SNA was shut in December 2024 and resumed on 26 Jan 2026, and Sunday Times (Sri Lanka) cited an SNA report on 9 Dec 2026, so it is probably active. If a person confirms it, the right verdict is approve_with_caution, because it is state-owned. |
+| Today in Seychelles | https://www.todayinseychelles.com/ | English | yes | private | **hold: never a source** | Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, private daily newspaper (website appears stale)): The newspaper is real: RSF lists it as Seychelles' privately owned daily, and the site names its publisher, Today Publishers Seychelles Limited. But the homepage shows only one old article about the paper's first anniversary (the paper launched in March 2011), a © 2024 footer and no dated current stories. /rss and /news return 404. The website gives no current leads, so recheck it, or find the paper's current online edition, before use. |
 
 ### Sierra Leone (`sierra-leone`)
 
@@ -427,6 +460,7 @@ Somaliland outlets: Somaliland Chronicle is listed. Somaliland Standard (somalil
 | Somali Guardian | https://www.somaliguardian.com | English | yes | private | confirmed | Independent news site with Mogadishu datelines (the Stanford library guide lists it as based in Banaadir). |
 | Garowe Online | https://www.garoweonline.com | English, Somali | yes | private | confirmed | Independent news site based in Garowe, Puntland. Sister outlet of Radio Garowe. |
 | Somaliland Chronicle | https://somalilandchronicle.com | English | yes | private | confirmed | Covers Somaliland and carries Hargeisa datelines, but the page does not say where it is based. Ownership is not stated. |
+| Hiiraan Online | https://www.hiiraan.com/ | English, Somali | yes | private | confirmed; **caution** | Long-running portal. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, long-running news portal (mix of original and aggregated)): Active since 1999, but the portal mixes its own Somali-language reporting with republished third-party content. Check where each story originally came from and credit that source. |
 
 ### South Africa (`south-africa`)
 
@@ -436,6 +470,8 @@ Somaliland outlets: Somaliland Chronicle is listed. Somaliland Standard (somalil
 | Daily Maverick | https://www.dailymaverick.co.za | English | yes | private | confirmed |  |
 | Mail & Guardian | https://mg.co.za | English | yes | private | confirmed |  |
 | SAnews (South African Government News Agency) | https://www.sanews.gov.za | English | yes | state | confirmed | Published by Government Communication and Information System (GCIS). |
+| GroundUp | https://groundup.org.za/ | English | yes | private | confirmed | Community and social justice. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| SABC News | https://www.sabcnews.com | English | yes | public broadcaster | **unconfirmed**; **caution** | Public broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: public). Review 2026-12-13 (caution, public broadcaster): The fetch failed on a TLS error ('unable to verify the first certificate', the same error the registry recorded). I could not see any current content. The newest sabcnews.com item search turned up was dated 19 Nov 2026. If a person confirms it, the right verdict is approve_with_caution, because it is the state-funded public broadcaster. The registry URL may also need the /sabcnews/ path. |
 
 ### South Sudan (`south-sudan`)
 
@@ -464,6 +500,7 @@ The state broadcaster SSBC (South Sudan Broadcasting Corporation) exists, but no
 | République Togolaise (republicoftogo.com) | https://www.republicoftogo.com | French, English | partial | state | confirmed | Footer reads 'Copyright 1997-2026 République Togolaise'; looks government-run, but not confirmed on an about page. Has an 'In English' section. |
 | Togo First | https://www.togofirst.com | French, English | yes | unknown | confirmed | Economic and business news about Togo; English edition at /en. |
 | Icilome | https://www.icilome.com | French | partial | private | confirmed | Togolese news portal with a small English section. |
+| Togo Breaking News | https://togobreakingnews.info/ | French | no | private | confirmed; **caution** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent online outlet (French), opposition-focused coverage): An active Togolese site with same-day political coverage, running since 2014. Its coverage leans heavily toward opposition rallies (CNCC, Fabre), and I could not confirm a named publisher, so credit and corroborate its political claims. |
 
 ### Tunisia (`tunisia`)
 
@@ -473,6 +510,7 @@ The state broadcaster SSBC (South Sudan Broadcasting Corporation) exists, but no
 | Business News | https://www.businessnews.com.tn/ | French | no | unknown | confirmed | Online-only economic and political news site. |
 | Kapitalis | https://kapitalis.com/tunisie/ | French, Arabic | no | unknown | confirmed | Online-only portal founded 2010. |
 | Tunis Afrique Presse (TAP) | https://www.tap.info.tn/ | Arabic, French, English | partial | state | confirmed | State news agency founded 1961; historically followed the government agenda. |
+| Inkyfada | https://inkyfada.com/fr/ | French, Arabic, English | partial | private | confirmed | Independent investigative outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ### Uganda (`uganda`)
 
@@ -482,6 +520,7 @@ The state broadcaster SSBC (South Sudan Broadcasting Corporation) exists, but no
 | New Vision | https://www.newvision.co.ug | English | yes | state | confirmed | The Government of Uganda holds 53.3% of Vision Group, per the Uganda Securities Exchange profile and the company's 24th AGM report (cited by an independent review on 2026-12-11; not re-opened by the compiler). |
 | The Observer | https://observer.ug | English | yes | private | confirmed | Published by The Observer Media Ltd. |
 | Uganda Broadcasting Corporation (UBC) | https://www.ubc.go.ug | English | yes | public broadcaster | confirmed | National broadcaster (.go.ug domain). Has a news section. |
+| Nile Post | https://nilepost.co.ug/ | English | yes | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Tanzania (`tanzania`)
 
@@ -493,6 +532,7 @@ Mwananchi (mwananchi.co.tz, Swahili daily, Nation Media Group) was also fetched 
 | Daily News | https://dailynews.co.tz | English, Swahili | yes | state | confirmed | Published by Tanzania Standard Newspapers Ltd (TSN), which links to tsn.go.tz. |
 | The Chanzo | https://thechanzo.com | English, Swahili | yes | private | confirmed | Independent outlet (The Chanzo Initiative) focused on politics, justice, gender and human rights. |
 | Zanzibar Broadcasting Corporation (ZBC) | https://zbc.go.tz | Swahili, English | partial | public broadcaster | confirmed | Zanzibar's state broadcaster, wholly owned by the Revolutionary Government of Zanzibar. State Media Monitor says its coverage closely follows the ruling CCM party's messaging. The other Zanzibar title found, the daily Zanzibar Leo (also state-run, Zanzibar Newspaper Corporation), is left out because its site's security certificate had expired. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| Mwananchi | https://www.mwananchi.co.tz/mw | Swahili | no | private | confirmed | Swahili daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Zambia (`zambia`)
 
@@ -513,6 +553,7 @@ Barotseland Post (pro-independence outlet covering Western Province/Barotseland)
 | The Chronicle | https://www.chronicle.co.zw | English | yes | state | confirmed | Bulawayo-based daily (founded 1894), Zimpapers (state-controlled). |
 | NewsDay | https://www.newsday.co.zw | English | yes | private | confirmed |  |
 | CITE (Centre for Innovation & Technology) | https://cite.org.zw | English | yes | private | confirmed | Bulawayo-based; describes itself as independent news source for Zimbabwe South (Matabeleland). |
+| ZimLive | https://www.zimlive.com/ | English | yes | private | **unconfirmed** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ## Disputed territory
 

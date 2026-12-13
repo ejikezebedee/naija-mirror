@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { call as apiCall } from './nm-api.mjs';
+import { heldHosts } from './nm-coverage.mjs';
 import { coverDirs, coversList, coversPending, coversToCheck, coversPropose, coversVerify, coversSubmit, coversReport } from './nm-covers.mjs';
 
 export const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -210,6 +211,22 @@ export function sameStory(pkg, other) {
   if (urls.length === 0) return false;
   const theirs = new Set(sourceUrls(other));
   return urls.filter((u) => theirs.has(u)).length >= Math.min(2, urls.length);
+}
+// Outlet-quality review (tools/coverage/README.md): the sources of a package on an outlet the registry has on hold
+// (status "hold"). Such an outlet is never a source for automatic publishing, so submit() does not send the story.
+// Matched by website (the outlet's host or a subdomain of it) and by outlet name. Outlets marked "caution" are not
+// matched here: they are lead sources, credited and corroborated, and never a reason to hold a story back.
+const foldName = (n) => String(n ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+export function heldSources(pkg, held = heldHosts()) {
+  const found = [];
+  for (const s of Array.isArray(pkg?.sources) ? pkg.sources : []) {
+    if (!isObj(s)) continue;
+    let h = null;
+    try { h = new URL(String(s.url ?? '').trim()).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch { h = null; }
+    const m = held.find((x) => (h && (h === x.host || h.endsWith(`.${x.host}`))) || (foldName(s.outlet) !== '' && foldName(s.outlet) === foldName(x.name)));
+    if (m) found.push(`${m.name} (${m.place})`);
+  }
+  return [...new Set(found)];
 }
 const deskStatus = (d) => readObj(path.join(d.runner, 'status.json'))?.desk ?? {};
 // A beat run's share (Infinity on the main desk) and the stories of this run that use it: published, sent to review, or
@@ -429,6 +446,7 @@ export async function submit({ d, api, revisedOnly = false }) {
   // A beat run submits at most its share (beatShare()); the main desk has no such limit.
   let beatRoom = beatLimit(d, state) - beatUsed(state);
   const out = [];
+  const held = heldHosts();
   const prepared = (id) => readObj(path.join(d.runner, 'prepared', `pkg-${id}.json`));
   // Movement stories have their own daily cap inside the daily limit (desk.movements_remaining_today; absent on an older
   // server, then only the daily limit applies).
@@ -462,6 +480,11 @@ export async function submit({ d, api, revisedOnly = false }) {
     if (refusedBefore(entry, body)) { entry.outcome = 'not submitted: the same package the verifier refused earlier in this run'; out.push([id, entry.outcome]); continue; }
     let parsed = null;
     try { parsed = JSON.parse(body); } catch { parsed = null; }
+    const onHold = heldSources(parsed, held);
+    if (onHold.length) {
+      entry.outcome = `not submitted: it cites an outlet on hold in the outlet registry (${onHold.join(', ')}); an outlet on hold is never a source for automatic publishing`;
+      out.push([id, entry.outcome]); continue;
+    }
     if (isMovementPackage(parsed) && movementRoom <= 0) { entry.outcome = 'not submitted: movement daily limit reached'; out.push([id, entry.outcome]); continue; }
     const twin = open.find(([, other]) => sameStory(parsed, other));
     if (twin) {

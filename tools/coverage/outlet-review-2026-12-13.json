@@ -1,0 +1,2130 @@
+{
+ "reviewed": "2026-12-13",
+ "method": "two-pass AI review (assess, then adversarial recheck), read-only web",
+ "outlets": [
+  {
+   "name": "La Nouvelle Tribune",
+   "place": "Benin",
+   "url": "https://lanouvelletribune.info/",
+   "verdict": "approve_with_caution",
+   "kind": "independent daily (opposition-leaning), web edition run by a Canadian company",
+   "reachable": "yes",
+   "reasons": "Real, active outlet. The domain carries years of the Benin daily's own history: its 2018 suspension by the HAAC, its 2022 return to print, and its 2025 recognition. The site posts many dated stories every day. Points for caution: RSF has described the paper as close to the opposition. Its legal notice names a Quebec numbered company (EF Service Network, Longueuil, Canada) as publisher and site manager, not a Cotonou entity. The sidebar carries sports-betting ads. Much of the coverage is wider West African news, so check that a story is its own reporting before crediting it.",
+   "evidence": "WebFetch https://lanouvelletribune.info/ (2026-12-13): 'La Nouvelle Tribune, Informer autrement'. Three stories dated 13/12/2026 (ECOWAS summit, Burkina Faso, Senegal), with sections and bylines, plus sports-betting ads. WebFetch https://lanouvelletribune.info/mentions-legales/: publisher is EF Service Network, 9386-8644 QUEBEC INC, Longueuil, Quebec. WebSearch: RSF pages on the 2018 suspension call it a popular opposition newspaper; lanouvelletribune.info/2025/05 says the HAAC re-established it; Wikipedia has an entry for La Nouvelle Tribune (Benin).",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Abidjan.net",
+   "place": "Côte d'Ivoire",
+   "url": "https://news.abidjan.net/",
+   "verdict": "approve_with_caution",
+   "kind": "aggregator / news portal with some original content",
+   "reachable": "yes",
+   "reasons": "Active Ivorian portal, part of a network that includes aBamako, aOuaga and aDakar. It mixes its own items with republished AFP, RFI, Reuters and AIP copy, and also runs classifieds and a directory. The page does not clearly name its publisher; links point to Weblogy. Use it only as a pointer and credit the original outlet.",
+   "evidence": "WebFetch https://news.abidjan.net/ (2026-12-13): three items dated 13 Dec 2026 (Senate adopts the 2027 budget, Vice-President at the ECOWAS summit, telecoms regulator election). Republished AFP/RFI/Reuters/AIP content is visible. Publisher not named; the contact and advertising links go to weblogy.com and weblogymedia.com.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Ethiopia Insight",
+   "place": "Ethiopia",
+   "url": "https://www.ethiopia-insight.com/",
+   "verdict": "approve_with_caution",
+   "kind": "independent analysis/opinion outlet",
+   "reachable": "yes",
+   "reasons": "Active, with dated pieces on 10, 11 and 12 Dec 2026. The site is mostly analysis and 'Viewpoint' opinion by outside writers, with little straight news. The About page names its founder (William Davison, a former Bloomberg Ethiopia correspondent) but no legal publisher or base, and it is funded by donations. Treat pieces as commentary unless they are clearly reported, and corroborate.",
+   "evidence": "WebFetch https://www.ethiopia-insight.com/ (2026-12-13): pieces dated 12, 11 and 10 Dec 2026, with News Analysis, In-depth and Viewpoint sections. WebFetch https://www.ethiopia-insight.com/about/: founded in 2018 by William Davison; no owner, editor or location named; donations and Patreon.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "GhanaWeb",
+   "place": "Ghana",
+   "url": "https://www.ghanaweb.com/",
+   "verdict": "approve_with_caution",
+   "kind": "aggregator (mixed own and copied stories, per registry)",
+   "reachable": "blocked",
+   "reasons": "The homepage and the RSS feed both returned a bot-check page ('Challenge Validation'). I did not try to get past it. Search found GhanaWeb reports from 27 Oct and 4 Nov 2026 cited elsewhere, but I could not observe current content or ownership. The registry itself marks it unconfirmed and notes that it mixes copied stories. Keep it out of automatic publishing until a person checks it.",
+   "evidence": "WebFetch https://www.ghanaweb.com/ and https://www.ghanaweb.com/GhanaHomePage/rss/index.xml: both returned only 'Challenge Validation'. WebSearch 'GhanaWeb news December 2026' and 'site:ghanaweb.com December 2026': only indirect October and November 2026 citations, no December article observed.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.ghanaweb.com/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "The hold came from a failed load, not from evidence that the site is defunct. The bot check is served to WebFetch only: a plain curl GET returned the real homepage (HTTP 200, title 'Ghana HomePage, resource for News...'), with no challenge to get past. /GhanaHomePage/NewsArchive/ lists many stories dated 12 Dec, for example 'President Mahama arrives in Abuja for 70th ECOWAS Heads of State Summit' (ID 2065809), and the footer reads 'Copyright 1994 - 2026 GhanaWeb'. Search names the publisher: the site's disclaimer gives AfricaWeb Publishing B.V. in Amsterdam, and RSF's Media Ownership Monitor gives Bellaart Investments B.V. Caution, not approve, because it mixes its own reporting with copied stories and reader opinion, so the original source must be found and credited. Operational note: the newsroom's fetcher may be shown the same bot check."
+   }
+  },
+  {
+   "name": "Midi Madagasikara",
+   "place": "Madagascar",
+   "url": "https://midi-madagasikara.mg/",
+   "verdict": "approve",
+   "kind": "independent private daily",
+   "reachable": "yes",
+   "reasons": "An established Malagasy daily that is active: its RSS feed carries national stories dated 12 Dec 2026 on public spending and economic programmes. AllAfrica has long syndicated it. The homepage itself answers with a 307 redirect, so automated reading should use the feed. I did not confirm the publishing company in this pass.",
+   "evidence": "WebFetch https://midi-madagasikara.mg/ and https://www.midi-madagasikara.mg/: HTTP 307, no body. WebFetch https://midi-madagasikara.mg/feed/: channel 'Midi Madagasikara'; items dated Sat 12 Dec 2026 ('Dépenses publiques : Levée progressive des blocages budgétaires', 'Relance économique : 24 programmes...'). WebSearch: AllAfrica lists Midi Madagasikara articles through 2025.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://midi-madagasikara.mg/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The homepage answers with a 307 redirect, but /feed/ returns HTTP 200 with items dated 12 Dec 2026 ('Dépenses publiques : Levée progressive des blocages budgétaires'). Ownership, which the reviewer had not confirmed, is now identified: Midi Madagasikara S.A., founded 1983 by Marthe Rajaofera Andriambelo; the family-run Midi Media Group has been managed by Juliana Rakotoarivelo Andriambelo since 2006 (Wikipedia, AllAfrica). The feed also carries non-news items such as death notices, which the newsroom should filter out."
+   }
+  },
+  {
+   "name": "Le Desk",
+   "place": "Morocco",
+   "url": "https://ledesk.ma/",
+   "verdict": "hold",
+   "kind": "independent investigative outlet",
+   "reachable": "blocked",
+   "reasons": "The outlet is real. RSF's Media Ownership Monitor and search results say it was founded in 2015 by Ali Amar and Fatima Zahra Lqadiri, is owned by Pulse Media SARL in Casablanca, and is an ICIJ partner. The homepage and RSS feed both return 403 to automated requests. The newest dated articles found by search are from April to June 2026, so I could not confirm current activity. Partly paywalled.",
+   "evidence": "WebFetch https://ledesk.ma/ and https://ledesk.ma/feed/: HTTP 403. WebSearch: maroc.mom-rsf.org Le Desk profile; ledesk.ma/qui-sommes-nous (Pulse Media sole owner); ledesk.ma/2026/04/10/affaire-gims... and items dated May and June 2026; Telquel tag page says Le Desk was hit by a cyberattack on 17 Apr 2026.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://ledesk.ma/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Confirmed. The homepage returns HTTP 403 with a Cloudflare 'Just a moment...' page to both WebFetch and curl, and I did not try to get past it. Search finds real Le Desk investigations, but none clearly dated November or December 2026. The outlet is real and independent (Pulse Media SARL, per RSF MOM), but neither I nor an automated reader can confirm it is currently active. Keep it on hold until a person checks it. If they do, approve, or approve_with_caution because of the partial paywall."
+   }
+  },
+  {
+   "name": "Aïr Info",
+   "place": "Niger",
+   "url": "https://airinfoagadez.com/",
+   "verdict": "approve",
+   "kind": "independent regional outlet (Agadez)",
+   "reachable": "yes",
+   "reasons": "Active regional outlet for northern Niger, with stories dated 11 and 13 Dec 2026, a named author, and a publisher (Groupe Aïr Info, Agadez) named in the contact section. It carries original regional reporting.",
+   "evidence": "WebFetch https://airinfoagadez.com/ (2026-12-13): 'Aïr Info - Toute l'actualité du Nord Niger'. Stories dated 13 Dec 2026 (new media rules, Niger-Libya cooperation) and 11 Dec 2026. Byline Ahmadou Atafa; contact section names Groupe Aïr Info, Agadez.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://airinfoagadez.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. Homepage HTTP 200 ('Aïr Info - Toute l'actualité du Nord Niger'), and /feed/ has original regional items from 13 Dec 2026 ('Niger : de nouvelles règles pour les médias et les influenceurs font débat'; 'Niger-Libye : Niamey renforce sa coopération militaire avec le camp Haftar'). Active and original. Niger is under military rule, so local press works under pressure, but nothing suggests state ownership."
+   }
+  },
+  {
+   "name": "Daily Trust",
+   "place": "Nigeria",
+   "url": "https://dailytrust.com/",
+   "verdict": "approve",
+   "kind": "independent national daily",
+   "reachable": "yes",
+   "reasons": "A major Nigerian daily, active, with stories posted within the last few hours, including a Kano police story. Publisher Media Trust Limited and its Abuja address are named in the footer.",
+   "evidence": "WebFetch https://dailytrust.com/ (2026-12-13): footer reads '© 1998 - 2026 Media Trust Limited', 20 P.O.W Mafemi Crescent, Utako, Abuja. Latest items 2 to 3 hours old ('Police arrest suspected drug dealer... in Kano').",
+   "first": "approve",
+   "recheck": {
+    "url": "https://dailytrust.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. Homepage HTTP 200, and /feed/ has items from 13 Dec 2026, 16:08 to 16:22 UTC. Media Trust Limited is an established private publisher. The feed mixes wire sport (EPL, Serie A) with national reporting, so the newsroom should prefer its own Nigerian stories."
+   }
+  },
+  {
+   "name": "Seychelles News Agency",
+   "place": "Seychelles",
+   "url": "https://www.seychellesnewsagency.com/",
+   "verdict": "approve_with_caution",
+   "kind": "state news agency",
+   "reachable": "blocked",
+   "reasons": "State-owned. The homepage, RSS feed and an article page all returned 403, so I could not see current content. Search says SNA was shut in December 2024 and resumed on 26 Jan 2026, and Sunday Times (Sri Lanka) cited an SNA report on 9 Dec 2026, so it is probably active. If a person confirms it, the right verdict is approve_with_caution, because it is state-owned.",
+   "evidence": "WebFetch https://www.seychellesnewsagency.com/, /rss and /articles/21709/...: all HTTP 403. WebSearch '\"Seychelles News Agency\" December 2026': nation.sc and SNA headline 'Seychelles News Agency officially resumes operations'; sundaytimes.lk story updated 2026-12-09 cites SNA.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.seychellesnewsagency.com/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "Activity is now confirmed. Search indexed an SNA article bylined 'December 9, 2026, Wednesday ... By Gareth Harriba' on new labour policy (articles/22798), and a 30 Nov 2026 story on the Montagne Posee prison inquiry (articles/22755). It resumed on 26 Jan 2026 after the December 2024 shutdown. The reviewer's own conditional applies: it is a state-owned agency, so approve_with_caution. Caveat: the homepage still returns HTTP 403 (Cloudflare 'Just a moment') to WebFetch and curl, so the newsroom may get no leads from it until access works."
+   }
+  },
+  {
+   "name": "SABC News",
+   "place": "South Africa",
+   "url": "https://www.sabcnews.com",
+   "verdict": "approve_with_caution",
+   "kind": "public broadcaster",
+   "reachable": "no",
+   "reasons": "The fetch failed on a TLS error ('unable to verify the first certificate', the same error the registry recorded). I could not see any current content. The newest sabcnews.com item search turned up was dated 19 Nov 2026. If a person confirms it, the right verdict is approve_with_caution, because it is the state-funded public broadcaster. The registry URL may also need the /sabcnews/ path.",
+   "evidence": "WebFetch https://www.sabcnews.com/: error 'unable to verify the first certificate'. WebSearch 'SABC News sabcnews.com December 2026': sabcnews.com/sabcnews/features listing; newest observed item 19 Nov 2026; sabc.co.za corporate statements from November 2026.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.sabcnews.com",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "The hold rested on a TLS error in the fetch tool, not on the site being inactive. curl on Windows, which completes the certificate chain, loaded https://www.sabcnews.com/sabcnews/ (HTTP 200, Last-Modified 13 Dec 2026). Its RSS feed /sabcnews/feed/ has items from 13 Dec 2026, 15:54 to 18:39 UTC, for example 'Suspect arrested for woman's murder in Mangweni, Mpumalanga'. The reviewer's '19 Nov' date was out of date. It is the state-funded public broadcaster, so approve_with_caution. Registry fixes needed: change the URL to /sabcnews/ or the feed. The server appears to send an incomplete certificate chain (inferred from WebFetch's 'unable to verify the first certificate' versus curl succeeding; not confirmed on the server), so a Linux runner may fail until it supplies the intermediate certificate."
+   }
+  },
+  {
+   "name": "Mwananchi",
+   "place": "Tanzania",
+   "url": "https://www.mwananchi.co.tz/mw",
+   "verdict": "approve",
+   "kind": "independent Swahili daily (Nation Media Group)",
+   "reachable": "yes",
+   "reasons": "A leading Swahili daily, active with stories under an hour old, and an identifiable publisher (Nation Media Group). It carries original national reporting.",
+   "evidence": "WebFetch https://www.mwananchi.co.tz/mw (2026-12-13): header 'Sunday, December 13, 2026'; footer 'Nation Media Group © 2026'; items 45 minutes and 2 hours old ('Serikali yashtakiwa, yadaiwa fidia Sh70 bilioni'); ePaper and subscriptions.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.mwananchi.co.tz/mw",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200, with dates of 13 Dec 2026 in the page. A leading Swahili daily of Mwananchi Communications (Nation Media Group), a private publisher."
+   }
+  },
+  {
+   "name": "Sixth Tone",
+   "place": "China",
+   "url": "https://www.sixthtone.com/",
+   "verdict": "approve_with_caution",
+   "kind": "state-owned outlet",
+   "reachable": "yes",
+   "reasons": "Active, with stories dated 8 to 9 Dec 2026. It is state-owned (Shanghai United Media Group, as the registry notes), so it works under Chinese state media controls. Fine as a lead source, but its claims must be credited and corroborated.",
+   "evidence": "WebFetch https://www.sixthtone.com/ (2026-12-13): 'Copyright © 2016~2026 Sixth Tone'; stories dated Dec 09 and Dec 08 (medical funds, AI classrooms, Vogue China editor). The page names no separate publisher; the state ownership comes from the registry note.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "The Business Standard",
+   "place": "Bangladesh",
+   "url": "https://www.tbsnews.net/",
+   "verdict": "approve",
+   "kind": "independent English daily",
+   "reachable": "yes",
+   "reasons": "An established Dhaka English daily, active within the last hour, with original national reporting. Identified as The Business Standard with its Eskaton Garden, Dhaka office.",
+   "evidence": "WebFetch https://www.tbsnews.net/ (2026-12-13): items 8 to 58 minutes old ('Nation pays homage to 1971 martyred intellectuals today', 'Dhaka households need Tk77,276...'); footer names The Business Standard, Eskaton Garden, Dhaka; e-paper.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.tbsnews.net/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200 ('The Business Standard | Bangladesh Newspapers | English Daily'), with content dated 12 Dec 2026. An established private English daily in Dhaka."
+   }
+  },
+  {
+   "name": "Nepali Times",
+   "place": "Nepal",
+   "url": "https://nepalitimes.com/",
+   "verdict": "approve",
+   "kind": "independent English weekly",
+   "reachable": "yes",
+   "reasons": "An established outlet with a named publisher and editor and original reporting. The homepage shows no dates, but one headline refers to the 2026 Red List, which suggests current content.",
+   "evidence": "WebFetch https://nepalitimes.com/ (2026-12-13): publisher Kunda Dixit (Nepali Times Pvt Ltd, Patan Dhoka), editor Sonia Awale; headlines include 'Illegal trade puts Asian birds on 2026 Red List', with bylined news and opinion.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://nepalitimes.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200. The page source has a 9 Dec 2026 date, and the listing shows the '2026 Red List' story. The footer names the publisher, Kunda Dixit of Nepali Times Pvt Ltd, and the editor, Sonia Awale. Private and identifiable. The homepage mixes opinion pieces with news, so check which is which."
+   }
+  },
+  {
+   "name": "Daily FT",
+   "place": "Sri Lanka",
+   "url": "https://www.ft.lk/",
+   "verdict": "approve",
+   "kind": "independent business daily",
+   "reachable": "yes",
+   "reasons": "An active national business daily from an identifiable publisher (Wijeya Newspapers Ltd), with original reporting dated 12 and 13 Dec 2026.",
+   "evidence": "WebFetch https://www.ft.lk/ (2026-12-13): footer reads 'Copyright © 2004 Wijeya Newspapers Ltd.'; items dated Sun 13 Dec 2026 ('Sri Lanka upgrades SPC's Jeewani production facility') and Sat 12 Dec 2026.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.ft.lk/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. Stories dated 12 and 13 Dec 2026 (for example 'Bar releases AI guidelines for legal profession'). Copyright is held by Wijeya Newspapers Ltd, a private group. It also carries corporate promotional items (hotel marketing), which should not be treated as news."
+   }
+  },
+  {
+   "name": "Cambodianess",
+   "place": "Cambodia",
+   "url": "https://cambodianess.com/",
+   "verdict": "approve_with_caution",
+   "kind": "digital outlet (publisher not clearly identified)",
+   "reachable": "yes",
+   "reasons": "Active, with original Cambodian reporting posted within hours. The page names no publishing company, only '© Cambodianess' and a Phnom Penh address, and the About page URL I tried returned 404. Media working inside Cambodia face heavy government pressure. Credit and corroborate.",
+   "evidence": "WebFetch https://cambodianess.com/ (2026-12-13): items 5 to 7 hours old ('At Least 19 Cambodians Trapped in Russia...'); '© Copyright 2026 Cambodianess', Phnom Penh office; no publisher named. WebFetch https://cambodianess.com/about-us: HTTP 404.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "The Irrawaddy",
+   "place": "Myanmar (Burma)",
+   "url": "https://www.irrawaddy.com/",
+   "verdict": "approve",
+   "kind": "independent exile outlet",
+   "reachable": "yes",
+   "reasons": "Active: its RSS feed has original Myanmar conflict and politics stories from 11 Dec 2026. It is a long-established independent exile outlet. The homepage returns 403 to automated requests, so automated reading should use the feed. I did not observe the publisher on a page in this pass.",
+   "evidence": "WebFetch https://www.irrawaddy.com/: HTTP 403. WebFetch https://www.irrawaddy.com/feed: channel 'The Irrawaddy'; items Fri 11 Dec 2026 ('Min Aung Hlaing Calls for Corruption-Free Myanmar...', 'Myanmar Regime Outpost Falls...').",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.irrawaddy.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. curl gets HTTP 403 from the feed, but WebFetch read it: items from 11 Dec 2026 ('Myanmar Regime Outpost Falls as Battle Rages Around Chinese Pipelines'). A long-established independent exile outlet, private and not state-linked. It is openly critical of the junta, so it can be approve, but regime-related claims should be corroborated as usual."
+   }
+  },
+  {
+   "name": "MindaNews",
+   "place": "Philippines",
+   "url": "https://www.mindanews.com/",
+   "verdict": "approve",
+   "kind": "independent regional outlet",
+   "reachable": "yes",
+   "reasons": "Active regional outlet for Mindanao: its RSS feed has original local stories from 13 Dec 2026 (for example, the Glan, Sarangani quake recovery). The homepage returns 403 to automated requests, so automated reading should use the feed. I did not observe the publisher on a page in this pass.",
+   "evidence": "WebFetch https://www.mindanews.com/: HTTP 403. WebFetch https://www.mindanews.com/feed/: channel 'MindaNews'; items Sun 13 Dec 2026 ('6 months after the Magnitude 7.8 quake, beach resorts in Glan, Sarangani still struggling to recover').",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.mindanews.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. /feed/ returns HTTP 200 with items from 13 Dec 2026 ('6 months after the Magnitude 7.8 quake, beach resorts in Glan, Sarangani still struggling to recover'). Original regional reporting. It is generally known as a cooperative of Mindanao journalists; I did not confirm that on a page."
+   }
+  },
+  {
+   "name": "Khaosod English",
+   "place": "Thailand",
+   "url": "https://www.khaosodenglish.com/",
+   "verdict": "approve",
+   "kind": "independent English news site",
+   "reachable": "yes",
+   "reasons": "Active: its RSS feed has original Thai news from 13 Dec 2026. The homepage returns 403 to automated requests, so automated reading should use the feed. I did not observe the publisher on a page in this pass.",
+   "evidence": "WebFetch https://www.khaosodenglish.com/: HTTP 403. WebFetch https://www.khaosodenglish.com/feed/: channel 'Khaosod English'; items Sun 13 Dec 2026 ('Ferry hits Iconsiam pier, injuring 19 foreign visitors and five Thais', 'Tiger still roaming Doi Saket forest...').",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.khaosodenglish.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. /feed/ returns HTTP 200 with items from 13 Dec 2026 ('Ferry hits Iconsiam pier, injuring 19 foreign visitors and five Thais'). Original Thai news. It is generally known as part of the private Matichon group (not observed on a page)."
+   }
+  },
+  {
+   "name": "In-Cyprus",
+   "place": "Cyprus",
+   "url": "https://in-cyprus.philenews.com/",
+   "verdict": "hold",
+   "kind": "English site of the Phileleftheros group (per registry)",
+   "reachable": "not_checked",
+   "reasons": "The fetch tool refused this domain ('unable to fetch from in-cyprus.philenews.com'), so I saw no content. Search returned no In-Cyprus pages, only photo credits and citations of Philenews in other outlets. A person needs to confirm it is active.",
+   "evidence": "WebFetch https://in-cyprus.philenews.com/: tool error 'unable to fetch from in-cyprus.philenews.com'. WebSearch 'in-cyprus.philenews.com news December 2026' and '\"In-Cyprus\" philenews English news 2026': only indirect references (cyprusinsider photo credits, KPMG and Cyprus Mail citing Philenews).",
+   "first": "hold",
+   "recheck": {
+    "url": "https://in-cyprus.philenews.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Confirmed. curl returns HTTP 403 with a Cloudflare 'Just a moment...' page, and WebFetch refuses the domain. A site-restricted search returned no In-Cyprus pages. Other sources confirm it is the real English-language site of the Phileleftheros group (App Store listing, DOM Live), so it is not a fake. But I could not observe current content, and automated reading is blocked. Keep it on hold until a person confirms it is active and that it can be read."
+   }
+  },
+  {
+   "name": "+972 Magazine",
+   "place": "Israel",
+   "url": "https://www.972mag.com/",
+   "verdict": "approve_with_caution",
+   "kind": "independent news/commentary collective (advocacy-leaning)",
+   "reachable": "yes",
+   "reasons": "Active, with dated pieces from 3 to 7 Dec 2026. It describes itself as 'Independent commentary and news'; much of the content is opinion with a clear point of view, and the page names no publisher. Credit and corroborate, and keep its opinion apart from reported fact.",
+   "evidence": "WebFetch https://www.972mag.com/ (2026-12-13): 'Independent commentary and news from Israel & Palestine'; pieces dated 7, 4 and 3 Dec 2026; no publisher named (credits RGB Media and Salamandra as developers).",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Syria Direct",
+   "place": "Syria",
+   "url": "https://syriadirect.org/",
+   "verdict": "approve",
+   "kind": "independent nonprofit newsroom",
+   "reachable": "yes",
+   "reasons": "A self-identified independent nonprofit newsroom producing original reporting and investigations on Syria. The most recent dated piece is 1 Dec 2026, so it publishes less often but is current.",
+   "evidence": "WebFetch https://syriadirect.org/ (2026-12-13): describes itself as 'an independent, nonprofit journalism organization dedicated to telling Syrian stories and training Syrian journalists'; pieces dated 1 Dec, 24 Nov and 22 Nov 2026.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://syriadirect.org/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200 ('Syria News: Independent Reporting and Analysis - Syria Direct'). The newest date in the page is 4 Dec 2026, a little newer than the reviewer's 1 Dec. An independent nonprofit newsroom that publishes less often but is current."
+   }
+  },
+  {
+   "name": "Mediazona",
+   "place": "Russia",
+   "url": "https://en.zona.media/",
+   "verdict": "approve",
+   "kind": "independent exile outlet",
+   "reachable": "yes",
+   "reasons": "Active, with original reported and data journalism (13 Dec 2026). It is the English edition of the independent Russian outlet, and its footer links to the Russia, Belarus and Central Asia editions. Note: exile outlet focused on Russia; useful mainly for Russia and war coverage.",
+   "evidence": "WebFetch https://en.zona.media/ (2026-12-13): items dated 13 Dec 2026 (\"Putin's 'ceasefires' don't work\"), 9 Dec and 7 Dec 2026; no separate publisher named on the page.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://en.zona.media/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. Stories dated 13 Dec ('Putin's ceasefires don't work', data piece), 9 Dec and 7 Dec 2026. Mediazona is an independent exile outlet (CC BY-SA, donation-funded), not state- or party-linked. Approve is reasonable; it is useful mainly for Russia and war coverage."
+   }
+  },
+  {
+   "name": "The Canadian Press",
+   "place": "Canada",
+   "url": "https://www.thecanadianpress.com/",
+   "verdict": "hold",
+   "kind": "national news agency (wire); registry entry is wrong",
+   "reachable": "yes",
+   "reasons": "CP is a real, long-running national news agency, but this registry entry should not go live as written. (1) The URL is CP's corporate and services site: it sells newsfeeds and press-release distribution and shows no news stories, so the newsroom would find no leads there. (2) The registry lists ownership as 'state'; the page states no owner, and CP is not described anywhere I saw as state-owned, so that field needs correcting. Fix the URL to a page that carries CP stories, and fix the ownership field, before enabling.",
+   "evidence": "WebFetch https://www.thecanadianpress.com/ (2026-12-13): calls itself \"Canada's national news agency for more than 100 years\"; the page is corporate (newsfeed subscriptions, press release distribution, 'GET FREE DEMO'); no dated news stories; no ownership statement.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.thecanadianpress.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Confirmed. The page is CP's corporate and sales site (newsfeed subscriptions, press release distribution, media monitoring, a sales form). It shows no dated news stories, so it would give the newsroom no leads. The 'state' ownership in the registry is also wrong: search shows CP has been a private for-profit company (Canadian Press Enterprises Inc.) since 2010, jointly owned by The Globe and Mail, Square Victoria (La Presse) and, by most accounts, Torstar. It is not state-owned. Fix the URL to a page that carries CP stories and fix the ownership field before enabling."
+   }
+  },
+  {
+   "name": "Proceso",
+   "place": "Mexico",
+   "url": "https://www.proceso.com.mx/",
+   "verdict": "approve",
+   "kind": "independent investigative weekly/digital",
+   "reachable": "yes",
+   "reasons": "An established Mexican investigative outlet, active with stories dated 13 Dec 2026. Its publisher, Editorial Esfuerzo, S.A. de C.V., is named. Sponsored 'Brand Studio' content is labelled; don't treat it as news.",
+   "evidence": "WebFetch https://www.proceso.com.mx/ (2026-12-13): footer names Editorial Esfuerzo, S.A. de C.V.; stories dated 13 Dec 2026 (Tabasco shooting, CDMX Metro); Brand Studio sponsored content labelled.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.proceso.com.mx/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200 with dates of 12 and 13 Dec 2026. An established independent investigative outlet (Editorial Esfuerzo). Labelled Brand Studio content should be excluded."
+   }
+  },
+  {
+   "name": "Criterio.hn",
+   "place": "Honduras",
+   "url": "https://criterio.hn/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Active independent Honduran outlet with investigations and a fact-checking section (El Mirón), posting on 13 Dec 2026. The trademark owner is named (IMCOPUBLI S. de R.L. de C.V.). Opinion columns and syndicated Project Syndicate pieces sit alongside its reporting, so check which is which.",
+   "evidence": "WebFetch https://criterio.hn/ (2026-12-13): 'Medio de comunicación independiente'; trademark of Imagen, Comunicaciones y Publicidad S. de R.L. de C.V.; items dated 13 Dec 2026 (Garífuna defenders story, opinion pieces); no stated party affiliation.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://criterio.hn/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200 ('Criterio.hn - Medio de comunicación independiente'), with dates of 12 and 13 Dec 2026. Search found no evidence of party ownership. LatAm Journalism Review and CPJ cover it as an independent outlet under threat. Keep its opinion and syndicated columns separate from its reporting."
+   }
+  },
+  {
+   "name": "elTOQUE",
+   "place": "Cuba",
+   "url": "https://eltoque.com/",
+   "verdict": "approve_with_caution",
+   "kind": "independent exile outlet",
+   "reachable": "yes",
+   "reasons": "Active: its RSS feed has original Cuban stories from 11 to 13 Dec 2026. It is an exile outlet with columns and a stance strongly opposed to the Cuban government, and the homepage returns 403 to automated requests. Fine as a lead source, but credit it and corroborate.",
+   "evidence": "WebFetch https://eltoque.com/: HTTP 403. WebFetch https://eltoque.com/feed: channel 'elTOQUE'; items dated Sun 13 Dec 2026 (fact-check on Trump deportation claims), Sat 12 Dec 2026 (column) and Fri 11 Dec 2026 (deportation of a Cuban with I-220A).",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "The St Kitts Nevis Observer",
+   "place": "Saint Kitts and Nevis",
+   "url": "https://www.thestkittsnevisobserver.com/",
+   "verdict": "approve",
+   "kind": "independent local weekly/online",
+   "reachable": "yes",
+   "reasons": "Active local outlet with original reporting (police, sport, front pages) from 10 to 12 Dec 2026. Its publisher is named: Nevis Printing Ltd. The page states no political affiliation.",
+   "evidence": "WebFetch https://www.thestkittsnevisobserver.com/ (2026-12-13): footer reads '© 2026 St Kitts Nevis Observer / Nevis Printing Ltd.'; items dated 12 Dec 2026 (cricket), 11 Dec 2026 (front page) and 10 Dec 2026 ('Police Investigating Inmate's Death at His Majesty's Prison').",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.thestkittsnevisobserver.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200, with a newest date in the page of 12 Dec 2026. A small but active local outlet whose publisher was named by the reviewer."
+   }
+  },
+  {
+   "name": "Folha (English)",
+   "place": "Brazil",
+   "url": "https://www1.folha.uol.com.br/internacional/en/",
+   "verdict": "approve",
+   "kind": "English edition of a major independent daily",
+   "reachable": "not_checked",
+   "reasons": "The fetch tool refused this domain ('unable to fetch from www1.folha.uol.com.br'), and search returned no pages from the English edition. Folha de S.Paulo itself is a major established daily, but I could not confirm that this English section is still updated. A person should confirm it is current before enabling.",
+   "evidence": "WebFetch https://www1.folha.uol.com.br/internacional/en/: tool error 'unable to fetch from www1.folha.uol.com.br'. WebSearch for the Folha English edition in December 2026: only a Muck Rack profile (daily founded in 1921) and unrelated titles (Folha de Pernambuco, Folha BV); no English-edition page found.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www1.folha.uol.com.br/internacional/en/",
+    "agree": false,
+    "verdict": "approve",
+    "reason": "The hold came from WebFetch refusing the domain, not from the section being inactive. A plain curl GET returned HTTP 200 ('Folha International: News from Brazil in English | Folha'), with article URLs under /internacional/en/.../2026/12/ and datetime stamps from 10 and 11 Dec 2026. Examples: 'Rubio and Vieira speak by phone as Brazil demands US gestures...', 'Underground fires hamper firefighting efforts in Amazon rainforest'. The section is current, and it is the English edition of Folha de S.Paulo, a major independent daily with a known publisher (Grupo Folha). Note that many items are translations of Portuguese originals, so credit Folha."
+   }
+  },
+  {
+   "name": "La Silla Vacía",
+   "place": "Colombia",
+   "url": "https://www.lasillavacia.com/",
+   "verdict": "approve",
+   "kind": "independent political news outlet",
+   "reachable": "yes",
+   "reasons": "Active, with a live feed updated on 13 Dec 2026, original political reporting, and a fact-checking section (Detector de Mentiras). The site names itself as publisher (© 2026 La Silla Vacía) and is funded partly by members. Opinion columns are separate from news.",
+   "evidence": "WebFetch https://www.lasillavacia.com/ (2026-12-13): live items dated 13 Dec 2026 (De la Espriella letter, Amazonas illegal-mining operation); '© 2026 La Silla Vacía'; SuperAmigos membership programme.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.lasillavacia.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200 ('La Silla Vacía - Política y poder en Colombia'), with dates of 12 and 13 Dec 2026. An independent, member-funded political outlet. Opinion is kept separate from news."
+   }
+  },
+  {
+   "name": "El Surtidor",
+   "place": "Paraguay",
+   "url": "https://elsurti.com/",
+   "verdict": "approve_with_caution",
+   "kind": "independent visual-journalism outlet (mainly social and WhatsApp)",
+   "reachable": "yes",
+   "reasons": "The outlet is real: it is a GIJN member, and IPI and IJNet have written about it. It belongs to the nonprofit Memetic.Media. But the website gives automated readers almost nothing. The homepage is an empty script shell titled 'El Surti — Inicio', and the RSS feed has one item from 9 Nov 2026 and then nothing newer than April 2024. IPI says its main channel is WhatsApp. I could not confirm regular web publishing, so keep it out of automatic publishing.",
+   "evidence": "WebFetch https://elsurti.com/: title 'El Surti — Inicio', no articles in the content. WebFetch https://elsurti.com/feed: items dated 9 Nov 2026, 11 Apr 2024 and 20 Feb 2024. WebSearch: gijn.org member profile for El Surtidor; ipi.media case study (main channel WhatsApp; part of Memetic.Media).",
+   "first": "hold",
+   "recheck": {
+    "url": "https://elsurti.com/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "The hold is partly based on an incomplete check. The main /feed only covers the 'post' type (newest 9 Nov 2026, then April 2024). The site's public WordPress JSON API shows the 'reportaje' type is current: 4 Dec 2026 ('La promesa de soberania digital se desvanece en el contrato secreto con Starlink') and 20 Oct 2026 (Paraguay data centres and water use). It is a real, identifiable nonprofit (Memetic.Media) doing original investigative reporting, but it publishes on the web rarely and its main channel is social media and WhatsApp, so: approve_with_caution. The registry should point at the reportaje content (for example the reportaje feed) rather than the default /feed, or it will look dead to the runner."
+   }
+  },
+  {
+   "name": "High North News",
+   "place": "Greenland",
+   "url": "https://www.highnorthnews.com/",
+   "verdict": "approve_with_caution",
+   "kind": "university-published regional outlet (Norway-based, not Greenland-local)",
+   "reachable": "yes",
+   "reasons": "A real, active outlet that follows the Norwegian press code. Its publisher is the High North Center at Nord University (Bodø, Norway). It is not a Greenland-local outlet: Greenland is only a small part of its Arctic coverage, written from outside. The homepage I fetched was in Norwegian, while the registry says English. Use it for Greenland only alongside a local source.",
+   "evidence": "WebFetch https://www.highnorthnews.com/ (2026-12-13): the 'Om oss' section describes an independent online newspaper published by Nordområdesenteret at Nord University; latest items dated 11 Dec 2026 (Bodø military items); Greenland items 'Grønland vil ha Nato-baser' and a homeless-shelter story; cites Vær varsom-plakaten.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Anguilla Focus",
+   "place": "Anguilla",
+   "url": "https://anguillafocus.com/",
+   "verdict": "approve_with_caution",
+   "kind": "small independent online outlet",
+   "reachable": "yes",
+   "reasons": "Active, with original local reporting from 10 to 12 Dec 2026 (airport runway extension, government property deal) and a named editor (Rebecca Bird). It names no publishing company (the footer credits only a theme developer) and is a small operation. It also runs editorials. Credit it and corroborate.",
+   "evidence": "WebFetch https://anguillafocus.com/ (2026-12-13): 'Daily independent news from the beautiful Caribbean island of Anguilla'; Editor Rebecca Bird; items dated 12/12/2026 (runway extension, editorial) and 10/12/2026; footer reads 'Ace News by Ascendoor' (a theme credit).",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Burkina24",
+   "place": "Burkina Faso",
+   "url": "https://burkina24.com/",
+   "verdict": "approve",
+   "kind": "independent online daily",
+   "reachable": "yes",
+   "reasons": "Active Burkinabe news site with dated local stories. The footer names the publisher Burkina 24. Burkina Faso is under military rule, so press freedom is restricted, but the outlet itself appears genuine.",
+   "evidence": "curl https://burkina24.com/ on 2026-12-13: HTTP 200, title 'Burkina24.com - Actualité du Burkina Faso 24h/24', article dates up to 2026-12-10, footer '© 2026 Copyright Burkina 24 – Tous droits réservés'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://burkina24.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked with WebFetch: it is active, with 4 stories dated 13 Dec 2026 and 1 dated 12 Dec. The footer shows '© 2026 Copyright Burkina 24' and a Mentions Légales link. The site's own documents name a director-general (a 2025 appointment communiqué) and give a company registration number. That makes the publisher identifiable. The junta-era press climate is a context risk but not, by itself, grounds for caution."
+   }
+  },
+  {
+   "name": "Daily News Egypt",
+   "place": "Egypt",
+   "url": "https://dailynewsegypt.com/",
+   "verdict": "approve_with_caution",
+   "kind": "independent English-language daily (business/politics)",
+   "reachable": "yes",
+   "reasons": "Active with many dated stories from today. Long-established English-language Egyptian outlet. Egypt's media climate is restrictive, so the house rule of crediting and corroborating applies as usual.",
+   "evidence": "curl https://dailynewsegypt.com/ on 2026-12-13: HTTP 200, title 'Daily News Egypt | Latest Egypt News, Business and Politics', 13 items dated 2026-12-13 and 12 dated 2026-12-12.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://dailynewsegypt.com/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "It is active: WebFetch showed 5 stories dated 13 Dec 2026. But 'independent' is out of date. In Dec 2016 Egyptian authorities froze the assets of the owner, Mostafa Sakr, and of the paper, over alleged Muslim Brotherhood links. In 2017 reports said state-run Akhbar Al Youm would take over management (CPJ, Egyptian Streets). CPJ also says Sakr no longer controls the company's assets. The site names no publisher. The latest headlines are mostly based on ministry, tax-authority and corporate statements. That makes it effectively state-administered with thin original reporting, so it should be approve_with_caution."
+   }
+  },
+  {
+   "name": "Borkena",
+   "place": "Ethiopia",
+   "url": "https://borkena.com/",
+   "verdict": "approve_with_caution",
+   "kind": "diaspora/exile news and opinion site",
+   "reachable": "yes",
+   "reasons": "Active, but it is a diaspora site that mixes news with a lot of opinion, and parts of it read as partisan. Acceptable as a lead source only if its claims are credited and corroborated. curl got an intermittent 502 from the server, but WebFetch loaded the page.",
+   "evidence": "curl https://borkena.com/ twice on 2026-12-13 returned HTTP 502 Bad Gateway. WebFetch of https://borkena.com/ on 2026-12-13 succeeded: headlines dated 2026-12-12 ('Human Rights Watch Calls for War Crimes Probe...'), 12-11, 12-08 and 12-07, several of them opinion pieces. Self-description: 'Ethiopian News and Informed Opinion'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://borkena.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "curl got a 502 again, but WebFetch loaded the page: news dated 12 Dec 2026 and opinion pieces dated 11 and 8 Dec. It calls itself 'Ethiopian News and Informed Opinion' and is roughly half opinion, with ownership not stated. Caution is correct."
+   }
+  },
+  {
+   "name": "Mosaïque Guinée",
+   "place": "Guinea",
+   "url": "https://mosaiqueguinee.com/",
+   "verdict": "approve_with_caution",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "Active Guinean news site with many stories dated in the last few days.",
+   "evidence": "curl https://mosaiqueguinee.com/ on 2026-12-13: HTTP 200, title 'Mosaiqueguinee.com | La Guinée au bout des doigts', page text has 14 occurrences of '13 décembre 2026', 8 of '12 décembre 2026' and 15 of '11 décembre 2026'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://mosaiqueguinee.com/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "It is active, with 6 stories dated 13 Dec 2026 (WebFetch). But the site names no publisher: the footer only says '© 2018 Mosaiqueguinee - Designed by IT Fam'. The reviewer cited no publisher either. Only a third-party directory (Qui est Qui en Guinée) links it to the Fréquence Médias group under Aboubacar Diallo. Guinea's junta closed several critical outlets in 2024. Because the publisher is unclear on the site itself and the outlet operates under that junta, approve_with_caution is safer than approve."
+   }
+  },
+  {
+   "name": "Studio Tamani",
+   "place": "Mali",
+   "url": "https://www.studiotamani.org/",
+   "verdict": "approve",
+   "kind": "NGO-run independent radio news (Fondation Hirondelle)",
+   "reachable": "yes",
+   "reasons": "Active, with original reporting datelined from Malian towns. The footer names Fondation Hirondelle as publisher. The page mentions no suspension.",
+   "evidence": "WebFetch and curl of https://www.studiotamani.org/ on 2026-12-13: HTTP 200. Headlines dated 2026-12-11 datelined Ansongo, Koulikoro, Kita, Koutiala and Sikasso. Footer 'Copyright 2026 Fondation Hirondelle'; tagline 'Un média de la Fondation Hirondelle'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.studiotamani.org/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: it is active, with timestamped short items from 11 Dec 2026 datelined Ansongo, Koulikoro, Kita, Koutiala and Sikasso. It calls itself 'Un média de la Fondation Hirondelle', and the footer copyright names Fondation Hirondelle. The page shows no suspension notice."
+   }
+  },
+  {
+   "name": "Carta de Moçambique",
+   "place": "Mozambique",
+   "url": "https://cartamz.com/",
+   "verdict": "hold",
+   "kind": "independent online outlet",
+   "reachable": "blocked",
+   "reasons": "Search shows it is a real outlet with a named director (Marcelo Mosse). I could not confirm it is currently active: the homepage and the feed both rate-limited my requests. Keep it out of automatic publishing until someone opens the site manually.",
+   "evidence": "curl https://cartamz.com/ on 2026-12-13: HTTP 429 Too Many Requests (twice). curl https://cartamz.com/feed/: HTTP 429. WebFetch: HTTP 429. Web search found cartamz.com pages headed 'Director: Marcelo Mosse' and an about page describing a digital journalism platform.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://cartamz.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Re-tested: curl got HTTP 429 on the homepage, robots.txt, sitemap.xml, the feed and the www host, and WebFetch also got 429. This is a rate limit, so I did not retry. Search turned up no Carta article from December 2026. The IPTC metawatch page lists its newest feed item as 30 June 2026, which raises a real question about whether it is still active. It is a known independent outlet, but activity cannot be confirmed, so hold is right. Someone needs to open it manually."
+   }
+  },
+  {
+   "name": "The Punch",
+   "place": "Nigeria",
+   "url": "https://punchng.com/",
+   "verdict": "approve",
+   "kind": "independent national daily",
+   "reachable": "yes",
+   "reasons": "Major Nigerian daily, very active, identifiable publisher (Punch Nigeria Ltd).",
+   "evidence": "curl https://punchng.com/ on 2026-12-13: HTTP 200, title 'Punch newspapers - Breaking News, Nigerian News & Top Stories', 75 timestamps dated 2026-12-13 and 100 dated 2026-12-12.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://punchng.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 with the title 'Punch newspapers', and the page contains ISO dates from 12 and 13 Dec 2026. It is a major private Nigerian daily with an identifiable publisher."
+   }
+  },
+  {
+   "name": "The Sun",
+   "place": "Nigeria",
+   "url": "https://thesun.ng/",
+   "verdict": "approve_with_caution",
+   "kind": "private national daily owned by a politician",
+   "reachable": "yes",
+   "reasons": "Real and very active. Its owner, Orji Uzor Kalu, is a serving APC senator (background knowledge, not checked during this review), which makes it party-linked. Credit its political claims and corroborate them. The listed sunnewsonline.com redirects to thesun.ng, according to the batch notes.",
+   "evidence": "curl https://thesun.ng/ on 2026-12-13: HTTP 200, title 'The Sun Nigeria – Voice of the Nation', 15 timestamps dated 2026-12-13 and 13 dated 2026-12-12, footer '© 2026 The Sun Nigeria – All Right Reserved.'",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://thesun.ng/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It is active: WebFetch showed stories posted 19 to 35 minutes before my check on 13 Dec 2026, and the footer reads '© 2026 The Sun Nigeria'. I agree with caution because the owner, Orji Uzor Kalu, is a politician. As the reviewer noted, his current party and seat come from background knowledge and were not checked in this review."
+   }
+  },
+  {
+   "name": "Hiiraan Online",
+   "place": "Somalia",
+   "url": "https://www.hiiraan.com/",
+   "verdict": "approve_with_caution",
+   "kind": "long-running news portal (mix of original and aggregated)",
+   "reachable": "yes",
+   "reasons": "Active since 1999, but the portal mixes its own Somali-language reporting with republished third-party content. Check where each story originally came from and credit that source.",
+   "evidence": "curl https://www.hiiraan.com/ on 2026-12-13: HTTP 200, title 'Somalia Breaking News Today - Wararka Maanta | Hiiraan', 3 dates of 2026-12-13, footer 'Copyright © 1999-2026, www.hiiraan.com'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.hiiraan.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It is active (dates from 10 to 13 Dec 2026). It mixes its own reporting with republished items, so caution with checking each story's original source is correct."
+   }
+  },
+  {
+   "name": "Inkyfada",
+   "place": "Tunisia",
+   "url": "https://inkyfada.com/fr/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Active investigative outlet with bylined original reporting. The footer names the publisher, the association Al Khatt. It publishes roughly weekly, not daily.",
+   "evidence": "WebFetch of https://inkyfada.com/fr/ on 2026-12-13: articles dated 12 Dec 2026 (Libya prisons, Driss Rejichi), 7 Dec, 5 Dec and 27 Nov. Footer: 'inkyfada.com is a project of the association Al Khatt'. curl: HTTP 200, title 'Inkyfada – Média indépendant basé à Tunis'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://inkyfada.com/fr/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: there are bylined articles dated 12, 7 and 5 Dec 2026 and 27 Nov 2026. The footer says 'inkyfada.com est un projet de l'association Al Khatt'. Its publishing pace is roughly weekly, as the reviewer said."
+   }
+  },
+  {
+   "name": "Vlast.kz",
+   "place": "Kazakhstan",
+   "url": "https://vlast.kz/",
+   "verdict": "approve",
+   "kind": "independent analytical online magazine",
+   "reachable": "yes",
+   "reasons": "The registry's 'unconfirmed' flag is a false negative. The page title, 'Аналитический интернет-журнал Власть', is the outlet's name (Vlast) in Cyrillic. The site is active, with stories dated today.",
+   "evidence": "curl https://vlast.kz/ on 2026-12-13: HTTP 200, title 'Последние новости Казахстана и мира - Аналитический интернет-журнал Власть', dates 2026-12-13 (2), 2026-12-12 (11), 2026-12-11 (8).",
+   "first": "approve",
+   "recheck": {
+    "url": "https://vlast.kz/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: it is active, with stories dated 13 Dec 2026 at 16:50 and 12 Dec 2026, and the footer reads '© Власть, 2012–2026'. The page itself names no editor, but the site links to a Редакция (editorial staff) page and Vlast is a well-known independent Kazakh outlet. The reviewer was right that the registry's 'unconfirmed' flag was a false negative."
+   }
+  },
+  {
+   "name": "KCNA Watch",
+   "place": "North Korea",
+   "url": "https://kcnawatch.org/",
+   "verdict": "approve_with_caution",
+   "kind": "aggregator/archive of DPRK state media (run alongside NK News)",
+   "reachable": "yes",
+   "reasons": "Not original reporting. It mirrors North Korean state propaganda in real time. Useful as a lead source only, and anything from it must be reported as what the North Korean government says. The site links to NK News, which identifies the operator.",
+   "evidence": "WebFetch of https://kcnawatch.org/ on 2026-12-13: self-described 'an aggregator of official DPRK media output, which updates in real time'. Header and footer link to nknews.org. KCNA dispatches dated 2026-12-13; '156 articles published in the last 24 hours'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://kcnawatch.org/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It is active (curl found dates from 12 and 13 Dec 2026). It mirrors North Korean state media rather than doing original reporting. Caution, with everything attributed as what the North Korean government says, is the right handling. It should never be cited as independent confirmation."
+   }
+  },
+  {
+   "name": "Hindustan Times",
+   "place": "India",
+   "url": "https://www.hindustantimes.com/",
+   "verdict": "approve",
+   "kind": "major national daily",
+   "reachable": "yes",
+   "reasons": "Major Indian daily (HT Media), very active.",
+   "evidence": "curl https://www.hindustantimes.com/ on 2026-12-13: HTTP 200, title 'Hindustan Times: Breaking News, Latest News, India News...', 298 timestamps dated 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.hindustantimes.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 and the page contains dates from 12 and 13 Dec 2026. It is a major daily (HT Media) and not party-owned."
+   }
+  },
+  {
+   "name": "Geo News",
+   "place": "Pakistan",
+   "url": "https://www.geo.tv/",
+   "verdict": "approve",
+   "kind": "major private broadcaster (Jang Group)",
+   "reachable": "yes",
+   "reasons": "Major Pakistani broadcaster's English site, active.",
+   "evidence": "curl https://www.geo.tv/ on 2026-12-13: HTTP 200, title 'Geo News: Latest News Breaking, Live Videos, World...', 23 timestamps dated 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.geo.tv/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 with the title 'Geo News', and the page contains dates from 12 and 13 Dec 2026. It is a private broadcaster (Jang Group) and not party-owned, so approve stands."
+   }
+  },
+  {
+   "name": "Tamil Guardian",
+   "place": "Sri Lanka",
+   "url": "https://www.tamilguardian.com/",
+   "verdict": "approve_with_caution",
+   "kind": "partisan/advocacy news outlet (Tamil perspective)",
+   "reachable": "yes",
+   "reasons": "Active, with original coverage of Tamil areas, but it reports openly from a Tamil-nationalist perspective. Attribute and corroborate its claims.",
+   "evidence": "WebFetch of https://www.tamilguardian.com/ on 2026-12-13: latest headline 'Palaly landowners ask to mark Thai Pongal on their own soil' (Dec 13), plus another item dated Dec 11. curl: HTTP 200, title 'Home | Tamil Guardian'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.tamilguardian.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It loads (HTTP 200, 'Home | Tamil Guardian'). It is advocacy-oriented, so caution is correct."
+   }
+  },
+  {
+   "name": "The Jakarta Post",
+   "place": "Indonesia",
+   "url": "https://www.thejakartapost.com/",
+   "verdict": "approve",
+   "kind": "independent English-language daily",
+   "reachable": "yes",
+   "reasons": "Established Indonesian English daily, active.",
+   "evidence": "curl https://www.thejakartapost.com/ on 2026-12-13: HTTP 200, title 'The Jakarta Post: Indonesia & World Breaking News', 20 article URLs with 2026/12/13 and 19 with 2026/12/12.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.thejakartapost.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: WebFetch got 403, but curl loaded the homepage, which links articles under /business/2026/12/11 to /2026/12/13. It is active and established."
+   }
+  },
+  {
+   "name": "Rappler",
+   "place": "Philippines",
+   "url": "https://www.rappler.com/",
+   "verdict": "approve",
+   "kind": "independent digital outlet",
+   "reachable": "yes",
+   "reasons": "Established Philippine digital news organisation that does investigative work, active.",
+   "evidence": "curl https://www.rappler.com/ on 2026-12-13: HTTP 200, title 'RAPPLER | Philippine & World News | Investigative Journalism...', 15 timestamps dated 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.rappler.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 and the page contains dates from 11 to 13 Dec 2026. It is an established independent investigative outlet."
+   }
+  },
+  {
+   "name": "CNA",
+   "place": "Singapore",
+   "url": "https://www.channelnewsasia.com/",
+   "verdict": "approve_with_caution",
+   "kind": "state-owned broadcaster (Mediacorp)",
+   "reachable": "yes",
+   "reasons": "Real and active, but state-owned (the registry says Mediacorp). Treat it as government-linked: credit it and corroborate coverage of Singapore's government.",
+   "evidence": "curl https://www.channelnewsasia.com/ on 2026-12-13: HTTP 200, title 'Breaking News and Analysis on Asia and the World | ... - CNA', dates 2026-12-13 and 2026-12-12 present.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.channelnewsasia.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It is active (dates from 12 and 13 Dec 2026). It is Mediacorp, which is state-owned, so caution is correct."
+   }
+  },
+  {
+   "name": "JAMnews",
+   "place": "Azerbaijan",
+   "url": "https://jam-news.net/",
+   "verdict": "approve",
+   "kind": "independent regional outlet (South Caucasus)",
+   "reachable": "yes",
+   "reasons": "Active independent outlet covering the Caucasus. Note that it is regional, not Azerbaijan-only.",
+   "evidence": "curl https://jam-news.net/ on 2026-12-13: HTTP 200, title 'JAMnews | Independent News and Analysis from the Caucasus', dates 2026-12-13 (3) and 2026-12-12.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://jam-news.net/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 with the title 'JAMnews | Independent News and Analysis from the Caucasus', and the page has dates from 12 and 13 Dec 2026. It is regional rather than Azerbaijan-only, as the reviewer noted."
+   }
+  },
+  {
+   "name": "Agenda.ge",
+   "place": "Georgia",
+   "url": "https://agenda.ge/en",
+   "verdict": "reject",
+   "kind": "defunct state outlet; domain now parked and for sale",
+   "reachable": "yes",
+   "reasons": "The Georgian government shut the outlet down in early 2025. The domain now serves a parked lander offering the domain for sale, with no news content.",
+   "evidence": "curl https://agenda.ge/en on 2026-12-13: HTTP 200, but the page is a domain lander with sale config 'Diese Domain kaufen. | More domains at Seo.Domains' and link 'https://www.mydomaincontact.com/?domain_name=agenda.ge'. WebFetch saw no headlines. OC Media article 'georgian-government-shuts-down-state-media-outlet-agenda-ge' reports staff fired and site down after 28 February.",
+   "first": "reject",
+   "recheck": {
+    "url": "https://agenda.ge/en",
+    "agree": true,
+    "verdict": "reject",
+    "reason": "Confirmed by curl on 2026-12-13: HTTP 200, but the page is a domain lander with a sale banner that says 'This domain is for sale'. It has no news content. Search confirms the state-run outlet closed in early 2025: staff were fired on 28 February 2025 (OC Media, Georgia Today 3 March 2025). The domain is defunct and parked, so it must not be a source."
+   }
+  },
+  {
+   "name": "Doha News",
+   "place": "Qatar",
+   "url": "https://dohanews.co/",
+   "verdict": "approve_with_caution",
+   "kind": "online outlet with undisclosed ownership",
+   "reachable": "yes",
+   "reasons": "Active, but its About page names no owner, company or editors. The outlet was sold in 2017 after Qatar blocked it in 2016, and search did not identify the buyer. Treat it as possibly state-aligned and corroborate.",
+   "evidence": "curl https://dohanews.co/ on 2026-12-13: HTTP 200, 18 dates of 2026-12-13. WebFetch of https://dohanews.co/about-us/: no owner, company or editor named. Web search: IPI and Arab News on the 2016 government block; dohanews.co post 'Doha News is now under new management' (2017 ownership change, buyer not named).",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://dohanews.co/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It is active: curl found dates from 12 and 13 Dec 2026. The About page returned 403 to WebFetch, so I could not check ownership independently. Caution for undisclosed ownership is appropriate."
+   }
+  },
+  {
+   "name": "The National",
+   "place": "United Arab Emirates",
+   "url": "https://www.thenationalnews.com/",
+   "verdict": "approve_with_caution",
+   "kind": "state-linked daily (Abu Dhabi)",
+   "reachable": "yes",
+   "reasons": "Real and very active, but state-owned per the registry. Credit and corroborate, especially on UAE politics.",
+   "evidence": "curl https://www.thenationalnews.com/ on 2026-12-13: HTTP 200, title 'The National - Latest world news, sport & opinion', 47 timestamps dated 2026-12-13.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.thenationalnews.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It is active (dates from 13 and 14 Dec 2026, local time). It is state-linked, so caution is correct."
+   }
+  },
+  {
+   "name": "The Standard",
+   "place": "Hong Kong",
+   "url": "https://www.thestandard.com.hk/",
+   "verdict": "approve_with_caution",
+   "kind": "free English daily (Sing Tao News Corporation; described as pro-Beijing)",
+   "reachable": "blocked",
+   "reasons": "WebFetch was refused with 403 and the curl page was a 57 KB shell with no dates, so I could not confirm current activity. It is also not 'private independent' as the registry says: search shows Sing Tao ownership and a reputation as pro-Beijing. If it is confirmed active later, re-classify it as approve_with_caution.",
+   "evidence": "curl https://www.thestandard.com.hk/ on 2026-12-13: HTTP 200, title 'The Standard', no article dates in the HTML. WebFetch: HTTP 403. Web search: site footer 'A division of Sing Tao News Corporation Limited'; Wikipedia describes it as 'considered pro-Beijing in its editorial stance'.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.thestandard.com.hk/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "The reviewer failed to load it. The site is not inactive. Its homepage is a Next.js shell, which is why the reviewer saw no dates, but https://www.thestandard.com.hk/sitemap.xml (listed in robots.txt) is a Google News sitemap with 1,000 article URLs. The newest publication_date values are 2026-12-14T02:28 down to 01:08. These appear to be Hong Kong time mislabelled as +00:00, which works out to about an hour before my check at 18:46 UTC on 13 Dec. The publication name is 'The Standard'. It is a real, active daily. The reviewer's own ownership finding stands (Sing Tao News Corporation, reputation as pro-Beijing), so the correct verdict is approve_with_caution, not hold."
+   }
+  },
+  {
+   "name": "ProPublica",
+   "place": "United States",
+   "url": "https://www.propublica.org/",
+   "verdict": "approve",
+   "kind": "non-profit investigative newsroom",
+   "reachable": "yes",
+   "reasons": "Established non-profit investigative newsroom, active. It is national, not local.",
+   "evidence": "curl https://www.propublica.org/ on 2026-12-13: HTTP 200, title 'ProPublica — Investigative Journalism and News in the Public Interest', dates 2026-12-12.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.propublica.org/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 and the page has items dated 12 Dec 2026. It is a non-profit investigative newsroom. As the reviewer noted, it is national, not local."
+   }
+  },
+  {
+   "name": "Diario El Mundo",
+   "place": "El Salvador",
+   "url": "https://diario.elmundo.sv/",
+   "verdict": "approve",
+   "kind": "private national daily",
+   "reachable": "yes",
+   "reasons": "Active Salvadoran daily with local stories timestamped today. Many items are wire copy, so check where each story came from before crediting.",
+   "evidence": "WebFetch of https://diario.elmundo.sv/ on 2026-12-13: six headlines dated Sunday 13 December 2026, including 'Reportan un homicidio en Izalco, Sonsonate' (12:00 PM). curl: HTTP 200, title 'Diario El Mundo'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://diario.elmundo.sv/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: curl returned HTTP 200 and the page contains dates from 11 Dec 2026. Search shows it is a private paper founded in 1967 and owned by the Borja family through Editora El Mundo. It ended its print edition and now publishes online only. It is unrelated to the state-owned Diario El Salvador. Approve stands, with the reviewer's warning about wire copy."
+   }
+  },
+  {
+   "name": "EyeWitness News",
+   "place": "Bahamas",
+   "url": "https://ewnews.com/",
+   "verdict": "hold",
+   "kind": "broadcaster news site",
+   "reachable": "blocked",
+   "reasons": "The site serves a bot-check page, which I did not try to bypass. Search found only archive pages from 2018 to 2024 plus one third-party item from July 2026, so it is not confirmed active now.",
+   "evidence": "curl https://ewnews.com/ on 2026-12-13: HTTP 403, title 'Checking your browser before accessing. Just a moment...'. WebFetch: HTTP 403. Web search: ewnews.com archive pages from 2018 to 2024; ground.news item attributed to Eyewitness News dated July 2026.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://ewnews.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Re-tested: the homepage and /feed both return 403 with a 'Checking your browser' bot challenge. I did not try to get past it. Search shows the site was active at least into May 2026 (Lyford Hills shooting on 16 May 2026, a Nassau fire on 4 May, coverage of the 12 May election). Nothing more recent appears, so current activity cannot be confirmed and hold is right. It is not a reject: the outlet is real."
+   }
+  },
+  {
+   "name": "Nationwide News Network",
+   "place": "Jamaica",
+   "url": "https://nationwideradiojm.com/",
+   "verdict": "approve_with_caution",
+   "kind": "private radio news (Nationwide 90FM)",
+   "reachable": "yes",
+   "reasons": "Real and active, with original Jamaican news. The registry's 'unconfirmed' flag is only a naming mismatch: 'Nationwide 90FM' is the station of Nationwide News Network. Caution because the site does not state ownership. Search found only its CEO (Cliff Hughes), not its owner. Also, curl failed (connection error) while WebFetch succeeded.",
+   "evidence": "curl https://nationwideradiojm.com/ on 2026-12-13: HTTP 000, no connection (DNS resolved to 34.174.193.21). WebFetch of https://nationwideradiojm.com/ succeeded: five headlines dated Dec 11, 2026 (e.g., 'Police pursuing all leads in murder of developer Warren Ward'), NNN / Nationwide Newsnet branding, no ownership statement. Web search: Jamaica Observer 2023 'New-look Nationwide News' names Cliff Hughes as CEO.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://nationwideradiojm.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "curl failed again (TLS connection closed abruptly), but WebFetch loaded the page: Jamaican stories dated 11 Dec 2026. The footer names no owner, only a T-shirt shop, the theme designer and WordPress. Caution for unstated ownership is correct."
+   }
+  },
+  {
+   "name": "Newsday",
+   "place": "Trinidad and Tobago",
+   "url": "https://newsday.co.tt",
+   "verdict": "reject",
+   "kind": "defunct newspaper",
+   "reachable": "no",
+   "reasons": "The paper closed in January 2026: the publisher applied to wind up the company and the last edition was 10 January 2026. The domain no longer resolves.",
+   "evidence": "curl and WebFetch of https://newsday.co.tt on 2026-12-13: EAI_AGAIN. nslookup through 8.8.8.8 and 1.1.1.1: 'Server failed'. Searchlight (searchlight.vc, 13 Jan 2026) 'Trinidad & Tobago Newsday shuts after 32 years': Daily News Ltd applied to the High Court to wind up, last edition 10 January 2026. Wikipedia says publication ceased 27 January 2026.",
+   "first": "reject",
+   "recheck": {
+    "url": "https://newsday.co.tt",
+    "agree": true,
+    "verdict": "reject",
+    "reason": "Confirmed: the domain does not resolve (curl and WebFetch both returned DNS failure). Many reports confirm the closure: Daily News Ltd filed a winding-up petition on 31 Dec 2025, the final print edition came out 9 Jan 2026, the online edition ended in late January, and the High Court appointed a liquidator (Newsday, 23 Jan 2026; Guardian TT; St Lucia Times). Two small corrections to the reviewer: the last print edition was 9 January, not 10, and the web edition kept going until about 28 January."
+   }
+  },
+  {
+   "name": "Brasil de Fato",
+   "place": "Brazil",
+   "url": "https://www.brasildefato.com.br/english/",
+   "verdict": "approve_with_caution",
+   "kind": "partisan left-wing outlet",
+   "reachable": "yes",
+   "reasons": "Real, but openly left-leaning (the registry marks it partisan). The English section listed in the registry publishes very little: one article between 10 November and 8 December 2026. Credit and corroborate its claims. Consider pointing at the main Portuguese site instead.",
+   "evidence": "WebFetch of https://www.brasildefato.com.br/english/ on 2026-12-13: latest English article 'Google Ran Illegal Adds During Brazil's 2026 Election...' (Dec 8, 2026), previous one Nov 10, then Nov 3 and Oct 26. curl: HTTP 200, title 'Brasil de Fato'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.brasildefato.com.br/english/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "It loads, but the newest ISO date on the English section is 2026-11-01, which is consistent with the reviewer's finding that it publishes very little. It is partisan, so caution is correct. The registry should consider pointing at the main Portuguese site."
+   }
+  },
+  {
+   "name": "GK",
+   "place": "Ecuador",
+   "url": "https://gk.city/",
+   "verdict": "hold",
+   "kind": "independent digital outlet, publication paused indefinitely",
+   "reachable": "yes",
+   "reasons": "On 30 October 2026 GK announced an indefinite pause in publishing new content. The newest item is from 19 November. It is not currently active, so keep it out of automatic publishing unless it resumes.",
+   "evidence": "WebFetch of https://gk.city/2026/10/30/gk-toma-pausa-para-reinventarse/: announces a 'pausa indefinida' with no return date; the site stays online but publishes no new content. WebFetch of the homepage: latest items dated 19 Nov, 10 Nov and 5 Nov (sponsored) 2026.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://gk.city/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Confirmed. The homepage carries the notice 'Nos tomamos una pausa para reinventarnos', dated 29 Oct 2026. The RSS feed's newest pubDate is 16 Nov 2026, and the homepage shows one partner item (with Lupa Media) dated 19 Nov. The outlet is paused, not defunct, so hold rather than reject is correct. It can be re-checked if GK resumes."
+   }
+  },
+  {
+   "name": "Ojo Público",
+   "place": "Peru",
+   "url": "https://ojo-publico.com/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Active, with original investigative reporting dated today.",
+   "evidence": "WebFetch of https://ojo-publico.com/ on 2026-12-13: headlines dated 13 December 2026 ('Piura enfrenta el super Niño...', 'Policía: más de 100 armas no fueron devueltas...'). curl: HTTP 200, title 'OjoPúblico | Periodismo de investigación'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://ojo-publico.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: WebFetch showed 4 investigative stories dated 13 Dec 2026, one with a byline (Diego Quispe). It is an independent investigative outlet."
+   }
+  },
+  {
+   "name": "BVI Beacon",
+   "place": "British Virgin Islands",
+   "url": "https://www.bvibeacon.com/",
+   "verdict": "hold",
+   "kind": "weekly newspaper",
+   "reachable": "blocked",
+   "reasons": "The site serves a bot-check page, which I did not bypass. Search confirms it is a real weekly founded in 1984 with a named owner (Russell Harrigan), but the latest indexed story is from March 2026, so I could not confirm it is active now.",
+   "evidence": "curl https://www.bvibeacon.com/ on 2026-12-13: HTTP 403, title 'Just a moment...'. WebFetch: HTTP 403. Web search: Wikipedia 'BVI Beacon' (founded June 1984, Tortola, owner Russell Harrigan); bvibeacon.com tag pages with stories up to 5 March 2026.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.bvibeacon.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Re-tested: the homepage and /feed/ both return 403 with a 'Just a moment...' challenge, which I did not bypass. Search shows dated stories from January to 5 March 2026 and none later. The outlet is real, but current activity is unconfirmed, so hold is right."
+   }
+  },
+  {
+   "name": "Antilliaans Dagblad",
+   "place": "Curaçao",
+   "url": "https://antilliaansdagblad.com/",
+   "verdict": "approve",
+   "kind": "private Dutch-language daily",
+   "reachable": "yes",
+   "reasons": "Active daily with local stories marked 'yesterday'. The copyright notice names the publisher, ABCourant N.V. Some content may need a subscriber login.",
+   "evidence": "WebFetch of https://antilliaansdagblad.com/ on 2026-12-13: headlines marked 'Gisteren' ('Evacuaties dicht bij CMC', 'Hof akkoord met suites Baoase'), copyright to ABCourant N.V., 'Abonnees' and login links. curl: HTTP 200, title 'Het Antilliaans Dagblad - Betrouwbaar. Onafhankelijk. Diepgaand.'",
+   "first": "approve",
+   "recheck": {
+    "url": "https://antilliaansdagblad.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: stories are marked 'Gisteren' (yesterday), and image paths dated 20261211 put them at about 11 Dec 2026. The copyright notice names ABCourant N.V."
+   }
+  },
+  {
+   "name": "Agence Burundaise de Presse",
+   "place": "Burundi",
+   "url": "https://abpinfos.com/",
+   "verdict": "reject",
+   "kind": "not news (casino affiliate site on a domain listed as the state news agency)",
+   "reachable": "yes",
+   "reasons": "The listed domain is not the Burundi state news agency. It is a French-language online-casino comparison and affiliate page. A real ABP entry would be approve_with_caution because it is state-run, but it must be re-added at a verified official URL. The older ABP domain, abp.info.bi, did not respond from this machine.",
+   "evidence": "curl https://abpinfos.com/ on 2026-12-13: HTTP 200. Page title 'Les meilleurs casinos en ligne à Burundi : comparatif 2026'. Meta and JSON-LD text about 'casinos en ligne agréés par la LONA' and 'bonus et sécurité'. No ABP or news content found. curl https://www.abp.info.bi/ and https://abp.info.bi/ returned no response (000). A web search found an old ABP bulletin naming www.abp.info.bi as its site, and State Media Monitor (statemediamonitor.com/2026/04/agence-burundaise-de-presse-abp/) describes ABP as the government agency, openly biased towards the government.",
+   "first": "reject",
+   "recheck": {
+    "url": "https://abpinfos.com/",
+    "agree": true,
+    "verdict": "reject",
+    "reason": "Confirmed on 2026-12-13. The domain returns HTTP 200 with the title 'Les meilleurs casinos en ligne à Burundi : comparatif 2026'. Its schema is a WebPage/FAQPage casino comparison published 2026-07-24, so it is a gambling affiliate page and not the state agency. abp.info.bi and www.abp.info.bi also failed to connect from here (curl code 000). Re-add the real ABP only at a verified official URL, as approve_with_caution because it is state-run."
+   }
+  },
+  {
+   "name": "Addis Standard",
+   "place": "Ethiopia",
+   "url": "https://addisstandard.com/",
+   "verdict": "approve",
+   "kind": "independent private outlet (per registry; not verified directly)",
+   "reachable": "blocked",
+   "reasons": "The homepage and RSS feed sit behind a Cloudflare challenge, which I did not bypass. The outlet is well known, but I could not confirm current activity on its own site, and the automated newsroom would also get a 403. Check it by hand before automatic use.",
+   "evidence": "curl homepage: HTTP 403, title 'Just a moment...' (Cloudflare). curl /feed/: 403. WebFetch: 403. A web search for 'Addis Standard news December 2026' returned only its Telegram channel posts (t.me/s/AddisstandardEng), mostly from December 2025. No December 2026 item was seen.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://addisstandard.com/",
+    "agree": false,
+    "verdict": "approve",
+    "reason": "The reviewer's facts are right: the homepage, /feed/ and the sitemap all return 403 behind a Cloudflare 'Just a moment...' challenge, which I did not bypass. But the hold rests on 'could not confirm active', and that is refuted by other sources. Google News RSS for site:addisstandard.com has items dated 7 to 12 Dec 2026, and its public Telegram channel (t.me/s/AddisstandardEng) posted on 2026-12-12. It is a real, active, independent Ethiopian outlet with original reporting. Operational caveat: the runner gets a 403 and cannot read the site directly. Either wire it through a readable route (Telegram or Google News pointing back to the article), or keep it out of automatic runs until the site can be fetched. That is an access problem, not a quality one."
+   }
+  },
+  {
+   "name": "Kerr Fatou",
+   "place": "Gambia",
+   "url": "https://www.kerrfatou.com/",
+   "verdict": "approve",
+   "kind": "independent private online outlet",
+   "reachable": "yes",
+   "reasons": "Active Gambian online news house that publishes its own political reporting. The publisher is named on the site.",
+   "evidence": "curl homepage: HTTP 200, title 'Kerr Fatou Online Media House – Gambia Press Union 2021 TV Platform Of The Year', latest date 2026-12-12. RSS /feed/: newest item pubDate Sat, 12 Dec 2026, with local political headlines (e.g. Gitteh on NPP; NPP's Dodou Jah on UNITE).",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.kerrfatou.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200, and the feed's latest item is dated 12 Dec 2026, a Gambian political story about the NPP. Private online outlet with its own reporting."
+   }
+  },
+  {
+   "name": "Citizen Digital",
+   "place": "Kenya",
+   "url": "https://citizen.digital/",
+   "verdict": "approve",
+   "kind": "independent private broadcaster (Royal Media Services)",
+   "reachable": "yes",
+   "reasons": "Major Kenyan broadcaster's news site. Active, with original reporting.",
+   "evidence": "curl homepage: HTTP 200, title 'Citizen Digital - Breaking News, Latest News, Kenya Politics, Business, Sports & TV', latest date on page 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://citizen.digital/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "HTTP 200 with its real title. Private broadcaster owned by Royal Media Services; approve stands."
+   }
+  },
+  {
+   "name": "L'Express",
+   "place": "Mauritius",
+   "url": "https://lexpress.mu/",
+   "verdict": "approve",
+   "kind": "independent private daily",
+   "reachable": "yes",
+   "reasons": "Mauritian daily with its own local reporting. The site answered this time, although the registry recorded a 403 earlier.",
+   "evidence": "curl homepage on 2026-12-13: HTTP 200, title 'lexpress.mu | Toute l'actualité de l'île Maurice en temps réel'. Page shows 'Dimanche 13 décembre 2026 · 32 pages' (e-paper edition) and local headlines (e.g. 'Résidence Caroline : Un boulevard pour le trafic de drogue').",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Namibian Sun",
+   "place": "Namibia",
+   "url": "https://www.namibiansun.com/",
+   "verdict": "approve",
+   "kind": "independent private daily",
+   "reachable": "yes",
+   "reasons": "Active Namibian daily.",
+   "evidence": "curl homepage: HTTP 200, title 'Namibian Sun - Home', latest date on page 2026-12-13.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "The Cable",
+   "place": "Nigeria",
+   "url": "https://www.thecable.ng/",
+   "verdict": "approve",
+   "kind": "independent private online newspaper",
+   "reachable": "yes",
+   "reasons": "Established Nigerian online newspaper, active and publishing original reporting. The site answered this time, although the registry recorded a 403 earlier.",
+   "evidence": "curl homepage on 2026-12-13 with a browser user agent: HTTP 200, title 'Home | TheCable', latest date on page 2026-12-13.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Seneweb",
+   "place": "Senegal",
+   "url": "https://www.seneweb.com/",
+   "verdict": "approve_with_caution",
+   "kind": "aggregator / news portal",
+   "reachable": "yes",
+   "reasons": "Real and active, but largely a portal that republishes other outlets' stories (the registry says so too). Leads must be traced back to, and credited to, the original source. Owner is identifiable (Salam Madior Fall), though only in older sources.",
+   "evidence": "curl homepage: HTTP 200, title 'Seneweb.com - Actualités du Sénégal et de l'Afrique', latest date 2026-12-13. Web search: Wikipedia (en.wikipedia.org/wiki/Seneweb.com) lists owner Abdoulaye Salam Madior Fall. OSIRIS (osiris.sn) describes it as more of an aggregator. These sources date from 2012-2014.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.seneweb.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "HTTP 200 and active. It is a portal that republishes other outlets' stories, so caution, with tracing back to the original source, is right."
+   }
+  },
+  {
+   "name": "GroundUp",
+   "place": "South Africa",
+   "url": "https://groundup.org.za/",
+   "verdict": "approve",
+   "kind": "independent nonprofit news outlet",
+   "reachable": "yes",
+   "reasons": "Active community and social-justice newsroom publishing original reporting.",
+   "evidence": "curl homepage: HTTP 200, title 'GroundUp: South African news that matters', latest date on page 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://groundup.org.za/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200, with sitemap lastmod entries from 11 and 12 Dec 2026. Nonprofit newsroom with original reporting."
+   }
+  },
+  {
+   "name": "Nile Post",
+   "place": "Uganda",
+   "url": "https://nilepost.co.ug/",
+   "verdict": "approve",
+   "kind": "independent private online outlet",
+   "reachable": "yes",
+   "reasons": "Active Ugandan news site with original local reporting. I did not research its ownership beyond the homepage.",
+   "evidence": "curl homepage: HTTP 200, title 'Nilepost | Uganda News, Breaking News, Politics, Business, Sports & Entertainment', latest date on page 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://nilepost.co.ug/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed has items from 13 Dec 2026, so it is active. Ownership is identifiable: it is part of Next Media Services, led by Group CEO Kin Kariisa, which also owns NBS TV. Approve stands. Next Media is a commercial group, and I found no evidence of state or party ownership."
+   }
+  },
+  {
+   "name": "Kaktus Media",
+   "place": "Kyrgyzstan",
+   "url": "https://kaktus.media/",
+   "verdict": "approve",
+   "kind": "independent private online outlet",
+   "reachable": "yes",
+   "reasons": "Active. The registry marked it 'unconfirmed' only because the site title is in Cyrillic: 'Кактус' is 'Kaktus', and the logo alt text reads 'Логотип kaktus.media'. Kyrgyzstan's media climate is restrictive, per RSF 2026, so routine corroboration still applies.",
+   "evidence": "curl homepage: HTTP 200, title 'Кактус – новости Кыргызстана и Бишкека', logo alt 'Логотип kaktus.media', latest date on page 2026-12-13. Web search: Pressfinity calls it a leading independent online news agency. RSF 2026 Kyrgyzstan page (rsf.org/en/country/kyrgyzstan) describes government pressure on private outlets.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://kaktus.media/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "HTTP 200 with the title 'Кактус – новости Кыргызстана и Бишкека', which confirms the identity. Private outlet; approve stands."
+   }
+  },
+  {
+   "name": "Afghanistan International",
+   "place": "Afghanistan",
+   "url": "https://www.afintl.com/en",
+   "verdict": "approve_with_caution",
+   "kind": "exile broadcaster (London-based)",
+   "reachable": "yes",
+   "reasons": "Real and active. Owned by Volant Media UK, the parent of Iran International. Its funding is opaque, and the sister channel is widely reported to have Saudi-linked backing, which I did not confirm. As an exile outlet it has limited ability to verify on the ground. Credit and corroborate its claims.",
+   "evidence": "curl homepage: HTTP 200, title 'Home | Afghanistan International', latest date 2026-12-12. Web search: Wikipedia (en.wikipedia.org/wiki/Afghanistan_International) names owner Volant Media UK Ltd. AIB and old.iranintl.com report its launch by Volant Media UK in August 2021.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.afintl.com/en",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "HTTP 200 and active. It is an exile broadcaster (Volant Media UK) with opaque funding, so caution is right."
+   }
+  },
+  {
+   "name": "Press Trust of India",
+   "place": "India",
+   "url": "https://www.ptinews.com/",
+   "verdict": "approve",
+   "kind": "news agency (cooperative wire)",
+   "reachable": "yes",
+   "reasons": "India's largest news agency, publishing original reporting. Fix the registry: ownership says 'state', but PTI is a not-for-profit cooperative of newspapers, as the registry's own note says. The homepage is a JavaScript app, so the plain fetch saw only a shell page, and much of the wire content may need a subscription.",
+   "evidence": "curl homepage: HTTP 200, title 'Press Trust Of India' (JS shell, about 3.6 KB). WebFetch refused the domain. sitemap.xml lastmod values are 2023 (stale). Web search showed PTI wire copy carried by ThePrint (theprint.in/tag/pti-wire) dated April 2026, and by Business Standard.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.ptinews.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "HTTP 200 with the title 'Press Trust Of India', but the page is a JavaScript shell with no dates readable by a plain fetch. PTI is a not-for-profit cooperative of newspapers, not state-owned, so approve is right and the registry's 'state' ownership label should be fixed. The runner may get little usable content from it without a subscription or rendering."
+   }
+  },
+  {
+   "name": "Business Recorder",
+   "place": "Pakistan",
+   "url": "https://www.brecorder.com/",
+   "verdict": "approve",
+   "kind": "independent private business daily",
+   "reachable": "yes",
+   "reasons": "Established Pakistani business daily, active. The site answered this time, although the registry recorded a 403 earlier.",
+   "evidence": "curl homepage on 2026-12-13: HTTP 200, title 'Home - Business Recorder', latest date on page 2026-12-13.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Borneo Bulletin",
+   "place": "Brunei",
+   "url": "https://borneobulletin.com.bn/",
+   "verdict": "approve_with_caution",
+   "kind": "private daily in a restricted press environment (per registry)",
+   "reachable": "blocked",
+   "reasons": "The homepage and feed sit behind a Cloudflare challenge, which I did not bypass, so the automated newsroom cannot read it either. Third-party evidence suggests it is real and active. If it is approved after a manual check, treat it as approve_with_caution because of Brunei's limited press freedom.",
+   "evidence": "curl homepage and /feed/: HTTP 403, title 'Just a moment...'. WebFetch: 403. A web search found The Star (thestar.com.my/aseanplus/...2026/12/10/15-police-officers-promoted-in-brunei) republishing a Brunei item dated 10 Dec 2026, which the search summary attributed to Borneo Bulletin. Asia News Network has a borneo_bulletin author page.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://borneobulletin.com.bn/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "The homepage, feed and sitemap do return 403 behind a Cloudflare challenge, which I did not bypass. But it is real and active: Google News RSS for site:borneobulletin.com.bn has items dated 8 to 10 Dec 2026, and its stories are syndicated through The Star and Asia News Network in December 2026. So 'hold' (could not confirm active or real) does not fit. Because of who owns it, it belongs in caution. Brunei Press Sdn Bhd is a subsidiary of QAF Brunei, historically majority-owned by Prince Mohamed Bolkiah, the Sultan's brother, per Wikipedia and State Media Monitor. That makes it royal-linked in an absolute monarchy with limited press freedom. Same operational caveat as Addis Standard: the runner cannot fetch the site directly, so it yields no leads until a readable route exists."
+   }
+  },
+  {
+   "name": "Tempo English",
+   "place": "Indonesia",
+   "url": "https://en.tempo.co/",
+   "verdict": "approve",
+   "kind": "independent investigative magazine group",
+   "reachable": "yes",
+   "reasons": "English edition of Tempo, a well-known Indonesian investigative outlet. Active.",
+   "evidence": "curl homepage: HTTP 200, title 'Tempo.co English - En.tempo.co', latest date on page 2026-12-07.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "PCIJ",
+   "place": "Philippines",
+   "url": "https://pcij.org/",
+   "verdict": "approve",
+   "kind": "independent nonprofit investigative centre",
+   "reachable": "yes",
+   "reasons": "Philippine Center for Investigative Journalism, active. It publishes original investigations at low frequency.",
+   "evidence": "curl homepage: HTTP 200, title 'PCIJ.org', latest date 2026-11-27. Lead story: 'No funds for kidney and cancer hospitals, but millions for health facilities in House leaders' provinces'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://pcij.org/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed's latest items are dated 6 Dec and 27 Nov 2026: active, but low frequency, as the reviewer noted."
+   }
+  },
+  {
+   "name": "Bangkok Post",
+   "place": "Thailand",
+   "url": "https://www.bangkokpost.com/",
+   "verdict": "approve",
+   "kind": "independent private English daily",
+   "reachable": "yes",
+   "reasons": "Thailand's main English daily, active. Automated fetchers may be redirected to a paid bot-access gateway (tollbit), which could limit automated lead-finding.",
+   "evidence": "curl --compressed homepage: title 'Bangkok Post - The world's window in Thailand | Breaking news...'. Current headlines included 'Anutin to withdraw defamation suit against iLaw chief'. WebFetch got a 307 redirect to tollbit.bangkokpost.com.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.bangkokpost.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. With compression enabled it returns HTTP 200 and the title 'Bangkok Post - The world's window in Thailand'. A plain uncompressed fetch returns binary data, so the runner must accept gzip. The reviewer's warning that automated fetches may be redirected to a paid bot gateway is still a possible operational limit."
+   }
+  },
+  {
+   "name": "Report.az",
+   "place": "Azerbaijan",
+   "url": "https://report.az/en",
+   "verdict": "approve_with_caution",
+   "kind": "pro-government private news agency",
+   "reachable": "yes",
+   "reasons": "Active, but the registry itself flags it as close to the government, and Azerbaijan's media climate is tightly controlled. Usable as a lead source only with credited, corroborated claims.",
+   "evidence": "curl homepage: HTTP 200, title 'Breaking news from Baku, Azerbaijan and the World | Report.az', latest date 2026-12-13. Registry note: 'Close to the government'. I did not research its ownership further.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://report.az/en",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "HTTP 200 and active. Pro-government agency in a tightly controlled media environment, so caution is right."
+   }
+  },
+  {
+   "name": "The New Region",
+   "place": "Iraq",
+   "url": "https://thenewregion.com/",
+   "verdict": "approve_with_caution",
+   "kind": "private online outlet (Erbil, Kurdistan Region)",
+   "reachable": "yes",
+   "reasons": "Active and young (founded 2023). The site's About page names no owner, so ownership disclosure is thin. Its structured data carries wrong dates: a December 2026 article declares datePublished 2023-10-10. The runner must not trust its schema dates.",
+   "evidence": "curl homepage: HTTP 200, title 'The New Region'. Article /posts/7387 has a photo caption dated 'December 13, 2026', but JSON-LD datePublished '2023-10-10'. About page: Erbil address, no ownership named. Web search: MediaSource (mediasource.me) reported in September 2024 the appointment of editor-in-chief Dilan Sirwan. A DEV Community profile says it was founded in 2023 as a private company in Erbil.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://thenewregion.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "Confirmed the schema-date defect. The newest post, /posts/7385, declares datePublished 2023-10-10T08:00:00+08:00, so the runner must not trust its schema dates. The site is active, but ownership disclosure is thin, so caution is right. It has no working /feed/ (404)."
+   }
+  },
+  {
+   "name": "Saudi Gazette",
+   "place": "Saudi Arabia",
+   "url": "https://saudigazette.com.sa/",
+   "verdict": "approve_with_caution",
+   "kind": "government-aligned private English daily",
+   "reachable": "yes",
+   "reasons": "Active, but Saudi press operates under state control, and the registry flags it as close to the government. Credit and corroborate its claims.",
+   "evidence": "curl homepage: HTTP 200, title 'Home - Latest News from Saudi Arabia and the World', latest date 2026-12-13. Registry note: 'Close to the government'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://saudigazette.com.sa/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "HTTP 200 and active. Government-aligned outlet in a state-controlled media environment, so caution is right."
+   }
+  },
+  {
+   "name": "Al-Masdar Online",
+   "place": "Yemen",
+   "url": "https://al-masdaronline.net/",
+   "verdict": "reject",
+   "kind": "defunct/parked domain",
+   "reachable": "yes",
+   "reasons": "The listed domain is a parked page for sale and not the outlet. The real Al-Masdar Online appears to be at almasdaronline.com (Arabic, active). Re-add it under that URL only after its own review.",
+   "evidence": "curl https://al-masdaronline.net/: 114-byte page whose script redirects to '/lander'. WebFetch got a 307 redirect to forsale.godaddy.com/forsale/al-masdaronline.net (parked page). curl https://almasdaronline.com/: HTTP 200, title 'الصفحة الرئيسية - المصدر أونلاين', latest date 2026-12-12.",
+   "first": "reject",
+   "recheck": {
+    "url": "https://al-masdaronline.net/",
+    "agree": true,
+    "verdict": "reject",
+    "reason": "Confirmed. The page is only a JavaScript redirect to '/lander', a typical parked or for-sale domain lander, with no news content. almasdaronline.com answers with the title 'الصفحة الرئيسية - المصدر أونلاين' (Al-Masdar Online, Arabic, active). Re-add it under that URL only after its own review."
+   }
+  },
+  {
+   "name": "Macau Business",
+   "place": "Macau",
+   "url": "https://macaubusiness.com/",
+   "verdict": "approve",
+   "kind": "independent private business/news outlet",
+   "reachable": "yes",
+   "reasons": "Active Macau outlet with its own coverage (including MBtv).",
+   "evidence": "curl homepage: HTTP 200, title 'Macau Business - Leading Business News in Macau', latest date on page 2026-12-14 (Macau time). Headlines include 'MBtv: Gearing up for the 73rd Macau Grand Prix'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://macaubusiness.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "HTTP 200 with the title 'Macau Business - Leading Business News in Macau'. Private outlet; approve stands. Routine corroboration is advisable given Macau's press environment."
+   }
+  },
+  {
+   "name": "Animal Político",
+   "place": "Mexico",
+   "url": "https://grupoanimal.mx/noticias",
+   "verdict": "approve",
+   "kind": "independent digital outlet (Grupo Animal)",
+   "reachable": "yes",
+   "reasons": "Real and active. animalpolitico.com now 301-redirects to grupoanimal.mx/noticias after the rebrand to Grupo Animal. The /noticias listing is sparse: the newest item was 27 Nov 2026, followed by October items. The grupoanimal.mx homepage or section pages may be a better lead source.",
+   "evidence": "curl -I animalpolitico.com: 301 to https://grupoanimal.mx/noticias. Page title 'Animal Político | Noticias verificadas de México y el Mundo'. WebFetch listed items dated 27 Nov, 30 Oct and 20 Oct 2026. Web search: grupoanimal.mx reports a June 2026 general director appointment, and the launch of Animal Político Baja California and Quintana Roo editions. No closure reports found.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://grupoanimal.mx/noticias",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. HTTP 200 with the title 'Animal Político | Noticias verificadas de México y el Mundo'. Google News RSS for animalpolitico.com and grupoanimal.mx shows items from 10 to 11 Dec 2026, so it is active despite the sparse /noticias listing the reviewer saw."
+   }
+  },
+  {
+   "name": "Prensa Comunitaria",
+   "place": "Guatemala",
+   "url": "https://prensacomunitaria.org/",
+   "verdict": "approve",
+   "kind": "independent community/Indigenous news outlet",
+   "reachable": "yes",
+   "reasons": "Active community news outlet with original local reporting.",
+   "evidence": "curl homepage: HTTP 200, title 'Inicio - Prensa Comunitaria', latest date 2026-12-11.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://prensacomunitaria.org/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed's latest items are dated 12 Dec 2026. Community news outlet with original reporting."
+   }
+  },
+  {
+   "name": "Nation News",
+   "place": "Barbados",
+   "url": "https://www.nationnews.com/",
+   "verdict": "approve",
+   "kind": "independent private daily",
+   "reachable": "yes",
+   "reasons": "Barbados daily, active. The site answered this time, although the registry recorded a 403 earlier. www redirects to nationnews.com.",
+   "evidence": "curl homepage: HTTP 200 at https://nationnews.com/, title 'Nation News | Barbados News, Sports, Business & Lifestyle', latest date 2026-12-12. Headline 'Cheapside vendors granted reprieve until year-end'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.nationnews.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. www returns a 301 to nationnews.com (WordPress), which answers with HTTP 200 and a Last-Modified of 13 Dec 2026. Established private Barbados daily."
+   }
+  },
+  {
+   "name": "SKNVibes",
+   "place": "Saint Kitts and Nevis",
+   "url": "https://www.sknvibes.com/",
+   "verdict": "approve_with_caution",
+   "kind": "private online news portal",
+   "reachable": "yes",
+   "reasons": "Active, with local reporting. Publisher is named only as 'SKNVibes, Inc.', with no owners, editors or address disclosed. Corroborate its claims.",
+   "evidence": "curl/WebFetch homepage: title 'SKNVibes | One Caribbean Community', footer 'Copyright © 2026 SKNVibes, Inc.'. Article /news/newsdetails.cfm/128202 ('Sugar Mas 55 opens with pomp and pageantry...') shows 'Posted: Saturday 12 December, 2026'. /feed returned 404.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.sknvibes.com/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "HTTP 200 and active. Publisher disclosure is minimal and /rss returns 404, so caution is right."
+   }
+  },
+  {
+   "name": "Buenos Aires Herald",
+   "place": "Argentina",
+   "url": "https://buenosairesherald.com/",
+   "verdict": "approve",
+   "kind": "independent private English outlet (relaunched 2023)",
+   "reachable": "yes",
+   "reasons": "Historic English-language paper relaunched online in March 2023, active. Wikipedia lists Grupo Indalo as owner. That group also owns the C5N cable channel; keep in mind on political stories.",
+   "evidence": "curl homepage: HTTP 200, title 'Home - Buenos Aires Herald', latest date 2026-12-13. Web search: Wikipedia/Wikiwand lists owner Editorial Amfin S.A./Grupo Indalo. Its own editorial 'The Buenos Aires Herald is back' announces the relaunch.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://buenosairesherald.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed has items dated 13 Dec 2026, so it is active and publishing original coverage. Ownership by Grupo Indalo (Cristóbal López) comes from secondary sources only, because the Herald's own pages that turned up in search did not name an owner. Indalo also owns C5N, which leans politically. The reviewer's note to be careful on political stories is enough, so approve stands."
+   }
+  },
+  {
+   "name": "BioBioChile",
+   "place": "Chile",
+   "url": "https://www.biobiochile.cl/",
+   "verdict": "approve",
+   "kind": "independent private radio network",
+   "reachable": "yes",
+   "reasons": "Major Chilean radio and news network, active.",
+   "evidence": "curl homepage: HTTP 200, title 'BioBioChile - La Red de Prensa Más Grande de Chile', latest date 2026-12-12.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Stabroek News",
+   "place": "Guyana",
+   "url": "https://www.stabroeknews.com/",
+   "verdict": "approve",
+   "kind": "independent private daily",
+   "reachable": "yes",
+   "reasons": "Guyana's long-standing independent daily, active.",
+   "evidence": "curl homepage: HTTP 200, title 'Stabroek News - Guyana's Most Trusted Newspaper', latest date 2026-12-13.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Armando.info",
+   "place": "Venezuela",
+   "url": "https://armando.info/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet (exile)",
+   "reachable": "yes",
+   "reasons": "Known Venezuelan investigative outlet, active. Like other exile outlets, it publishes original investigations that should be credited.",
+   "evidence": "curl homepage: HTTP 200, title 'Armando.info', latest date 2026-12-13. Headlines: 'La Faja Petrolífera de Donald Trump'; ''Cuello Blanco, Manos Sucias', así conspiró un grupo para saquear a Pdvsa'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://armando.info/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed has items dated 13 Dec and 6 Dec 2026, a low frequency typical of investigative work. Known independent Venezuelan investigative outlet."
+   }
+  },
+  {
+   "name": "Cayman Compass",
+   "place": "Cayman Islands",
+   "url": "https://www.caymancompass.com/",
+   "verdict": "approve",
+   "kind": "independent private daily",
+   "reachable": "yes",
+   "reasons": "Active Cayman daily. The homepage is behind a Cloudflare challenge, which I did not bypass, but its public RSS feed answers and shows current local reporting. The runner should use the feed.",
+   "evidence": "curl homepage: HTTP 403 'Just a moment...'. curl https://www.caymancompass.com/feed/: HTTP 200, channel title 'Cayman Compass', newest items pubDate Sat, 12 Dec 2026 (e.g. 'Cayman rejects UK call for direct access to beneficial ownership register').",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.caymancompass.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed has items dated 12 Dec 2026. From here the homepage returned HTTP 200 with its real title, not a challenge, so the reviewer's Cloudflare note may be intermittent. Either way, the feed works."
+   }
+  },
+  {
+   "name": "Dossier Koninkrijksrelaties",
+   "place": "Bonaire",
+   "url": "https://dossierkoninkrijksrelaties.nl/",
+   "verdict": "approve",
+   "kind": "independent private news site (Netherlands-based, covers the Caribbean parts of the Kingdom)",
+   "reachable": "yes",
+   "reasons": "Active, with original reporting and analysis on Bonaire, Sint Eustatius and Saba (BES) and on relations within the Kingdom of the Netherlands. Note that it is based in the Netherlands rather than on Bonaire.",
+   "evidence": "curl homepage: HTTP 200, title 'Home - Dossier Koninkrijksrelaties', latest date 2026-12-13. Headlines: 'ANALYSE – Kabinet blind voor integriteitslek bij benoeming BES-gedeputeerden'; 'Rapporteur Mensenhandel kan aan de slag op BES-eilanden'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://dossierkoninkrijksrelaties.nl/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked. The feed has multiple items on 13 Dec 2026. As the reviewer noted, it is based in the Netherlands rather than on Bonaire."
+   }
+  },
+  {
+   "name": "Sunday Standard",
+   "place": "Botswana",
+   "url": "https://www.sundaystandard.info/",
+   "verdict": "hold",
+   "kind": "independent weekly (claimed), not verified",
+   "reachable": "blocked",
+   "reasons": "The homepage and RSS feed both return a Cloudflare 'Just a moment...' challenge (HTTP 403) to curl and WebFetch. A web search for sundaystandard.info found no articles from the site. I could not confirm that it is active, who publishes it, or that the domain still belongs to the newspaper. Keep it out of automatic publishing until someone opens it by hand.",
+   "evidence": "curl https://www.sundaystandard.info/ on 2026-12-13: 403, title 'Just a moment...'. https://www.sundaystandard.info/feed/: 403, Cloudflare challenge. WebFetch of the homepage: 403. WebSearch 'sundaystandard.info Botswana news December 2026': only dailynews.gov.bw, mmegi.bw and allafrica results, nothing from the domain.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.sundaystandard.info/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "WebFetch also got HTTP 403. A site: search returned nothing from the domain. A general search found only undated Sunday Standard items on Ground News aggregator pages and a June 2025 liquor-waiver investigation, nothing from late 2026. This looks like a bot block, not a dead site, but I could not confirm current activity, so hold is right. Not a reject."
+   }
+  },
+  {
+   "name": "Human Village",
+   "place": "Djibouti",
+   "url": "https://www.human-village.org/",
+   "verdict": "approve_with_caution",
+   "kind": "independent magazine (French)",
+   "reachable": "yes",
+   "reasons": "An active Djiboutian magazine with its own editorial content and recent dated items. The site names the outlet. It has a small output and works as a French-language lead source.",
+   "evidence": "curl homepage: 200, title 'Human Village - Magazine djiboutien dédié à l'économie, à la solidarité et à l'écologie'. Headlines include 'Djibouti conteste accueillir les houtistes' and 'Africa CDC : les exigences d'une ambition africaine'. SPIP feed https://www.human-village.org/spip.php?page=backend: items dated 2026-12-12, 2026-12-11 and 2026-12-09.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.human-village.org/",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "The site is active: it has December 2026 items with bylines (Mahdi A., Ould Amar Yahya, etc.) and numbered magazine issues (n° 53 in Feb 2025). But I found no named publisher, director of publication or owner on the homepage or in search, and the credits page path I tried returned 404. That fails 'identifiable publisher'. Djibouti also has almost no independent press (RSF, CIVICUS), and the output is small and partly republished 'rappels'. It is fine as a lead source, but its claims should be credited and corroborated, so approve_with_caution rather than approve."
+   }
+  },
+  {
+   "name": "Ethiopian News Agency (ENA)",
+   "place": "Ethiopia",
+   "url": "https://www.ena.et/web/eng/",
+   "verdict": "approve_with_caution",
+   "kind": "state news agency",
+   "reachable": "yes",
+   "reasons": "A real, active state wire service. It reports the government's position, so its claims must be credited as ENA/state and corroborated. The page title is 'ENA - ENA English - ENA', so the registry's title check failing was a false negative.",
+   "evidence": "curl https://www.ena.et/web/eng/: 200, title 'ENA - ENA English - ENA', page dates 'December 13, 2026' and latest ISO date 2026-12-11. The registry notes already record it as state-owned.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Guinee360",
+   "place": "Guinea",
+   "url": "https://www.guinee360.com/",
+   "verdict": "approve",
+   "kind": "independent online outlet (French)",
+   "reachable": "yes",
+   "reasons": "An active Guinean news site with original local reporting on Conakry evictions, the 2027 budget and politics. The site names itself and carries a 2026 copyright.",
+   "evidence": "curl homepage: 200, title 'Guinee360 – Actualité en Guinée : Société, Politique, Éco, Sport', latest date 2026-12-13. Headlines: 'Déguerpissement à Conakry : les riverains du lac de Sonfonia dans le viseur' and 'Guinée : ... les grandes orientations du Budget 2027'. Footer: '© Guinee360 2026'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.guinee360.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "The homepage returned 429 to me, but the About page loaded. It names the publisher, Guinee360 SAS (Kipé, Conakry, founded January 2014), with founder and manager Abdrahmane Diallo and publication director Abdoul Malick Diallo. That meets the identifiable-publisher bar. Context: the media regulator (HAC) suspended the site for three months in Sep 2025 over its referendum coverage, citing 'manipulation de l'information'. Under the military government this looks more like political pressure than a quality signal, but the newsroom should know about it."
+   }
+  },
+  {
+   "name": "Malawi24",
+   "place": "Malawi",
+   "url": "https://malawi24.com/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "An active Malawian online newspaper with local stories, some in Chichewa, and dated articles from late November and early December 2026. It names itself, and its footer shows publication since 2013.",
+   "evidence": "curl homepage: 200, title 'Malawi News Today – Breaking News from Malawi | Malawi24'. Dates on the page run from November 30 to December 3, 2026. Headlines: 'Poverty traps women in abusive homes' and 'Maso Awards leave fans scratching heads'. Footer: '© 2013–2026 Malawi24. All rights reserved.'",
+   "first": "approve",
+   "recheck": {
+    "url": "https://malawi24.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: active, with several 13 Dec 2026 stories carrying bylines (some in Chichewa) and a corrections policy. The page does not name a legal company. Several items are opinion columns (e.g. 'A suit is not a pastoral robe'), so the pipeline should tell news from opinion. Approve is acceptable."
+   }
+  },
+  {
+   "name": "Zitamar News",
+   "place": "Mozambique",
+   "url": "https://www.zitamar.com/",
+   "verdict": "approve",
+   "kind": "independent English-language outlet",
+   "reachable": "yes",
+   "reasons": "An active, specialist Mozambique outlet with original reporting on the Cabo Delgado insurgency and a monthly conflict monitor.",
+   "evidence": "curl homepage: 200, title 'Zitamar News', latest date 2026-12-11. Headlines: 'Mozambique Conflict Monitor Update: December 2026' and 'FADM kill dozens of Naparama in Namuno'. Footer: '© 2026 Zitamar News'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.zitamar.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: active, with stories dated 7-11 Dec 2026 and the 'Mozambique Conflict Monitor Update: December 2026'. It does original reporting on Cabo Delgado, Naparama, banking and politics. Approve confirmed."
+   }
+  },
+  {
+   "name": "Premium Times",
+   "place": "Nigeria",
+   "url": "https://www.premiumtimesng.com/",
+   "verdict": "approve",
+   "kind": "independent investigative daily",
+   "reachable": "yes",
+   "reasons": "An active, established Nigerian news organisation with original investigations and special reports. The registry's 'Just a moment...' title was a transient challenge: my fetch with a browser user agent got the real page.",
+   "evidence": "curl homepage on 2026-12-13: 200, title 'Premium Times - Nigeria leading newspaper for news, investigations', latest date 2026-12-13. Headlines: 'Failing health centres put pregnant women, children at risk in Sokoto' and 'INVESTIGATION: How Nigeria's attempt to protect its seas went wrong from the start'.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "HumAngle",
+   "place": "Nigeria",
+   "url": "https://humanglemedia.com/",
+   "verdict": "hold",
+   "kind": "investigative / conflict reporting (reputation; not verified this session)",
+   "reachable": "blocked",
+   "reasons": "Every automated request hits a 'Vercel Security Checkpoint' (HTTP 429): the homepage, the RSS feed and an article URL. Search shows a HumAngle conflict investigation on humanglemedia.com, but I could not date it, so I could not confirm recent activity. It is probably a strong source, but the bot block means the automated pipeline cannot read it anyway. Recheck by hand before enabling.",
+   "evidence": "curl https://humanglemedia.com/: 429, 'Vercel Security Checkpoint'. /feed/: 429. WebFetch of the homepage and of https://www.humanglemedia.com/the-performative-us-airstrike-that-may-have-killed-no-terrorists-in-nigeria: 429. WebSearch found that article (US airstrike in Sokoto, publication date not shown) and a perspectify.com listing of HumAngle headlines with one entry dated July 1, 2026.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://humanglemedia.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "WebFetch got HTTP 429 on both humanglemedia.com and www.humanglemedia.com (Vercel checkpoint), matching the reviewer. Search shows a real investigation on www.humanglemedia.com into a 'December' US airstrike in Sokoto, but it is undated (it may be December 2025). The outlet is real and reputable, so this is a hold for access, not for quality. If access is restored, it should be an approve. Note that the registry uses the bare domain, while search indexes it under www."
+   }
+  },
+  {
+   "name": "Today in Seychelles",
+   "place": "Seychelles",
+   "url": "https://www.todayinseychelles.com/",
+   "verdict": "hold",
+   "kind": "private daily newspaper (website appears stale)",
+   "reachable": "yes",
+   "reasons": "The newspaper is real: RSF lists it as Seychelles' privately owned daily, and the site names its publisher, Today Publishers Seychelles Limited. But the homepage shows only one old article about the paper's first anniversary (the paper launched in March 2011), a © 2024 footer and no dated current stories. /rss and /news return 404. The website gives no current leads, so recheck it, or find the paper's current online edition, before use.",
+   "evidence": "curl homepage: 200, title 'Today in Seychelles - Home', no 2024-2026 dates in the page. WebFetch: the only headline is 'TODAY in Seychelles celebrates its first anniversary...', publisher Today Publishers Seychelles Limited, chairman Marc Houareau, © 2024. https://www.todayinseychelles.com/rss and /news: 404. WebSearch: rsf.org/en/country/seychelles names it the privately owned paper; no 2026 site articles were indexed.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.todayinseychelles.com/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Confirmed. The homepage shows only the 2011/2012 first-anniversary article and a © 2024 footer, with no current dated stories. The publisher is named (Today Publishers Seychelles Limited, chairman Marc Houareau). The paper is real, but this website gives no current leads, so hold is right. Not a reject: the domain is not parked or cloned, just stale."
+   }
+  },
+  {
+   "name": "Togo Breaking News",
+   "place": "Togo",
+   "url": "https://togobreakingnews.info/",
+   "verdict": "approve_with_caution",
+   "kind": "independent online outlet (French), opposition-focused coverage",
+   "reachable": "yes",
+   "reasons": "An active Togolese site with same-day political coverage, running since 2014. Its coverage leans heavily toward opposition rallies (CNCC, Fabre), and I could not confirm a named publisher, so credit and corroborate its political claims.",
+   "evidence": "curl homepage: 200, title 'Togo Breaking News - Actualités du Togo et de l'Afrique', latest date 2026-12-13. Headlines: 'Togo : meeting populaire du CNCC à Lomé le 13 décembre' and 'Togo : Adjamagbo-Johnson empêchée de quitter le territoire'. Footer: '© Togo Breaking News 2014-2026.' I did not open an About page.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://togobreakingnews.info/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "Spot-checked: active, with items dated 10-13 Dec 2026. The politics section focuses on opposition events (CNCC rally, Adjamagbo-Johnson travel ban). The footer says 'Made by JIREH TBN' with no named editor-in-chief. Many economy items read as sponsored or promotional (Ecobank, OTR notices, microfinance software). Caution is right: credit and corroborate it, and watch for advertorials."
+   }
+  },
+  {
+   "name": "ZimLive",
+   "place": "Zimbabwe",
+   "url": "https://www.zimlive.com/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "An active Zimbabwean news site with original local politics, crime and regional coverage. curl got a Cloudflare 403, but WebFetch read the page.",
+   "evidence": "curl: 403 'Just a moment...'. WebFetch https://www.zimlive.com/: site 'ZimLive.com / Zimbabwe News Leader'. Headlines: 'Ncube backs down on elderly tax changes, revises PAYE bands', 'Mutsvangwa claims credit for Masiyiwa's Econet licence' and 'Ex-student names eight Allan Wilson teachers in sodomy abuse cases'. © 2026, image uploads in a 2026/12 folder. Articles show no dates.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Ikon.mn",
+   "place": "Mongolia",
+   "url": "https://ikon.mn/",
+   "verdict": "approve",
+   "kind": "independent online outlet (Mongolian)",
+   "reachable": "yes",
+   "reasons": "An active Mongolian news site with dated December 2026 content. It names itself. I did not read an ownership page, so the publisher is not confirmed. Its content is in Mongolian and needs translation.",
+   "evidence": "curl homepage: 200, title 'iKon.MN : Next Horizon', ISO dates 2026-12-08, 2026-12-11 and 2026-12-12, URL date paths up to 2026/12. I could not print the headlines (a console encoding error).",
+   "first": "approve",
+   "recheck": {
+    "url": "https://ikon.mn/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: active, with items dated 13 Dec 2026 (Ulaanbaatar outages, sugar tax, Tavantolgoi). The footer names Бенекрафт ХХК (Benecraft LLC). The RSF/Media Ownership Monitor Mongolia profile (about 2016) lists its four individual owners and shows no politician link. That resolves the reviewer's 'publisher not confirmed' note. Approve stands; the content needs translation."
+   }
+  },
+  {
+   "name": "The Indian Express",
+   "place": "India",
+   "url": "https://indianexpress.com/",
+   "verdict": "approve",
+   "kind": "major national daily",
+   "reachable": "yes",
+   "reasons": "An established, active national newspaper with an identifiable publisher.",
+   "evidence": "curl homepage: 200, title 'Latest News Today, Breaking News, India News, Top Headlines | The Indian Express'. Headlines: '35 workers feared trapped after coal mine blast in West Bengal's Asansol'. Footer: '© 2026 The Indian Express [P] Ltd. All Rights Reserved'.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Republica (myRepublica)",
+   "place": "Nepal",
+   "url": "https://myrepublica.nagariknetwork.com/",
+   "verdict": "approve",
+   "kind": "English-language daily (Nagarik Network)",
+   "reachable": "yes",
+   "reasons": "An active Nepali English daily with current local stories. The registry's 403 did not happen in my fetch.",
+   "evidence": "curl homepage: 200, title 'myRepublica - The New York Times Partner, Latest news of Nepal in English...', dates 2026-12-12 and 2026-12-13. Headlines: 'Inside the controversy over the Press Council ordinance' and 'Indian national arrested at TIA with 6kg of Thai cannabis'.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Groundviews",
+   "place": "Sri Lanka",
+   "url": "https://groundviews.org/",
+   "verdict": "approve_with_caution",
+   "kind": "citizen journalism / commentary site (civil-society run)",
+   "reachable": "yes",
+   "reasons": "Real and active, but it is mostly commentary, analysis and citizen pieces rather than hard local news, and the homepage repeats feature headlines. Treat it as analysis or opinion, credit it, and corroborate factual claims.",
+   "evidence": "curl homepage: 200, title 'Groundviews – Journalism for Citizens', latest date 2026-12-10. Headlines: 'Making Humanity Together: Protecting Fundamental Freedoms in Sri Lanka' and 'Healing the Damage of Sexual Abuse'. Footer: '© 2026 Groundviews. All rights reserved. Published under Creative Common...'. I did not open an About page.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Kiripost",
+   "place": "Cambodia",
+   "url": "https://kiripost.com/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "An active Cambodian English-language outlet with an identifiable publishing company in its footer.",
+   "evidence": "curl homepage: 200, title 'Kiripost | Cambodia News, Business, Tech & More', article dates of December 10, 2026, latest ISO date 2026-12-13. Footer: '© 2024 KIRIPOST MEDIA Co., Ltd. All Rights Reserved.'",
+   "first": "approve",
+   "recheck": {
+    "url": "https://kiripost.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: the footer confirms 'KIRIPOST MEDIA Co., Ltd.', and the site has normal news sections. My fetch did not return readable dated headlines (the page was mostly image data), so this check confirms the publisher but not recent activity. The reviewer's approve is plausible. The pipeline should confirm that it can extract articles."
+   }
+  },
+  {
+   "name": "Frontier Myanmar",
+   "place": "Myanmar (Burma)",
+   "url": "https://www.frontiermyanmar.net/",
+   "verdict": "hold",
+   "kind": "independent magazine (reputation; not verified this session)",
+   "reachable": "blocked",
+   "reasons": "The homepage and both feed paths return a Cloudflare challenge (403). Search only finds undated listing pages on the domain, so I could not confirm current activity. Under junta rule an outlet may be operating from exile or at reduced output. Recheck by hand.",
+   "evidence": "curl https://www.frontiermyanmar.net/: 403 'Just a moment...'. /feed/ and /en/feed/: 403. WebFetch: 403. WebSearch 'frontiermyanmar.net December 2026': only undated www.frontiermyanmar.net/en/page/N listings (topics: conscription, Rakhine conflict, scam centres).",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.frontiermyanmar.net/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "WebFetch also got 403. Search shows it was still publishing in 2026 (ISEAS cites a Frontier article on 27 Jul 2026), so it is probably active. But search also turned up a 2026 ownership controversy. A 10 Feb 2026 Myanmar Now investigation alleged military-intelligence involvement in Frontier's creation, and said the new owner, Pichai Chuensuksawadi, who took over in 2025, would not say which regime contacts he had. Frontier published a rebuttal. Keep it on hold for access. When it is re-enabled, it should be approve_with_caution, not approve, until the ownership question is settled."
+   }
+  },
+  {
+   "name": "The Straits Times",
+   "place": "Singapore",
+   "url": "https://www.straitstimes.com/global",
+   "verdict": "approve_with_caution",
+   "kind": "major national daily (SPH Media Trust)",
+   "reachable": "yes",
+   "reasons": "An established, active daily with an identifiable publisher. Singapore's press operates under government-linked ownership and media laws; that is worth knowing when it reports on Singapore politics, but it is a normal mainstream source.",
+   "evidence": "curl https://www.straitstimes.com/global: 200, title 'The Straits Times - Breaking news, Singapore news, Asia and world news & multimedia', latest date 2026-12-13. Headlines: 'PM Wong to attend G20 summit in Miami' and 'SIA flight from Amsterdam to Singapore diverted to Istanbul after cabin smoke'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.straitstimes.com/global",
+    "agree": false,
+    "verdict": "approve_with_caution",
+    "reason": "I could not fetch it: WebFetch is refused for this domain. The reviewer's own note concedes government-linked ownership. SPH Media Trust is a non-profit funded under a government agreement worth up to S$900m over five years (2022-2027, per the ministry, MDDI). Its constitution was changed in 2022 to involve a minister, and there is no statutory guarantee of editorial independence. Under the house rule (state-owned or state-linked means caution), and to match how Daily Sabah and ENA were treated, this should be approve_with_caution, especially on Singapore politics. It remains a high-quality mainstream source for regional news."
+   }
+  },
+  {
+   "name": "News.am",
+   "place": "Armenia",
+   "url": "https://news.am/eng",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "An active Armenian news site. The URL redirects from /eng to /en, so the registry entry should be updated to https://news.am/en. I did not open an ownership page.",
+   "evidence": "curl https://news.am/eng: 200 after a redirect to https://news.am/en, title 'Armenia News - NEWS.am', latest date 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://news.am/eng",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "WebFetch got 403, so I could not see the homepage. Ownership is identifiable through third-party ownership profiles and Wikipedia: 'News AM' LLC, sole owner and editor-in-chief Armenika Kiviryan, operating since 2009/2011. I found no state or party ownership, so approve is acceptable. The registry URL should change to https://news.am/en, as the reviewer said. Access may be intermittent."
+   }
+  },
+  {
+   "name": "OC Media",
+   "place": "Georgia",
+   "url": "https://oc-media.org/",
+   "verdict": "approve",
+   "kind": "independent regional outlet (Caucasus)",
+   "reachable": "yes",
+   "reasons": "An active independent outlet with original reporting across the North and South Caucasus.",
+   "evidence": "curl homepage: 200, title 'OC Media | Fierce, independent journalism from the North and South Caucasus', latest date 2026-12-11. Headlines: 'Armenian court orders former President Robert Kocharyan to apologise...' and 'Georgian Parliament approves making advertisers pay money to UK-sanctioned broadcasters'.",
+   "first": "approve",
+   "recheck": null
+  },
+  {
+   "name": "Ma'an News Agency",
+   "place": "Palestine",
+   "url": "https://www.maannews.net/",
+   "verdict": "hold",
+   "kind": "news agency (Bethlehem; not verified this session)",
+   "reachable": "blocked",
+   "reasons": "The homepage and /rss return a Cloudflare challenge (403). An Arabic web search found nothing from maannews.net. I could not confirm current activity or ownership. Recheck by hand.",
+   "evidence": "curl https://www.maannews.net/: 403 'Just a moment...'. /rss: 403. WebFetch: 403. WebSearch 'maannews.net وكالة معا الإخبارية ديسمبر 2026': no results from the domain.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.maannews.net/",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "WebFetch also got 403. Search returned nothing from maannews.net for 2026. Most 2026 hits were for the unrelated MA'AN Development Center, and a directory profile was last updated in Mar 2026. Ma'an is a real agency (founded 2005, Ma'an Network non-profit), but I could not confirm current activity, so hold is right. Also check whether the English site (maannews.com) is a better entry than the Arabic one."
+   }
+  },
+  {
+   "name": "Daily Sabah",
+   "place": "Türkiye",
+   "url": "https://www.dailysabah.com/",
+   "verdict": "approve_with_caution",
+   "kind": "partisan (pro-government) daily",
+   "reachable": "yes",
+   "reasons": "Real and active, but strongly pro-government (the registry also marks it partisan). Credit its claims, particularly on Turkish politics, Kurdish issues and foreign policy, and corroborate them.",
+   "evidence": "curl homepage: 200, title 'Daily Sabah | Latest & Breaking News from Turkey | Istanbul', dates up to 'Dec. 13, 2026', URL paths up to 2026/12. The registry notes say 'Pro-government', kind: partisan.",
+   "first": "approve_with_caution",
+   "recheck": null
+  },
+  {
+   "name": "Taiwan News",
+   "place": "Taiwan",
+   "url": "https://www.taiwannews.com.tw/",
+   "verdict": "hold",
+   "kind": "English-language online outlet",
+   "reachable": "blocked",
+   "reasons": "The search index shows a current homepage with a 2026 copyright and a headline about Taiwan's local elections, so it appears active. My direct fetches were all blocked by Cloudflare, so the automated pipeline cannot read it, and I could not see its article mix or publisher page. Corroborate its claims, and recheck access before enabling.",
+   "evidence": "curl homepage and /rss: Cloudflare 'Just a moment...'. WebFetch: 403. WebSearch 'taiwannews.com.tw news December 2026': a homepage result titled 'Taiwan's local elections no longer local' with 'Taiwan News © 2026 All Rights Reserved'.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://www.taiwannews.com.tw/",
+    "agree": false,
+    "verdict": "hold",
+    "reason": "WebFetch also got 403, and search shows only an undated homepage snapshot ('Taiwan's local elections no longer local'). The reviewer's reasons (pipeline blocked, article mix and publisher unseen) are the same ones they used to put HumAngle on hold, so for consistency this should be hold until access is confirmed. Once readable, it should be approve_with_caution, because the outlet has a known pro-independence editorial line."
+   }
+  },
+  {
+   "name": "APTN News",
+   "place": "Canada",
+   "url": "https://www.aptnnews.ca/",
+   "verdict": "approve",
+   "kind": "Indigenous public-interest broadcaster's news service",
+   "reachable": "yes",
+   "reasons": "Active, with original Indigenous-affairs reporting on Bill C-39, Manitoba child and family services, and ITK. The registry's 403 did not happen in my fetch.",
+   "evidence": "curl homepage: 200, title 'Home - APTN News'. Headlines: 'No decision on Manitoba's attempt to control southern first nation CFS agencies', 'Indigenous senators say lack of \"national project\" definition in proposed Bill C-39 a concern' and 'ITK president says historic Inuit-first ministers meeting marks progress...'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.aptnnews.ca/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "WebFetch got 403 for me, so I could not independently confirm the reviewer's fetch; access is intermittent. APTN is a well-known non-profit Indigenous national broadcaster with an identifiable publisher, so approve stands on reputation. The pipeline should check that it can read the site."
+   }
+  },
+  {
+   "name": "Breaking Belize News",
+   "place": "Belize",
+   "url": "https://www.breakingbelizenews.com/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "An active Belizean news site with original local crime, transport and sport reporting.",
+   "evidence": "curl homepage: 200, title 'Belize News and Opinion on www.breakingbelizenews.com', dates up to December 12, 2026. Headlines: 'One dead after car and motorcycle collide on George Price Highway near Benque' and 'One week after deadly Burrell Boom robbery, police expect more arrests'. Footer: 'Copyright © By BBN 2025'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.breakingbelizenews.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: very active, with many stories timestamped 12-13 Dec 2026 on local crime, a road death and border statistics. Approve confirmed."
+   }
+  },
+  {
+   "name": "La Estrella de Panamá",
+   "place": "Panama",
+   "url": "https://www.laestrella.com.pa/",
+   "verdict": "approve",
+   "kind": "national daily (Spanish)",
+   "reachable": "yes",
+   "reasons": "An established, active Panamanian daily. I did not open an ownership page.",
+   "evidence": "curl homepage: 200, title 'La Estrella de Panamá - Noticias de Panamá y el mundo', page date '13 diciembre 2026', ISO dates 2026-12-12 and 2026-12-13.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.laestrella.com.pa/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: active, with headlines dated 12-13 Dec 2026 (Tocumen fire, MEF rules, OEA). Ownership is known but carries history. The publisher, GESE, belonged to Abdul Waked, whom the US Treasury (OFAC) sanctioned in 2016-17. In 2017 he gave 51% to the Fundación Publicando Historia so the papers could keep operating, and Waked was still on the OFAC list in 2023. It is not state-owned or partisan, so approve is acceptable, but the newsroom should know this history."
+   }
+  },
+  {
+   "name": "Dominica News Online",
+   "place": "Dominica",
+   "url": "https://dominicanewsonline.com/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "An active Dominican news site with same-day local stories. The root redirects to /news/entry-page/. The registry's 403 did not happen in my fetch.",
+   "evidence": "curl: 200 after a redirect to https://dominicanewsonline.com/news/entry-page/, title 'Entry Page - Dominica News Online', dates December 13, 2026. Headlines: 'DBS Radio to broadcast today's UWP rally live following court settlement' and 'WEATHER 13th December 2026...'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://dominicanewsonline.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "WebFetch got 403 for me, unlike the reviewer's fetch, so access is intermittent. Caribbean National Weekly cited Dominica News Online in Dec 2026 coverage of Skerrit's nomination-day candidate swap before the 16 Dec 2026 election, so it is active and used by other outlets. Approve is acceptable. During the election period, corroborate political claims."
+   }
+  },
+  {
+   "name": "Searchlight",
+   "place": "Saint Vincent and the Grenadines",
+   "url": "https://www.searchlight.vc/",
+   "verdict": "reject",
+   "kind": "defunct (publication ceased/paused September 2026)",
+   "reachable": "yes",
+   "reasons": "The paper announced in August 2026 that it would stop publishing after 31 years. Its final print edition was on 25 September 2026, and its digital editions are paused while the owner, Interactive Media Ltd, reviews its future. The homepage's newest item is dated 5 October 2026. Defunct for now: re-add only if it resumes.",
+   "evidence": "WebFetch https://www.searchlight.vc/: newest items dated October 5 and September 29, 2026; September 25 pieces include 'Searchlight switches off!' and 'As SEARCHLIGHT newspaper pauses its operations...'. Feed https://www.searchlight.vc/feed/: newest pubDate is Mon, 05 Oct 2026. WebSearch results: https://www.searchlight.vc/press-release/2026/08/27/searchlight-cease-publication-31-years/, https://onenewsstvincent.com/2026/08/26/searchlight-to-end-publication-after-31-years-as-owners-review-future/ and https://barbadostoday.bb/2026/08/27/another-caribbean-newspaper-to-cease-publication-after-31-years/.",
+   "first": "reject",
+   "recheck": {
+    "url": "https://www.searchlight.vc/",
+    "agree": true,
+    "verdict": "reject",
+    "reason": "Confirmed by WebFetch and search. The newest homepage item is a 5 Oct 2026 press release. The 25 Sep 2026 items include 'Searchlight switches off!'. The Aug 2026 press release, also reported by NationNews, Barbados Today and One News St Vincent, says the final print edition was 25 Sep 2026 and digital editions are paused while Interactive Media Ltd reviews the paper's future. No sign of a restart through 13 Dec 2026. The reviewer did load the site, so this is not a fetch failure. One nuance: the paper is 'paused' rather than formally dead, so 'hold' would also be defensible. Either way it stays out of automatic publishing; recheck only if it announces a relaunch."
+   }
+  },
+  {
+   "name": "The Brazilian Report",
+   "place": "Brazil",
+   "url": "https://brazilian.report/",
+   "verdict": "approve_with_caution",
+   "kind": "independent English-language outlet / subscription intelligence newsletter",
+   "reachable": "yes",
+   "reasons": "Real and active, but the registered URL is now a marketing page (published October 2, 2026) with no articles. Current content is on newsletters.brazilian.report, which posted daily through December 13, 2026, and much of it is behind a membership paywall. Change the registry URL to the newsletter site, and expect few readable leads.",
+   "evidence": "curl https://brazilian.report/: 200, no article links, only date 2026-10-02. Its sitemap.xml lists only marketing pages. WebFetch https://brazilian.report/about: a subscription 'intelligence' pitch with no articles. WebFetch https://newsletters.brazilian.report/archive?page=0: posts dated Dec 10-13, 2026 ('Succession by gunfire', Dec 13; 'Lula's succession race', Dec 11) and a 'Become a member' link.",
+   "first": "approve_with_caution",
+   "recheck": {
+    "url": "https://brazilian.report/",
+    "agree": true,
+    "verdict": "approve_with_caution",
+    "reason": "Confirmed: the registered URL is a newsletter marketing page (timestamp 2 Oct 2026) with no articles. It links to newsletters.brazilian.report. As registered it yields no leads, so the registry URL must change before enabling. Caution is acceptable because most content is behind a paywall."
+   }
+  },
+  {
+   "name": "The City Paper Bogotá",
+   "place": "Colombia",
+   "url": "https://thecitypaperbogota.com/",
+   "verdict": "approve",
+   "kind": "independent English-language newspaper",
+   "reachable": "yes",
+   "reasons": "Active, with dated posts through December 2026. A small outlet, but it names itself and publishes its own reporting.",
+   "evidence": "curl homepage: 200, title 'The City Paper Bogotá - Colombia's English-language newspaper', dates December 7, 9, 10, 11 and 13, 2026, URL paths up to 2026/12.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://thecitypaperbogota.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: active, with dated posts on 5, 7, 9, 10 and 11 Dec 2026, by Richard Emblin and staff, founded 2008. The output is small and mostly culture features from one editor; the 10 Dec drone story is the main hard news. It is an original, identifiable outlet, so approve is acceptable. Expect few leads."
+   }
+  },
+  {
+   "name": "IDL-Reporteros",
+   "place": "Peru",
+   "url": "https://www.idl-reporteros.pe/",
+   "verdict": "approve",
+   "kind": "investigative non-profit unit (Instituto de Defensa Legal)",
+   "reachable": "yes",
+   "reasons": "A real investigative outlet with original reporting. It publishes infrequently (latest date seen 2026-11-23), so expect few leads.",
+   "evidence": "curl homepage: 200, title 'IDL – IDL Reporteros', latest ISO date 2026-11-23. Headlines: 'Caso Cuellos Blancos: La única regla es la trampa' and 'Deutsche Bank: la alerta interna sobre los negocios del empresario Eric Wong'.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://www.idl-reporteros.pe/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "Spot-checked: the latest story is 4 Dec 2026 by Gustavo Gorriti, plus the Nov 2026 'Inside Deutsche Bank' collaborative investigation with CLIP and La Nación. It does original investigative work but publishes rarely. Approve confirmed."
+   }
+  },
+  {
+   "name": "Centro de Periodismo Investigativo",
+   "place": "Puerto Rico",
+   "url": "https://periodismoinvestigativo.com/",
+   "verdict": "approve",
+   "kind": "non-profit investigative newsroom",
+   "reachable": "yes",
+   "reasons": "An active non-profit investigative newsroom with original Puerto Rico reporting and a republishing licence. The registry's 403 did not happen in my fetch.",
+   "evidence": "curl homepage: 200, title 'Centro de Periodismo Investigativo', footer '© Copyright 2026, ¡Copia nuestras historias!...'. Feed https://periodismoinvestigativo.com/feed/: items dated 10 Dec 2026 ('Digimedia retira el pleito contra Hacienda'), 4 Dec and 30 Nov 2026.",
+   "first": "approve",
+   "recheck": {
+    "url": "https://periodismoinvestigativo.com/",
+    "agree": true,
+    "verdict": "approve",
+    "reason": "WebFetch got 403 for me, so I could not confirm the reviewer's fetch. The Centro de Periodismo Investigativo is a long-established, identifiable non-profit investigative newsroom, so approve stands on reputation. Access may be intermittent for the pipeline."
+   }
+  },
+  {
+   "name": "The Montserrat Reporter",
+   "place": "Montserrat",
+   "url": "https://www.themontserratreporter.com",
+   "verdict": "hold",
+   "kind": "weekly newspaper (per Wikipedia; not verified this session)",
+   "reachable": "no",
+   "reasons": "The site did not answer: curl timed out with no response (code 000), and WebFetch got no data in 30 seconds. Search found no 2026 articles from the domain, only a Wikipedia entry. I could not confirm that it is active.",
+   "evidence": "curl https://www.themontserratreporter.com and /feed/: code 000, empty response. WebFetch: 'No data for 30s'. WebSearch '\"Montserrat Reporter\" themontserratreporter.com 2026': only en.wikipedia.org/wiki/The_Montserrat_Reporter (weekly; publisher Montserrat Printing & Publishing) and directories, no site articles.",
+   "first": "hold",
+   "recheck": {
+    "url": "https://www.themontserratreporter.com",
+    "agree": true,
+    "verdict": "hold",
+    "reason": "Confirmed unreachable: WebFetch got no data in 30 seconds. Search found no pages from the domain, only Wikipedia mirrors (a weekly owned by Montserrat Printing & Publishing Inc.). It is a real paper, but there is no evidence of current online activity, so hold is right. Recheck by hand, or look for a newer web or Facebook edition."
+   }
+  }
+ ]
+}
