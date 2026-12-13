@@ -214,9 +214,16 @@ class SearchSignalsTest extends TestCase
         $this->assertNotSame($this->title($this->get('/politics')), $this->title($second));
         $this->assertNotSame($this->description($this->get('/politics')), $this->description($second));
 
-        // Search keeps its query in page links, and only that.
-        $this->get('/search?q=Listed&utm_source=x&page=2')->assertOk()->assertSee('href="'.url('/search?q=Listed').'" rel="prev"', false)
-            ->assertDontSee('utm_source');
+        // Search keeps its query in page links, and only that. (Checked on the paginator search uses: on MySQL/MariaDB,
+        // InnoDB FULLTEXT ignores the uncommitted rows of a test, see SeoAndPublicTest; the route is covered on SQLite.)
+        $request = \Illuminate\Http\Request::create('/search', 'GET', ['q' => 'Listed', 'utm_source' => 'x', 'page' => '2']);
+        $paginator = \App\Support\ListingPaginator::for($request, Article::query()->visible()->orderBy('id'), 15, ['q']);
+        $this->assertSame(url('/search?q=Listed'), $paginator->previousPageUrl());
+        $this->assertSame(url('/search?q=Listed&page=3'), $paginator->nextPageUrl());
+        if (! in_array(\Illuminate\Support\Facades\DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->get('/search?q=Listed&utm_source=x&page=2')->assertOk()->assertSee('href="'.url('/search?q=Listed').'" rel="prev"', false)
+                ->assertDontSee('utm_source');
+        }
     }
 
     public function test_an_old_section_address_keeps_the_page_number_when_it_forwards(): void
