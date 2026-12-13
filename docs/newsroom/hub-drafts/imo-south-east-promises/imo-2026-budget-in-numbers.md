@@ -51,7 +51,7 @@ All amounts below are the state's own figures, rounded. They are what the state 
 
 The summary table of the third-quarter report (Table 1) gives the original 2026 budget as **₦1,474,220,851,856.47**, both for total spending and for total money coming in, including money left over from 2025 (the "opening balance").
 
-The report says no amendment or supplementary budget had been passed by the end of September 2026, so this is still the budget the state is working to.
+The report says no amendment or supplementary budget had been passed by the end of September 2026, so this was still the budget at that date.
 
 The Citizens Budget calls it the "Budget of Economic Breakthrough". It lists five areas of focus: free and compulsory basic and post-basic education, health care, agriculture and food security, economic activity, and security.
 
@@ -62,12 +62,12 @@ The Citizens Budget gives two different totals:
 - In section 1 it gives total spending as ₦1,424,220,851,856.
 - In section 3 it gives ₦1,474,220,851,856, the same as the third-quarter report.
 
-The difference is exactly ₦50 billion, which is the opening balance shown in the third-quarter report. The Citizens Budget does not explain the difference. The larger figure is the one that matches the sum of the sources of money listed below.
+The difference is exactly ₦50 billion, which is the opening balance shown in the third-quarter report. The Citizens Budget does not explain the difference. The larger figure is the one that matches the sum of the sources of money listed below. Table 2 of the third-quarter report, which lists revenue by government body, also uses the lower figure, ₦1,424,220,851,856.47, which supports reading it as the total without the opening balance.
 
 ## Where the money was meant to come from
 
 - **Federal allocations** (FAAC, the monthly share of federal revenue, including VAT): ₦541.5 billion, about 37%.
-- **Loans:** ₦404.5 billion, about 27%.
+- **Loans:** ₦404.5 billion, about 27%. (The third-quarter report labels this line "Capital Development Fund (CDF) receipts"; the Citizens Budget describes the same amount as loans.)
 - **Money the state raises itself** (internally generated revenue): ₦281.8 billion, about 19%.
 - **Aid and grants:** ₦196.4 billion, about 13%.
 - **Opening balance from 2025:** ₦50.0 billion, about 3%.
@@ -95,13 +95,13 @@ Section 5 of the Citizens Budget lists "major investments" for 2026. They includ
 - construction of the Umuezeala–Umuode–Ekeumuodu Umukabia road in Ehime Mbano local government area;
 - internal roads at an estate and gully reclamation along Old Nekede road;
 - state water projects across the state;
-- rehabilitation of the 132KVA (as written) Okigwe power transmission station, four 7.5MVA injection substations and 700km of 33kV overhead power line;
+- rehabilitation of the 132KVA (as written) Okigwe power transmission station, with an extension of the overhead line to the 12 x 15MVA injection substation;
+- design and construction of four 7.5MVA, 33/11kV injection substations;
+- design and construction of 700km of 33kV overhead transmission line;
 - rehabilitation and upgrading of health facilities;
 - "VAPP" buildings in the state's three zones, which the document says are meant to reduce violence against women and girls.
 
 The Citizens Budget also says ₦3,761,200,000 was set aside for women, young people, people with disabilities and other vulnerable groups, through ministries such as Health, Gender and Youth.
-
-Our tracker follows several of these projects against the state's later spending reports.
 
 ## Where to find the documents
 

@@ -40,25 +40,26 @@ A markdown file that starts with a JSON block between two `---` lines, then the 
 Body in the newsroom's markdown. No tables (the site does not show them); use lists.
 ```
 
-- `section` and `topics` are slugs that already exist on the site. They decide which hub the story appears on.
+- `section` and `topics` are slugs that already exist on the site. They decide which hub the story appears on. All
+  three sections used here come from migrations (Elections from `2026_12_13_001100_elections_section`).
 - `kind` is `explainer`, `analysis` or `news`.
 - Source `type` is one of the newsroom's source types (`official`, `document`, `data`, `interview`, `media`, `other`).
-- The byline is the newsroom account, "The Naija Mirror Newsroom", unless an editor loads it under their own name.
-  Reader-facing text never says the story was written by AI; the loader refuses a draft that does.
+- The byline is the staff member who loads the draft (`--author`, required). Drafts are never loaded under the
+  automated newsroom's system account, because these are staff-reviewed explainers. Reader-facing text never says the
+  story was written by AI; the loader refuses a draft that does.
 
 ## How a draft goes live
 
 1. **Review.** An editor reads the draft next to every source, corrects anything that does not match, and removes
    anything the source does not support.
 2. **Approve.** In the file, set `"review_status": "approved"`, `"approved_by": "<editor's name>"` and
-   `"approved_on": "YYYY-MM-DD"`. (For a tracker record, the same three fields are on the record in
+   `"approved_on": "YYYY-MM-DD"` (a real date, not in the future). (For a tracker record, the same three fields are on the record in
    `tracker-candidates.json`.)
 3. **Check without writing:**
    `php artisan hub-drafts:import article docs/newsroom/hub-drafts/<hub>/<file>.md --dry-run`
 4. **Load as a draft story:**
-   `php artisan hub-drafts:import article docs/newsroom/hub-drafts/<hub>/<file>.md`
-   (add `--author=<user id>` to load it under a staff member's byline instead of the newsroom account).
-   The story is created through the normal newsroom write path as a **DRAFT**, with its sources attached. It does
+   `php artisan hub-drafts:import article docs/newsroom/hub-drafts/<hub>/<file>.md --author=<user id>`
+   (an active staff member who may create stories; they become the byline). The story is created through the normal newsroom write path as a **DRAFT**, with its sources attached. It does
    not appear on the site or on the hub.
 5. **Publish by the usual path** in the newsroom screens: review, approval, publish. The loader cannot publish.
 
@@ -72,7 +73,10 @@ unverified**. A different staff member must verify it before it can be published
 newsroom form.
 
 The loader refuses (and writes nothing) when a draft is not approved, has any problem (unknown hub, section or topic,
-missing or bad source, a table, placeholder text, AI wording, too short), or was already loaded.
+missing or bad source, a table, raw HTML, an unsafe link, placeholder text, AI wording, too short or too long), or was
+already loaded. "Already loaded" is decided by the draft's path (or tracker record id) and a hash of its content, kept in
+the audit log as event `hub_draft.loaded`, not by the title, so retitling a story in the newsroom does not allow a
+second copy.
 
 ## What each hub has, and what is still missing for "substantial content"
 
@@ -80,9 +84,10 @@ A hub is shown to Google only once it has at least three published stories or a 
 
 **Elections hub: three explainers.** Enough to reach three stories once they are reviewed and published. Missing:
 
-- a list of which states hold governorship elections on 6 February 2027 (INEC's calendar says "Participating States"
-  without naming them in what we opened);
-- INEC's full timetable for 2027 (only the dates in its press releases were used);
+- INEC's full timetable and schedule of activities for 2027: INEC refers to it, but we could not find it on its site
+  (only the dates in its press releases were used);
+- confirmation of the 28 governorship states: the draft names them from INEC's updated final list of governorship
+  candidates, which has a list for each of those states; the calendar itself does not name them;
 - the text of the Electoral Act and INEC's 2026 regulations and guidelines (the regulations PDF is about 18 MB and was
   not opened);
 - anything on public services (national identity number, passports): no primary documents were gathered.

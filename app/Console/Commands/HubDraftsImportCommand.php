@@ -5,15 +5,17 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Services\Editorial\HubDraftException;
 use App\Services\Editorial\HubDraftImporter;
-use App\Services\Newsroom\NewsroomAccount;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Command;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Load one reviewed hub draft (docs/newsroom/hub-drafts) into the newsroom. It never publishes: an explainer becomes a
  * DRAFT story (through ArticleWorkflow), a tracker record an UNPUBLISHED, unverified project. Only drafts an editor has
- * marked approved are loaded; --dry-run checks a draft and writes nothing. Run by a person, never automatically.
+ * marked approved are loaded, under a named, active staff member (--author, never the newsroom system account);
+ * --dry-run checks a draft and writes nothing. Run by a person, never automatically.
  *
- *   php artisan hub-drafts:import article docs/newsroom/hub-drafts/nigeria-elections-explained/how-voting-works-at-your-polling-unit.md
+ *   php artisan hub-drafts:import article docs/newsroom/hub-drafts/nigeria-elections-explained/how-voting-works-at-your-polling-unit.md --author=12
  *   php artisan hub-drafts:import tracker imo-2026-owerri-okpala-owerrinta-road --author=12
  */
 class HubDraftsImportCommand extends Command
@@ -21,13 +23,13 @@ class HubDraftsImportCommand extends Command
     protected $signature = 'hub-drafts:import
         {kind : "article" (an explainer draft file) or "tracker" (a record of the tracker file)}
         {target : the draft file path (article) or the record id (tracker)}
-        {--author= : user id to load as. Articles: default is the newsroom system account (byline "The Naija Mirror Newsroom"). Tracker records: required, a staff member who may manage the tracker}
+        {--author= : required: user id of the active staff member loading the draft (articles: someone who may create stories, shown as the byline; tracker records: someone who may manage the tracker). Never the newsroom system account}
         {--file= : the tracker file (default docs/newsroom/hub-drafts/tracker-candidates.json)}
         {--dry-run : check the draft and report; write nothing}';
 
     protected $description = 'Load an approved hub draft as an unpublished draft story or tracker record (never publishes)';
 
-    public function handle(HubDraftImporter $importer, NewsroomAccount $account): int
+    public function handle(HubDraftImporter $importer): int
     {
         $kind = (string) $this->argument('kind');
         $target = (string) $this->argument('target');
@@ -44,16 +46,14 @@ class HubDraftsImportCommand extends Command
 
                 return $this->report($read['problems'], $read['approved'], 'Draft "'.($read['meta']['title'] ?? $target).'"');
             }
-            $author = $this->option('author') !== null ? User::query()->find((int) $this->option('author')) : $account->find();
+            $author = $this->author();
             if ($author === null) {
-                $this->error($this->option('author') !== null ? 'No user with that id.' : 'The newsroom system account does not exist. Create it with "php artisan newsroom:account", or pass --author.');
-
                 return self::FAILURE;
             }
 
             return $this->attempt(function () use ($importer, $path, $author) {
                 $article = $importer->importArticle($path, $author);
-                $this->info('Loaded as DRAFT story #'.$article->id.' "'.$article->title.'" by '.$author->name.'. Not published. Open it in the newsroom to review, then publish by the usual path.');
+                $this->info('Loaded as DRAFT story #'.$article->id.' "'.$article->title.'" under the byline of '.$author->name.'. Not published. Open it in the newsroom to review, then publish by the usual path.');
             });
         }
 
@@ -63,10 +63,8 @@ class HubDraftsImportCommand extends Command
 
             return $this->report($read['problems'], $read['approved'], 'Tracker record "'.$target.'"');
         }
-        $author = $this->option('author') !== null ? User::query()->find((int) $this->option('author')) : null;
+        $author = $this->author();
         if ($author === null) {
-            $this->error('Pass --author=<user id> of the staff member loading the record (they will not be able to verify it themselves).');
-
             return self::FAILURE;
         }
 
@@ -74,6 +72,23 @@ class HubDraftsImportCommand extends Command
             $project = $importer->importTracker($file, $target, $author);
             $this->info('Loaded as UNPUBLISHED tracker record #'.$project->id.' "'.$project->title.'". A different staff member must verify it before it can be published.');
         });
+    }
+
+    /** The staff member named by --author, or null after reporting why there is none. */
+    private function author(): ?User
+    {
+        $id = $this->option('author');
+        if ($id === null || $id === '') {
+            $this->error('Pass --author=<user id> of the staff member loading the draft. Hub drafts are never loaded under the newsroom system account. Nothing was loaded.');
+
+            return null;
+        }
+        $user = User::query()->find((int) $id);
+        if ($user === null) {
+            $this->error('No user with that id. Nothing was loaded.');
+        }
+
+        return $user;
     }
 
     /** @param  list<string>  $problems */
@@ -103,8 +118,15 @@ class HubDraftsImportCommand extends Command
             $this->error('Nothing was loaded.');
 
             return self::FAILURE;
-        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+        } catch (AuthorizationException) {
             $this->error('That user may not do this. Nothing was loaded.');
+
+            return self::FAILURE;
+        } catch (ValidationException $e) {
+            foreach ($e->validator->errors()->all() as $problem) {
+                $this->line('  - '.$problem);
+            }
+            $this->error('The newsroom refused the draft. Nothing was loaded.');
 
             return self::FAILURE;
         }

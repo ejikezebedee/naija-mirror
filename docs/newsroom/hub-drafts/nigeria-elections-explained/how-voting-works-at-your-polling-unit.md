@@ -34,6 +34,14 @@
       "type": "official",
       "accessed_on": "2026-12-13",
       "published_on": null
+    },
+    {
+      "title": "Get your downloadable PVC",
+      "url": "https://inecnigeria.org/press/get-your-downloadable-pvc",
+      "publisher": "Independent National Electoral Commission (INEC)",
+      "type": "official",
+      "accessed_on": "2026-12-13",
+      "published_on": "2026-12-08"
     }
   ],
   "unverified": [
@@ -42,24 +50,24 @@
   ]
 }
 ---
-Voting in Nigeria follows the same set of steps at every polling unit. This guide sets them out as the Independent National Electoral Commission (INEC) describes them on its voter education page, read on 13 December 2026.
+Voting in Nigeria follows a standard set of steps at the polling unit. This guide sets them out as the Independent National Electoral Commission (INEC) describes them on its voter education page, read on 13 December 2026.
 
 ## Who can vote
 
-INEC's voting guide says that to vote you must be:
+INEC's 2023 printed guide (see below) says that to vote you must be:
 
 - a Nigerian aged 18 or over;
 - a registered voter;
 - holding a Permanent Voter Card (PVC);
 - present in person at the polling unit.
 
-You vote at the polling unit where your name is on the register of voters.
+The same 2023 guide says you vote at the polling unit where your name is on the register of voters. These two points are not on INEC's current voter education page.
 
 ## What to bring
 
 Bring your physical Permanent Voter Card. INEC's page puts it plainly: no PVC, no voting. Every voter must be there in person and be checked on the BVAS, the Bimodal Voter Accreditation System.
 
-INEC says a voter who applied online for a transfer, an update of their details or a replacement card may be able to download and print a "downloadable PVC" and present it at the polling unit. Our guide to checking your voter card explains who qualifies.
+In a notice dated 8 December 2026, INEC says a voter who applied on its online registration portal for a transfer, an update of their details or a replacement card can download a "downloadable PVC", print it and present it at the polling unit on election day. Our guide to checking your voter card explains how it works.
 
 ## When polling units open
 
@@ -87,6 +95,6 @@ The eight-page guide that INEC offers for download on the same page was written 
 
 ## Where results appear
 
-The 2023 guide says results are collated at several levels, depending on the election, and then announced by INEC. Polling unit results can also be viewed online on INEC's Result Viewing Portal (IReV), at inecelectionresults.ng, before the final declaration.
+The 2023 guide says results are collated at several levels, depending on the election, and then announced by INEC. It adds that polling unit results can be viewed online on INEC's Result Viewing Portal (IReV) before the final declaration. INEC's website links to the portal at inecelectionresults.ng.
 
 *This explainer reflects INEC's voter education page and downloadable guide as we read them on 13 December 2026.*

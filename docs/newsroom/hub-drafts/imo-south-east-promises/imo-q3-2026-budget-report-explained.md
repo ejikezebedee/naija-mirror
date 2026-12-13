@@ -5,7 +5,7 @@
   "topics": ["south-east"],
   "kind": "explainer",
   "title": "Nine months into 2026: what Imo State's own budget report shows",
-  "deck": "By the end of September, the state had recorded ₦309.8 billion of spending against a ₦1.47 trillion budget, about 21%. Some big road projects had drawn heavily on their allocations; many others showed nothing at all.",
+  "deck": "By the end of September, the state had recorded ₦309.8 billion of spending against a ₦1.47 trillion budget, about 21%. Some big road projects had drawn heavily on their allocations; most project lines showed nothing recorded.",
   "as_of": "2026-12-13",
   "review_status": "pending",
   "approved_by": null,
@@ -57,29 +57,31 @@ The report shows more money coming in than going out. At the end of September it
 - **Federal allocations (FAAC):** budget ₦541.5 billion; received January–September ₦278.3 billion (51.4%).
 - **Money the state raises itself (internally generated revenue):** budget ₦281.8 billion; received January–September ₦41.6 billion (14.8%).
 - **Aid and grants:** budget ₦196.4 billion; received January–September ₦2.4 billion (1.2%).
-- **Loans:** budget ₦404.5 billion; received January–September ₦13.2 billion (3.3%).
+- **Capital Development Fund receipts (described in the Citizens Budget as loans):** budget ₦404.5 billion; received January–September ₦13.2 billion (3.3%).
 - **Opening balance from 2025:** budget ₦50.0 billion; received January–September ₦120.0 billion (240%).
 
 *Source: Table 1 of the Q3 2026 report.*
 
-Federal allocations ran ahead of the budget. The state's own revenue, grants and loans ran well behind it. The opening balance recorded, ₦120 billion, was more than twice the ₦50 billion the budget expected; the report does not explain the difference.
+Federal allocations came closest to the budget, at 51.4% of the year's figure, but were still behind the 75% that nine months would suggest. The state's own revenue, grants and Capital Development Fund receipts were much further behind. The opening balance recorded, ₦120 billion, was more than twice the ₦50 billion the budget expected; the report does not explain the difference.
 
 ## Selected projects
 
-Table 20 of the report lists every capital project with its 2026 budget and the amount recorded against it. These are some of the largest:
+Table 20 of the report lists every capital project with its 2026 budget and the amount recorded against it. These are some of the largest lines, with a few others for comparison:
 
-- **Reconstruction/rehabilitation of Owerri–Elele road** (Ministry of Works & Infrastructure): budget ₦223.99 billion; recorded January–September: ₦68.10 billion (30.4%).
-- **Construction of Owerri–Okpala–Owerrinta road** (Ministry of Works & Infrastructure): budget ₦120.00 billion; recorded January–September: ₦75.62 billion (63.0%).
+- **Reconstruction/rehabilitation of Owerri–Elele road** (Ministry of Works & Infrastructural Development): budget ₦223.99 billion; recorded January–September: ₦68.10 billion (30.4%).
+- **Construction of Owerri–Okpala–Owerrinta road** (Ministry of Works & Infrastructural Development): budget ₦120.00 billion; recorded January–September: ₦75.62 billion (63.0%).
 - **Establishment of state water projects across the state** (Office of the Executive Governor): budget ₦65.42 billion; recorded January–September: ₦12.42 billion (19.0%).
-- **Rehabilitation and completion of overlay of Owerri–Mgbidi–Onitsha (road)** (Ministry of Works & Infrastructure): budget ₦54.99 billion; recorded January–September: ₦11.31 billion (20.6%).
-- **Construction of 700km of 33kV overhead transmission line** (Ministry of Power and Electrification): budget ₦29.75 billion; recorded January–September: ₦2.04 billion (6.9%).
-- **Construction of Avu–Obosima–Etekwuru road (24.8km)** (Ministry of Works & Infrastructure): budget ₦26.00 billion; recorded January–September: nothing recorded (0%).
-- **Completion of Imo State Internal Revenue Service building, Owerri** (Ministry of Works & Infrastructure): budget ₦20.00 billion; recorded January–September: ₦10.63 billion (53.2%).
-- **Reconstruction/rehabilitation of Orlu township roads** (Ministry of Works & Infrastructure): budget ₦19.85 billion; recorded January–September: ₦8.65 billion (43.6%).
+- **Rehabilitation and completion of overlay of Owerri–Mgbidi–Onitsha (road)** (Ministry of Works & Infrastructural Development): budget ₦54.99 billion; recorded January–September: ₦11.31 billion (20.6%).
+- **Design and construction of 26 15MVA, 33/11kV injection substations** (Ministry of Power and Electrification): budget ₦88.33 billion; recorded January–September: ₦3.87 billion (4.4%).
+- **Rehabilitation/reconstruction of Ihiala–Banana Junction–Anara (road)** (Ministry of Works & Infrastructural Development): budget ₦54.50 billion; recorded January–September: nothing recorded (0%).
+- **Design and construction of 700km of 33kV overhead transmission line** (Ministry of Power and Electrification): budget ₦29.75 billion; recorded January–September: ₦2.04 billion (6.9%).
+- **Construction of Avu–Obosima–Etekwuru road (24.8km)** (Ministry of Works & Infrastructural Development): budget ₦26.00 billion; recorded January–September: nothing recorded (0%).
+- **Completion of Imo State Internal Revenue Service building, Owerri** (Ministry of Works & Infrastructural Development): budget ₦20.00 billion; recorded January–September: ₦10.63 billion (53.2%).
+- **Reconstruction/rehabilitation of Orlu township roads** (Ministry of Works & Infrastructural Development): budget ₦19.85 billion; recorded January–September: ₦8.65 billion (43.6%).
 
-*Source: Table 20, pages 38 to 40 of the Q3 2026 report. The report writes the ministry's name as "Ministry Of Works & Infrastrutural".*
+*Source: Table 20, pages 38 to 40 of the Q3 2026 report. Table 20 cuts the works ministry's name short ("Ministry Of Works & Infrastrutural"); elsewhere the report gives it in full as "Ministry Of Works & Infrastrutural Development". Some project names are also cut short in the table.*
 
-Many smaller projects in Table 20 show no money recorded at all by the end of September.
+Most project lines in Table 20, including some large ones, show no money recorded at all by the end of September (0.0%).
 
 ## What these figures do and do not tell you
 
@@ -87,6 +89,6 @@ Many smaller projects in Table 20 show no money recorded at all by the end of Se
 - **"Recorded" is not "built".** The report's summary describes the capital figures as money "released" for projects. Money released does not show how far work has gone on the site.
 - **The written summary has slips.** For example, a paragraph about the third quarter refers to a "second quarter" target. Where the summary and the tables differ, we have used the tables.
 
-Our project tracker follows several of these projects, with links to the pages of the report where each figure appears. If you live near one of them, you can tell us what you see on the ground.
+If you live near one of these projects, you can tell us what you see on the ground.
 
 *This explainer reflects the Q3 2026 report as we read it on 13 December 2026.*

@@ -81,7 +81,7 @@ INEC says anyone can check that a downloaded slip is genuine, either by scanning
 
 ## 3. Check the list of removed records
 
-On 13 December 2026 INEC began showing the public its "List of Invalidated Records": records it has removed from the register of voters. INEC gives three reasons for removal:
+In a notice dated 13 December 2026, INEC said it is displaying its "List of Invalidated Records": records it has removed from the register of voters. INEC gives three reasons for removal:
 
 - multiple registrations;
 - keystroke (typing) errors;

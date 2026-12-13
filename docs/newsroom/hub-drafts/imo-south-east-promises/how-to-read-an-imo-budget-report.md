@@ -5,7 +5,7 @@
   "topics": ["south-east"],
   "kind": "explainer",
   "title": "How to read an Imo State budget report, and where to find one",
-  "deck": "Imo publishes its budget and a spending report every quarter. Here is where they are, what each column means, and what the reports cannot tell you about a road or a hospital near you.",
+  "deck": "Imo publishes its yearly budget and a spending report every quarter. Here is where they are, what each column means, and what the reports cannot tell you about a road or a hospital near you.",
   "as_of": "2026-12-13",
   "review_status": "pending",
   "approved_by": null,
@@ -77,7 +77,7 @@ Most tables in the report have the same five columns:
 - **% performance year to date:** the year-to-date amount as a share of the whole year's budget.
 - **Balance:** what is left of the year's budget.
 
-A rough rule: after the first quarter, spending in step with the budget would be about 25% of the year; after the second, 50%; after the third, 75%. The report itself uses these benchmarks.
+A rough rule: after the first quarter, spending in step with the budget would be about 25% of the year; after the second, 50%; after the third, 75%. The third-quarter report uses 25% a quarter and 75% after nine months.
 
 ## The codes
 
@@ -107,6 +107,6 @@ The report also has separate sections on primary health care and basic education
 - **The contract.** A budget line is not a contract sum. The reports do not name contractors or completion dates.
 - **Why a line moved, or did not.** The reports give figures with little explanation.
 
-To find out what is happening to a project, compare the report with what you can see, and with any contract award or official statement about the project. If something in a report does not match what you see on the ground, tell us. Our tracker records each project only from official documents, and our reporters check the ground.
+To find out what is happening to a project, compare the report with what you can see, and with any contract award or official statement about the project. If something in a report does not match what you see on the ground, tell us.
 
 *This guide reflects the state's website and documents as we read them on 13 December 2026.*

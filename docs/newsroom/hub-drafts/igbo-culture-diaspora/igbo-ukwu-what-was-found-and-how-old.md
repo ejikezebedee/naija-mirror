@@ -5,7 +5,7 @@
   "topics": ["igbo-heritage"],
   "kind": "explainer",
   "title": "Igbo-Ukwu: what was found, and what newer research says about its age",
-  "deck": "More than 75kg of bronze and copper and over 165,000 beads came out of three compounds in one town in south-eastern Nigeria. A 2022 review of the research explains how the finds were made and why their date is still being refined.",
+  "deck": "About 75kg of bronze and copper and over 165,000 beads came out of three excavated sites in one town in south-eastern Nigeria. A 2022 review of the research explains how the finds were made and why their date is still being refined.",
   "as_of": "2026-12-13",
   "review_status": "pending",
   "approved_by": null,
@@ -28,7 +28,7 @@
   ]
 }
 ---
-Igbo-Ukwu is one of the best-known archaeological sites in West Africa. Its bronzes are often shown as proof of how early complex metalwork was made in what is now south-eastern Nigeria.
+Igbo-Ukwu is one of the best-known archaeological sites in West Africa. A 2022 review of the research calls it one of the most iconic, enigmatic and sumptuous sites ever documented in West Africa.
 
 This explainer is based on one source: a 2022 review by the archaeologist Susan Keech McIntosh of Rice University, published in the peer-reviewed journal *The African Archaeological Review*. It introduced a set of papers from a 2021 symposium, "Igbo-Ukwu at 50", held to mark 50 years since Thurstan Shaw published his excavations in 1970.
 
@@ -36,8 +36,8 @@ This explainer is based on one source: a 2022 review by the archaeologist Susan 
 
 - **1938:** Isaiah Anozie was digging a water cistern in his compound when he found bronze vessels and ornaments. Some were shared among neighbours.
 - **Months later:** J. O. Field, the colonial Assistant District Officer for the area, heard of the find and bought several pieces. Others presumed to come from the same compound were collected later by other officials.
-- **1946:** Field's collection was presented to the Nigerian Department of Antiquities when it was set up, and was taken into the National Museum in Lagos. A few objects collected by another officer were given to the British Museum.
-- **1959 to 1960:** The Department of Antiquities invited the archaeologist Thurstan Shaw to excavate. From November 1959 to February 1960 he dug in Isaiah Anozie's compound and in the neighbouring compound of Richard Anozie. The sites are known as **Igbo Isaiah** and **Igbo Richard**.
+- **1946:** Field's collection was presented to the Nigerian Department of Antiquities when it was set up, and was taken into the National Museum in Lagos. Separately, the review says a few objects collected by District Officer F. W. Carpenter (who collected bronzes there in 1939) were given to the British Museum; it does not give the date.
+- **1958 to 1960:** In 1958 the Department of Antiquities invited the archaeologist Thurstan Shaw to excavate. From November 1959 to February 1960 he dug in Isaiah Anozie's compound and in the neighbouring compound of Richard Anozie. The sites are known as **Igbo Isaiah** and **Igbo Richard**.
 - **1964:** Shaw excavated a third site, **Igbo Jonah**.
 
 ## What was found
@@ -52,14 +52,14 @@ Across all three sites the review counts about 75kg of copper and bronze objects
 
 ## How old is it?
 
-**Shaw's dates.** In 1970 Shaw published five radiocarbon dates. Four clustered closely and pointed, in his reading, to the ninth century AD. With later corrections to radiocarbon dating, the review says, those four dates give a wider range, from the seventh to the twelfth century. The ninth-century date is still the one most often quoted.
+**Shaw's dates.** In 1970 Shaw published five radiocarbon dates. Four clustered closely and pointed, in his reading, to the ninth century AD. In 1975 and 1977, the review says, Shaw himself acknowledged that calibration of radiocarbon dates and the margin of error widen those four dates to a range from the seventh to the twelfth century. The ninth-century date is still the one most often quoted.
 
 **Newer dates.** The papers summarised in the review add:
 
 - a date for a piece of textile from the Igbo Isaiah deposit, in the **eleventh or twelfth century AD**, which suggests some of the Igbo Isaiah objects may be younger than once thought;
 - three dates from new excavations, ranging from the **tenth to the thirteenth century AD**, for layers with early Igbo-Ukwu-style pottery.
 
-The review says these results suggest the site may have been used over several centuries, rather than all at one moment. It also says that all the dates place Igbo-Ukwu several centuries before Europeans arrived on the West African coast.
+The review says these results suggest the site may have been used over several centuries, rather than all at one moment. For the Igbo Isaiah bronzes and beads, it says that even if they are somewhat younger than once believed, they certainly pre-date European contact with the coast by several centuries.
 
 ## Why it mattered
 

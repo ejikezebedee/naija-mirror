@@ -6,6 +6,7 @@ use App\Enums\ArticleStatus;
 use App\Enums\Role;
 use App\Models\Article;
 use App\Models\AuditLog;
+use App\Models\Category;
 use App\Models\PublicProject;
 use App\Services\Editorial\HubDraftImporter;
 use App\Services\Newsroom\NewsroomAccount;
@@ -17,8 +18,10 @@ use Tests\TestCase;
 
 /**
  * The hub draft importer (hub-drafts:import, owner instruction of 2026-12-13): the drafts in the repository pass every
- * check; only drafts marked approved are loaded; an explainer becomes a DRAFT story through ArticleWorkflow and a
- * tracker record an UNPUBLISHED, unverified project; nothing is ever published, and nothing is written on a refusal.
+ * check; only drafts marked approved are loaded, under a named staff member (never the newsroom system account); an
+ * explainer becomes a DRAFT story through ArticleWorkflow and a tracker record an UNPUBLISHED, unverified project;
+ * each draft loads once (by path and content hash, not title); nothing is ever published, and nothing is written on a
+ * refusal.
  */
 class HubDraftImporterTest extends TestCase
 {
@@ -33,9 +36,8 @@ class HubDraftImporterTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // The sections the drafts are filed in. South-East and Igbo heritage (and their topics) come from the Igbo desk
-        // migration; Elections is a Politics sub-section created by the newsroom.
-        $this->category('elections', $this->category('politics'));
+        // The sections the drafts are filed in all come from migrations: South-East and Igbo heritage (and their topics)
+        // from the Igbo desk migration, Elections (under Politics) from the elections section migration.
         $this->tmp = storage_path('framework/testing/hub-drafts-'.uniqid());
         File::ensureDirectoryExists($this->tmp);
     }
@@ -78,6 +80,16 @@ class HubDraftImporterTest extends TestCase
         return $path;
     }
 
+    public function test_the_elections_section_exists_under_politics_from_a_migration(): void
+    {
+        $elections = Category::query()->where('slug', 'elections')->sole();
+        $this->assertSame('politics', $elections->parent?->slug);
+        $this->assertSame('Elections', $elections->name);
+        // Running the seeder afterwards changes nothing (it uses the same slug).
+        $this->seed();
+        $this->assertSame(1, Category::query()->where('slug', 'elections')->count());
+    }
+
     public function test_every_explainer_draft_in_the_repository_passes_the_checks_and_awaits_review(): void
     {
         $files = File::glob(base_path(self::DRAFTS.'/*/*.md'));
@@ -103,10 +115,10 @@ class HubDraftImporterTest extends TestCase
     public function test_an_approved_explainer_loads_as_an_unpublished_draft_with_its_sources(): void
     {
         config(['site.indexable' => true]);
-        $desk = app(NewsroomAccount::class)->ensure();
+        $editor = $this->staff(Role::Editor);
         $path = $this->draftCopy(self::VOTING, $this->approved());
 
-        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--author' => $editor->id])
             ->expectsOutputToContain('Loaded as DRAFT story')->assertSuccessful();
 
         $article = Article::query()->sole();
@@ -114,16 +126,16 @@ class HubDraftImporterTest extends TestCase
         $this->assertNull($article->publish_at);
         $this->assertNull($article->first_published_at);
         $this->assertFalse($article->isVisible());
-        // Byline: the newsroom account, never an invented person. Its stories carry the internal AI flag.
-        $this->assertSame($desk->id, $article->user_id);
-        $this->assertTrue($article->ai_generated);
+        // Byline: the staff member who loaded it. Not an automated story.
+        $this->assertSame($editor->id, $article->user_id);
+        $this->assertFalse((bool) $article->ai_generated);
         $this->assertSame('explainer', $article->kind->value);
         $this->assertSame('markdown', $article->body_format);
         $this->assertSame('elections', $article->category->slug);
         $this->assertStringContainsString('## The steps, in INEC', $article->body);
 
         $sources = $article->sourceRecords()->get();
-        $this->assertCount(3, $sources);
+        $this->assertCount(4, $sources);
         $this->assertSame('https://inecnigeria.org/voters/education', $sources[0]->url);
         $this->assertSame('2026-12-13', $sources[0]->accessed_on->toDateString());
         $this->assertSame('official', $sources[0]->source_type);
@@ -132,14 +144,29 @@ class HubDraftImporterTest extends TestCase
         $this->assertGreaterThanOrEqual(2, $article->revisions()->count());
         $this->assertTrue(AuditLog::query()->where('event', 'article.created')->exists());
         $this->assertTrue(AuditLog::query()->where('event', 'article.hub_draft_imported')->exists());
+        $loaded = AuditLog::query()->where('event', HubDraftImporter::LOADED_EVENT)->sole();
+        $this->assertStringStartsWith('article ', $loaded->subject);
+        $this->assertSame(64, strlen($loaded->context['sha256']));
+        $this->assertSame('console', $loaded->context['via']);
 
         // Nothing reaches readers: the story page does not exist publicly and the hub still lists nothing.
         $this->get($article->url())->assertNotFound();
         $this->assertSame(0, Hubs::stories('nigeria-elections-explained')->count());
     }
 
-    public function test_an_explainer_can_be_loaded_under_a_staff_byline(): void
+    public function test_an_author_can_load_an_explainer_and_the_system_account_or_a_missing_author_cannot(): void
     {
+        $desk = app(NewsroomAccount::class)->ensure();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $this->draftCopy(self::VOTING, $this->approved())])
+            ->expectsOutputToContain('--author')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $this->draftCopy(self::VOTING, $this->approved()), '--author' => $desk->id])
+            ->expectsOutputToContain('system account cannot load')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $this->draftCopy(self::VOTING, $this->approved()), '--author' => $this->staff(Role::Analyst)->id])
+            ->expectsOutputToContain('may not create stories')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $this->draftCopy(self::VOTING, $this->approved()), '--author' => $this->staff(Role::Author, ['is_active' => false])->id])
+            ->expectsOutputToContain('may not create stories')->assertFailed();
+        $this->assertSame(0, Article::query()->count());
+
         $author = $this->staff(Role::Author);
         $path = $this->draftCopy('docs/newsroom/hub-drafts/igbo-culture-diaspora/igbo-ukwu-what-was-found-and-how-old.md', $this->approved());
 
@@ -154,29 +181,43 @@ class HubDraftImporterTest extends TestCase
 
     public function test_a_draft_that_is_not_approved_is_refused_and_nothing_is_written(): void
     {
-        app(NewsroomAccount::class)->ensure();
+        $editor = $this->staff(Role::Editor)->id;
 
-        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => self::VOTING])
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => self::VOTING, '--author' => $editor])
             ->expectsOutputToContain('Not approved')->expectsOutputToContain('Nothing was loaded.')->assertFailed();
-        // "approved" without the reviewer's name does not count either.
-        $path = $this->draftCopy(self::VOTING, ['review_status' => 'approved', 'approved_by' => '', 'approved_on' => '2026-12-13']);
-        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])->assertFailed();
+        // "approved" without the reviewer's name, or without a real review date that is not in the future, does not count.
+        foreach ([['approved_by' => ''], ['approved_on' => '2099-99-99'], ['approved_on' => '2026-02-30'], ['approved_on' => now()->addDay()->toDateString()], ['approved_on' => null]] as $bad) {
+            $path = $this->draftCopy(self::VOTING, array_merge($this->approved(), $bad));
+            $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--author' => $editor])
+                ->expectsOutputToContain('Not approved')->assertFailed();
+        }
 
         $this->assertSame(0, Article::query()->count());
     }
 
-    public function test_a_draft_is_loaded_only_once_and_a_dry_run_writes_nothing(): void
+    public function test_a_draft_is_loaded_only_once_even_after_its_title_changes_and_a_dry_run_writes_nothing(): void
     {
-        app(NewsroomAccount::class)->ensure();
+        $editor = $this->staff(Role::Editor)->id;
         $path = $this->draftCopy(self::VOTING, $this->approved());
 
         $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--dry-run' => true])
             ->expectsOutputToContain('passes the checks and is approved')->assertSuccessful();
         $this->assertSame(0, Article::query()->count());
 
-        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])->assertSuccessful();
-        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])
-            ->expectsOutputToContain('already exists')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--author' => $editor])->assertSuccessful();
+        File::copy($path, $moved = $this->tmp.'/moved-copy.md');
+        // An editor retitles the story in the newsroom: the same file is still refused.
+        Article::query()->sole()->forceFill(['title' => 'A new headline chosen by the editor'])->saveQuietly();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--author' => $editor])
+            ->expectsOutputToContain('already loaded')->assertFailed();
+        // The draft file edited in place (new title in the file): still the same draft, refused by its path.
+        $edited = $this->draftCopy(self::VOTING, array_merge($this->approved(), ['title' => 'Another title in the file']));
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $edited, '--author' => $editor])
+            ->expectsOutputToContain('already loaded')->assertFailed();
+        // The same content moved to another file: refused by its content hash.
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $moved, '--author' => $editor])
+            ->expectsOutputToContain('already loaded')->assertFailed();
+
         $this->assertSame(1, Article::query()->count());
     }
 
@@ -197,6 +238,13 @@ class HubDraftImporterTest extends TestCase
         $this->assertStringContainsString('written by AI', $problems([], fn ($b) => $b."\nThis explainer was written by AI.\n"));
         $this->assertStringContainsString('placeholder', $problems([], fn ($b) => $b."\nTODO: add the figures.\n"));
         $this->assertStringContainsString('too short', $problems([], fn () => 'Short body.'));
+        $this->assertStringContainsString('raw HTML', $problems([], fn ($b) => $b."\n<script>alert(1)</script>\n"));
+        $this->assertStringContainsString('raw HTML', $problems([], fn ($b) => $b."\n<iframe src=\"https://example.com\"></iframe>\n"));
+        $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[click](javascript:alert(1))\n"));
+        $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[x](data:text/html;base64,AAAA)\n"));
+        $this->assertStringContainsString('longer than the newsroom allows', $problems([], fn ($b) => $b.str_repeat(' word', 20001)));
+        // A markdown autolink is not HTML.
+        $this->assertStringNotContainsString('raw HTML', $problems([], fn ($b) => $b."\nSee <https://inecnigeria.org/>.\n"));
         $this->assertStringContainsString('front matter', implode(' ', $importer->readArticle(base_path('README.md'))['problems']));
     }
 
@@ -253,8 +301,14 @@ class HubDraftImporterTest extends TestCase
         $this->get(route('accountability.project', $project->slug))->assertNotFound();
 
         // Once only.
+        $this->assertTrue(AuditLog::query()->where('event', 'politics.public project.source_added')->exists());
+        $this->assertTrue(AuditLog::query()->where('event', 'politics.public project.update_added')->exists());
+        $this->assertSame('tracker '.$id, AuditLog::query()->where('event', HubDraftImporter::LOADED_EVENT)->sole()->subject);
+
+        // Once only, even after the record is retitled in the newsroom.
+        $project->forceFill(['title' => 'Owerri–Okpala–Owerrinta road (retitled)'])->saveQuietly();
         $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--file' => $file, '--author' => $editor->id])
-            ->expectsOutputToContain('already exists')->assertFailed();
+            ->expectsOutputToContain('already loaded')->assertFailed();
         $this->assertSame(1, PublicProject::query()->count());
     }
 
@@ -267,7 +321,9 @@ class HubDraftImporterTest extends TestCase
         $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--author' => $this->staff(Role::Editor)->id])
             ->expectsOutputToContain('Not approved')->assertFailed();
         $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--file' => $this->trackerCopy([$id]), '--author' => $this->staff(Role::Author)->id])
-            ->expectsOutputToContain('may not do this')->assertFailed();
+            ->expectsOutputToContain('may not manage the tracker')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--file' => $this->trackerCopy([$id]), '--author' => app(NewsroomAccount::class)->ensure()->id])
+            ->expectsOutputToContain('system account cannot load')->assertFailed();
         $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--dry-run' => true])
             ->expectsOutputToContain('not approved yet')->assertSuccessful();
 

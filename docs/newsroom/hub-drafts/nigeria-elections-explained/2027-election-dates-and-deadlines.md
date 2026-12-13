@@ -5,7 +5,7 @@
   "topics": [],
   "kind": "explainer",
   "title": "Nigeria's 2027 elections: the dates and deadlines INEC has published so far",
-  "deck": "INEC's calendar puts the presidential and National Assembly election on 16 January 2027 and the governorship and state assembly election on 6 February 2027. Here is what the commission has announced, and what it has not.",
+  "deck": "INEC's calendar puts the presidential and National Assembly election on 16 January 2027 and the governorship and state assembly election on 6 February 2027. Here is what the commission has announced, and what we could not yet find.",
   "as_of": "2026-12-13",
   "review_status": "pending",
   "approved_by": null,
@@ -36,6 +36,22 @@
       "published_on": "2026-12-06"
     },
     {
+      "title": "Updated final list of candidates for 2027 governorship election",
+      "url": "https://inecnigeria.org/press/updated-final-list-of-candidates-for-2027-governorship-election",
+      "publisher": "Independent National Electoral Commission (INEC)",
+      "type": "official",
+      "accessed_on": "2026-12-13",
+      "published_on": null
+    },
+    {
+      "title": "Voter education: election day procedure",
+      "url": "https://inecnigeria.org/voters/education",
+      "publisher": "Independent National Electoral Commission (INEC)",
+      "type": "official",
+      "accessed_on": "2026-12-13",
+      "published_on": null
+    },
+    {
       "title": "Get your downloadable PVC",
       "url": "https://inecnigeria.org/press/get-your-downloadable-pvc",
       "publisher": "Independent National Electoral Commission (INEC)",
@@ -53,13 +69,13 @@
     }
   ],
   "unverified": [
-    "Which states hold a governorship election on 6 February 2027. INEC's calendar says only 'Participating States & State Constituencies'; we did not open a document that lists them, so the draft names none.",
-    "The date of INEC's official notice of election and the full timetable of activities. We did not find that document on the INEC site, so the draft gives no other deadlines.",
+    "The 28 governorship states are taken from the states INEC lists on its updated final list of governorship candidates. INEC's calendar itself says only 'Participating States & State Constituencies'. An editor may want INEC to confirm the list.",
+    "INEC's full timetable and schedule of activities for 2027. We could not find it on the INEC site on 13 December 2026, so the draft gives no other deadlines.",
     "The 'Regulations and Guidelines for the Conduct of Elections (2026)' named in INEC's document search were not opened; nothing in this draft relies on them."
   ]
 }
 ---
-Nigerians will vote in two rounds in early 2027, according to the election calendar on the website of the Independent National Electoral Commission (INEC), the body that runs federal and state elections.
+Nigerians will vote in two rounds in early 2027, according to the election calendar on the website of the Independent National Electoral Commission (INEC), the body set up to organise, conduct and oversee elections in Nigeria.
 
 ## The two election days
 
@@ -68,13 +84,13 @@ INEC's "Full Election Calendar & Timetable" page, read on 13 December 2026, list
 - **Saturday, 16 January 2027: presidential and National Assembly election.** Nationwide, in the 36 states and the Federal Capital Territory.
 - **Saturday, 6 February 2027: governorship and State House of Assembly election.** In what the calendar calls "Participating States & State Constituencies".
 
-The calendar does not say which states hold a governorship election on 6 February. We will add that list when INEC publishes it in a document we can link to.
+The calendar does not name the states. INEC's updated final list of candidates for the 2027 governorship election has a list for each of 28 states: Abia, Adamawa, Akwa Ibom, Bauchi, Benue, Borno, Cross River, Delta, Ebonyi, Enugu, Gombe, Jigawa, Kaduna, Kano, Katsina, Kebbi, Kwara, Lagos, Nasarawa, Niger, Ogun, Oyo, Plateau, Rivers, Sokoto, Taraba, Yobe and Zamfara.
 
 ## Opening hours on election day
 
 INEC's calendar page says that on election days accreditation and voting run at the same time, from 8.30am to 2.30pm. Every voter must show their Permanent Voter Card (PVC), which is checked on the Bimodal Voter Accreditation System (BVAS), the electronic device INEC uses to confirm a voter's identity.
 
-INEC's voter guide adds that anyone already in the queue by 2.30pm is still entitled to vote. Our step-by-step guide to election day explains the rest of the process.
+INEC's voter education page adds that every voter on the queue on or before 2.30pm is entitled to vote. Our step-by-step guide to election day explains the rest of the process.
 
 ## The candidates
 
@@ -82,11 +98,11 @@ On 31 October 2026, INEC published its final lists of candidates for the 2027 el
 
 - presidential election;
 - Senate (senatorial district) elections;
-- House of Representatives elections;
+- House of Representatives elections (the INEC link is titled "National Assembly elections");
 - governorship elections;
 - State Houses of Assembly elections.
 
-Each list is a document on the INEC website. INEC described the first four as "updated" lists.
+Each link goes to an INEC press page. Some of those pages hold one document for the whole country; others have a separate document for each state. Four of the five are titled "updated" lists.
 
 ## Voter card deadlines in December 2026
 
@@ -99,13 +115,8 @@ INEC's notice calls this the "close of PVC collection". It does not say what hap
 
 INEC has also opened a "downloadable PVC" for some voters, and is showing the public a list of records it has removed from the register of voters. Our guide to checking your voter card explains both.
 
-## What INEC has not yet confirmed
+## What we could not find
 
-As of 13 December 2026, we could not find on INEC's website:
-
-- the list of states holding governorship elections on 6 February 2027;
-- a full timetable of the remaining steps before election day, such as when campaigns must end.
-
-We will update this explainer when INEC publishes them.
+As of 13 December 2026, we could not find INEC's full timetable for the 2027 elections on its website, so this explainer does not list other steps before election day, such as when campaigns must end. We will add them once we can link to INEC's document.
 
 *This explainer reflects INEC's website as we read it on 13 December 2026. Dates can change only by an INEC decision; check INEC's own pages before you travel to vote.*

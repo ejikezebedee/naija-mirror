@@ -52,7 +52,7 @@ Both were submitted on 8 October 2007 by Nigeria's National Commission for Museu
 
 ## What the Tentative List is
 
-UNESCO describes a Tentative List as an inventory of the places a country intends to consider for nomination. Being on it does not make a place a World Heritage Site. The country must still put forward a full nomination before a site can be considered for the World Heritage List itself.
+UNESCO describes a Tentative List as an inventory of the places a country intends to consider for nomination. Being on it does not make a place a World Heritage Site. To be considered for the World Heritage List itself, a site has to be nominated, which is a separate step.
 
 The descriptions on UNESCO's pages are written by the country that submitted them. UNESCO's disclaimer says the country alone is responsible for their content. What follows is Nigeria's description, as UNESCO publishes it.
 
@@ -69,7 +69,7 @@ Nigeria's submission describes:
 - a "hill of rags", where the condemned left their clothes, and a river that the text says was coloured red to make relatives believe the condemned had died;
 - an outlet called Iyi-Eke, from which, the text says, enslaved people were led to a beach and taken by boat to Calabar.
 
-The submission says the Aro people used the oracle as a court for disputes across Igbo communities, and that people judged guilty were sold into slavery or kept as servants. It says Arochukwu is the only one of Nigeria's slave-trade sites that combined that role with caves, and compares it with the Shimoni Caves in Kenya.
+The submission says the Aro people were able to "manipulate" the oracle so that it became the judicial machinery in every Igbo community, and that people judged guilty were sold as slaves or kept as "domestic property" of the oracle's priest. It says Arochukwu is the only one of Nigeria's slave-trade sites that combined that role with caves, and compares it with the Shimoni Caves in Kenya.
 
 ## Ogbunike Caves
 
@@ -77,7 +77,7 @@ UNESCO lists Ogbunike Caves, in Anambra State, as a **mixed** site, both cultura
 
 Nigeria's submission describes:
 
-- a valley in tropical rain forest behind the "Ogba" hills, reached by a walkway of about 317 steps, which it says the Anambra State Government built in the mid-1990s;
+- a valley in tropical rain forest behind the "Ogba" hills, reached by a walkway of about 317 steps, which it says is "said to have been constructed" by the Anambra State Government in the mid-1990s;
 - a custom that visitors remove their shoes at the reception point;
 - a main chamber about 5m high, 10m wide and 30m long at the entrance, with ten tunnels leading off it, some joined to each other;
 - a large colony of bats, and streams inside the caves;

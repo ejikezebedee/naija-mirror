@@ -4,9 +4,11 @@ namespace App\Services\Editorial;
 
 use App\Enums\ArticleKind;
 use App\Enums\ArticleStatus;
+use App\Enums\Role;
 use App\Http\Controllers\Admin\Politics\Entities;
 use App\Models\Article;
 use App\Models\ArticleSource;
+use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\PublicProject;
 use App\Models\Tag;
@@ -29,7 +31,14 @@ use Illuminate\Support\Facades\Validator;
  *    did not load it verifies it (EditorTrail), exactly as for a record typed into the newsroom form.
  *
  * Only a draft whose front matter (or tracker entry) says review_status "approved", with the reviewer's name in
- * approved_by, is loaded. A draft is checked before anything is written; any problem stops the load.
+ * approved_by and a real review date in approved_on, is loaded. A draft is checked before anything is written; any
+ * problem stops the load. It is loaded under a named, active staff member, never the automated newsroom's system
+ * account: these are staff-reviewed explainers, and a system-account story would count as an automated story (marked
+ * ai_generated, and open to the newsroom API's controls over its own stories).
+ *
+ * Each draft is loaded once. The guard is a stable key, not the title (which an editor may change after loading): the
+ * draft's repository path (or tracker record id) and a SHA-256 hash of its content, written to the audit log as event
+ * hub_draft.loaded and checked inside the same transaction before anything is written.
  *
  * Draft file format: a markdown file that starts with a JSON object between two lines of three dashes, then the body
  * (the newsroom's markdown, without tables, which the renderer does not support). See docs/newsroom/hub-drafts/README.md.
@@ -42,6 +51,12 @@ class HubDraftImporter
     public const KINDS = [ArticleKind::Explainer->value, ArticleKind::Analysis->value, ArticleKind::News->value];
 
     public const REVIEW_STATES = ['pending', 'approved', 'rejected'];
+
+    /** Audit event that records a load; its subject is the draft key, its context the content hash. */
+    public const LOADED_EVENT = 'hub_draft.loaded';
+
+    /** The newsroom form's limit for a story body (Admin\ArticleController). */
+    public const BODY_MAX = 100000;
 
     /** Reader-facing text must not describe the copy as machine-written (owner decision of 2026-12-13). */
     private const FORBIDDEN_WORDING = '/\b(written|generated|produced|drafted)\s+(by|with|using)\s+(an?\s+)?(ai|artificial intelligence|a language model|chatgpt|claude)\b|\bai[- ]generated\b/i';
@@ -111,26 +126,30 @@ class HubDraftImporter
         return ['meta' => $meta, 'body' => $body, 'problems' => $problems, 'approved' => self::isApproved($meta)];
     }
 
-    /** Load an approved explainer draft as a DRAFT article. Throws HubDraftException (and writes nothing) on any problem. */
+    /**
+     * Load an approved explainer draft as a DRAFT article under a staff member's byline. Throws HubDraftException (and
+     * writes nothing) on any problem.
+     */
     public function importArticle(string $path, User $actor): Article
     {
+        $this->assertStaff($actor, 'articles.create', 'create stories');
         $draft = $this->readArticle($path);
         $problems = $draft['problems'];
         if ($problems === [] && ! $draft['approved']) {
-            $problems[] = 'Not approved: an editor must set review_status to "approved" and fill approved_by and approved_on after checking every fact against its source.';
-        }
-        $meta = $draft['meta'];
-        if ($problems === [] && Article::query()->where('title', $meta['title'])->exists()) {
-            $problems[] = 'A story with this title already exists; nothing was loaded (run once per draft).';
+            $problems[] = 'Not approved: an editor must set review_status to "approved" and fill approved_by and approved_on (a date, not in the future) after checking every fact against its source.';
         }
         if ($problems !== []) {
             throw new HubDraftException($problems);
         }
+        $meta = $draft['meta'];
+        $key = 'article '.self::relative($path);
+        $hash = hash('sha256', str_replace("\r\n", "\n", (string) file_get_contents($path)));
 
         $category = Category::query()->where('slug', $meta['section'])->firstOrFail();
         $tagIds = Tag::query()->whereIn('slug', $meta['topics'] ?: [''])->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        return DB::transaction(function () use ($actor, $meta, $draft, $category, $tagIds, $path) {
+        return DB::transaction(function () use ($actor, $meta, $draft, $category, $tagIds, $path, $key, $hash) {
+            $this->refuseIfLoaded($key, $hash);
             $article = $this->workflow->create($actor, [
                 'category_id' => $category->id,
                 'title' => $meta['title'],
@@ -159,9 +178,12 @@ class HubDraftImporter
             }
             $fresh = $article->fresh() ?? $article;
             $this->workflow->snapshot($actor, $fresh, 'source_added');
-            $this->audit->record('article.hub_draft_imported', $fresh, [
+            $context = [
                 'file' => self::relative($path), 'hub' => $meta['hub'], 'approved_by' => self::text($meta['approved_by'] ?? ''),
-            ], $actor);
+                'approved_on' => self::text($meta['approved_on'] ?? ''),
+            ] + self::operator();
+            $this->audit->record('article.hub_draft_imported', $fresh, $context, $actor);
+            $this->audit->record(self::LOADED_EVENT, $key, ['sha256' => $hash, 'article' => $fresh->id] + $context, $actor);
 
             return $fresh;
         });
@@ -249,21 +271,22 @@ class HubDraftImporter
      */
     public function importTracker(string $file, string $id, User $actor): PublicProject
     {
+        $this->assertStaff($actor, 'politics.manage', 'manage the tracker');
         Gate::forUser($actor)->authorize('politics.manage');
         $read = $this->readTracker($file, $id);
         $problems = $read['problems'];
         if ($problems === [] && ! $read['approved']) {
-            $problems[] = 'Not approved: an editor must set review_status to "approved" and fill approved_by and approved_on after checking every field against the documents.';
-        }
-        $entry = $read['entry'];
-        if ($problems === [] && PublicProject::query()->where('title', $entry['fields']['title'])->exists()) {
-            $problems[] = 'A tracker record with this title already exists; nothing was loaded (run once per record).';
+            $problems[] = 'Not approved: an editor must set review_status to "approved" and fill approved_by and approved_on (a date, not in the future) after checking every field against the documents.';
         }
         if ($problems !== []) {
             throw new HubDraftException($problems);
         }
+        $entry = $read['entry'];
+        $key = 'tracker '.$id;
+        $hash = hash('sha256', (string) json_encode([$entry['fields'], $entry['sources'] ?? [], $entry['update'] ?? null]));
 
-        $project = DB::transaction(function () use ($entry, $actor) {
+        return DB::transaction(function () use ($entry, $actor, $id, $key, $hash, $file) {
+            $this->refuseIfLoaded($key, $hash);
             $project = new PublicProject;
             $project->fill($entry['fields']);
             $project->slug = PublicProject::uniqueSlug($entry['fields']['title']);
@@ -272,25 +295,31 @@ class HubDraftImporter
             $project->save();
             EditorTrail::add($project, (int) $actor->id);
 
+            $context = [
+                'from' => 'hub-draft '.$id, 'file' => self::relative($file), 'approved_by' => self::text($entry['approved_by'] ?? ''),
+                'approved_on' => self::text($entry['approved_on'] ?? ''),
+            ] + self::operator();
+            $this->audit->record('politics.public project.created', $project, ['title' => $project->title] + $context, $actor);
+
             foreach ($entry['sources'] as $source) {
                 $row = $project->sources()->make(array_intersect_key($source, array_flip(['source_name', 'url', 'document_title', 'retrieved_on', 'note'])));
                 $row->setAttribute('created_by', $actor->id);
                 $row->save();
+                $this->audit->record('politics.public project.source_added', $project, ['source' => $source['source_name']] + $context, $actor);
             }
             if (is_array($entry['update'] ?? null)) {
                 $project->updates()->create(array_intersect_key($entry['update'], array_flip(['happened_on', 'title', 'note', 'source_url'])) + ['created_by' => $actor->id]);
+                $this->audit->record('politics.public project.update_added', $project, ['verification_cleared' => false] + $context, $actor);
             }
+
+            $project->refresh();
+            if ($project->isLive() || $project->verified_at !== null || $project->status !== 'draft') {
+                throw new \LogicException('A tracker draft must be loaded unpublished and unverified.');
+            }
+            $this->audit->record(self::LOADED_EVENT, $key, ['sha256' => $hash, 'project' => $project->id] + $context, $actor);
 
             return $project;
         });
-        if ($project->isLive() || $project->verified_at !== null) {
-            throw new \LogicException('A tracker draft must be loaded unpublished and unverified.');
-        }
-        $this->audit->record('politics.public project.created', $project, [
-            'title' => $project->title, 'from' => 'hub-draft '.$id, 'approved_by' => self::text($entry['approved_by'] ?? ''),
-        ], $actor);
-
-        return $project;
     }
 
     /** True when an editor has signed the draft off: review_status "approved", a reviewer name and a review date. */
@@ -298,7 +327,51 @@ class HubDraftImporter
     {
         return ($meta['review_status'] ?? null) === 'approved'
             && is_string($meta['approved_by'] ?? null) && trim($meta['approved_by']) !== ''
-            && is_string($meta['approved_on'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $meta['approved_on']) === 1;
+            && self::isPastDate($meta['approved_on'] ?? null);
+    }
+
+    /** A real calendar date written Y-m-d, today or earlier. */
+    private static function isPastDate(mixed $value): bool
+    {
+        if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return false;
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+        return $date !== false && $date->format('Y-m-d') === $value && $value <= now()->toDateString();
+    }
+
+    /**
+     * Hub drafts are loaded under a named, active staff member who holds the ability; never the automated newsroom's
+     * system account, whose stories count as automated stories.
+     */
+    private function assertStaff(User $actor, string $ability, string $doing): void
+    {
+        if ($actor->is_system || $actor->role === Role::AiDesk) {
+            throw new HubDraftException(['The newsroom system account cannot load hub drafts. They are reviewed by staff: load them under the reviewing staff member (--author=<user id>).']);
+        }
+        if (! $actor->is_active || ! $actor->role->isStaff() || ! $actor->canAccess($ability)) {
+            throw new HubDraftException(['User #'.$actor->id.' may not '.$doing.': an active staff member with that permission must load the draft.']);
+        }
+    }
+
+    /** Refuse a second load of the same draft: same key (path or record id), or the same content under another key. */
+    private function refuseIfLoaded(string $key, string $hash): void
+    {
+        $loaded = AuditLog::query()->where('event', self::LOADED_EVENT)
+            ->where(fn ($q) => $q->where('subject', $key)->orWhere('context', 'like', '%"sha256":"'.$hash.'"%'))
+            ->exists();
+        if ($loaded) {
+            throw new HubDraftException(['This draft was already loaded (see audit event '.self::LOADED_EVENT.' for "'.$key.'"); nothing was loaded. Edit the existing draft in the newsroom instead.']);
+        }
+    }
+
+    /** @return array{via: string, os_user?: string} who ran the load, for the audit record */
+    private static function operator(): array
+    {
+        $osUser = getenv('USER') ?: getenv('USERNAME');
+
+        return ['via' => app()->runningInConsole() ? 'console' : 'application'] + (is_string($osUser) && $osUser !== '' ? ['os_user' => mb_substr($osUser, 0, 64)] : []);
     }
 
     /** @return list<string> */
@@ -307,6 +380,15 @@ class HubDraftImporter
         $problems = [];
         if (Article::countWords($body) < 150) {
             $problems[] = 'The body is too short to be a useful explainer (at least 150 words).';
+        }
+        if (mb_strlen($body) > self::BODY_MAX) {
+            $problems[] = 'The body is longer than the newsroom allows ('.self::BODY_MAX.' characters).';
+        }
+        if (preg_match('/<!--|<\s*\/?\s*[a-z][a-z0-9-]*(\s[^>]*)?\/?\s*>/i', $body) === 1) {
+            $problems[] = 'The body contains raw HTML; the site shows it as literal text. Use markdown only.';
+        }
+        if (preg_match('/\b(javascript|vbscript)\s*:|\]\(\s*<?\s*data\s*:/i', $body) === 1) {
+            $problems[] = 'The body contains an unsafe link (javascript:, vbscript: or data:). Links must be http or https.';
         }
         if (preg_match('/^\s*\|.*\|\s*$/m', $body) === 1) {
             $problems[] = 'The body contains a table; the site does not render markdown tables. Use a list instead.';
