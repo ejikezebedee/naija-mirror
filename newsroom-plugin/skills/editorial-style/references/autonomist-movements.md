@@ -70,7 +70,12 @@ readers at risk.
     spokesman, Emma Powerful, said ...", "A spokesman for IPOB said ...", "IPOB, in a statement on Monday, said ...";
   * at the end of the sentence: "..., IPOB said." or "..., said Emma Powerful, IPOB's spokesman."; "according to IPOB";
   * right after a sentence that names it: "The group said ...", "The separatist group said ...", "The proscribed group
-    claimed ...", "Its spokesman said ...", "It said ...";
+    claimed ...", "Its spokesman said ...", "It said ..."; for an outlet or body also "The outlet said ...", "The
+    newspaper reported ...", "The commission said ...", "The alliance said ...", "The rights group said ...";
+  * reported by someone else: "IANS reported that BRG claimed ...", "The Rio Times said Hespress reported ...";
+  * a name in another script credited as "<English name> (<name as the page writes it>)" in `attributed_to`
+    ("Sudan Founding Alliance (تحالف السودان التأسيسي)"), then the English name; a name and the acronym of its
+    initials ("Sudanese Relief and Rehabilitation Agency (SRRA)"), then "the SRRA";
   * any name of the same movement: "IPOB" or "Indigenous People of Biafra", "MAK" or its full name, and "Biafran
     separatists", "Ambazonian separatists", "Ambazonia separatists" (config `autonomist_movements.aliases`).
   Not accepted: the claim in the desk's voice ("Soldiers arrested 12 members"); the claim given to someone else

@@ -35,6 +35,11 @@ use Psr\Http\Message\UriInterface;
  *   once more bytes arrive, and no more than `$maxBytes` are read. Content is not decoded by curl (no
  *   Accept-Encoding), so the limit counts the bytes received.
  *
+ * - a site that answers 429 Too Many Requests is asked again at most RATE_LIMIT_RETRIES times, after the wait its
+ *   Retry-After header asks for (seconds or a date, at most RATE_LIMIT_MAX_WAIT seconds) or else 2 then 4 seconds, and
+ *   only while the wait fits in the time left; then the call fails with "HTTP 429" as before. Nothing else changes
+ *   between tries (same address, same user agent): this waits for the site, it never works around its protection.
+ *
  * Refusals and failures throw FetchException with a short message that is safe to store. Every HTTP client or
  * transfer failure is converted (the original exception is not chained), so no other exception type leaves get().
  */
@@ -52,6 +57,12 @@ final class SafeFetcher
 
     private const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
+    /** How many times a 429 Too Many Requests answer is asked again (movements desk fix of 2026-12-13). */
+    public const RATE_LIMIT_RETRIES = 2;
+
+    /** The longest wait, in seconds, before asking again after a 429. */
+    public const RATE_LIMIT_MAX_WAIT = 8;
+
     /** An ASCII host name whose last label starts with a letter (so numeric forms such as 2130706433 are refused). */
     private const HOST_NAME = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/';
 
@@ -61,15 +72,22 @@ final class SafeFetcher
     /** @var \Closure(): callable makes the Guzzle handler for one request (default: a new CurlHandler) */
     private readonly \Closure $transport;
 
+    /** @var \Closure(float): void waits the given number of seconds (default: usleep; tests record the waits) */
+    private readonly \Closure $sleeper;
+
     /**
      * @param  (\Closure(string): (list<string>|false))|null  $resolver  returns the host's addresses, or false
      * @param  (\Closure(): callable)|null  $transport  makes the Guzzle handler for each request; only tests replace
      *                                                  the default curl handler (which applies the DNS pin)
+     * @param  (\Closure(float): void)|null  $sleeper  waits before a 429 is asked again; only tests replace it
      */
-    public function __construct(?\Closure $resolver = null, ?\Closure $transport = null)
+    public function __construct(?\Closure $resolver = null, ?\Closure $transport = null, ?\Closure $sleeper = null)
     {
         $this->resolver = $resolver ?? static fn (string $host): array|false => gethostbynamel($host);
         $this->transport = $transport ?? static fn (): callable => new CurlHandler;
+        $this->sleeper = $sleeper ?? static function (float $seconds): void {
+            usleep((int) round($seconds * 1_000_000));
+        };
     }
 
     /**
@@ -86,6 +104,7 @@ final class SafeFetcher
         $requiredHost = $requiredHost === null ? null : strtolower($requiredHost);
         $uri = $this->parse($url);
 
+        $rateLimited = 0;
         for ($redirects = 0; ; $redirects++) {
             $pinnedAddress = $this->check($uri, $requiredHost);
             $left = Carbon::now()->diffInMilliseconds($deadline, false) / 1000;
@@ -109,6 +128,21 @@ final class SafeFetcher
                 continue;
             }
 
+            if ($status === 429 && $rateLimited < self::RATE_LIMIT_RETRIES) {
+                $response->getBody()->close();
+                $wait = $this->retryAfter($response->getHeaderLine('Retry-After'), $rateLimited);
+                // Ask again only when the wait and a request still fit in the time left.
+                if ($wait + 1.0 < Carbon::now()->diffInMilliseconds($deadline, false) / 1000) {
+                    $rateLimited++;
+                    ($this->sleeper)($wait);
+                    $redirects--;
+
+                    continue;
+                }
+
+                throw new FetchException('HTTP 429');
+            }
+
             if ($status < 200 || $status >= 300) {
                 $response->getBody()->close();
 
@@ -120,6 +154,24 @@ final class SafeFetcher
 
             return new FetchedResource((string) $uri, $contentType, $this->read($response, $maxBytes), $charset);
         }
+    }
+
+    /**
+     * The seconds to wait before asking again after a 429: the Retry-After header (a number of seconds or an HTTP date),
+     * at least 1 and at most RATE_LIMIT_MAX_WAIT; without a usable header 2 seconds, then 4.
+     */
+    private function retryAfter(string $header, int $attempt): float
+    {
+        $header = trim($header);
+        $seconds = null;
+        if (ctype_digit($header)) {
+            $seconds = (float) $header;
+        } elseif ($header !== '' && ($time = strtotime($header)) !== false) {
+            $seconds = (float) ($time - Carbon::now()->getTimestamp());
+        }
+        $seconds ??= (float) (2 ** ($attempt + 1));
+
+        return max(1.0, min((float) self::RATE_LIMIT_MAX_WAIT, $seconds));
     }
 
     private function parse(string $url): Uri
