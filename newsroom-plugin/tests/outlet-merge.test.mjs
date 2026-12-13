@@ -19,7 +19,7 @@ const all = registry.places.flatMap((p) => p.outlets.map((o) => ({ place: p.slug
 const added = all.filter((o) => o.notes.includes(MARK));
 
 test('the merge added outlets to the registry without duplicating any', () => {
-  assert.ok(added.length >= 130, `${added.length} outlets added`);
+  assert.equal(added.length, 127, '132 merged, 5 removed by the outlet review of 13 December 2026');
   const others = all.filter((o) => !o.notes.includes(MARK));
   for (const o of added) {
     assert.ok(!all.some((x) => x !== o && host(x.url) === host(o.url)), `${o.name}: its website is listed once`);
@@ -51,6 +51,8 @@ test('merged outlets use the registry format and an honest status', () => {
       // Recomputed here from what the page itself showed (title and site name, never the address).
       assert.ok(names(o.name, r.title ?? '', r.site ?? ''), `${o.name}: "${r.title}" / "${r.site}" names the outlet`);
       assert.match(o.checked, /names the outlet/);
+    } else if (o.status === 'hold') {
+      assert.equal(o.quality, 'hold', `${o.name}: on hold by the outlet review`);
     } else {
       assert.equal(o.status, 'unconfirmed');
       assert.match(o.checked, /before use/, `${o.name}: an unconfirmed outlet says to check it first`);

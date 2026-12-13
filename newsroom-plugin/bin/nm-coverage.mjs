@@ -80,13 +80,26 @@ export function renderRotation(registry) {
   return lines.join('\n');
 }
 
+// The Status column: the address check, and the outlet-quality review where one was made (tools/coverage/README.md).
+const statusCell = (o) => (o.status === 'hold' ? '**hold: never a source**'
+  : `${o.status === 'confirmed' ? 'confirmed' : '**unconfirmed**'}${o.quality === 'caution' ? '; **caution**' : ''}`);
+const noteCell = (o) => (o.quality === 'caution' || o.quality === 'hold'
+  ? `${o.notes} Review ${o.quality_reviewed} (${o.quality}, ${o.quality_kind}): ${o.quality_note}` : o.notes);
+
+// The registry's outlets on hold: never a source for automatic publishing (the runner checks every story's sources).
+export function heldHosts(registry = loadRegistry()) {
+  return registry.places.flatMap((p) => p.outlets.filter((o) => o.status === 'hold')
+    .map((o) => ({ host: new URL(o.url).hostname.toLowerCase().replace(/^www\./, ''), name: o.name, place: p.name })));
+}
+
 export function renderOutlets(registry, region, title) {
   const places = registry.places.filter((p) => p.region === region || (region === 'africa' && p.region === 'movement-territories'));
   const outlets = places.flatMap((p) => p.outlets);
-  const unconfirmed = outlets.filter((o) => o.status !== 'confirmed').length;
+  const unconfirmed = outlets.filter((o) => o.status === 'unconfirmed').length;
+  const held = outlets.filter((o) => o.status === 'hold').length;
   const lines = [HEADER('references/outlet-registry.json'), `# Local outlets: ${title}`, '',
-    `${places.length} places, ${outlets.length} outlets, ${unconfirmed} unconfirmed. Compiled ${registry.compiled}. ${registry.method}`, '',
-    'Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government\'s claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet\'s own news pages) before it is used. The slug in a heading (`ghana`) is the value for a package\'s `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.', ''];
+    `${places.length} places, ${outlets.length} outlets, ${unconfirmed} unconfirmed${held ? `, ${held} on hold` : ''}. Compiled ${registry.compiled}. ${registry.method}`, '',
+    'Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government\'s claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet\'s own news pages) before it is used. An outlet **on hold** is never a source: do not cite it (the runner does not submit a story that cites it). An outlet marked **caution** is a lead source: credit it by name and corroborate its claims with another source as the tiers require; its note says why (state-owned, party-linked, aggregator: credit the original, opinion-heavy). A caution outlet is not a reason to drop a story that otherwise qualifies. The slug in a heading (`ghana`) is the value for a package\'s `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.', ''];
   let group = null;
   for (const p of places) {
     if (p.group !== group) {
@@ -104,7 +117,7 @@ export function renderOutlets(registry, region, title) {
     if (p.outlets.length === 0) { lines.push('No local outlet listed.', ''); continue; }
     lines.push('| Outlet | Address | Language | English | Ownership | Status | Notes |', '|---|---|---|---|---|---|---|');
     for (const o of p.outlets) {
-      lines.push(`| ${cell(o.name)} | ${cell(o.url)} | ${cell(o.language)} | ${cell(o.english)} | ${cell(o.ownership)} | ${o.status === 'confirmed' ? 'confirmed' : '**unconfirmed**'} | ${cell(o.notes)} |`);
+      lines.push(`| ${cell(o.name)} | ${cell(o.url)} | ${cell(o.language)} | ${cell(o.english)} | ${cell(o.ownership)} | ${statusCell(o)} | ${cell(noteCell(o))} |`);
     }
     lines.push('');
   }
