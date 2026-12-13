@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released: hub drafts for editorial review and their loader (branch `claude/hub-content-7e6896`, 2026-12-13)
+
+- **Eight explainer drafts and eight Imo tracker records** in `docs/newsroom/hub-drafts/`, for the three hubs: elections (3), Imo and the South East (3), Igbo culture and diaspora (2). Every fact is tied to a primary document opened on 13 December 2026 (INEC, Imo State budget reports, UNESCO, a peer-reviewed paper); each draft lists what is still unverified. All are marked pending review. Nothing is published or in any database. Gaps and unreachable documents: `docs/newsroom/hub-drafts/README.md`.
+- **Loader:** `php artisan hub-drafts:import article <file>` / `tracker <id> --author=<user id>` (`App\Services\Editorial\HubDraftImporter`). Loads only drafts an editor has marked approved (reviewer name and date). An explainer becomes a DRAFT story through `ArticleWorkflow::create` with its sources; a tracker record becomes an unpublished, unverified project that a different staff member must verify. It never publishes, refuses a second load, and writes nothing on any problem. `--dry-run` checks without writing. No new permission (tracker loading uses `politics.manage`).
+- Tests: new `tests/Feature/HubDraftImporterTest.php` (9 tests). PHPStan clean, no baseline change.
+
 ## Newsroom: two more credit forms for movement stories (2026-12-13, rerun findings m20 and m14)
 
 - **A job title before the credited name in a headline** now credits the person: "Minister Natalius Pigai says ...", "Governor ... says", "President ... says", "Spokesman ... says", also with ranks and portfolios ("Deputy Governor", "Indonesian Human Rights Minister") and in the closing form ("..., Minister ... says"). This also lets a one-website credited story pass G1 when its headline uses a title. A title with a negation or an opposing word ("Former Minister", "Ex-Governor", "Rival Governor"), a verb before the title ("Police arrest Minister ...") and a credit only in an "as ... says" clause still do not count.

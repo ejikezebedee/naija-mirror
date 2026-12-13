@@ -1,0 +1,479 @@
+{
+  "about": "Draft tracker records for the Imo and South East hub (accountability tracker, App\\Models\\PublicProject). Prepared 13 December 2026 for editorial review. Nothing here is in any database. A record is loaded only after an editor checks every field against the documents, sets review_status to \"approved\" and fills approved_by; it is then loaded as an UNPUBLISHED draft (php artisan hub-drafts:import tracker <id> --author=<user id>) and still needs a named verifier before it can go public.",
+  "prepared_on": "2026-12-13",
+  "rules": [
+    "Every record names an official document that states the project, the office responsible and the commitment (the 2026 Citizens Budget's list of 'major investments').",
+    "Amounts come only from the Q3 2026 Budget Implementation Report and are recorded with that document as amount_source_url. Kobo are dropped.",
+    "budget_ngn is the 2026 original budget line, not a contract sum. released_ngn is the January–September 2026 figure in the report's 'performance year to date' column; the report's summary calls capital figures money 'released'. spent_ngn is left empty.",
+    "project_status is 'unknown' (shown as 'Status unclear') until a reporter confirms what is happening on the ground.",
+    "Contractor, announcement date and completion date are left empty: the documents do not state them."
+  ],
+  "documents": [
+    {
+      "title": "Imo State Government 2026 Citizens Budget",
+      "published_on": "2026-02-28",
+      "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+      "linked_from": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1",
+      "accessed_on": "2026-12-13"
+    },
+    {
+      "title": "Imo State Government Budget Implementation Report, Quarter Three 2026",
+      "published_on": "2026-10-27",
+      "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+      "linked_from": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12",
+      "accessed_on": "2026-12-13"
+    }
+  ],
+  "records": [
+    {
+      "id": "imo-2026-owerri-okpala-owerrinta-road",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Construction of the Owerri–Okpala–Owerrinta road",
+        "sector": "roads",
+        "state": "Imo",
+        "lga": null,
+        "agency": "Imo State Ministry of Works & Infrastructure",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … CONSTRUCTION OF OWERRI-OKPALA-OWERRINTA ROAD",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 120000000000,
+        "released_ngn": 75622127201,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"CONSTRUCTION OF OWERRI-OKPALA-OWERRINTA ROAD\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 40) lists \"CONSTRUCTION OF OWERRI-OKPALA-OWERRINTA ROAD\" under \"Ministry Of Works & Infrastrutural\" with a 2026 original budget of ₦120,000,000,000.00 and ₦75,622,127,201.25 recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: ₦75,622,127,201.25 recorded of ₦120,000,000,000.00 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 40: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 40)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "CONSTRUCTION OF OWERRI-OKPALA-OWERRINTA ROAD",
+        "q3_row_as_written": "Ministry Of Works & Infrastrutural | CONSTRUCTION OF OWERRI-OKPALA-OWERRINTA ROAD | budget 120,000,000,000.00 | year to date 75,622,127,201.25 | page 40"
+      }
+    },
+    {
+      "id": "imo-2026-assumpta-umuguma-road",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Construction of the Assumpta–Umuguma–Hospital–Chosen Dreamland Hotel road",
+        "sector": "roads",
+        "state": "Imo",
+        "lga": null,
+        "agency": "Imo State Ministry of Works & Infrastructure",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … CONSTRUCTION OF ASSUMPTA- UMUGUMA-HOSPITAL-CHOSEN DREAMLAND HOTEL ROAD",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 8870708076,
+        "released_ngn": 1637000000,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"CONSTRUCTION OF ASSUMPTA- UMUGUMA-HOSPITAL-CHOSEN DREAMLAND HOTEL ROAD\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 40) lists \"CONSTRUCTION OF ASSUMPTA- UMUGUMA-HOSPITAL-CHOSEN DREAMLAND HOTEL (name cut off in the table)\" under \"Ministry Of Works & Infrastrutural\" with a 2026 original budget of ₦8,870,708,076.25 and ₦1,637,000,000.00 recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: ₦1,637,000,000.00 recorded of ₦8,870,708,076.25 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 40: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 40)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "CONSTRUCTION OF ASSUMPTA- UMUGUMA-HOSPITAL-CHOSEN DREAMLAND HOTEL ROAD",
+        "q3_row_as_written": "Ministry Of Works & Infrastrutural | CONSTRUCTION OF ASSUMPTA- UMUGUMA-HOSPITAL-CHOSEN DREAMLAND HOTEL (name cut off in the table) | budget 8,870,708,076.25 | year to date 1,637,000,000.00 | page 40"
+      }
+    },
+    {
+      "id": "imo-2026-umuezeala-umukabia-road",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Construction of the Umuezeala–Umuode–Ekeumuodu Umukabia road, Ehime Mbano",
+        "sector": "roads",
+        "state": "Imo",
+        "lga": "Ehime Mbano",
+        "agency": "Imo State Ministry of Works & Infrastructure",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … CONSTRUCTION OF UMUEZEALA-UMUODE-EKEUMUODU UMUKABIA ROAD IN EHIME MBANO LGA",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 1609558262,
+        "released_ngn": null,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"CONSTRUCTION OF UMUEZEALA-UMUODE-EKEUMUODU UMUKABIA ROAD IN EHIME MBANO LGA\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 40) lists \"CONSTRUCTION OF UMUEZEALA-UMUODE-EKEUMUODU UMUKABIA ROAD IN EHIME (name cut off in the table)\" under \"Ministry Of Works & Infrastrutural\" with a 2026 original budget of ₦1,609,558,262.50 and nothing recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: nothing recorded of ₦1,609,558,262.50 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 40: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 40)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "CONSTRUCTION OF UMUEZEALA-UMUODE-EKEUMUODU UMUKABIA ROAD IN EHIME MBANO LGA",
+        "q3_row_as_written": "Ministry Of Works & Infrastrutural | CONSTRUCTION OF UMUEZEALA-UMUODE-EKEUMUODU UMUKABIA ROAD IN EHIME (name cut off in the table) | budget 1,609,558,262.50 | year to date - | page 40"
+      }
+    },
+    {
+      "id": "imo-2026-old-nekede-estate-roads-gully",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Internal roads at an estate and gully reclamation along Old Nekede road",
+        "sector": "roads",
+        "state": "Imo",
+        "lga": null,
+        "agency": "Imo State Ministry of Works & Infrastructure",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … CONSTRUCTION OF INTERNAL ROADS AT ESTATE AND GULLY RECLAIMATION ALONG OLD NEKEDE ROAD",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 6015065535,
+        "released_ngn": null,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"CONSTRUCTION OF INTERNAL ROADS AT ESTATE AND GULLY RECLAIMATION ALONG OLD NEKEDE ROAD\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 40) lists \"CONSTRUCTION OF INTERNAL ROADS AT ESTATE AND GULLY RECLAIMATION (name cut off in the table)\" under \"Ministry Of Works & Infrastrutural\" with a 2026 original budget of ₦6,015,065,535.00 and nothing recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: nothing recorded of ₦6,015,065,535.00 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 40: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 40)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "CONSTRUCTION OF INTERNAL ROADS AT ESTATE AND GULLY RECLAIMATION ALONG OLD NEKEDE ROAD",
+        "q3_row_as_written": "Ministry Of Works & Infrastrutural | CONSTRUCTION OF INTERNAL ROADS AT ESTATE AND GULLY RECLAIMATION (name cut off in the table) | budget 6,015,065,535.00 | year to date - | page 40"
+      }
+    },
+    {
+      "id": "imo-2026-state-water-projects",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "State water projects across Imo State",
+        "sector": "water",
+        "state": "Imo",
+        "lga": null,
+        "agency": "Office of the Executive Governor, Imo State",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … ESTABLISHMENT OF STATE WATER PROJECTS ACROSS THE STATE",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 65415000000,
+        "released_ngn": 12416506256,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"ESTABLISHMENT OF STATE WATER PROJECTS ACROSS THE STATE\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 38) lists \"ESTABLISHMENT OF STATE WATER PROJECTS ACROSS THE STATE\" under \"Office Of The Executive Governor\" with a 2026 original budget of ₦65,415,000,000.00 and ₦12,416,506,256.53 recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site. The documents do not name the places where the water schemes are.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: ₦12,416,506,256.53 recorded of ₦65,415,000,000.00 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 38: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 38)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "ESTABLISHMENT OF STATE WATER PROJECTS ACROSS THE STATE",
+        "q3_row_as_written": "Office Of The Executive Governor | ESTABLISHMENT OF STATE WATER PROJECTS ACROSS THE STATE | budget 65,415,000,000.00 | year to date 12,416,506,256.53 | page 38"
+      }
+    },
+    {
+      "id": "imo-2026-okigwe-transmission-station",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Rehabilitation of the Okigwe power transmission station (\"132KVA\" as written)",
+        "sector": "power",
+        "state": "Imo",
+        "lga": "Okigwe",
+        "agency": "Imo State Ministry of Power and Electrification",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … REHABILITATION OF THE 132KVA OKIGWE POWER TRANSMOSSION STATION AND ESTENTION OF 15KVA, 33KVA OVER HEADLINE TO THE 12 X 15MVA INJECTION SUB STATION",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 1509608333,
+        "released_ngn": null,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"REHABILITATION OF THE 132KVA OKIGWE POWER TRANSMOSSION STATION AND ESTENTION OF 15KVA, 33KVA OVER HEADLINE TO THE 12 X 15MVA INJECTION SUB STATION\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 39) lists \"REHABILITATION OF THE 132KVA OKIGWE POWER TRANSMOSSION STATION AND (name cut off in the table)\" under \"Ministry Of Power and Electrification\" with a 2026 original budget of ₦1,509,608,333.00 and nothing recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: nothing recorded of ₦1,509,608,333.00 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 39: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 39)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "REHABILITATION OF THE 132KVA OKIGWE POWER TRANSMOSSION STATION AND ESTENTION OF 15KVA, 33KVA OVER HEADLINE TO THE 12 X 15MVA INJECTION SUB STATION",
+        "q3_row_as_written": "Ministry Of Power and Electrification | REHABILITATION OF THE 132KVA OKIGWE POWER TRANSMOSSION STATION AND (name cut off in the table) | budget 1,509,608,333.00 | year to date - | page 39"
+      }
+    },
+    {
+      "id": "imo-2026-four-injection-substations",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Design and construction of four 7.5MVA, 33/11kV injection substations",
+        "sector": "power",
+        "state": "Imo",
+        "lga": null,
+        "agency": "Imo State Ministry of Power and Electrification",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … DESIGN AND CONSTRUCTION OF 4NO OF 7.5MVA, 33/11KV INJECTION SUBSTATION",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 8877888000,
+        "released_ngn": 211108375,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"DESIGN AND CONSTRUCTION OF 4NO OF 7.5MVA, 33/11KV INJECTION SUBSTATION\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 39) lists \"DESIGN AND CONSTRUCTION OF 4NO OF 7.5MVA, 33/11KV INJECTION SUBSTATION\" under \"Ministry Of Power and Electrification\" with a 2026 original budget of ₦8,877,888,000.00 and ₦211,108,375.00 recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site. The documents do not say where the substations are.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: ₦211,108,375.00 recorded of ₦8,877,888,000.00 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 39: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 39)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "DESIGN AND CONSTRUCTION OF 4NO OF 7.5MVA, 33/11KV INJECTION SUBSTATION",
+        "q3_row_as_written": "Ministry Of Power and Electrification | DESIGN AND CONSTRUCTION OF 4NO OF 7.5MVA, 33/11KV INJECTION SUBSTATION | budget 8,877,888,000.00 | year to date 211,108,375.00 | page 39"
+      }
+    },
+    {
+      "id": "imo-2026-700km-33kv-line",
+      "type": "project",
+      "review_status": "pending",
+      "approved_by": null,
+      "approved_on": null,
+      "fields": {
+        "title": "Design and construction of 700km of 33kV overhead power line",
+        "sector": "power",
+        "state": "Imo",
+        "lga": null,
+        "agency": "Imo State Ministry of Power and Electrification",
+        "contractor": null,
+        "promise_text": "The state government in a bid to ensure that development is brought closer to her citizens will be investing in the following: … DESIGN AND CONSTRUCTION OF 700KM OF 33KV OVERHEAD TRANSMISSION LINE",
+        "promise_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+        "budget_ngn": 29754900000,
+        "released_ngn": 2043580900,
+        "spent_ngn": null,
+        "amount_source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+        "project_status": "unknown",
+        "announced_on": null,
+        "expected_completion_on": null,
+        "completed_on": null,
+        "summary": "The 2026 Citizens Budget of the Imo State Government (published 28 February 2026, page 15) lists \"DESIGN AND CONSTRUCTION OF 700KM OF 33KV OVERHEAD TRANSMISSION LINE\" among the state's major investments for 2026. The Q3 2026 Budget Implementation Report (published 27 October 2026, Table 20, page 40) lists \"DESIGN AND CONSTRUCTION OF 700KM OF 33KV OVERHEAD TRANSMISSION LINE\" under \"Ministry Of Power and Electrification\" with a 2026 original budget of ₦29,754,900,000.00 and ₦2,043,580,900.00 recorded January–September 2026. The report's summary describes capital figures as money \"released\". These are budget figures: the documents give no contractor, contract sum, completion date or physical progress, and nobody from the newsroom has checked the site. The documents do not give the route.",
+        "official_url": "https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12"
+      },
+      "update": {
+        "happened_on": "2026-10-27",
+        "title": "Q3 2026 budget report: ₦2,043,580,900.00 recorded of ₦29,754,900,000.00 budgeted",
+        "note": "Imo State Budget Implementation Report, Quarter Three 2026, Table 20, page 40: figures for January to September 2026 against the 2026 original budget.",
+        "source_url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      },
+      "sources": [
+        {
+          "source_name": "Imo State Government",
+          "document_title": "2026 Citizens Budget, section 5 (page 15)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Citizens_Budget.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_1; stored on a third-party file host (axxpoint-bucket, Amazon S3)."
+        },
+        {
+          "source_name": "Imo State Government, Ministry of Budget, Economic Planning and Statistics",
+          "document_title": "Budget Implementation Report, Quarter Three 2026, Table 20 (page 40)",
+          "url": "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf",
+          "retrieved_on": "2026-12-13",
+          "note": "Linked from https://imostate.gov.ng/Content/SFTAS/SFTAS_1?ID=2026_12; stored on a third-party file host (axxpoint-bucket, Amazon S3). Amounts rounded down to whole naira (kobo dropped)."
+        }
+      ],
+      "evidence": {
+        "citizens_budget_item_as_written": "DESIGN AND CONSTRUCTION OF 700KM OF 33KV OVERHEAD TRANSMISSION LINE",
+        "q3_row_as_written": "Ministry Of Power and Electrification | DESIGN AND CONSTRUCTION OF 700KM OF 33KV OVERHEAD TRANSMISSION LINE | budget 29,754,900,000.00 | year to date 2,043,580,900.00 | page 40"
+      }
+    }
+  ],
+  "not_ready": [
+    {
+      "id": "imo-2026-owerri-elele-road",
+      "title": "Reconstruction/rehabilitation of the Owerri–Elele road",
+      "why_not_ready": "The Q3 2026 report (Table 20, page 40) lists it under the Ministry of Works with a 2026 budget of ₦223,987,000,000.00 and ₦68,095,720,090.42 recorded January–September, but it is not in the Citizens Budget's list of major investments, and we did not open any official document that states a promise for it. A press report of a contract award to a construction company was found in a search but not opened, and is not an official document.",
+      "evidence_urls": [
+        "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      ]
+    },
+    {
+      "id": "imo-2026-owerri-mgbidi-onitsha-overlay",
+      "title": "Rehabilitation and completion of overlay of Owerri–Mgbidi–Onitsha road",
+      "why_not_ready": "Q3 2026 report (Table 20, page 40): budget ₦54,987,000,000.00, ₦11,314,566,070.00 recorded January–September. No promise found in an official document we opened; the project name is cut off in the table.",
+      "evidence_urls": [
+        "https://axxpoint-bucket.s3.us-west-2.amazonaws.com/pdf/IMSG_2026_Q3_Budget_Report.pdf"
+      ]
+    },
+    {
+      "id": "nddc-ehime-nguru-aba-branch-road",
+      "title": "Ehime–Nguru–Aba Branch–Mpam–Umuokirika–Ekwereazu road (Imo–Abia–Rivers), NDDC",
+      "why_not_ready": "Listed in docs/newsroom/HUBS-AND-TRACKER.md from a Federal Ministry of Information report of 17 February 2026 (https://fmino.gov.ng/nddc-assures-timely-completion-of-21-km-imo-abia-rivers-road/). This session did not re-open that page, and the handover notes that it gives no amount or completion date. Re-check before use.",
+      "evidence_urls": [
+        "https://fmino.gov.ng/nddc-assures-timely-completion-of-21-km-imo-abia-rivers-road/"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,276 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\ArticleStatus;
+use App\Enums\Role;
+use App\Models\Article;
+use App\Models\AuditLog;
+use App\Models\PublicProject;
+use App\Services\Editorial\HubDraftImporter;
+use App\Services\Newsroom\NewsroomAccount;
+use App\Support\EditorTrail;
+use App\Support\Hubs;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
+
+/**
+ * The hub draft importer (hub-drafts:import, owner instruction of 2026-12-13): the drafts in the repository pass every
+ * check; only drafts marked approved are loaded; an explainer becomes a DRAFT story through ArticleWorkflow and a
+ * tracker record an UNPUBLISHED, unverified project; nothing is ever published, and nothing is written on a refusal.
+ */
+class HubDraftImporterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const DRAFTS = 'docs/newsroom/hub-drafts';
+
+    private const VOTING = 'docs/newsroom/hub-drafts/nigeria-elections-explained/how-voting-works-at-your-polling-unit.md';
+
+    private string $tmp;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // The sections the drafts are filed in. South-East and Igbo heritage (and their topics) come from the Igbo desk
+        // migration; Elections is a Politics sub-section created by the newsroom.
+        $this->category('elections', $this->category('politics'));
+        $this->tmp = storage_path('framework/testing/hub-drafts-'.uniqid());
+        File::ensureDirectoryExists($this->tmp);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->tmp);
+        parent::tearDown();
+    }
+
+    /** A copy of a repository draft with its front matter changed. */
+    private function draftCopy(string $relative, array $changes = [], ?callable $body = null): string
+    {
+        $text = str_replace("\r\n", "\n", File::get(base_path($relative)));
+        preg_match('/\A---\n(.*?)\n---\n(.*)\z/s', $text, $m);
+        $meta = array_merge(json_decode($m[1], true), $changes);
+        $path = $this->tmp.'/'.basename($relative);
+        File::put($path, "---\n".json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n---\n".($body ? $body($m[2]) : $m[2]));
+
+        return $path;
+    }
+
+    private function approved(): array
+    {
+        return ['review_status' => 'approved', 'approved_by' => 'Test Editor', 'approved_on' => now()->toDateString()];
+    }
+
+    /** A copy of the tracker file with the given records approved. */
+    private function trackerCopy(array $approve = []): string
+    {
+        $data = json_decode(File::get(base_path(HubDraftImporter::TRACKER_FILE)), true);
+        foreach ($data['records'] as &$record) {
+            if (in_array($record['id'], $approve, true)) {
+                $record = array_merge($record, $this->approved());
+            }
+        }
+        $path = $this->tmp.'/tracker.json';
+        File::put($path, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        return $path;
+    }
+
+    public function test_every_explainer_draft_in_the_repository_passes_the_checks_and_awaits_review(): void
+    {
+        $files = File::glob(base_path(self::DRAFTS.'/*/*.md'));
+        $hubs = [];
+        $this->assertGreaterThanOrEqual(6, count($files));
+        foreach ($files as $file) {
+            $read = app(HubDraftImporter::class)->readArticle($file);
+            $this->assertSame([], $read['problems'], basename($file));
+            // Nothing in the repository is pre-approved: an editor signs each draft off.
+            $this->assertFalse($read['approved'], basename($file));
+            $this->assertSame('pending', $read['meta']['review_status']);
+            $this->assertSame(basename(dirname($file)), $read['meta']['hub'], 'A draft lives in the folder of its hub.');
+            foreach ($read['meta']['sources'] as $source) {
+                $this->assertMatchesRegularExpression('#^https://#', $source['url']);
+                $this->assertNotEmpty($source['accessed_on']);
+            }
+            $hubs[$read['meta']['hub']] = true;
+        }
+        // Every hub has drafts.
+        $this->assertEqualsCanonicalizing(array_keys(Hubs::all()), array_keys($hubs));
+    }
+
+    public function test_an_approved_explainer_loads_as_an_unpublished_draft_with_its_sources(): void
+    {
+        config(['site.indexable' => true]);
+        $desk = app(NewsroomAccount::class)->ensure();
+        $path = $this->draftCopy(self::VOTING, $this->approved());
+
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])
+            ->expectsOutputToContain('Loaded as DRAFT story')->assertSuccessful();
+
+        $article = Article::query()->sole();
+        $this->assertSame(ArticleStatus::Draft, $article->status);
+        $this->assertNull($article->publish_at);
+        $this->assertNull($article->first_published_at);
+        $this->assertFalse($article->isVisible());
+        // Byline: the newsroom account, never an invented person. Its stories carry the internal AI flag.
+        $this->assertSame($desk->id, $article->user_id);
+        $this->assertTrue($article->ai_generated);
+        $this->assertSame('explainer', $article->kind->value);
+        $this->assertSame('markdown', $article->body_format);
+        $this->assertSame('elections', $article->category->slug);
+        $this->assertStringContainsString('## The steps, in INEC', $article->body);
+
+        $sources = $article->sourceRecords()->get();
+        $this->assertCount(3, $sources);
+        $this->assertSame('https://inecnigeria.org/voters/education', $sources[0]->url);
+        $this->assertSame('2026-12-13', $sources[0]->accessed_on->toDateString());
+        $this->assertSame('official', $sources[0]->source_type);
+
+        // Written through ArticleWorkflow: revisions and audit entries exist.
+        $this->assertGreaterThanOrEqual(2, $article->revisions()->count());
+        $this->assertTrue(AuditLog::query()->where('event', 'article.created')->exists());
+        $this->assertTrue(AuditLog::query()->where('event', 'article.hub_draft_imported')->exists());
+
+        // Nothing reaches readers: the story page does not exist publicly and the hub still lists nothing.
+        $this->get($article->url())->assertNotFound();
+        $this->assertSame(0, Hubs::stories('nigeria-elections-explained')->count());
+    }
+
+    public function test_an_explainer_can_be_loaded_under_a_staff_byline(): void
+    {
+        $author = $this->staff(Role::Author);
+        $path = $this->draftCopy('docs/newsroom/hub-drafts/igbo-culture-diaspora/igbo-ukwu-what-was-found-and-how-old.md', $this->approved());
+
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--author' => $author->id])->assertSuccessful();
+
+        $article = Article::query()->sole();
+        $this->assertSame($author->id, $article->user_id);
+        $this->assertFalse((bool) $article->ai_generated);
+        $this->assertSame(ArticleStatus::Draft, $article->status);
+        $this->assertSame(['igbo-heritage'], $article->tags()->pluck('slug')->all());
+    }
+
+    public function test_a_draft_that_is_not_approved_is_refused_and_nothing_is_written(): void
+    {
+        app(NewsroomAccount::class)->ensure();
+
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => self::VOTING])
+            ->expectsOutputToContain('Not approved')->expectsOutputToContain('Nothing was loaded.')->assertFailed();
+        // "approved" without the reviewer's name does not count either.
+        $path = $this->draftCopy(self::VOTING, ['review_status' => 'approved', 'approved_by' => '', 'approved_on' => '2026-12-13']);
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])->assertFailed();
+
+        $this->assertSame(0, Article::query()->count());
+    }
+
+    public function test_a_draft_is_loaded_only_once_and_a_dry_run_writes_nothing(): void
+    {
+        app(NewsroomAccount::class)->ensure();
+        $path = $this->draftCopy(self::VOTING, $this->approved());
+
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--dry-run' => true])
+            ->expectsOutputToContain('passes the checks and is approved')->assertSuccessful();
+        $this->assertSame(0, Article::query()->count());
+
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])->assertSuccessful();
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path])
+            ->expectsOutputToContain('already exists')->assertFailed();
+        $this->assertSame(1, Article::query()->count());
+    }
+
+    public function test_the_checks_catch_unsafe_or_incomplete_drafts(): void
+    {
+        $importer = app(HubDraftImporter::class);
+        $problems = fn (array $changes, ?callable $body = null) => implode(' | ', $importer->readArticle($this->draftCopy(self::VOTING, $changes, $body))['problems']);
+
+        $this->assertStringContainsString('Unknown hub', $problems(['hub' => 'no-such-hub']));
+        $this->assertStringContainsString('Unknown section', $problems(['section' => 'no-such-section']));
+        $this->assertStringContainsString('Unknown topic', $problems(['topics' => ['no-such-topic']]));
+        $this->assertStringContainsString('kind must be', $problems(['kind' => 'opinion']));
+        $this->assertStringContainsString('would not appear on the hub', $problems(['section' => 'politics']));
+        $this->assertStringContainsString('At least one source', $problems(['sources' => []]));
+        $this->assertStringContainsString('accessed on', $problems(['sources' => [['title' => 'X', 'url' => 'https://inecnigeria.org/', 'type' => 'official']]]));
+        $this->assertStringContainsString('url', $problems(['sources' => [['title' => 'X', 'url' => 'javascript:alert(1)', 'type' => 'official', 'accessed_on' => '2026-12-13']]]));
+        $this->assertStringContainsString('table', $problems([], fn ($b) => $b."\n| a | b |\n|---|---|\n| 1 | 2 |\n"));
+        $this->assertStringContainsString('written by AI', $problems([], fn ($b) => $b."\nThis explainer was written by AI.\n"));
+        $this->assertStringContainsString('placeholder', $problems([], fn ($b) => $b."\nTODO: add the figures.\n"));
+        $this->assertStringContainsString('too short', $problems([], fn () => 'Short body.'));
+        $this->assertStringContainsString('front matter', implode(' ', $importer->readArticle(base_path('README.md'))['problems']));
+    }
+
+    public function test_every_tracker_candidate_passes_the_trackers_own_rules(): void
+    {
+        $file = base_path(HubDraftImporter::TRACKER_FILE);
+        $data = json_decode(File::get($file), true);
+        $this->assertNotEmpty($data['records']);
+        foreach ($data['records'] as $record) {
+            $read = app(HubDraftImporter::class)->readTracker($file, $record['id']);
+            $this->assertSame([], $read['problems'], $record['id']);
+            $this->assertFalse($read['approved'], $record['id']);
+            $fields = $record['fields'];
+            // An amount only with the document that states it; a promise only with where it was made.
+            if ($fields['budget_ngn'] !== null || $fields['released_ngn'] !== null) {
+                $this->assertNotEmpty($fields['amount_source_url'], $record['id']);
+            }
+            $this->assertNotEmpty($fields['promise_text'], $record['id']);
+            $this->assertNotEmpty($fields['promise_source_url'], $record['id']);
+            $this->assertSame('Imo', $fields['state']);
+            $this->assertSame('unknown', $fields['project_status'], 'Status stays unclear until a reporter checks the ground.');
+        }
+        // Records still missing a documented promise are listed apart and cannot be loaded.
+        $notReady = $data['not_ready'][0]['id'];
+        $this->assertStringContainsString('not ready', implode(' ', app(HubDraftImporter::class)->readTracker($file, $notReady)['problems']));
+    }
+
+    public function test_an_approved_tracker_record_loads_unpublished_and_unverified_and_its_loader_cannot_verify_it(): void
+    {
+        $editor = $this->staff(Role::Editor);
+        $id = 'imo-2026-owerri-okpala-owerrinta-road';
+        $file = $this->trackerCopy([$id]);
+
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--file' => $file, '--author' => $editor->id])
+            ->expectsOutputToContain('Loaded as UNPUBLISHED tracker record')->assertSuccessful();
+
+        $project = PublicProject::query()->sole();
+        $this->assertSame('draft', $project->status);
+        $this->assertNull($project->verified_at);
+        $this->assertNull($project->published_at);
+        $this->assertFalse($project->isLive());
+        $this->assertSame(120000000000, $project->budget_ngn);
+        $this->assertSame(75622127201, $project->released_ngn);
+        $this->assertNull($project->spent_ngn);
+        $this->assertTrue($project->amountsVerified());
+        $this->assertSame('unknown', $project->project_status);
+        $this->assertSame(2, $project->sources()->count());
+        $this->assertSame('2026-10-27', $project->updates()->sole()->happened_on->toDateString());
+        $this->assertTrue(EditorTrail::isIneligibleVerifier($project, $editor->id));
+        $this->assertTrue(AuditLog::query()->where('event', 'politics.public project.created')->exists());
+
+        // Not public: the hub's tracker and the project page show nothing.
+        $this->assertCount(0, Hubs::trackerProjects('imo-south-east-promises'));
+        $this->get(route('accountability.project', $project->slug))->assertNotFound();
+
+        // Once only.
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--file' => $file, '--author' => $editor->id])
+            ->expectsOutputToContain('already exists')->assertFailed();
+        $this->assertSame(1, PublicProject::query()->count());
+    }
+
+    public function test_tracker_records_are_refused_when_not_approved_or_loaded_by_someone_without_the_right(): void
+    {
+        $id = 'imo-2026-state-water-projects';
+
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id])
+            ->expectsOutputToContain('--author')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--author' => $this->staff(Role::Editor)->id])
+            ->expectsOutputToContain('Not approved')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--file' => $this->trackerCopy([$id]), '--author' => $this->staff(Role::Author)->id])
+            ->expectsOutputToContain('may not do this')->assertFailed();
+        $this->artisan('hub-drafts:import', ['kind' => 'tracker', 'target' => $id, '--dry-run' => true])
+            ->expectsOutputToContain('not approved yet')->assertSuccessful();
+
+        $this->assertSame(0, PublicProject::query()->count());
+    }
+}
