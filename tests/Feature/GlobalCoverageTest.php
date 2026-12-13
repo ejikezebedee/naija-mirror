@@ -25,7 +25,14 @@ class GlobalCoverageTest extends TestCase
     public function test_the_owner_lists_are_complete(): void
     {
         $regions = config('coverage.regions');
-        $this->assertCount(54, $regions['africa']['groups']['']);
+        // The 54 countries by African Union region (owner's follow-up, 13 December 2026), then Western Sahara.
+        $this->assertSame(['North Africa', 'West Africa', 'Central Africa', 'East Africa', 'Southern Africa', 'Disputed territory'], array_keys($regions['africa']['groups']));
+        $african = array_merge(...array_values(array_slice($regions['africa']['groups'], 0, 5)));
+        $this->assertCount(54, $african);
+        $this->assertCount(54, array_unique($african), 'each African country in one region only');
+        $this->assertSame([6, 15, 9, 14, 10], array_map('count', array_values(array_slice($regions['africa']['groups'], 0, 5))));
+        $this->assertContains('nigeria', $regions['africa']['groups']['West Africa']);
+        $this->assertContains('egypt', $regions['africa']['groups']['North Africa']);
         $this->assertSame(['western-sahara'], $regions['africa']['groups']['Disputed territory']);
         $this->assertCount(53, array_merge(...array_values($regions['asia']['groups'])));
         $this->assertCount(58, array_merge(...array_values($regions['americas']['groups'])));
@@ -169,7 +176,8 @@ class GlobalCoverageTest extends TestCase
     {
         $this->category('africa');
         $this->get('/sections/africa')->assertOk()->assertSee('Filter by country or territory (55)')
-            ->assertSee(route('country', 'nigeria'), false)->assertSee(route('country', 'western-sahara'), false)->assertSee('Disputed territory');
+            ->assertSee(route('country', 'nigeria'), false)->assertSee(route('country', 'western-sahara'), false)->assertSee('Disputed territory')
+            ->assertSeeInOrder(['<h2>North Africa</h2>', '<h2>West Africa</h2>', '<h2>Central Africa</h2>', '<h2>East Africa</h2>', '<h2>Southern Africa</h2>', '<h2>Disputed territory</h2>'], false);
         $this->get('/sections/asia')->assertOk()->assertSee('Central Asia')->assertSee(route('country', 'hong-kong'), false);
         $this->get('/sections/americas')->assertOk()->assertSee('Territories and dependencies')->assertSee('Falkland Islands (Islas Malvinas)');
         $this->category('business');
