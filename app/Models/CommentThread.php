@@ -19,6 +19,13 @@ class CommentThread extends Model
 {
     protected $fillable = ['article_id', 'closed_at', 'closed_by', 'reopened_at'];
 
+    /** Closing or reopening a story's comments shows at once on pages kept ready-made (CacheAnonymousPages). */
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(\App\Services\ContentCache::class)->bump());
+        static::deleted(fn () => app(\App\Services\ContentCache::class)->bump());
+    }
+
     protected function casts(): array
     {
         return ['closed_at' => 'datetime', 'reopened_at' => 'datetime'];

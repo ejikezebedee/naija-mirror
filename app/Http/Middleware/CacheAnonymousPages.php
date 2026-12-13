@@ -40,6 +40,12 @@ class CacheAnonymousPages
 {
     public const HEADER = 'X-Page-Cache';
 
+    /**
+     * Request attribute set by anything that chose part of the page for this reader alone (an advert picked under a
+     * campaign's per-reader frequency cap, AdServer::withinCaps): such a page is served but never stored.
+     */
+    public const PERSONAL = 'nm.page_is_personal';
+
     private const CSRF_HOLE = '@@nm-csrf-token@@';
 
     private const COMMENT_HOLE = '@@nm-comment-token:%d@@';
@@ -109,6 +115,9 @@ class CacheAnonymousPages
             return false;
         }
         if ($response->headers->getCookies() !== [] || Cookie::getQueuedCookies() !== [] || $response->headers->hasCacheControlDirective('no-store')) {
+            return false;
+        }
+        if ($request->attributes->get(self::PERSONAL) === true) {
             return false;
         }
         $session = $request->session();

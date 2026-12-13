@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Http\Middleware\CacheAnonymousPages;
+use App\Models\Comment;
 use App\Models\Setting;
 use App\Services\Comments\CommentGuard;
 use App\Services\Editorial\ArticleWorkflow;
@@ -198,6 +199,30 @@ class PageCacheTest extends TestCase
         $this->assertSame('hit', $this->state($this->get($story->url())));
         $story->forceFill(['title' => 'After the fix'])->save(); // e.g. a script or a job writing the record directly
         $this->get($story->url())->assertSee('After the fix')->assertDontSee('Before the fix');
+    }
+
+    public function test_a_comment_a_moderator_removes_disappears_at_once_from_a_ready_made_page(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        Setting::put('features.comments', true);
+        $story = $this->published($owner, null, ['slug' => 'moderated-story', 'comments_enabled' => true]);
+        $first = Comment::create(['article_id' => $story->id, 'display_name' => 'Ada', 'body' => 'An abusive first comment', 'status' => Comment::APPROVED]);
+        $second = Comment::create(['article_id' => $story->id, 'display_name' => 'Obi', 'body' => 'A second comment to ban', 'status' => Comment::APPROVED]);
+        $second->forceFill(['email_hash' => str_repeat('a', 64)])->save();
+        $this->get($story->url())->assertSee('An abusive first comment');
+        $this->assertSame('hit', $this->state($this->get($story->url())->assertSee('A second comment to ban')));
+
+        // Rejected by a moderator (a model update inside a transaction).
+        $this->signIn($owner)->post(route('admin.comments.moderate', $first), ['decision' => Comment::REJECTED])->assertSessionHasNoErrors();
+        Auth::logout();
+        $this->flushSession();
+        $this->get($story->url())->assertDontSee('An abusive first comment')->assertSee('A second comment to ban');
+
+        // Rejected by a ban (a bulk update that skips model events).
+        $this->signIn($owner)->post(route('admin.comments.ban', $second), ['type' => 'email', 'days' => 1, 'reject_all' => true])->assertSessionHasNoErrors();
+        Auth::logout();
+        $this->flushSession();
+        $this->get($story->url())->assertDontSee('A second comment to ban');
     }
 
     public function test_a_release_with_a_new_asset_version_never_serves_old_pages(): void

@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\ContentCache;
 use App\Support\CommentText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A reader's comment on an article. Only keyed one-way codes of the commenter's email and network
@@ -48,6 +50,31 @@ class Comment extends Model
         'reported' => 'Hidden after readers reported it',
         'manual' => 'Sent back to the queue by a moderator',
     ];
+
+    /**
+     * Story pages are kept ready-made for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages). A
+     * change to what readers see (a published comment, any change of status, an edit, a deletion) bumps the content
+     * version, so a comment a moderator hides or deletes disappears at once. Bulk updates that skip these events
+     * bump it themselves (CommentModerationController::ban).
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (Comment $comment): void {
+            $visible = $comment->wasRecentlyCreated
+                ? $comment->status === self::APPROVED
+                : $comment->wasChanged(['status', 'body', 'display_name', 'parent_id']);
+            if ($visible) {
+                self::bumpAfterCommit();
+            }
+        });
+        static::deleted(fn () => self::bumpAfterCommit());
+    }
+
+    /** After the transaction commits (at once outside one), so no reader can rebuild the page from the old rows. */
+    private static function bumpAfterCommit(): void
+    {
+        DB::afterCommit(fn () => app(ContentCache::class)->bump());
+    }
 
     protected $fillable = [
         'article_id', 'parent_id', 'display_name', 'body', 'status', 'held_reason', 'report_count', 'fingerprint',

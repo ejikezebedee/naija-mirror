@@ -9,6 +9,7 @@ use App\Models\CommentReport;
 use App\Models\CommentThread;
 use App\Models\Setting;
 use App\Services\AuditLogger;
+use App\Services\ContentCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -148,6 +149,8 @@ class CommentModerationController
 
             return [$ban, $targets];
         });
+        // The bulk update above skips Comment's model events: rejected comments must leave cached story pages now.
+        app(ContentCache::class)->bump();
 
         // The previous status of every rejected comment, so the moderation can be checked and undone by hand.
         $this->audit->record('comment.banned', $ban, [
