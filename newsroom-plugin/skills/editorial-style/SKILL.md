@@ -1,6 +1,6 @@
 ---
 name: editorial-style
-description: The Naija Mirror house style — professional news writing, headlines, political neutrality and balance (including the 2027 Nigerian elections), opinion labelling, AI disclosure and corrections wording. Use when writing, editing, verifying or correcting stories.
+description: The Naija Mirror house style — professional news writing, headlines, political neutrality and balance (including the 2027 Nigerian elections), opinion labelling, the closing Sources line and corrections wording. Use when writing, editing, verifying or correcting stories.
 ---
 
 # Editorial style

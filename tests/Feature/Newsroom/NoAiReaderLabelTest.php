@@ -72,5 +72,8 @@ class NoAiReaderLabelTest extends TestCase
         $text = "Reporters said the sentence \"".self::AI_SENTENCE."\" appeared in a leaked memo.";
         $this->assertSame($text, \App\Services\Newsroom\TextChecks::withoutAiNote($text));
         $this->assertSame('Story.', \App\Services\Newsroom\TextChecks::withoutAiNote("Story.\n\n_".self::AI_SENTENCE.'_'));
+        // Emphasis inside the sentence or doubled spaces do not keep it on the page.
+        $this->assertSame('Story.', \App\Services\Newsroom\TextChecks::withoutAiNote("Story.\n\nThis report was prepared with *AI* assistance and  checked against the sources listed."));
+        $this->assertSame('Story.', \App\Services\Newsroom\TextChecks::withoutAiNote("Story.\n\n**This report was prepared with AI\u{00A0}assistance and checked against the sources listed.**"));
     }
 }
