@@ -426,7 +426,11 @@ class ArticleController
             'episode_number' => ['nullable', 'integer', 'min:1', 'max:99999'],
             'season_number' => ['nullable', 'integer', 'min:1', 'max:9999'],
             'explicit' => ['nullable', 'boolean'],
+            // Where the story's copy came from (reader label: agency or partner copy).
+            'provenance' => ['nullable', Rule::in(array_keys(Article::PROVENANCES))],
+            'provenance_source' => ['nullable', 'required_if:provenance,'.Article::PROVENANCE_AGENCY, 'string', 'max:160'],
         ], [
+            'provenance_source.required_if' => 'Name the news agency or partner the copy came from.',
             'title.required' => 'Write a headline.',
             'excerpt.required' => 'Write a short summary (the standfirst under the headline).',
             'body.required' => 'Write the article text.',
@@ -450,6 +454,14 @@ class ArticleController
             'episode_number.integer' => 'The episode number must be a whole number.',
             'season_number.integer' => 'The season number must be a whole number.',
         ]);
+
+        // Where the copy came from: unchanged when the form does not send the field; the partner name only for agency copy.
+        if ($request->has('provenance')) {
+            $data['provenance'] = filled($data['provenance'] ?? null) ? $data['provenance'] : null;
+            $data['provenance_source'] = $data['provenance'] === Article::PROVENANCE_AGENCY ? trim((string) ($data['provenance_source'] ?? '')) : null;
+        } else {
+            unset($data['provenance'], $data['provenance_source']);
+        }
 
         // Disclosure data: a sponsor name only makes sense on sponsored content.
         $data['sponsor'] = ($data['kind'] ?? null) === 'sponsored' ? trim((string) ($data['sponsor'] ?? '')) : null;

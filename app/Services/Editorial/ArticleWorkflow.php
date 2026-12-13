@@ -38,7 +38,7 @@ class ArticleWorkflow
         'category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'status', 'publish_at',
         'embargo_until', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'featured', 'indexable',
         'comments_enabled', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number',
-        'explicit',
+        'explicit', 'provenance', 'provenance_source',
     ];
 
     public function __construct(
@@ -538,6 +538,15 @@ class ArticleWorkflow
         // Like every content field, a disclosure flag that is not submitted is cleared (false, never NULL).
         $input['affiliate_links'] = (bool) ($input['affiliate_links'] ?? false);
         $input['explicit'] = (bool) ($input['explicit'] ?? false);
+        // Where the copy came from (reader label): empty means "not stated" (null), never an empty string.
+        foreach (['provenance', 'provenance_source'] as $field) {
+            if (array_key_exists($field, $input) && blank($input[$field])) {
+                $input[$field] = null;
+            }
+        }
+        if (array_key_exists('provenance', $input) && $input['provenance'] !== null && ! array_key_exists($input['provenance'], Article::PROVENANCES)) {
+            throw ValidationException::withMessages(['provenance' => 'Choose where the copy came from from the list.']);
+        }
 
         return $input;
     }

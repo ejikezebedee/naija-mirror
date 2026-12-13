@@ -1,5 +1,15 @@
 # Changelog
 
+## Not released: P0 editorial accuracy (branch `claude/audit-p0-editorial-d6f844`, audit brief of 2026-12-13; builds on `claude/remove-ai-reader-label`)
+
+- **One label per story** (`App\Support\Disclosure`): paid (sponsored), agency or partner copy (named), or "This story was later edited by our staff." on a newsroom story; none for staff reporting and opinion. No AI label (owner decision of 2026-12-13). New optional editor field "Where the copy came from" (our own reporting / agency or partner, with its name). A sponsored story written with AI no longer shows two notices.
+- **Sources panel**: an entry repeated word for word is listed once (nothing deleted; two "#page" parts of one document stay apart); original statements and records, reports by other outlets and other sources are listed under neutral headings when a story has more than one kind; new newsroom stories record a repeated package entry once.
+- **Re-check list**: `php artisan editorial:recheck-backlog` (read only) lists home page and high-risk stories (elections, health, money, allegations, safety) for an editor to re-check.
+- **Leak tests**: drafts, review, future-scheduled, embargoed and archived stories never appear in sitemaps, RSS, related stories, the public API or cached lists.
+- **Not built** (owner decision of 2026-12-13): human approval of each AI story. Entry-point map and the rest: `docs/editorial/P0-PUBLICATION-CONTROL.md`.
+- **Data**: one additive migration, `2026_12_13_000100_article_provenance` (two nullable columns); `down()` drops them.
+- **Tests**: `tests/Feature/DisclosureAndSourcesTest.php` (8). Not deployed.
+
 ## Not released: no AI wording for readers (branch `claude/remove-ai-reader-label`, owner decision of 2026-12-13)
 
 - **Readers** no longer see "This story was written by AI…" / "written with the help of AI" on story pages, nor the closing sentence "This report was prepared with AI assistance and checked against the sources listed." in story text, search results or the podcast feed. The sentence is left out when a story is shown; stored story text and revisions are not changed. "This story was later edited by our staff." still shows where it applies; every story keeps its "Spotted an error?" line.

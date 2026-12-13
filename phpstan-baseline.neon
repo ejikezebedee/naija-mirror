@@ -7,12 +7,6 @@ parameters:
 			path: app/Http/Controllers/Admin/ArticleController.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/ArticleExtrasController.php
-
-		-
 			message: '#^Parameter \#1 \$article of method App\\Http\\Controllers\\Admin\\ArticleExtrasController\:\:bumpIfPublic\(\) expects App\\Models\\Article, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
 			identifier: argument.type
 			count: 1
