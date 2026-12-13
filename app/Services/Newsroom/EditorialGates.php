@@ -165,7 +165,11 @@ class EditorialGates
         // F0 (owner intent, "Report them, attributed"): a movement story may rest on one movement statement alone when it
         // says plainly that it could not be confirmed, attributes every claim from the statement and has an attributed
         // headline (singleStatementStory). Non-movement claims still need two websites (G3).
-        if (count($domains) < $min && ! ($movementOpen && $this->singleStatementStory($p))) {
+        // Owner, in chat 2026-12-13 ("Remove blockade restriction on my platform"): in the Igbo sections and movement
+        // stories one website is enough when every consequential claim is credited by name, the headline credits it and
+        // the body says it could not be confirmed (singleCreditedStory).
+        if (count($domains) < $min && ! ($movementOpen && $this->singleStatementStory($p))
+            && ! (count($domains) >= 1 && $this->singleCreditedStory($p))) {
             $reasons[] = 'the sources come from '.count($domains).' distinct website(s); at least '.$min.' are needed';
         }
 
@@ -245,6 +249,59 @@ class EditorialGates
 
         return GateResult::from($reasons, $grounding);
     }
+
+    /**
+     * Whether a story in a single_source section, or a movement story (DeskSections::isSingleSourceStory), may rest on one
+     * website (owner, 2026-12-13): the body carries the "could not independently confirm" line, every consequential claim
+     * is credited by name (attributed_to; G3 checks each one) and the headline credits one of those names.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function singleCreditedStory(array $p): bool
+    {
+        if (! DeskSections::isSingleSourceStory($p)) {
+            return false;
+        }
+        $texts = $this->readerTexts($p);
+        if (! MovementChecks::hasDisclosure($texts['body'])) {
+            return false;
+        }
+        $names = [];
+        foreach ($this->claims($p) as $claim) {
+            if ($claim['attributed_to'] !== '') {
+                $names[] = $claim['attributed_to'];
+            } elseif ($claim['consequential']) {
+                return false;
+            }
+        }
+
+        return $names !== [] && MovementChecks::headlineAttributes($texts['headline'], $names);
+    }
+
+    /**
+     * Whether a credited name is a named party (a group, official, outlet or organisation: "IPOB", "Imo Trumpeta",
+     * "Amnesty International", "Nigerian Army"), not a general label ("residents", "sources", "the committee",
+     * "Police"): it has a word that starts with a capital letter or a digit and is not one of the general words
+     * (review of 2026-12-13).
+     */
+    private static function isNamedParty(string $name): bool
+    {
+        foreach (preg_split('/[^\p{L}\p{N}\'’-]+/u', TextChecks::clean($name), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (preg_match('/^[\p{Lu}\p{N}]/u', $word) === 1 && ! in_array(mb_strtolower($word), self::GENERIC_NAMES, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** General words that never name a party on their own (isNamedParty()). */
+    private const GENERIC_NAMES = ['the', 'a', 'an', 'residents', 'resident', 'sources', 'source', 'witnesses', 'witness',
+        'eyewitnesses', 'eyewitness', 'officials', 'official', 'police', 'army', 'military', 'troops', 'soldiers',
+        'government', 'authorities', 'locals', 'villagers', 'youths', 'community', 'communities', 'committee', 'group',
+        'groups', 'spokesman', 'spokesperson', 'spokeswoman', 'people', 'report', 'reports', 'media', 'observers',
+        'activists', 'family', 'families', 'members', 'leaders', 'elders', 'security', 'agencies', 'agency', 'forces',
+        'some', 'many', 'several', 'others', 'unnamed', 'anonymous', 'insiders', 'local', 'state'];
 
     /**
      * F0: whether a movement story may rest on movement statements alone: it has a movement statement, the body carries
@@ -496,6 +553,9 @@ class EditorialGates
         if (! $singleSource) {
             return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories and in the sections '
                 .implode(', ', (array) config('newsroom_api.sections.single_source', []))];
+        }
+        if (! self::isNamedParty($name)) {
+            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'", which is not a named party: credit a named group, official, outlet or organisation ("Imo Trumpeta", "Amnesty International", "the Anambra State Police Command"), never a general label such as residents, sources or police'];
         }
         $reasons = [];
         // A movement's statement counts only for that movement; any other source the claim cites (an outlet's report, a

@@ -339,13 +339,16 @@ final class DeskSections
 
     /**
      * Whether claims of this package may rest on one named source, attributed (config sections.single_source, owner in
-     * chat 2026-12-13): every movement story, and stories in a single_source section or one of its sub-sections.
+     * chat 2026-12-13): stories in the movements section or naming a watched movement, and stories in a single_source
+     * section or one of its sub-sections.
      *
      * @param  array<string, mixed>  $p
      */
     public static function isSingleSourceStory(array $p): bool
     {
-        if (self::isMovementStory($p)) {
+        // Not the reporter's "movement": true alone (review of 2026-12-13): the story is in the movements section or
+        // names a watched movement, or it is in a single_source section.
+        if (self::inMovementsSection($p) || self::watchedTerms($p) !== []) {
             return true;
         }
         $slug = (string) ($p['section'] ?? '');

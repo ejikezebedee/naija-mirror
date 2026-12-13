@@ -109,9 +109,49 @@ class SingleSourceTest extends TestCase
 
         // Named in the excerpt (the outlet reports what the committee said): accepted.
         $story = $this->singleSourceStory('igbo');
-        $story['claims'][0]['attributed_to'] = 'the monetary policy committee';
-        $story['claims'][0]['text'] = 'The monetary policy committee said the CBN raised its benchmark rate to 27.5 per cent.';
+        $story['claims'][0]['attributed_to'] = 'Monetary Policy Committee';
+        $story['claims'][0]['text'] = 'The Monetary Policy Committee said the CBN raised its benchmark rate to 27.5 per cent.';
         $this->assertStringNotContainsString('cites no statement', self::reasons($this->check($story), 'G3'));
+    }
+
+    public function test_a_general_label_is_not_a_named_party(): void
+    {
+        foreach (['committee', 'the committee', 'Residents', 'sources', 'Police', 'local officials'] as $label) {
+            $story = $this->singleSourceStory('igbo');
+            $story['claims'][0]['attributed_to'] = $label;
+            $story['claims'][0]['text'] = ucfirst($label).' said the CBN raised its benchmark rate to 27.5 per cent.';
+            $this->assertStringContainsString('which is not a named party', self::reasons($this->check($story), 'G3'), $label);
+        }
+    }
+
+    public function test_one_website_is_enough_for_a_credited_igbo_story(): void
+    {
+        // Only S1 (premiumtimesng.com): G1 accepts one website when every consequential claim is credited, the headline
+        // credits it and the body carries the disclosure.
+        $story = $this->singleSourceStory('igbo');
+        $story['sources'] = [$this->validPackage()['sources'][0]];
+        $story['claims'] = [$story['claims'][0]];
+        $story['summary'] = 'Premium Times reported a rate decision by the central bank after a meeting in Abuja.';
+        $one = $this->check($story);
+        $this->assertStringNotContainsString('distinct website', self::reasons($one, 'G1'));
+        $this->assertTrue($one['gates']['G3']['pass'], self::reasons($one, 'G3'));
+
+        // Without the disclosure, or in another section, two websites are still needed.
+        $story['body'] = $this->singleSourceStory('igbo', false)['body'];
+        $this->assertStringContainsString('distinct website(s); at least 2 are needed', self::reasons($this->check($story), 'G1'));
+        $business = $this->singleSourceStory('business');
+        $business['sources'] = [$this->validPackage()['sources'][0]];
+        $business['claims'] = [$business['claims'][0]];
+        $this->assertStringContainsString('distinct website(s); at least 2 are needed', self::reasons($this->check($business), 'G1'));
+    }
+
+    public function test_the_movement_flag_alone_does_not_open_the_single_source_rule(): void
+    {
+        Setting::put('newsroom.ai_movements_desk', true);
+        $story = $this->singleSourceStory('business');
+        $story['movement'] = true;
+        $story['neutrality'] = ['claims_attributed' => true, 'sides_represented' => true, 'no_loaded_language' => true, 'facts_separate_from_analysis' => true];
+        $this->assertStringContainsString('only in movement stories and in the sections', self::reasons($this->check($story), 'G3'));
     }
 
     public function test_other_sections_keep_the_two_website_rule(): void
