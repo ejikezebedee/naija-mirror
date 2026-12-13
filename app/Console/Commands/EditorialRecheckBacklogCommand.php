@@ -94,6 +94,12 @@ class EditorialRecheckBacklogCommand extends Command
             [$reasons[], $score] = ['subject: '.$subject, $score + 20];
         }
 
+        // Listed: home page stories, high-risk subjects, and (with --all) every recent story by the automated newsroom.
+        // Decided before the costlier checks below (editedByStaff reads every revision), so they run for listed stories only.
+        if (! $onHome && $subjects === [] && ! ($this->option('all') && $article->ai_generated)) {
+            return null;
+        }
+
         if ($article->ai_generated && ! $article->editedByStaff()) {
             [$reasons[], $score] = ['by the automated newsroom, not edited by staff', $score + 15];
         }
@@ -111,11 +117,6 @@ class EditorialRecheckBacklogCommand extends Command
         $media = $article->leadMedia;
         if ($media !== null && preg_match('/\b(ai|generated|synthetic|illustration|artist\'?s impression)\b/iu', $media->credit.' '.$media->caption.' '.$media->alt) === 1) {
             [$reasons[], $score] = ['cover may be an illustration or generated image: check its label', $score + 5];
-        }
-
-        // Listed: home page stories, high-risk subjects, and (with --all) every recent story by the automated newsroom.
-        if (! $onHome && $subjects === [] && ! ($this->option('all') && $article->ai_generated)) {
-            return null;
         }
 
         return [

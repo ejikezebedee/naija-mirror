@@ -135,13 +135,16 @@
         <section class="source-box" aria-labelledby="sources-title">
             <h2 id="sources-title">Sources and references</h2>
             @if($article->sourceRecords->isNotEmpty())
-                {{-- An entry repeated word for word is listed once (ArticleSource::distinctForReaders). When the story cites both an original statement or record and reports by other outlets, the two are listed apart, because reports often repeat the same statement. --}}
+                {{-- An entry repeated word for word is listed once (ArticleSource::distinctForReaders). Original statements and
+                     records, reports by other outlets (type media) and other sources are listed under their own headings when a
+                     story has more than one kind; with one kind the list is shown as before, without a heading. --}}
                 @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
-                @php($primarySources = $readerSources->filter->isPrimary()->values())
-                @php($reportSources = $readerSources->reject->isPrimary()->values())
-                @php($sourceGroups = $primarySources->isNotEmpty() && $reportSources->isNotEmpty()
-                    ? [['Original statements and records', $primarySources], ['Reports by other outlets (they may repeat the statements above; they are not separate confirmation)', $reportSources]]
-                    : [[null, $readerSources]])
+                @php($sourceGroups = collect([
+                    ['Original statements and records', $readerSources->filter->isPrimary()->values()],
+                    ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],
+                    ['Other sources', $readerSources->filter(fn ($s) => ! $s->isPrimary() && $s->source_type !== 'media')->values()],
+                ])->filter(fn ($group) => $group[1]->isNotEmpty())->values())
+                @php($sourceGroups = $sourceGroups->count() > 1 ? $sourceGroups->all() : [[null, $readerSources]])
                 @foreach($sourceGroups as [$groupTitle, $groupSources])
                 @if($groupTitle)<h3 class="source-group">{{ $groupTitle }}</h3>@endif
                 <ol class="sources">

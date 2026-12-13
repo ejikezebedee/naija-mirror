@@ -4,7 +4,7 @@ Branch `claude/audit-p0-editorial-d6f844`. This note is for the owner first (pla
 
 ## In one paragraph (for Zebedee)
 
-As you decided on 2026-12-13, the newsroom keeps publishing automatically, with no person approving each story, and readers see no "written by AI" wording. This change does the rest of the audit's P0 list. Each story shows **at most one** label, and only where it matters to readers: paid (sponsored) content, copy from a named news agency or partner, or a note that our staff later edited a newsroom story. Opinion and our own reporting need no label, because the byline and the type note already say it. Source lists show each repeated link **once** (the Francis Duru story listed 7 entries for 2 links; it will show 2), and original statements are listed apart from reports by other outlets that repeat them. There is a read-only list of published stories an editor may want to re-check first. Tests also prove that drafts and unpublished stories never leak into the sitemap, RSS, related stories, the public API or cached pages.
+As you decided on 2026-12-13, the newsroom keeps publishing automatically, with no person approving each story, and readers see no "written by AI" wording. This change does the rest of the audit's P0 list. Each story shows **at most one** label, and only where it matters to readers: paid (sponsored) content, copy from a named news agency or partner, or a note that our staff later edited a newsroom story. Opinion and our own reporting need no label, because the byline and the type note already say it. Source lists show each repeated link **once** (the Francis Duru story listed 7 entries for 2 links; it will show 2), and original statements, reports by other outlets and other sources are listed under their own headings. There is a read-only list of published stories an editor may want to re-check first. Tests also prove that drafts and unpublished stories never leak into the sitemap, RSS, related stories, the public API or cached pages.
 
 ## Owner decisions
 
@@ -54,7 +54,7 @@ Before, a sponsored story written with AI showed two notices; now every story sh
 
 * An entry repeated word for word (same address, title, publisher and type; only the address's scheme and host ignore letter case, and a "#page=3" part counts) is listed once (`ArticleSource::distinctForReaders`); nothing is deleted. A different page, even at the same outlet, stays listed.
 * New newsroom stories: a repeated package entry is recorded once (`NewsroomPublisher`; audit context `repeats_skipped`).
-* When a story cites an original statement or record (official, document, data, interview, movement statement) **and** reports by other outlets, the two are listed under separate headings, the reports with "they may repeat the statements above; they are not separate confirmation". Where the data does not say which is which (all one type), the list is shown as before.
+* When a story cites more than one kind of source, they are listed under neutral headings: "Original statements and records" (official, document, data, interview, movement statement), "Reports by other outlets" (type media) and "Other sources" (type other, such as an official's social post). The headings make no claim about confirmation. With one kind only, the list is shown as before, without a heading.
 * The example story `/news/nollywood-actor-francis-duru-buried-in-imo` had 7 entries for 2 links (live HTML fetched 2026-12-13); it will show 2.
 
 ## 4. Re-check list for published stories (read only)
@@ -68,7 +68,7 @@ Tested (`DisclosureAndSourcesTest::test_unpublished_stories_never_leak_…`): dr
 ## 6. Migrations and rollout risk
 
 * One additive migration, `2026_12_13_000100_article_provenance`: `articles.provenance`, `articles.provenance_source`, both nullable. No data is changed. `down()` drops the two columns.
-* Risk: low. Visible changes are the single label, de-duplicated source lists and source headings on stories that cite both statements and reports.
+* Risk: low. Visible changes are the single label, de-duplicated source lists and source headings on stories that cite more than one kind of source.
 
 ## 7. Rollback
 

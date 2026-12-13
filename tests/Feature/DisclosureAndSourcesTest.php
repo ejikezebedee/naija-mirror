@@ -160,11 +160,18 @@ class DisclosureAndSourcesTest extends TestCase
         ArticleSource::query()->create(['article_id' => $article->id, 'url' => 'https://punchng.com/inec-says', 'title' => 'INEC says', 'publisher' => 'Punch', 'source_type' => 'media', 'position' => 2]);
         $page = $this->get(route('article', $article->slug))->assertOk();
         $page->assertSeeInOrder(['Original statements and records', 'INEC statement', 'Reports by other outlets', 'INEC says']);
-        $page->assertSee('they are not separate confirmation');
+        // The headings describe the kind of source; they make no claim about confirmation.
+        $page->assertDontSee('confirmation');
+        $page->assertDontSee('Other sources');
 
-        // With reports only, there is no heading and no claim either way.
+        // An entry of type "other" (an official's social post, say) is not an outlet's report: it gets its own heading.
+        ArticleSource::query()->create(['article_id' => $article->id, 'url' => 'https://x.com/inecnigeria/status/1', 'title' => 'Post by the INEC chairman', 'publisher' => 'X', 'source_type' => 'other', 'position' => 3]);
+        $this->get(route('article', $article->slug))->assertOk()
+            ->assertSeeInOrder(['Original statements and records', 'INEC statement', 'Reports by other outlets', 'INEC says', 'Other sources', 'Post by the INEC chairman']);
+
+        // With one kind only (reports), there is no heading.
         $only = $this->storyWithRepeatedSources();
-        $this->get(route('article', $only->slug))->assertOk()->assertDontSee('Original statements and records');
+        $this->get(route('article', $only->slug))->assertOk()->assertDontSee('Original statements and records')->assertDontSee('Reports by other outlets');
     }
 
     public function test_unpublished_stories_never_leak_through_feeds_related_stories_the_api_or_the_cache(): void
