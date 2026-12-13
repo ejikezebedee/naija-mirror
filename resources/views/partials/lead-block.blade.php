@@ -3,22 +3,26 @@
     stories stacked beside it (an image on the first only). On phones it stacks with the image first.
     Expects $lead, $side (collection), $level (heading level of the lead: 2 or 3), $eager (true only for the first
     block on the page), and optionally $sideTitle / $sideId (a hidden heading for the side list).
+    Images (audit brief P1 item 9): only the first block's lead picture loads at once, with high priority (it is the
+    page's largest first-screen image); every other picture loads lazily, the side story's too (below the first
+    screen on phones). A long headline gets a smaller size (lead-title-long) so it does not run to seven lines.
 --}}
 @php($hl = (int) ($level ?? 2))
 @php($media = $lead->leadMedia?->isPublic() ? $lead->leadMedia : null)
 @php($fallback = $media ? null : $lead->imageUrl(1200))
 @php($hasMedia = $media || $fallback)
+@php($eager = (bool) ($eager ?? false))
 <div class="lead-block{{ $hasMedia ? '' : ' no-media' }}{{ $side->isEmpty() ? ' no-side' : '' }}">
     <div class="lb-text">
-        <h{{ $hl }} class="lead-title"><a href="{{ $lead->url() }}">{{ $lead->title }}</a></h{{ $hl }}>
+        <h{{ $hl }} class="lead-title{{ mb_strlen($lead->title) > 90 ? ' lead-title-long' : '' }}"><a href="{{ $lead->url() }}">{{ $lead->title }}</a></h{{ $hl }}>
         @if($lead->excerpt)<p class="standfirst">{{ $lead->excerpt }}</p>@endif
         @include('partials.story-meta', ['item' => $lead])
     </div>
     @if($hasMedia)
         <div class="lb-media">
             <a href="{{ $lead->url() }}" tabindex="-1" aria-hidden="true">
-                @if($media){!! \App\Services\Content\Renderers\MediaImageRenderer::picture($media, '', '(min-width: 1000px) 640px, 100vw', ! ($eager ?? false)) !!}
-                @else<img src="{{ $fallback }}" width="1200" height="720" alt="" decoding="async" @if($eager ?? false) fetchpriority="high" @else loading="lazy" @endif>@endif
+                @if($media){!! \App\Services\Content\Renderers\MediaImageRenderer::picture($media, '', \App\Support\ImageSizes::LEAD, ! $eager, $eager) !!}
+                @else<img src="{{ $fallback }}" width="1200" height="720" alt="" decoding="async" @if($eager) fetchpriority="high" @else loading="lazy" @endif>@endif
             </a>
         </div>
     @endif
@@ -27,9 +31,7 @@
             @isset($sideId)<h2 class="sr" id="{{ $sideId }}">{{ $sideTitle }}</h2>@endisset
             @foreach($side as $item)
                 <article class="lb-side-story">
-                    @if($loop->first && ($image = $item->imageUrl(800)))
-                        <a href="{{ $item->url() }}" tabindex="-1" aria-hidden="true" class="news-card-media"><img width="800" height="480" @unless($eager ?? false) loading="lazy" @endunless decoding="async" src="{{ $image }}" alt=""></a>
-                    @endif
+                    @if($loop->first)@include('partials.story-image', ['class' => 'news-card-media', 'sizes' => \App\Support\ImageSizes::SIDE, 'lazy' => true, 'priority' => false])@endif
                     <h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>
                     @include('partials.story-meta')
                 </article>

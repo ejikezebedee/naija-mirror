@@ -111,6 +111,25 @@ test('submit sends only checked packages, within the daily room, and freezes the
   assert.ok(fs.existsSync(path.join(t.d.submitted, 'pkg-c3.json')));
 });
 
+test('submit never sends a story citing an outlet on hold; a caution outlet does not hold a story back', async () => {
+  const t = setup({ remaining: 5 });
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'work', 'pkg-h1.json', pkg('Story citing a held outlet', { sources: [{ id: 's1', outlet: 'Premium Times', url: 'https://www.premiumtimesng.com/a' }, { id: 's2', outlet: 'HumAngle', url: 'https://humanglemedia.com/report/' }] }));
+  write(t.d, 'work', 'pkg-h2.json', pkg('Story naming a held outlet', { sources: [{ id: 's1', outlet: 'Frontier Myanmar', url: 'https://example.org/copy' }] }));
+  write(t.d, 'work', 'pkg-k1.json', pkg('Story citing a caution outlet', { sources: [{ id: 's1', outlet: 'GhanaWeb', url: 'https://www.ghanaweb.com/GhanaHomePage/NewsArchive/x' }] }));
+  write(t.d, 'work', 'candidates.json', [{ id: 'h1' }, { id: 'h2' }, { id: 'k1' }]);
+  await prepare({ d: t.d, api: t.api });
+  const out = await submit({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  const sent = t.calls.filter((c) => c.path === '/packages').map((c) => c.body.headline);
+  assert.deepEqual(sent, ['Story citing a caution outlet']);
+  assert.match(s.packages.h1.outcome, /^not submitted: it cites an outlet on hold in the outlet registry \(HumAngle \(Nigeria\)\)/);
+  assert.match(s.packages.h2.outcome, /Frontier Myanmar/);
+  assert.equal(s.packages.h1.package_id, undefined);
+  assert.ok(s.packages.k1.package_id, 'the caution story is submitted');
+  assert.ok(out.some(([id, o]) => id === 'h1' && /on hold/.test(o)));
+});
+
 async function ready(t, ids = ['c1', 'c2']) {
   await preflight({ d: t.d, api: t.api, now: NOW });
   for (const id of ids) write(t.d, 'work', `pkg-${id}.json`, pkg(`Story ${id}`));

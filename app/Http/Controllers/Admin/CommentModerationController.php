@@ -9,6 +9,7 @@ use App\Models\CommentReport;
 use App\Models\CommentThread;
 use App\Models\Setting;
 use App\Services\AuditLogger;
+use App\Support\PageCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -148,6 +149,8 @@ class CommentModerationController
 
             return [$ban, $targets];
         });
+        // The bulk update above skips Comment's model events: the stories of the rejected comments drop their cached page.
+        PageCache::forgetStories(Comment::query()->whereKey(array_keys($rejected))->pluck('article_id')->all());
 
         // The previous status of every rejected comment, so the moderation can be checked and undone by hand.
         $this->audit->record('comment.banned', $ban, [

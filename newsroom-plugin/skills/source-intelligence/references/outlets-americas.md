@@ -2,9 +2,9 @@
 
 # Local outlets: Americas
 
-58 places, 155 outlets, 5 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.
+58 places, 193 outlets, 13 unconfirmed, 5 on hold. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say "Added on 13 December 2026" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: "confirmed" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a "quality" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): "approved"; "caution" (a lead source: credit it and corroborate its claims; quality_note says why); "hold" (status "hold": never a source for automatic publishing). Rejected outlets were removed.
 
-Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
+Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. An outlet **on hold** is never a source: do not cite it (the runner does not submit a story that cites it). An outlet marked **caution** is a lead source: credit it by name and corroborate its claims with another source as the tiers require; its note says why (state-owned, party-linked, aggregator: credit the original, opinion-heavy). A caution outlet is not a reason to drop a story that otherwise qualifies. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
 
 ## North America
 
@@ -14,6 +14,8 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | CBC News | https://www.cbc.ca/news | English | yes | public broadcaster | confirmed | National public broadcaster; regional desks (e.g. /news/canada/toronto, /news/canada/ottawa). |
 | The Globe and Mail | https://www.theglobeandmail.com | English | yes | private | confirmed | Toronto-based daily. Regional papers tried (Toronto Star, Vancouver Sun, Winnipeg Free Press, Chronicle Herald, La Presse, The Tyee) could not be fetched or searched from this tool, so none is listed. |
+| The Canadian Press | https://www.thecanadianpress.com/ | English | yes | state | **hold: never a source** | Agency. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire). Review 2026-12-13 (hold, national news agency (wire); registry entry is wrong): CP is a real, long-running national news agency, but this registry entry should not go live as written. (1) The URL is CP's corporate and services site: it sells newsfeeds and press-release distribution and shows no news stories, so the newsroom would find no leads there. (2) The registry lists ownership as 'state'; the page states no owner, and CP is not described anywhere I saw as state-owned, so that field needs correcting. Fix the URL to a page that carries CP stories, and fix the ownership field, before enabling. |
+| APTN News | https://www.aptnnews.ca/ | English | yes | private | **unconfirmed** | Indigenous broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### United States (`united-states`)
 
@@ -22,6 +24,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | NPR | https://www.npr.org | English | yes | public broadcaster | confirmed | National public radio network (the one national public broadcaster). |
 | The Texas Tribune | https://www.texastribune.org | English | yes | private | confirmed | Texas state news; reader-supported ('independent Texas journalism'). Homepage did not use the word nonprofit. |
 | Chicago Sun-Times | https://chicago.suntimes.com | English | yes | private | confirmed | Chicago daily; header links to Chicago Public Media and says the paper runs on donations. Los Angeles Times was blocked to this tool and is not listed. |
+| ProPublica | https://www.propublica.org/ | English | yes | private | confirmed | Non-profit investigative. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ### Mexico (`mexico`)
 
@@ -30,6 +33,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Mexico News Daily | https://mexiconewsdaily.com | English | yes | private | confirmed | English-language news about Mexico. |
 | El Universal | https://www.eluniversal.com.mx | Spanish | no | private | confirmed | Mexico City national daily. |
 | La Jornada | https://www.jornada.com.mx | Spanish | no | private | confirmed | Mexico City national daily. |
+| Animal Político | https://grupoanimal.mx/noticias | Spanish | no | private | confirmed | Independent digital. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). The listed address https://animalpolitico.com redirected to this one. |
+| Proceso | https://www.proceso.com.mx/ | Spanish | no | private | confirmed | Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ## Central America
 
@@ -40,6 +45,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Amandala | https://amandala.com.bz | English | yes | private | confirmed | Masthead: 'Belize's Leading Newspaper'. |
 | 7 News Belize | https://www.7newsbelize.com | English | yes | private | confirmed | TV news. |
 | Channel 5 Belize (News 5) | https://edition.channel5belize.com | English | yes | private | confirmed | Parent company Great Belize Productions (per its own site). Site certificate had expired when fetched. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| Breaking Belize News | https://www.breakingbelizenews.com/ | English | yes | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Costa Rica (`costa-rica`)
 
@@ -56,6 +62,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | El Faro (English edition) | https://elfaro.net/en | English | yes | private | confirmed | Founded in San Salvador 1998; its About page says it now operates as a non-profit registered in San José, Costa Rica; English desk in Guatemala and Washington. |
 | La Prensa Gráfica | https://www.laprensagrafica.com | Spanish | no | private | confirmed | National daily. |
 | El Diario de Hoy | https://www.elsalvador.com | Spanish | no | private | confirmed | Ended print editions 28 March 2026 and is now digital-only (per its own article). |
+| Diario El Mundo | https://diario.elmundo.sv/ | Spanish | no | private | confirmed | Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Guatemala (`guatemala`)
 
@@ -64,6 +71,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Prensa Libre | https://www.prensalibre.com | Spanish | no | private | confirmed | National daily. No local English outlet found. |
 | Plaza Pública | https://www.plazapublica.com.gt | Spanish | no | private | confirmed | Investigative journalism; site shows Universidad Rafael Landívar logo/address and credits the Jesuit Province of Central America as backer. |
 | La Hora | https://lahora.gt | Spanish | no | private | confirmed |  |
+| Prensa Comunitaria | https://prensacomunitaria.org/ | Spanish | no | private | confirmed | Community and Indigenous news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Honduras (`honduras`)
 
@@ -72,6 +80,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Contracorriente | https://contracorriente.red | Spanish | partial | private | confirmed | Digital in-depth journalism; homepage links to an English section. |
 | La Prensa | https://www.laprensa.hn | Spanish | no | private | confirmed | National daily. |
 | El Heraldo | https://www.elheraldo.hn | Spanish | no | private | confirmed | National daily. |
+| Criterio.hn | https://criterio.hn/ | Spanish | no | private | confirmed | Independent. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Nicaragua (`nicaragua`)
 
@@ -89,6 +98,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Newsroom Panama | https://www.newsroompanama.com | English | yes | private | confirmed | Self-described 'Panama News and Information in English'. |
 | La Prensa | https://www.prensa.com | Spanish | no | private | confirmed | National daily. |
 | TVN Noticias | https://www.tvn-2.com | Spanish | no | private | confirmed | TV news. |
+| La Estrella de Panamá | https://www.laestrella.com.pa/ | Spanish | no | private | confirmed | Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ## Caribbean
 
@@ -107,6 +117,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Nassau Guardian | https://thenassauguardian.com | English | yes | private | confirmed |  |
 | The Tribune | https://www.tribune242.com | English | yes | private | confirmed |  |
 | ZNS Bahamas | https://znsbahamas.com | English | yes | state | confirmed | Operated by the Broadcasting Corporation of The Bahamas (per site). |
+| EyeWitness News | https://ewnews.com/ | English | yes | private | **hold: never a source** | Broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, broadcaster news site): The site serves a bot-check page, which I did not try to bypass. Search found only archive pages from 2018 to 2024 plus one third-party item from July 2026, so it is not confirmed active now. |
 
 ### Barbados (`barbados`)
 
@@ -114,6 +125,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | Barbados Today | https://barbadostoday.bb | English | yes | private | confirmed |  |
 | Caribbean Broadcasting Corporation (CBC) | https://www.cbc.bb | English | yes | state | confirmed | National broadcaster; the page itself did not state ownership (state ownership is general knowledge, not verified here). |
+| Nation News | https://www.nationnews.com/ | English | yes | private | **unconfirmed** | Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Cuba (`cuba`)
 
@@ -124,6 +136,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | 14ymedio | https://www.14ymedio.com | Spanish | no | exile | confirmed | Independent Cuban outlet (founded by Yoani Sanchez, general knowledge); the homepage did not itself state this. |
 | CiberCuba | https://www.cibercuba.com | Spanish | no | exile | confirmed | Calls itself 'la voz digital de los cubanos'; copyright line names Malecon Media Group S.L. (a Spanish company form). |
 | Havana Times | https://havanatimes.org | English | yes | unknown | confirmed | English-language site (Spanish edition too) publishing writing 'from Cuba'; independence and ownership not verified. |
+| elTOQUE | https://eltoque.com/ | Spanish | no | exile | **unconfirmed**; **caution** | Independent. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile). Review 2026-12-13 (caution, independent exile outlet): Active: its RSS feed has original Cuban stories from 11 to 13 Dec 2026. It is an exile outlet with columns and a stance strongly opposed to the Cuban government, and the homepage returns 403 to automated requests. Fine as a lead source, but credit it and corroborate. |
 
 ### Dominica (`dominica`)
 
@@ -132,6 +145,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | EmoNews | https://www.emonewsdm.com | English | yes | unknown | confirmed |  |
 | Q95FM | https://www.q95da.com | English | yes | unknown | confirmed | Roseau-based radio station that posts news. |
 | Government Information Service (GIS) Dominica | https://news.gov.dm | English | yes | state | confirmed | Government agency; latest stories seen on the fetched page were dated 2025. |
+| Dominica News Online | https://dominicanewsonline.com/ | English | yes | private | **unconfirmed** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Dominican Republic (`dominican-republic`)
 
@@ -165,6 +179,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Jamaica Gleaner | https://jamaica-gleaner.com | English | yes | private | confirmed |  |
 | Jamaica Observer | https://www.jamaicaobserver.com | English | yes | private | confirmed |  |
 | Jamaica Information Service (JIS) | https://jis.gov.jm | English | yes | state | confirmed | Government of Jamaica information agency. |
+| Nationwide News Network | https://nationwideradiojm.com/ | English | yes | private | **unconfirmed**; **caution** | Radio news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, private radio news (Nationwide 90FM)): Real and active, with original Jamaican news. The registry's 'unconfirmed' flag is only a naming mismatch: 'Nationwide 90FM' is the station of Nationwide News Network. Caution because the site does not state ownership. Search found only its CEO (Cliff Hughes), not its owner. Also, curl failed (connection error) while WebFetch succeeded. |
 
 ### Saint Kitts and Nevis (`saint-kitts-and-nevis`)
 
@@ -173,6 +188,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | WINN FM 98.9 (West Indies News Network) | https://www.winnmediaskn.com | English | yes | private | confirmed |  |
 | ZIZ Broadcasting Corporation | https://www.zizonline.com | English | yes | state | confirmed | National broadcaster; the page did not state government ownership explicitly. |
 | St. Kitts and Nevis Information Service (SKNIS) | https://www.sknis.gov.kn | English | yes | state | confirmed | Government information agency. |
+| SKNVibes | https://www.sknvibes.com/ | English | yes | private | confirmed; **caution** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, private online news portal): Active, with local reporting. Publisher is named only as 'SKNVibes, Inc.', with no owners, editors or address disclosed. Corroborate its claims. |
+| The St Kitts Nevis Observer | https://www.thestkittsnevisobserver.com/ | English | yes | private | confirmed | Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Saint Lucia (`saint-lucia`)
 
@@ -207,6 +224,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Buenos Aires Times | https://www.batimes.com.ar | English | yes | private | confirmed | Footer credits Editorial Perfil S.A. |
 | La Nación | https://www.lanacion.com.ar | Spanish | no | private | confirmed | National daily. |
 | Página/12 | https://www.pagina12.com.ar | Spanish | no | private | confirmed | National daily. Clarín was blocked to this tool and is not listed. |
+| Buenos Aires Herald | https://buenosairesherald.com/ | English | yes | private | confirmed | English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Bolivia (`bolivia`)
 
@@ -223,6 +241,9 @@ Use these outlets first, before international media: the owner wants news "that 
 | Agência Brasil (English) | https://agenciabrasil.ebc.com.br/en | English | yes | state | confirmed | Published by EBC, a federal public company. |
 | The Rio Times | https://www.riotimesonline.com | English | yes | private | confirmed | English-language news on Brazil and Latin America, reported from Rio de Janeiro. |
 | Correio Braziliense | https://www.correiobraziliense.com.br | Portuguese | no | private | confirmed | Brasília daily. Folha (incl. its English page), O Globo, g1 and Estadão were blocked to this tool and are not listed. |
+| Folha (English) | https://www1.folha.uol.com.br/internacional/en/ | English | yes | private | confirmed | English edition. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| The Brazilian Report | https://brazilian.report/ | English | yes | private | confirmed; **caution** | English site; partly paywalled. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent English-language outlet / subscription intelligence newsletter): Real and active, but the registered URL is now a marketing page (published October 2, 2026) with no articles. Current content is on newsletters.brazilian.report, which posted daily through December 13, 2026, and much of it is behind a membership paywall. Change the registry URL to the newsletter site, and expect few readable leads. |
+| Brasil de Fato | https://www.brasildefato.com.br/english/ | English | yes | private | confirmed; **caution** | Left-leaning. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan). Review 2026-12-13 (caution, partisan left-wing outlet): Real, but openly left-leaning (the registry marks it partisan). The English section listed in the registry publishes very little: one article between 10 November and 8 December 2026. Credit and corroborate its claims. Consider pointing at the main Portuguese site instead. |
 
 ### Chile (`chile`)
 
@@ -231,6 +252,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Emol (El Mercurio) | https://www.emol.com | Spanish | no | private | confirmed | Online site of El Mercurio. No active local English outlet found: santiagotimes.cl now redirects to a YouTube channel. |
 | La Tercera | https://www.latercera.com | Spanish | no | private | confirmed | National daily. |
 | CIPER Chile | https://www.ciperchile.cl | Spanish | no | private | confirmed | Investigative journalism. |
+| BioBioChile | https://www.biobiochile.cl/ | Spanish | no | private | confirmed | Radio network. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Colombia (`colombia`)
 
@@ -239,6 +261,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Colombia One | https://colombiaone.com | English | yes | private | confirmed | English-language Bogotá-based outlet covering Colombia. |
 | El Tiempo | https://www.eltiempo.com | Spanish | no | private | confirmed | National daily. |
 | El Espectador | https://www.elespectador.com | Spanish | no | private | confirmed | National daily. |
+| La Silla Vacía | https://www.lasillavacia.com/ | Spanish | no | private | confirmed | Political news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| The City Paper Bogotá | https://thecitypaperbogota.com/ | English | yes | private | confirmed | English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Ecuador (`ecuador`)
 
@@ -247,6 +271,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | CuencaHighLife | https://cuencahighlife.com | English | yes | private | confirmed | Header: 'Ecuador News in English'; aimed at expatriate readers in Cuenca. |
 | El Universo | https://www.eluniverso.com | Spanish | no | private | confirmed | Guayaquil national daily. |
 | Primicias | https://www.primicias.ec | Spanish | no | private | confirmed | Digital news outlet. |
+| GK | https://gk.city/ | Spanish | no | private | **hold: never a source** | Digital. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, independent digital outlet, publication paused indefinitely): On 30 October 2026 GK announced an indefinite pause in publishing new content. The newest item is from 19 November. It is not currently active, so keep it out of automatic publishing unless it resumes. |
 
 ### Guyana (`guyana`)
 
@@ -256,6 +281,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Demerara Waves | https://demerarawaves.com | English | yes | private | confirmed | Online news; current stories dated 11 Dec 2026. |
 | News Room Guyana | https://www.newsroom.gy | English | yes | private | confirmed | Launched 2016. |
 | Guyana Chronicle | https://guyanachronicle.com | English | yes | state | confirmed | State-owned daily; current stories dated Dec 2026. |
+| Stabroek News | https://www.stabroeknews.com/ | English | yes | private | confirmed | Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Paraguay (`paraguay`)
 
@@ -264,6 +290,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | ABC Color | https://www.abc.com.py | Spanish | no | private | confirmed | National daily. No local English outlet found. |
 | Última Hora | https://www.ultimahora.com | Spanish | no | private | confirmed | National daily. |
 | La Nación | https://www.lanacion.com.py | Spanish | no | private | confirmed | National daily. |
+| El Surtidor | https://elsurti.com/ | Spanish | no | private | **unconfirmed**; **caution** | Digital. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent visual-journalism outlet (mainly social and WhatsApp)): The outlet is real: it is a GIJN member, and IPI and IJNet have written about it. It belongs to the nonprofit Memetic.Media. But the website gives automated readers almost nothing. The homepage is an empty script shell titled 'El Surti — Inicio', and the RSS feed has one item from 9 Nov 2026 and then nothing newer than April 2024. IPI says its main channel is WhatsApp. I could not confirm regular web publishing, so keep it out of automatic publishing. |
 
 ### Peru (`peru`)
 
@@ -272,6 +299,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Andina (English) | https://andina.pe/ingles/ | English | yes | state | confirmed | State news agency, published by Editora Perú. |
 | El Comercio | https://elcomercio.pe | Spanish | no | private | confirmed | National daily. |
 | La República | https://larepublica.pe | Spanish | no | private | confirmed | National daily. |
+| IDL-Reporteros | https://www.idl-reporteros.pe/ | Spanish | no | private | confirmed | Investigative. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
+| Ojo Público | https://ojo-publico.com/ | Spanish, English | partial | private | confirmed | Investigative. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ### Suriname (`suriname`)
 
@@ -297,6 +326,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Efecto Cocuyo | https://efectococuyo.com | Spanish | no | private | confirmed | Independent digital outlet founded 2015; Venezuela restricts access to many independent outlets (Reuters Institute). Not marked exile: no source checked says it operates from exile. |
 | El Pitazo | https://elpitazo.net | Spanish | no | private | confirmed | Independent multimedia/investigative outlet founded 2014; has been blocked in Venezuela (Wikipedia). |
 | Venezolana de Televisión (VTV) | https://www.vtv.gob.ve | Spanish | no | state | **unconfirmed** | State broadcaster, government-owned since 1974; press-freedom groups (CPJ) and a 2023 media guide describe it as carrying the government's line and ignoring the opposition. Use only for official statements. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| Armando.info | https://armando.info/ | Spanish | no | private | confirmed | Investigative, exile. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ## Territories and dependencies
 
@@ -306,6 +336,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | KNR (Kalaallit Nunaata Radioa) | https://knr.gl | Greenlandic, Danish | partial | public broadcaster | confirmed | Greenland's public broadcaster (TV, radio, web). Homepage has a language switcher with Danish and English options. |
 | Sermitsiaq.AG | https://sermitsiaq.ag | Danish, Greenlandic | no | unknown | confirmed | Greenlandic news site; content mainly in Danish with some Greenlandic. |
+| High North News | https://www.highnorthnews.com/ | English | yes | private | confirmed; **caution** | Arctic news, Norway-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, university-published regional outlet (Norway-based, not Greenland-local)): A real, active outlet that follows the Norwegian press code. Its publisher is the High North Center at Nord University (Bodø, Norway). It is not a Greenland-local outlet: Greenland is only a small part of its Arctic coverage, written from outside. The homepage I fetched was in Norwegian, while the registry says English. Use it for Greenland only alongside a local source. |
 
 ### Bermuda (`bermuda`)
 
@@ -321,6 +352,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | The San Juan Daily Star | https://www.sanjuandailystar.com | English | yes | unknown | confirmed | English-language Puerto Rico news site with an 'En Español' section. |
 | News is my Business | https://newsismybusiness.com | English | yes | private | confirmed | English-language Puerto Rico business news outlet (also has a Spanish /es section). Wikipedia names Michelle Kantrow as founder. |
 | El Nuevo Día | https://www.elnuevodia.com | Spanish | partial | unknown | confirmed | Leading Puerto Rican daily; mainly Spanish with an English section (elnuevodia.com/english). |
+| Centro de Periodismo Investigativo | https://periodismoinvestigativo.com/ | Spanish, English | partial | private | **unconfirmed** | Non-profit. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ### United States Virgin Islands (`us-virgin-islands`)
 
@@ -336,6 +368,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | BVI News | https://bvinews.com | English | yes | private | confirmed |  |
 | Virgin Islands News Online (VINO) | https://www.virginislandsnewsonline.com | English | yes | private | confirmed | Tortola-based; also covers the US Virgin Islands. |
+| BVI Beacon | https://www.bvibeacon.com/ | English | yes | private | **hold: never a source** | Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, weekly newspaper): The site serves a bot-check page, which I did not bypass. Search confirms it is a real weekly founded in 1984 with a named owner (Russell Harrigan), but the latest indexed story is from March 2026, so I could not confirm it is active now. |
 
 ### Cayman Islands (`cayman-islands`)
 
@@ -343,6 +376,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | Cayman News Service (CNS) | https://caymannewsservice.com | English | yes | private | confirmed |  |
 | Radio Cayman | https://www.radiocayman.gov.ky | English | yes | state | confirmed | Site states Radio Cayman is an entity of the Cayman Islands Government. |
+| Cayman Compass | https://www.caymancompass.com/ | English | yes | private | **unconfirmed** | Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Turks and Caicos Islands (`turks-and-caicos-islands`)
 
@@ -356,12 +390,14 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Status | Notes |
 |---|---|---|---|---|---|---|
 | The Anguillian | https://theanguillian.com | English | yes | private | confirmed | Latest story seen was dated 19 October 2026. |
+| Anguilla Focus | https://anguillafocus.com/ | English | yes | private | confirmed; **caution** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, small independent online outlet): Active, with original local reporting from 10 to 12 Dec 2026 (airport runway extension, government property deal) and a named editor (Rebecca Bird). It names no publishing company (the footer credits only a theme developer) and is a small operation. It also runs editorials. Credit it and corroborate. |
 
 ### Montserrat (`montserrat`)
 
 | Outlet | Address | Language | English | Ownership | Status | Notes |
 |---|---|---|---|---|---|---|
 | Government of Montserrat (news) | https://www.gov.ms | English | yes | state | confirmed | Official government site with news releases, not an independent newsroom. The Montserrat Reporter (themontserratreporter.com) timed out twice and could not be checked, so it is not listed. |
+| The Montserrat Reporter | https://www.themontserratreporter.com | English | yes | private | **hold: never a source** | Paper. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, weekly newspaper (per Wikipedia; not verified this session)): The site did not answer: curl timed out with no response (code 000), and WebFetch got no data in 30 seconds. Search found no 2026 articles from the domain, only a Wikipedia entry. I could not confirm that it is active. |
 
 ### Aruba (`aruba`)
 
@@ -376,6 +412,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | Curaçao Chronicle | https://www.curacaochronicle.com | English | yes | unknown | confirmed | English-language Curaçao news site (sections: Local, Politics, Police, Tourism, Economy, Caribbean). Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
 | Amigoe | https://amigoe.com | Dutch | no | unknown | confirmed | Online edition of a Curaçao-based Dutch-language daily newspaper. |
+| Antilliaans Dagblad | https://antilliaansdagblad.com/ | Dutch | no | private | confirmed | Dutch daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Sint Maarten (`sint-maarten`)
 
@@ -391,6 +428,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | BES Reporter | https://bes-reporter.com | English | yes | unknown | confirmed | Covers Bonaire, St. Eustatius and Saba; mainly English. |
 | Bonaire.nu | https://bonaire.nu | Dutch | no | private | confirmed | Dutch-language Bonaire news site, part of the ABC Online Media network (per site); some Papiamentu headlines. |
+| Dossier Koninkrijksrelaties | https://dossierkoninkrijksrelaties.nl/ | Dutch | no | private | confirmed | Caribbean Netherlands news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Saba (`saba`)
 

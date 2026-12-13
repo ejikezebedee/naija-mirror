@@ -184,6 +184,29 @@ class AdvertisingManagerTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => '41.58.2.2'])->get('/news/budget-passes')->assertDontSee('Advertisement · Example Bank');
     }
 
+    public function test_a_page_whose_advert_depends_on_the_reader_is_never_kept_for_other_readers(): void
+    {
+        config(['site.page_cache' => true]); // switched on (CacheAnonymousPages; off by default)
+        $campaign = $this->runningCampaign(['frequency_cap' => 2]);
+        $creative = $campaign->creatives()->firstOrFail();
+        $this->published($this->staff(Role::Editor), null, ['slug' => 'budget-passes']);
+        $this->adBeacon($creative->id, 'article-inline', '/news/budget-passes');
+        $this->adBeacon($creative->id, 'article-inline', '/news/budget-passes');
+        app(\App\Services\ContentCache::class)->bump();
+        \Illuminate\Support\Facades\Auth::logout(); // readers who are not signed in: the pages the cache keeps
+
+        // Another reader, still under the cap, gets the advert; that page is not stored ...
+        $this->flushSession();
+        $other = $this->withServerVariables(['REMOTE_ADDR' => '41.58.2.2'])->withHeaders(['User-Agent' => self::PHONE])->get('/news/budget-passes');
+        $other->assertSee('Advertisement · Example Bank');
+        $this->assertSame('bypass', $other->headers->get('X-Page-Cache'), 'built for this reader, not kept');
+        // ... so the reader who has reached the cap never gets it from a ready-made copy.
+        $this->flushSession();
+        $capped = $this->withServerVariables(['REMOTE_ADDR' => '102.89.1.10'])->withHeaders(['User-Agent' => self::PHONE])->get('/news/budget-passes');
+        $capped->assertDontSee('Advertisement · Example Bank');
+        $this->assertNotSame('hit', $capped->headers->get('X-Page-Cache'));
+    }
+
     public function test_an_ipv6_network_counts_as_one_address(): void
     {
         $a = \Illuminate\Http\Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '2001:db8:1:2::1']);

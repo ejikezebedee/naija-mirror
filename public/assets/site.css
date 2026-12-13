@@ -281,6 +281,46 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .nav-row::-webkit-scrollbar{display:none}
 .nav-row>li:first-child{margin-left:auto}.nav-row>li:last-child{margin-right:auto}
 }
+/* Audit brief of 2026-12-13, P1 item 8 (same look, less height above the lead): a smaller official masthead,
+   tighter header rows, wider lead headline column, and a smaller size for very long lead headlines. On phones the
+   header takes about half the height it did, and the "Nigeria & South East" row is a compact list. */
+.masthead{padding:14px 0 8px}
+.masthead .brand-logo{width:min(440px,88vw)}
+.masthead p{margin:8px 0 4px}
+.topline{padding:7px 0}
+.subline{padding:7px 0}
+@media(min-width:1001px){.lead-block{grid-template-columns:minmax(0,1.25fr) minmax(0,1.5fr) minmax(0,1fr)}.lead-block.no-side{grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr)}.lead-block.no-media{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.lead-block.no-media.no-side{grid-template-columns:minmax(0,1fr)}}
+.lead-block .lead-title.lead-title-long{font-size:clamp(23px,2.1vw,30px);line-height:1.15}
+.placement-rules{margin:0 0 12px}.placement-rules summary{cursor:pointer;font-weight:bold}
+@media(max-width:720px){
+.topline{padding:5px 0;flex-wrap:nowrap}
+.masthead{padding:8px 0 2px}
+.masthead .brand-logo{width:min(250px,66vw)}
+.masthead p{font-size:12px;margin:2px 0 6px}
+.nav-row{padding:0 6px}
+.nav-row a{padding:7px 4px 5px}
+.nav-secondary a{padding:5px 4px 4px}
+.subline{padding:6px 0;flex-wrap:nowrap}
+.subline .kicker{display:none}
+.subline form{flex:1;min-width:0}
+.subline input{flex:1;width:auto;min-width:0}
+.lead-block .lead-title,.lead-block .lead-title.lead-title-long{font-size:24px;line-height:1.15}
+.lead-block .lead-title.lead-title-long{font-size:22px}
+.home-desk .card-row{gap:0}
+.home-desk .news-card{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:12px;align-items:start;border-bottom:1px solid var(--line);padding:10px 0}
+.home-desk .news-card:first-child{padding-top:0}
+.home-desk .news-card-media{grid-row:1/3}
+.home-desk .news-card img{margin:0}
+.home-desk .news-card>p{display:none}
+.home-desk .news-card h3{font-size:17px}
+}
+/* Article typography (audit brief P1 item 8): text lines of about 65-70 characters on wide screens (pictures, videos
+   and tables keep the full column), a headline that fits small phones, legible labels and captions. */
+.article-body>:not(figure):not(picture):not(.body-video):not(.table-scroll):not(table):not(.video-embed){max-width:34em}
+.article-body{line-height:1.7}
+.article-page figcaption,.lead-figure figcaption,.body-figure figcaption{font-size:13px;line-height:1.5}
+.kind{font-size:10px;letter-spacing:1px}
+@media(max-width:720px){.article-page{margin-top:16px}.article-page h1{font-size:clamp(28px,8.4vw,36px);line-height:1.1;letter-spacing:-.02em}.article-body{font-size:19px;line-height:1.65}}
 /* Masthead on the About page (pages/partials/masthead) */
 .masthead-section{margin-top:32px}.masthead-list dt{font-weight:700;margin-top:14px}.masthead-list dd{margin:4px 0 0}.plain-list{list-style:none;padding:0;margin:0}
 .hub-callout{border-left:3px solid var(--accent);background:var(--soft);padding:8px 12px;margin:18px 0;font-size:14px}.hub-callout p{margin:2px 0}.hub-callout a,.hub-pointer a{color:var(--accent);font-weight:bold;text-decoration:underline;text-underline-offset:3px}.hub-pointer{font-size:14px;margin:8px 0 0}

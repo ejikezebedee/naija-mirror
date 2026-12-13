@@ -21,15 +21,21 @@ return [
             'name' => 'Africa',
             'section' => 'africa',
             'groups' => [
-                '' => [
-                    'algeria', 'angola', 'benin', 'botswana', 'burkina-faso', 'burundi', 'cabo-verde', 'cameroon',
-                    'central-african-republic', 'chad', 'comoros', 'congo-republic', 'cote-divoire', 'dr-congo', 'djibouti',
-                    'egypt', 'equatorial-guinea', 'eritrea', 'eswatini', 'ethiopia', 'gabon', 'gambia', 'ghana', 'guinea',
-                    'guinea-bissau', 'kenya', 'lesotho', 'liberia', 'libya', 'madagascar', 'malawi', 'mali', 'mauritania',
-                    'mauritius', 'morocco', 'mozambique', 'namibia', 'niger', 'nigeria', 'rwanda', 'sao-tome-and-principe',
-                    'senegal', 'seychelles', 'sierra-leone', 'somalia', 'south-africa', 'south-sudan', 'sudan', 'togo',
-                    'tunisia', 'uganda', 'tanzania', 'zambia', 'zimbabwe',
+                // The 54 countries grouped by African Union region (the AU's own five regions).
+                'North Africa' => ['algeria', 'egypt', 'libya', 'mauritania', 'morocco', 'tunisia'],
+                'West Africa' => [
+                    'benin', 'burkina-faso', 'cabo-verde', 'cote-divoire', 'gambia', 'ghana', 'guinea', 'guinea-bissau', 'liberia',
+                    'mali', 'niger', 'nigeria', 'senegal', 'sierra-leone', 'togo',
                 ],
+                'Central Africa' => [
+                    'burundi', 'cameroon', 'central-african-republic', 'chad', 'congo-republic', 'dr-congo', 'equatorial-guinea', 'gabon',
+                    'sao-tome-and-principe',
+                ],
+                'East Africa' => [
+                    'comoros', 'djibouti', 'eritrea', 'ethiopia', 'kenya', 'madagascar', 'mauritius', 'rwanda', 'seychelles', 'somalia',
+                    'south-sudan', 'sudan', 'tanzania', 'uganda',
+                ],
+                'Southern Africa' => ['angola', 'botswana', 'eswatini', 'lesotho', 'malawi', 'mozambique', 'namibia', 'south-africa', 'zambia', 'zimbabwe'],
                 // The owner's list names Western Sahara separately, as a territorial dispute.
                 'Disputed territory' => ['western-sahara'],
             ],

@@ -8,6 +8,7 @@ use App\Models\Article;
 use App\Models\Comment;
 use App\Models\CommentThread;
 use App\Models\Setting;
+use App\Services\Analytics\ArticleViewCounter;
 use App\Services\Analytics\BotDetector;
 use App\Services\Comments\CommentGuard;
 use App\Services\Content\ContentRenderer;
@@ -18,7 +19,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\View\View;
-use Throwable;
 
 class ArticleController
 {
@@ -47,7 +47,9 @@ class ArticleController
         // Sorting, paging or replying to comments reloads the page, and so does the way back from the comment and
         // report forms: none of that is another reading of the story.
         if ($request->isMethod('GET') && ! $request->hasAny(['comments', 'cpage', 'reply']) && ! self::backFromCommentForms($request)) {
-            $this->countRequest($article, $bots->isBot($request->userAgent()));
+            app(ArticleViewCounter::class)->count($article->id, $bots->isBot($request->userAgent()));
+            // The page cache counts each later reading of this page the same way (CacheAnonymousPages).
+            $request->attributes->set(ArticleViewCounter::ATTRIBUTE, $article->id);
         }
 
         $related = $this->cache->remember('related:'.$article->id, function () use ($article) {
@@ -166,19 +168,4 @@ class ArticleController
         ]);
     }
 
-    /** Aggregate per-article, per-day counter. No cookies, no visitor identifiers. */
-    private function countRequest(Article $article, bool $bot): void
-    {
-        try {
-            $day = now()->toDateString();
-            DB::table('article_views')->insertOrIgnore(['article_id' => $article->id, 'day' => $day, 'views' => 0, 'bot_views' => 0]);
-            $update = ['views' => DB::raw('views + 1')];
-            if ($bot) {
-                $update['bot_views'] = DB::raw('bot_views + 1');
-            }
-            DB::table('article_views')->where('article_id', $article->id)->where('day', $day)->update($update);
-        } catch (Throwable $e) {
-            report($e);
-        }
-    }
 }

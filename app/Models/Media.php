@@ -86,9 +86,16 @@ class Media extends Model
         return Storage::disk('public')->url($chosen['path']);
     }
 
-    public function srcset(string $format): string
+    /** @param  int|null  $maxWidth  leave out wider files (a small slot never needs them, even on a 3x screen) */
+    public function srcset(string $format, ?int $maxWidth = null): string
     {
-        return collect($this->variantsFor($format))
+        $variants = collect($this->variantsFor($format));
+        if ($maxWidth !== null) {
+            $within = $variants->filter(fn (array $v) => $v['width'] <= $maxWidth);
+            $variants = $within->isNotEmpty() ? $within : $variants->take(1);
+        }
+
+        return $variants
             ->map(fn (array $v) => Storage::disk('public')->url($v['path']).' '.$v['width'].'w')
             ->implode(', ');
     }

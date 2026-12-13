@@ -1,0 +1,262 @@
+{
+  "base": "http://127.0.0.1:8030",
+  "when": "2026-12-13T16:00:49.085Z",
+  "runs": 3,
+  "profile": "390x844 DPR3, CPU x4, 1.6Mbps/750kbps, 150ms RTT",
+  "pages": {
+    "/": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+      "cold": {
+        "requests": 11,
+        "kb": 298,
+        "lcpMs": 2536,
+        "cls": 0,
+        "ttfbMs": 1174
+      },
+      "warm": {
+        "requests": 11,
+        "kb": 93,
+        "lcpMs": 2584,
+        "cls": 0,
+        "ttfbMs": 1881
+      },
+      "images": [
+        [
+          "/storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+          32263
+        ],
+        [
+          "/brand/logo.webp",
+          60722
+        ],
+        [
+          "/assets/governance.svg",
+          924
+        ],
+        [
+          "/storage/media/6e930247-feb8-4481-9526-791f8051fa45/800.jpg",
+          31741
+        ],
+        [
+          "/storage/media/01cda858-3507-4651-8861-19b41c53e480/800.jpg",
+          31570
+        ]
+      ]
+    },
+    "/news/lab-nigeria-2": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"Assembly ministry court in Nigeria: what\"",
+      "cold": {
+        "requests": 8,
+        "kb": 168,
+        "lcpMs": 3004,
+        "cls": 0,
+        "ttfbMs": 1574
+      },
+      "warm": {
+        "requests": 8,
+        "kb": 26,
+        "lcpMs": 1900,
+        "cls": 0,
+        "ttfbMs": 1481
+      },
+      "images": [
+        [
+          "/storage/media/f042d22f-7580-472f-9b5d-f93c0535e540/1200.avif",
+          31578
+        ],
+        [
+          "/brand/logo.webp",
+          60722
+        ]
+      ]
+    },
+    "/news/lab-opinion-1": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"Ministry university council in Opinion: \"",
+      "cold": {
+        "requests": 8,
+        "kb": 136,
+        "lcpMs": 2020,
+        "cls": 0,
+        "ttfbMs": 1059
+      },
+      "warm": {
+        "requests": 8,
+        "kb": 23,
+        "lcpMs": 1296,
+        "cls": 0,
+        "ttfbMs": 902
+      },
+      "images": [
+        [
+          "/cards/opinion.svg",
+          2390
+        ],
+        [
+          "/brand/logo.webp",
+          60722
+        ]
+      ]
+    },
+    "/sections/world": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /assets/governance.svg",
+      "cold": {
+        "requests": 11,
+        "kb": 233,
+        "lcpMs": 1804,
+        "cls": 0,
+        "ttfbMs": 724
+      },
+      "warm": {
+        "requests": 11,
+        "kb": 21,
+        "lcpMs": 1128,
+        "cls": 0,
+        "ttfbMs": 852
+      },
+      "images": [
+        [
+          "/assets/governance.svg",
+          924
+        ],
+        [
+          "/storage/media/13eff17a-65ee-4f95-9986-4a2dde6b7552/800.jpg",
+          36219
+        ],
+        [
+          "/brand/logo.webp",
+          60722
+        ],
+        [
+          "/storage/media/75b7e672-916b-46d4-bdf7-f62dcd310246/800.jpg",
+          33074
+        ],
+        [
+          "/storage/media/8859c369-728f-4410-be79-d7d35df34cb5/800.jpg",
+          33145
+        ]
+      ]
+    },
+    "/authors/ada-okafor": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/800.jpg",
+      "cold": {
+        "requests": 10,
+        "kb": 231,
+        "lcpMs": 2756,
+        "cls": 0,
+        "ttfbMs": 1061
+      },
+      "warm": {
+        "requests": 10,
+        "kb": 25,
+        "lcpMs": 1140,
+        "cls": 0,
+        "ttfbMs": 816
+      },
+      "images": [
+        [
+          "/brand/logo.webp",
+          60722
+        ],
+        [
+          "/storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/800.jpg",
+          32403
+        ],
+        [
+          "/storage/media/01cda858-3507-4651-8861-19b41c53e480/800.jpg",
+          31570
+        ],
+        [
+          "/storage/media/996b34bf-1069-4dd3-9abe-37384309c72f/800.jpg",
+          33247
+        ]
+      ]
+    },
+    "/search?q=budget": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/800.jpg",
+      "cold": {
+        "requests": 10,
+        "kb": 228,
+        "lcpMs": 2668,
+        "cls": 0,
+        "ttfbMs": 1171
+      },
+      "warm": {
+        "requests": 10,
+        "kb": 25,
+        "lcpMs": 1228,
+        "cls": 0,
+        "ttfbMs": 714
+      },
+      "images": [
+        [
+          "/brand/logo.webp",
+          60722
+        ],
+        [
+          "/storage/media/c1d46f17-33b6-48f6-8475-afc622d2c117/800.jpg",
+          30413
+        ],
+        [
+          "/storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/800.jpg",
+          32403
+        ],
+        [
+          "/storage/media/f042d22f-7580-472f-9b5d-f93c0535e540/800.jpg",
+          31774
+        ]
+      ]
+    },
+    "/podcast": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /brand/logo.webp",
+      "cold": {
+        "requests": 9,
+        "kb": 179,
+        "lcpMs": 1576,
+        "cls": 0,
+        "ttfbMs": 618
+      },
+      "warm": {
+        "requests": 9,
+        "kb": 13,
+        "lcpMs": 808,
+        "cls": 0,
+        "ttfbMs": 534
+      },
+      "images": [
+        [
+          "/brand/podcast-artwork-600.jpg",
+          29218
+        ],
+        [
+          "/brand/logo.webp",
+          60722
+        ],
+        [
+          "/brand/logo-480.webp",
+          26854
+        ]
+      ]
+    }
+  }
+}
