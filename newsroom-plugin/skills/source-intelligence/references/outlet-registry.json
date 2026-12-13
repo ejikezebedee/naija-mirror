@@ -1,11 +1,12 @@
 {
  "title": "The Naija Mirror local-outlet registry",
  "compiled": "2026-12-11",
- "method": "Researched on 2026-12-11 with web search and by opening each outlet's homepage. \"confirmed\": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the \"checked\" field says which. \"unconfirmed\": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; \"unknown\" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain \"unknown\" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.",
+ "method": "Researched on 2026-12-11 with web search and by opening each outlet's homepage. \"confirmed\": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the \"checked\" field says which. \"unconfirmed\": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; \"unknown\" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain \"unknown\" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say \"Added on 13 December 2026\" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: \"confirmed\" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a \"quality\" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): \"approved\"; \"caution\" (a lead source: credit it and corroborate its claims; quality_note says why); \"hold\" (status \"hold\": never a source for automatic publishing). Rejected outlets were removed.",
  "counts": {
   "places": 172,
-  "outlets": 540,
-  "unconfirmed": 25
+  "outlets": 667,
+  "unconfirmed": 54,
+  "hold": 14
  },
  "movements_source": {
   "url": "https://en.wikipedia.org/wiki/List_of_active_separatist_movements_in_Africa",
@@ -148,6 +149,20 @@
      "notes": "Government-owned daily, per Wikipedia, which links this domain; the newest evidence is a 2021 archived copy. The site did not resolve on 2026-12-11. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "unconfirmed",
      "checked": "search result only (fetch failed: DNS)"
+    },
+    {
+     "name": "La Nouvelle Tribune",
+     "url": "https://lanouvelletribune.info/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"La Nouvelle Tribune\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent daily (opposition-leaning), web edition run by a Canadian company",
+     "quality_note": "Real, active outlet. The domain carries years of the Benin daily's own history: its 2018 suspension by the HAAC, its 2022 return to print, and its 2025 recognition. The site posts many dated stories every day. Points for caution: RSF has described the paper as close to the opposition. Its legal notice names a Quebec numbered company (EF Service Network, Longueuil, Canada) as publisher and site manager, not a Cotonou entity. The sidebar carries sports-betting ads. Much of the coverage is wider West African news, so check that a story is its own reporting before crediting it.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "benin"
@@ -197,6 +212,20 @@
      "notes": "Government newspaper of the Department of Information Services; carries Botswana Press Agency (BOPA) copy. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked, connection refused); search results show dailynews.gov.bw article pages"
+    },
+    {
+     "name": "Sunday Standard",
+     "url": "https://www.sundaystandard.info/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Private weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "independent weekly (claimed), not verified",
+     "quality_note": "The homepage and RSS feed both return a Cloudflare 'Just a moment...' challenge (HTTP 403) to curl and WebFetch. A web search for sundaystandard.info found no articles from the site. I could not confirm that it is active, who publishes it, or that the domain still belongs to the newspaper. Keep it out of automatic publishing until someone opens it by hand.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "botswana"
@@ -246,6 +275,19 @@
      "notes": "Government press agency; State Media Monitor classifies it as state-controlled. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "confirmed",
      "checked": "search result only (fetch failed: connection reset); search results give aib.media as AIB's site"
+    },
+    {
+     "name": "Burkina24",
+     "url": "https://burkina24.com/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Private online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Burkina24.com - Actualité du Burkina Faso 24h/24\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent online daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "burkina-faso"
@@ -601,6 +643,20 @@
      "notes": "Mainly covers Côte d'Ivoire, with a pan-African section.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Abidjan.net",
+     "url": "https://news.abidjan.net/",
+     "language": "French",
+     "english": "no",
+     "ownership": "unknown",
+     "notes": "Republishes local press; open the original. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Abidjan.net News - Bien + qu'un portail - Côte d'Ivoire - Ivory Coast\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "aggregator / news portal with some original content",
+     "quality_note": "Active Ivorian portal, part of a network that includes aBamako, aOuaga and aDakar. It mixes its own items with republished AFP, RFI, Reuters and AIP copy, and also runs classifieds and a directory. The page does not clearly name its publisher; links point to Weblogy. Use it only as a pointer and credit the original outlet.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "cote-divoire"
@@ -699,6 +755,20 @@
      "notes": "Founded in 2010 by the Djiboutian diaspora as a shortwave radio station. Linked to the opposition MRD party (RSF, CPJ). Blocked inside Djibouti, and its contributors have been arrested several times. RSF calls it the only independent outlet. Still active: items dated Nov 2026.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Human Village",
+     "url": "https://www.human-village.org/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Independent magazine. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Human Village - Magazine djiboutien dédié à l’économie, à la solidarité et à l’écologie\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent magazine (French)",
+     "quality_note": "An active Djiboutian magazine with its own editorial content and recent dated items. The site names the outlet. It has a small output and works as a French-language lead source.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "djibouti"
@@ -748,6 +818,20 @@
      "notes": "English site of the Al-Ahram publishing house; search results describe Al-Ahram as state-run. Search results show ahram.org.eg as Al-Ahram's domain, not the english. subdomain.",
      "status": "unconfirmed",
      "checked": "fetch blocked (403) for english.ahram.org.eg and gate.ahram.org.eg"
+    },
+    {
+     "name": "Daily News Egypt",
+     "url": "https://dailynewsegypt.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Business and politics. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Dailynewsegypt - Egypt’s Only Daily Independent Newspaper In English\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent English-language daily (business/politics)",
+     "quality_note": "Active with many dated stories from today. Long-established English-language Egyptian outlet. Egypt's media climate is restrictive, so the house rule of crediting and corroborating applies as usual.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "egypt"
@@ -917,6 +1001,61 @@
      "notes": "National broadcaster. The homepage is in Amharic, with links to English and Afan Oromo versions.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Addis Standard",
+     "url": "https://addisstandard.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Leading English outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private outlet (per registry; not verified directly)",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Ethiopia Insight",
+     "url": "https://www.ethiopia-insight.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Analysis and reporting. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Ethiopia Insight\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent analysis/opinion outlet",
+     "quality_note": "Active, with dated pieces on 10, 11 and 12 Dec 2026. The site is mostly analysis and 'Viewpoint' opinion by outside writers, with little straight news. The About page names its founder (William Davison, a former Bloomberg Ethiopia correspondent) but no legal publisher or base, and it is funded by donations. Treat pieces as commentary unless they are clearly reported, and corroborate.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Ethiopian News Agency",
+     "url": "https://www.ena.et/web/eng/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "State agency: government's position. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"ENA English\") does not name the outlet; open it before use",
+     "quality": "caution",
+     "quality_kind": "state news agency",
+     "quality_note": "A real, active state wire service. It reports the government's position, so its claims must be credited as ENA/state and corroborated. The page title is 'ENA - ENA English - ENA', so the registry's title check failing was a false negative.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Borkena",
+     "url": "https://borkena.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "exile",
+     "notes": "Diaspora site; confirm elsewhere. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Borkena\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "diaspora/exile news and opinion site",
+     "quality_note": "Active, but it is a diaspora site that mixes news with a lot of opinion, and parts of it read as partisan. Acceptable as a lead source only if its claims are credited and corroborated. curl got an intermittent 502 from the server, but WebFetch loaded the page.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "ethiopia"
@@ -1015,6 +1154,19 @@
      "notes": "Public broadcaster; latest web articles seen were dated Nov 2026.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Kerr Fatou",
+     "url": "https://www.kerrfatou.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Kerr Fatou Online Media House\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "gambia"
@@ -1064,6 +1216,20 @@
      "notes": "National news agency.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "GhanaWeb",
+     "url": "https://www.ghanaweb.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "unknown",
+     "notes": "Mixes own and copied stories; open the original. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"Ghana HomePage, resource for News, Sports, Facts, Opinions, Business and Entertainment\") does not name the outlet; open it before use",
+     "quality": "caution",
+     "quality_kind": "aggregator (mixed own and copied stories, per registry)",
+     "quality_note": "The homepage and the RSS feed both returned a bot-check page ('Challenge Validation'). I did not try to get past it. Search found GhanaWeb reports from 27 Oct and 4 Nov 2026 cited elsewhere, but I could not observe current content or ownership. The registry itself marks it unconfirmed and notes that it mixes copied stories. Keep it out of automatic publishing until a person checks it.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "ghana"
@@ -1113,6 +1279,33 @@
      "notes": "Government press agency.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Guinee360",
+     "url": "https://www.guinee360.com/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Guinee360 - Actualité en Guinée, Politique, Économie, Sport\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent online outlet (French)",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Mosaïque Guinée",
+     "url": "https://mosaiqueguinee.com/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Mosaiqueguinee.com\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent online outlet",
+     "quality_note": "Active Guinean news site with many stories dated in the last few days.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "guinea"
@@ -1202,6 +1395,19 @@
      "notes": "Government news agency (.go.ke domain). Tagline: 'Information For Development'.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Citizen Digital",
+     "url": "https://citizen.digital/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Royal Media Services. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Citizen Digital\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private broadcaster (Royal Media Services)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "kenya"
@@ -1361,6 +1567,19 @@
      "notes": "Active, with items dated 11 Dec 2026.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Midi Madagasikara",
+     "url": "https://midi-madagasikara.mg/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 307), but its title or site name (\"\") does not name the outlet; open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "madagascar"
@@ -1410,6 +1629,19 @@
      "notes": "",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Malawi24",
+     "url": "https://malawi24.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Malawi24\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "malawi"
@@ -1459,6 +1691,19 @@
      "notes": "Government press agency; State Media Monitor reports state subsidy ~24% of 2024 revenue.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Studio Tamani",
+     "url": "https://www.studiotamani.org/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Fondation Hirondelle radio. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Studio Tamani - Informations, débats, magazines : toute l’actualité du Mali, en 5 langues\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "NGO-run independent radio news (Fondation Hirondelle)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "mali"
@@ -1548,6 +1793,19 @@
      "notes": "National broadcaster. Its Actualites section carries news and newscasts.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "L'Express",
+     "url": "https://lexpress.mu/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "mauritius"
@@ -1597,6 +1855,20 @@
      "notes": "State news agency founded 1959. English service not verified (site blocked).",
      "status": "unconfirmed",
      "checked": "fetch blocked (403) for mapexpress.ma and mapnews.ma; domain not shown in search results"
+    },
+    {
+     "name": "Le Desk",
+     "url": "https://ledesk.ma/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Investigative; partly paywalled. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "independent investigative outlet",
+     "quality_note": "The outlet is real. RSF's Media Ownership Monitor and search results say it was founded in 2015 by Ali Amar and Fatima Zahra Lqadiri, is owned by Pulse Media SARL in Casablanca, and is an ICIJ partner. The homepage and RSS feed both return 403 to automated requests. The newest dated articles found by search are from April to June 2026, so I could not confirm current activity. Partly paywalled.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "morocco"
@@ -1646,6 +1918,33 @@
      "notes": "English-language Mozambique news, strong on business.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Zitamar News",
+     "url": "https://www.zitamar.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English; Cabo Delgado coverage. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Zitamar News\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent English-language outlet",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Carta de Moçambique",
+     "url": "https://cartamz.com/",
+     "language": "Portuguese",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Independent online. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Carta de Moçambique - Informação rigorosa e opinião de qualidade de e sobre Moçambique.\", names the outlet",
+     "quality": "hold",
+     "quality_kind": "independent online outlet",
+     "quality_note": "Search shows it is a real outlet with a named director (Marcelo Mosse). I could not confirm it is currently active: the homepage and the feed both rate-limited my requests. Keep it out of automatic publishing until someone opens the site manually.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "mozambique"
@@ -1695,6 +1994,19 @@
      "notes": "State-owned agency (Namibia Press Agency Act 1992); CPJ has criticised it for self-censorship.",
      "status": "confirmed",
      "checked": "search result only (fetch rate-limited); search results show nampa.org newsroom pages"
+    },
+    {
+     "name": "Namibian Sun",
+     "url": "https://www.namibiansun.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Namibian Sun\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "namibia"
@@ -1744,6 +2056,19 @@
      "notes": "State news agency founded 1987; classified as state-controlled.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Aïr Info",
+     "url": "https://airinfoagadez.com/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Agadez-based; northern Niger. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Aïr Info\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent regional outlet (Agadez)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "niger"
@@ -1794,6 +2119,86 @@
      "notes": "Kano State (North-West): news, reports and analysis.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Premium Times",
+     "url": "https://www.premiumtimesng.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Tier 2. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"Just a moment...\") does not name the outlet; open it before use",
+     "quality": "approved",
+     "quality_kind": "independent investigative daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "The Punch",
+     "url": "https://punchng.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Tier 2. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Punch Newspapers\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent national daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "The Cable",
+     "url": "https://www.thecable.ng/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Tier 2. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private online newspaper",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Daily Trust",
+     "url": "https://dailytrust.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Tier 2; strong in the north. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Daily Trust\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent national daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "HumAngle",
+     "url": "https://humanglemedia.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Conflict and humanitarian. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "hold",
+     "checked": "homepage did not answer on 2026-12-13 (HTTP 429); confirm the address before use",
+     "quality": "hold",
+     "quality_kind": "investigative / conflict reporting (reputation; not verified this session)",
+     "quality_note": "Every automated request hits a 'Vercel Security Checkpoint' (HTTP 429): the homepage, the RSS feed and an article URL. Search shows a HumAngle conflict investigation on humanglemedia.com, but I could not date it, so I could not confirm recent activity. It is probably a strong source, but the bot block means the automated pipeline cannot read it anyway. Recheck by hand before enabling.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "The Sun",
+     "url": "https://thesun.ng/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Strong in the south-east. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). The listed address https://sunnewsonline.com redirected to this one.",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Sun Nigeria\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "private national daily owned by a politician",
+     "quality_note": "Real and very active. Its owner, Orji Uzor Kalu, is a serving APC senator (background knowledge, not checked during this review), which makes it party-linked. Credit its political claims and corroborate them. The listed sunnewsonline.com redirects to thesun.ng, according to the batch notes.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "nigeria"
@@ -1931,6 +2336,20 @@
      "notes": "National press agency.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Seneweb",
+     "url": "https://www.seneweb.com/",
+     "language": "French",
+     "english": "no",
+     "ownership": "unknown",
+     "notes": "Republishes; open the original. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Seneweb\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "aggregator / news portal",
+     "quality_note": "Real and active, but largely a portal that republishes other outlets' stories (the registry says so too). Leads must be traced back to, and credited to, the original source. Owner is identifiable (Salam Madior Fall), though only in older sources.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "senegal"
@@ -1961,6 +2380,34 @@
      "notes": "Describes itself as the national public broadcaster. Has an SBC News section.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Seychelles News Agency",
+     "url": "https://www.seychellesnewsagency.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "State agency. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "caution",
+     "quality_kind": "state news agency",
+     "quality_note": "State-owned. The homepage, RSS feed and an article page all returned 403, so I could not see current content. Search says SNA was shut in December 2024 and resumed on 26 Jan 2026, and Sunday Times (Sri Lanka) cited an SNA report on 9 Dec 2026, so it is probably active. If a person confirms it, the right verdict is approve_with_caution, because it is state-owned.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Today in Seychelles",
+     "url": "https://www.todayinseychelles.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Private daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Today in Seychelles - Home\", names the outlet",
+     "quality": "hold",
+     "quality_kind": "private daily newspaper (website appears stale)",
+     "quality_note": "The newspaper is real: RSF lists it as Seychelles' privately owned daily, and the site names its publisher, Today Publishers Seychelles Limited. But the homepage shows only one old article about the paper's first anniversary (the paper launched in March 2011), a © 2024 footer and no dated current stories. /rss and /news return 404. The website gives no current leads, so recheck it, or find the paper's current online edition, before use.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "seychelles"
@@ -2061,6 +2508,20 @@
      "notes": "Covers Somaliland and carries Hargeisa datelines, but the page does not say where it is based. Ownership is not stated.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Hiiraan Online",
+     "url": "https://www.hiiraan.com/",
+     "language": "English, Somali",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Long-running portal. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Hiiraan Online\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "long-running news portal (mix of original and aggregated)",
+     "quality_note": "Active since 1999, but the portal mixes its own Somali-language reporting with republished third-party content. Check where each story originally came from and credit that source.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "somalia"
@@ -2110,6 +2571,33 @@
      "notes": "Published by Government Communication and Information System (GCIS).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "GroundUp",
+     "url": "https://groundup.org.za/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Community and social justice. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"GroundUp News\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent nonprofit news outlet",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "SABC News",
+     "url": "https://www.sabcnews.com",
+     "language": "English",
+     "english": "yes",
+     "ownership": "public broadcaster",
+     "notes": "Public broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: public).",
+     "status": "unconfirmed",
+     "checked": "homepage did not answer on 2026-12-13 (UNABLE_TO_VERIFY_LEAF_SIGNATURE); confirm the address before use",
+     "quality": "caution",
+     "quality_kind": "public broadcaster",
+     "quality_note": "The fetch failed on a TLS error ('unable to verify the first certificate', the same error the registry recorded). I could not see any current content. The newest sabcnews.com item search turned up was dated 19 Nov 2026. If a person confirms it, the right verdict is approve_with_caution, because it is the state-funded public broadcaster. The registry URL may also need the /sabcnews/ path.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "south-africa"
@@ -2248,6 +2736,20 @@
      "notes": "Togolese news portal with a small English section.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Togo Breaking News",
+     "url": "https://togobreakingnews.info/",
+     "language": "French",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Togo Breaking News\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent online outlet (French), opposition-focused coverage",
+     "quality_note": "An active Togolese site with same-day political coverage, running since 2014. Its coverage leans heavily toward opposition rallies (CNCC, Fabre), and I could not confirm a named publisher, so credit and corroborate its political claims.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "togo"
@@ -2297,6 +2799,19 @@
      "notes": "State news agency founded 1961; historically followed the government agenda.",
      "status": "confirmed",
      "checked": "search result only (fetch failed: TLS certificate error); search results give tap.info.tn as TAP's site"
+    },
+    {
+     "name": "Inkyfada",
+     "url": "https://inkyfada.com/fr/",
+     "language": "French, Arabic, English",
+     "english": "partial",
+     "ownership": "private",
+     "notes": "Independent investigative outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Inkyfada\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent investigative outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "tunisia"
@@ -2346,6 +2861,19 @@
      "notes": "National broadcaster (.go.ug domain). Has a news section.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Nile Post",
+     "url": "https://nilepost.co.ug/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Nilepost News\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "uganda"
@@ -2396,6 +2924,19 @@
      "notes": "Zanzibar's state broadcaster, wholly owned by the Revolutionary Government of Zanzibar. State Media Monitor says its coverage closely follows the ruling CCM party's messaging. The other Zanzibar title found, the daily Zanzibar Leo (also state-run, Zanzibar Newspaper Corporation), is left out because its site's security certificate had expired. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "confirmed",
      "checked": "search result only (homepage returned HTTP 500 on 2026-12-11): State Media Monitor names zbc.go.tz as ZBC's corporate site"
+    },
+    {
+     "name": "Mwananchi",
+     "url": "https://www.mwananchi.co.tz/mw",
+     "language": "Swahili",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Swahili daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Mwananchi\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent Swahili daily (Nation Media Group)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "tanzania"
@@ -2495,6 +3036,19 @@
      "notes": "Bulawayo-based; describes itself as independent news source for Zimbabwe South (Matabeleland).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "ZimLive",
+     "url": "https://www.zimlive.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "zimbabwe"
@@ -2554,6 +3108,19 @@
      "notes": "Kazakh news portal with English, Kazakh and Russian editions. Copyright holder on page: LLP 'EML'.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Vlast.kz",
+     "url": "https://vlast.kz/",
+     "language": "Russian",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Independent; Russian-language. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"Последние новости Казахстана и мира - Аналитический интернет-журнал Власть\") does not name the outlet; open it before use",
+     "quality": "approved",
+     "quality_kind": "independent analytical online magazine",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "kazakhstan"
@@ -2593,6 +3160,19 @@
      "notes": "State news agency of Kyrgyzstan; reports the government's line. Also publishes in Kyrgyz, Russian, Turkish, Chinese, Arabic. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Kaktus Media",
+     "url": "https://kaktus.media/",
+     "language": "Russian",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"Кактус – новости Кыргызстана и Бишкека\") does not name the outlet; open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "kyrgyzstan"
@@ -2779,6 +3359,20 @@
      "notes": "Outside-China site translating and tracking censored Chinese online content. Page does not state operator or base; not a domestic outlet.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Sixth Tone",
+     "url": "https://www.sixthtone.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "State-owned (Shanghai United Media). Added on 13 December 2026 from the world-coverage list of 12 December (kind: state).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"#SixthTone\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "state-owned outlet",
+     "quality_note": "Active, with stories dated 8 to 9 Dec 2026. It is state-owned (Shanghai United Media Group, as the registry notes), so it works under Chinese state media controls. Fine as a lead source, but its claims must be credited and corroborated.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "china"
@@ -2867,6 +3461,19 @@
      "notes": "Mongolian news portal with English section.",
      "status": "confirmed",
      "checked": "search result only (fetch failed, socket hang up); results show news.mn/en pages titled 'News.MN - The source of news'"
+    },
+    {
+     "name": "Ikon.mn",
+     "url": "https://ikon.mn/",
+     "language": "Mongolian",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"iKon.MN : Next Horizon\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent online outlet (Mongolian)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "mongolia"
@@ -2916,6 +3523,20 @@
      "notes": "Runs outside North Korea; says it has kept correspondents inside the DPRK since 2004. Operator and base not stated on page.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "KCNA Watch",
+     "url": "https://kcnawatch.org/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "unknown",
+     "notes": "Archive of state media: report as what the government says. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"KCNA Watch\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "aggregator/archive of DPRK state media (run alongside NK News)",
+     "quality_note": "Not original reporting. It mirrors North Korean state propaganda in real time. Useful as a lead source only, and anything from it must be reported as what the North Korean government says. The site links to NK News, which identifies the operator.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "north-korea"
@@ -3024,6 +3645,20 @@
      "notes": "Says it is owned and run by its journalists; began from a Washington DC studio in 2023, reporters file from Afghanistan and abroad. Persian and Pashto editions too.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Afghanistan International",
+     "url": "https://www.afintl.com/en",
+     "language": "English",
+     "english": "yes",
+     "ownership": "exile",
+     "notes": "London-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Afghanistan International\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "exile broadcaster (London-based)",
+     "quality_note": "Real and active. Owned by Volant Media UK, the parent of Iran International. Its funding is opaque, and the sister channel is widely reported to have Saudi-linked backing, which I did not confirm. As an exile outlet it has limited ability to verify on the ground. Credit and corroborate its claims.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "afghanistan"
@@ -3073,6 +3708,19 @@
      "notes": "State-run national news agency.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
+    },
+    {
+     "name": "The Business Standard",
+     "url": "https://www.tbsnews.net/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Business Standard\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent English daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "bangladesh"
@@ -3161,6 +3809,45 @@
      "notes": "News service of Doordarshan / Prasar Bharati, the state-funded public broadcaster. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
+    },
+    {
+     "name": "The Indian Express",
+     "url": "https://indianexpress.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Major daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Indian Express\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "major national daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Hindustan Times",
+     "url": "https://www.hindustantimes.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Major daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Hindustan Times\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "major national daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Press Trust of India",
+     "url": "https://www.ptinews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "Cooperative agency. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Press Trust Of India\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "news agency (cooperative wire)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "india"
@@ -3288,6 +3975,32 @@
      "notes": "Published by Gorkhapatra Corporation, a Government of Nepal undertaking.",
      "status": "confirmed",
      "checked": "search result only (fetch timed out) 2026-12-11"
+    },
+    {
+     "name": "Nepali Times",
+     "url": "https://nepalitimes.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Nepali Times\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent English weekly",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Republica",
+     "url": "https://myrepublica.nagariknetwork.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "English-language daily (Nagarik Network)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "nepal"
@@ -3337,6 +4050,32 @@
      "notes": "State news agency; Urdu and other languages via menu.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Geo News",
+     "url": "https://www.geo.tv/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Major broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Geo News\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "major private broadcaster (Jang Group)",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Business Recorder",
+     "url": "https://www.brecorder.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Business daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private business daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "pakistan"
@@ -3376,6 +4115,47 @@
      "notes": "Published by Lake House (Associated Newspapers of Ceylon Ltd), which is government-owned.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked) 2026-12-11"
+    },
+    {
+     "name": "Daily FT",
+     "url": "https://www.ft.lk/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Business daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Sri Lanka's only national business newspaper | Daily FT\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent business daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Groundviews",
+     "url": "https://groundviews.org/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Citizen journalism, analysis. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Groundviews - Journalism for Citizens\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "citizen journalism / commentary site (civil-society run)",
+     "quality_note": "Real and active, but it is mostly commentary, analysis and citizen pieces rather than hard local news, and the homepage repeats feature headlines. Treat it as analysis or opinion, credit it, and corroborate factual claims.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Tamil Guardian",
+     "url": "https://www.tamilguardian.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Tamil perspective: attribute. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Home | Tamil Guardian\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "partisan/advocacy news outlet (Tamil perspective)",
+     "quality_note": "Active, with original coverage of Tamil areas, but it reports openly from a Tamil-nationalist perspective. Attribute and corroborate its claims.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "sri-lanka"
@@ -3415,6 +4195,20 @@
      "notes": "Business news platform run by the Brunei Economic Development Board; business-focused only.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Borneo Bulletin",
+     "url": "https://borneobulletin.com.bn/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Main English daily; limited press freedom. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "caution",
+     "quality_kind": "private daily in a restricted press environment (per registry)",
+     "quality_note": "The homepage and feed sit behind a Cloudflare challenge, which I did not bypass, so the automated newsroom cannot read it either. Third-party evidence suggests it is real and active. If it is approved after a manual check, treat it as approve_with_caution because of Brunei's limited press freedom.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "brunei"
@@ -3454,6 +4248,33 @@
      "notes": "Official national news agency; reports the government's line.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Cambodianess",
+     "url": "https://cambodianess.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Independent site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Cambodianess\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "digital outlet (publisher not clearly identified)",
+     "quality_note": "Active, with original Cambodian reporting posted within hours. The page names no publishing company, only '© Cambodianess' and a Phnom Penh address, and the About page URL I tried returned 404. Media working inside Cambodia face heavy government pressure. Credit and corroborate.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Kiripost",
+     "url": "https://kiripost.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Kiripost\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "cambodia"
@@ -3493,6 +4314,32 @@
      "notes": "State news agency; Indonesian edition too.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The Jakarta Post",
+     "url": "https://www.thejakartapost.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Jakarta Post\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent English-language daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Tempo English",
+     "url": "https://en.tempo.co/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Tempo magazine group. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"EN.TEMPO.CO\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent investigative magazine group",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "indonesia"
@@ -3610,6 +4457,33 @@
      "notes": "Independent Burmese outlet; Burmese edition too.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The Irrawaddy",
+     "url": "https://www.irrawaddy.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "exile",
+     "notes": "Independent, exile. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent exile outlet",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Frontier Myanmar",
+     "url": "https://www.frontiermyanmar.net/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Magazine. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "independent magazine (reputation; not verified this session)",
+     "quality_note": "The homepage and both feed paths return a Cloudflare challenge (403). Search only finds undated listing pages on the domain, so I could not confirm current activity. Under junta rule an outlet may be operating from exile or at reduced output. Recheck by hand.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "myanmar"
@@ -3649,6 +4523,45 @@
      "notes": "Government-run news agency.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Rappler",
+     "url": "https://www.rappler.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Digital outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"RAPPLER\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent digital outlet",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "PCIJ",
+     "url": "https://pcij.org/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Investigative centre. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"PCIJ.org\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent nonprofit investigative centre",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "MindaNews",
+     "url": "https://www.mindanews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Mindanao news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent regional outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "philippines"
@@ -3678,6 +4591,34 @@
      "notes": "News portal.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The Straits Times",
+     "url": "https://www.straitstimes.com/global",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Main daily (SPH Media Trust). Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Straits Times\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "major national daily (SPH Media Trust)",
+     "quality_note": "An established, active daily with an identifiable publisher. Singapore's press operates under government-linked ownership and media laws; that is worth knowing when it reports on Singapore politics, but it is a normal mainstream source.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "CNA",
+     "url": "https://www.channelnewsasia.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "State-owned Mediacorp. Added on 13 December 2026 from the world-coverage list of 12 December (kind: state).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"CNA\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "state-owned broadcaster (Mediacorp)",
+     "quality_note": "Real and active, but state-owned (the registry says Mediacorp). Treat it as government-linked: credit it and corroborate coverage of Singapore's government.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "singapore"
@@ -3717,6 +4658,32 @@
      "notes": "English service of the Thai Public Broadcasting Service.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Bangkok Post",
+     "url": "https://www.bangkokpost.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"https://www.bangkokpost.com\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private English daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Khaosod English",
+     "url": "https://www.khaosodenglish.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent English news site",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "thailand"
@@ -3844,6 +4811,19 @@
      "notes": "Investigative outlet; page credits 'Hetq investigative journalists'.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "News.am",
+     "url": "https://news.am/eng",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "armenia"
@@ -3883,6 +4863,33 @@
      "notes": "Calls itself Turan Analytical Service.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "JAMnews",
+     "url": "https://jam-news.net/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Regional independent outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Jamnews in English\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent regional outlet (South Caucasus)",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Report.az",
+     "url": "https://report.az/en",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Close to the government. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Report.az\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "pro-government private news agency",
+     "quality_note": "Active, but the registry itself flags it as close to the government, and Azerbaijan's media climate is tightly controlled. Usable as a lead source only with credited, corroborated claims.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "azerbaijan"
@@ -3961,6 +4968,20 @@
      "notes": "Turkish Cypriot community (north); English-language weekly founded 1991. Note: the Turkish Cypriot agency TAK launched an English service in 2022 but it is subscriber-only.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "In-Cyprus",
+     "url": "https://in-cyprus.philenews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Phileleftheros group. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "English site of the Phileleftheros group (per registry)",
+     "quality_note": "The fetch tool refused this domain ('unable to fetch from in-cyprus.philenews.com'), so I saw no content. Search returned no In-Cyprus pages, only photo credits and citations of Philenews in other outlets. A person needs to confirm it is active.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "cyprus"
@@ -4010,6 +5031,19 @@
      "notes": "National public broadcaster's English news portal.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403 on 1tv.ge/en/); results show 1tv.ge/lang/en/ news pages"
+    },
+    {
+     "name": "OC Media",
+     "url": "https://oc-media.org/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Regional independent outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"OC Media\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent regional outlet (Caucasus)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "georgia"
@@ -4059,6 +5093,20 @@
      "notes": "Described (Wikipedia, MEI context) as affiliated with the KDP, particularly Masrour Barzani; formal ownership listed variously as KDP or KRG.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The New Region",
+     "url": "https://thenewregion.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Kurdistan Region outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The New Region\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "private online outlet (Erbil, Kurdistan Region)",
+     "quality_note": "Active and young (founded 2023). The site's About page names no owner, so ownership disclosure is thin. Its structured data carries wrong dates: a December 2026 article declares datePublished 2023-10-10. The runner must not trust its schema dates.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "iraq"
@@ -4098,6 +5146,20 @@
      "notes": "Founded 1932 as The Palestine Post; bought in 2004 by Mirkaei Tikshoret, controlled by Eli Azur (per search sources).",
      "status": "confirmed",
      "checked": "search result only (fetch safety check rate-limited); results show jpost.com About pages"
+    },
+    {
+     "name": "+972 Magazine",
+     "url": "https://www.972mag.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Israeli-Palestinian collective. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "caution",
+     "quality_kind": "independent news/commentary collective (advocacy-leaning)",
+     "quality_note": "Active, with dated pieces from 3 to 7 Dec 2026. It describes itself as 'Independent commentary and news'; much of the content is opinion with a clear point of view, and the page names no publisher. Credit and corroborate, and keep its opinion apart from reported fact.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "israel"
@@ -4303,6 +5365,20 @@
      "notes": "Describes itself as an independent Palestinian youth news network; location not stated. Most recent item seen on fetch was dated April 2026, so check it is still updated.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Ma'an News Agency",
+     "url": "https://www.maannews.net/",
+     "language": "Arabic",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Bethlehem-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "news agency (Bethlehem; not verified this session)",
+     "quality_note": "The homepage and /rss return a Cloudflare challenge (403). An Arabic web search found nothing from maannews.net. I could not confirm current activity or ownership. Recheck by hand.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "palestine"
@@ -4342,6 +5418,20 @@
      "notes": "Doha-based daily.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Doha News",
+     "url": "https://dohanews.co/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Doha News | Qatar - Doha News has been covering breaking news, politics, business, culture and more in and around Qatar since 2009.\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "online outlet with undisclosed ownership",
+     "quality_note": "Active, but its About page names no owner, company or editors. The outlet was sold in 2017 after Qatar blocked it in 2016, and search did not identify the buyer. Treat it as possibly state-aligned and corroborate.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "qatar"
@@ -4381,6 +5471,20 @@
      "notes": "English edition of the Riyadh-based outlet Ajel.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Saudi Gazette",
+     "url": "https://saudigazette.com.sa/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Close to the government. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Saudi Gazette\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "government-aligned private English daily",
+     "quality_note": "Active, but Saudi press operates under state control, and the registry flags it as close to the government. Credit and corroborate its claims.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "saudi-arabia"
@@ -4420,6 +5524,19 @@
      "notes": "",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Syria Direct",
+     "url": "https://syriadirect.org/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Independent, Amman-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Syria Direct\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent nonprofit newsroom",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "syria"
@@ -4459,6 +5576,20 @@
      "notes": "",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Daily Sabah",
+     "url": "https://www.dailysabah.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Pro-government. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Daily Sabah\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "partisan (pro-government) daily",
+     "quality_note": "Real and active, but strongly pro-government (the registry also marks it partisan). Credit its claims, particularly on Turkish politics, Kurdish issues and foreign policy, and corroborate them.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "turkiye"
@@ -4498,6 +5629,20 @@
      "notes": "",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The National",
+     "url": "https://www.thenationalnews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "State-owned. Added on 13 December 2026 from the world-coverage list of 12 December (kind: state).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The National\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "state-linked daily (Abu Dhabi)",
+     "quality_note": "Real and very active, but state-owned per the registry. Credit and corroborate, especially on UAE politics.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "united-arab-emirates"
@@ -4586,6 +5731,19 @@
      "notes": "Exile offshoot of Novaya Gazeta; main site is Russian, with an English section at /en.",
      "status": "confirmed",
      "checked": "fetched English section 2026-12-11"
+    },
+    {
+     "name": "Mediazona",
+     "url": "https://en.zona.media/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "exile",
+     "notes": "Independent; courts and prisons. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Mediazona\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent exile outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "russia"
@@ -4625,6 +5783,20 @@
      "notes": "English news and features; footer copyright 'PTS'. Funding not stated on page.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Taiwan News",
+     "url": "https://www.taiwannews.com.tw/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "English-language online outlet",
+     "quality_note": "The search index shows a current homepage with a 2026 copyright and a headline about Taiwan's local elections, so it appears active. My direct fetches were all blocked by Cloudflare, so the automated pipeline cannot read it, and I could not see its article mix or publisher page. Corroborate its claims, and recheck access before enabling.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "taiwan"
@@ -4664,6 +5836,20 @@
      "notes": "English news of Radio Television Hong Kong, the government-funded broadcaster.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The Standard",
+     "url": "https://www.thestandard.com.hk/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "caution",
+     "quality_kind": "free English daily (Sing Tao News Corporation; described as pro-Beijing)",
+     "quality_note": "WebFetch was refused with 403 and the curl page was a 57 KB shell with no dates, so I could not confirm current activity. It is also not 'private independent' as the registry says: search shows Sing Tao ownership and a reputation as pro-Beijing. If it is confirmed active later, re-classify it as approve_with_caution.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "hong-kong"
@@ -4693,6 +5879,19 @@
      "notes": "macaonews.org says Macao News is now part of The Bay, an English news and lifestyle site on the Greater Bay Area with a Macao Desk. Owner not stated.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (and macaonews.org move notice)"
+    },
+    {
+     "name": "Macau Business",
+     "url": "https://macaubusiness.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Business and news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Macau Business\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private business/news outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "macau"
@@ -4722,6 +5921,33 @@
      "notes": "Toronto-based daily. Regional papers tried (Toronto Star, Vancouver Sun, Winnipeg Free Press, Chronicle Herald, La Presse, The Tyee) could not be fetched or searched from this tool, so none is listed.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The Canadian Press",
+     "url": "https://www.thecanadianpress.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "state",
+     "notes": "Agency. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire).",
+     "status": "hold",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Canadian Press\", names the outlet",
+     "quality": "hold",
+     "quality_kind": "national news agency (wire); registry entry is wrong",
+     "quality_note": "CP is a real, long-running national news agency, but this registry entry should not go live as written. (1) The URL is CP's corporate and services site: it sells newsfeeds and press-release distribution and shows no news stories, so the newsroom would find no leads there. (2) The registry lists ownership as 'state'; the page states no owner, and CP is not described anywhere I saw as state-owned, so that field needs correcting. Fix the URL to a page that carries CP stories, and fix the ownership field, before enabling.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "APTN News",
+     "url": "https://www.aptnnews.ca/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Indigenous broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "Indigenous public-interest broadcaster's news service",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "canada"
@@ -4761,6 +5987,19 @@
      "notes": "Chicago daily; header links to Chicago Public Media and says the paper runs on donations. Los Angeles Times was blocked to this tool and is not listed.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "ProPublica",
+     "url": "https://www.propublica.org/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Non-profit investigative. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"ProPublica\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "non-profit investigative newsroom",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "united-states"
@@ -4800,6 +6039,32 @@
      "notes": "Mexico City national daily.",
      "status": "confirmed",
      "checked": "search result only (fetch blocked, HTTP 403) 2026-12-11"
+    },
+    {
+     "name": "Animal Político",
+     "url": "https://grupoanimal.mx/noticias",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Independent digital. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). The listed address https://animalpolitico.com redirected to this one.",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Grupo Animal\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent digital outlet (Grupo Animal)",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Proceso",
+     "url": "https://www.proceso.com.mx/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Proceso\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent investigative weekly/digital",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "mexico"
@@ -4839,6 +6104,19 @@
      "notes": "Parent company Great Belize Productions (per its own site). Site certificate had expired when fetched. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "confirmed",
      "checked": "search result only (fetch failed: expired certificate) 2026-12-11"
+    },
+    {
+     "name": "Breaking Belize News",
+     "url": "https://www.breakingbelizenews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Belize News and Opinion on www.breakingbelizenews.com\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "belize"
@@ -4917,6 +6195,19 @@
      "notes": "Ended print editions 28 March 2026 and is now digital-only (per its own article).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11 (name not visible in fetch); search result confirms elsalvador.com is El Diario de Hoy"
+    },
+    {
+     "name": "Diario El Mundo",
+     "url": "https://diario.elmundo.sv/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Diario El Mundo\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "private national daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "el-salvador"
@@ -4956,6 +6247,19 @@
      "notes": "",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Prensa Comunitaria",
+     "url": "https://prensacomunitaria.org/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Community and Indigenous news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Prensa Comunitaria\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent community/Indigenous news outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "guatemala"
@@ -4995,6 +6299,19 @@
      "notes": "National daily.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Criterio.hn",
+     "url": "https://criterio.hn/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Independent. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Criterio.hn\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent investigative outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "honduras"
@@ -5083,6 +6400,19 @@
      "notes": "TV news.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "La Estrella de Panamá",
+     "url": "https://www.laestrella.com.pa/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"www.laestrella.com.pa\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "national daily (Spanish)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "panama"
@@ -5161,6 +6491,20 @@
      "notes": "Operated by the Broadcasting Corporation of The Bahamas (per site).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "EyeWitness News",
+     "url": "https://ewnews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "broadcaster news site",
+     "quality_note": "The site serves a bot-check page, which I did not try to bypass. Search found only archive pages from 2018 to 2024 plus one third-party item from July 2026, so it is not confirmed active now.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "bahamas"
@@ -5190,6 +6534,19 @@
      "notes": "National broadcaster; the page itself did not state ownership (state ownership is general knowledge, not verified here).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Nation News",
+     "url": "https://www.nationnews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "barbados"
@@ -5249,6 +6606,20 @@
      "notes": "English-language site (Spanish edition too) publishing writing 'from Cuba'; independence and ownership not verified.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "elTOQUE",
+     "url": "https://eltoque.com/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "exile",
+     "notes": "Independent. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "caution",
+     "quality_kind": "independent exile outlet",
+     "quality_note": "Active: its RSS feed has original Cuban stories from 11 to 13 Dec 2026. It is an exile outlet with columns and a stance strongly opposed to the Cuban government, and the homepage returns 403 to automated requests. Fine as a lead source, but credit it and corroborate.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "cuba"
@@ -5288,6 +6659,19 @@
      "notes": "Government agency; latest stories seen on the fetched page were dated 2025.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Dominica News Online",
+     "url": "https://dominicanewsonline.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent online outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "dominica"
@@ -5454,6 +6838,20 @@
      "notes": "Government of Jamaica information agency.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Nationwide News Network",
+     "url": "https://nationwideradiojm.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Radio news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"Nationwide 90FM\") does not name the outlet; open it before use",
+     "quality": "caution",
+     "quality_kind": "private radio news (Nationwide 90FM)",
+     "quality_note": "Real and active, with original Jamaican news. The registry's 'unconfirmed' flag is only a naming mismatch: 'Nationwide 90FM' is the station of Nationwide News Network. Caution because the site does not state ownership. Search found only its CEO (Cliff Hughes), not its owner. Also, curl failed (connection error) while WebFetch succeeded.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "jamaica"
@@ -5493,6 +6891,33 @@
      "notes": "Government information agency.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "SKNVibes",
+     "url": "https://www.sknvibes.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"SKNVibes | One Caribbean Community\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "private online news portal",
+     "quality_note": "Active, with local reporting. Publisher is named only as 'SKNVibes, Inc.', with no owners, editors or address disclosed. Corroborate its claims.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "The St Kitts Nevis Observer",
+     "url": "https://www.thestkittsnevisobserver.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The St Kitts Nevis Observer | For Up To Date News from the Twin Island Islands\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent local weekly/online",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "saint-kitts-and-nevis"
@@ -5649,6 +7074,19 @@
      "notes": "National daily. Clarín was blocked to this tool and is not listed.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Buenos Aires Herald",
+     "url": "https://buenosairesherald.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Buenos Aires Herald\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private English outlet (relaunched 2023)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "argentina"
@@ -5727,6 +7165,47 @@
      "notes": "Brasília daily. Folha (incl. its English page), O Globo, g1 and Estadão were blocked to this tool and are not listed.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Folha (English)",
+     "url": "https://www1.folha.uol.com.br/internacional/en/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English edition. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Folha de S.Paulo\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "English edition of a major independent daily",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "The Brazilian Report",
+     "url": "https://brazilian.report/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English site; partly paywalled. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The Brazilian Report - Insight, intelligence and news about Brazil\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "independent English-language outlet / subscription intelligence newsletter",
+     "quality_note": "Real and active, but the registered URL is now a marketing page (published October 2, 2026) with no articles. Current content is on newsletters.brazilian.report, which posted daily through December 13, 2026, and much of it is behind a membership paywall. Change the registry URL to the newsletter site, and expect few readable leads.",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Brasil de Fato",
+     "url": "https://www.brasildefato.com.br/english/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Left-leaning. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Brasil de Fato\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "partisan left-wing outlet",
+     "quality_note": "Real, but openly left-leaning (the registry marks it partisan). The English section listed in the registry publishes very little: one article between 10 November and 8 December 2026. Credit and corroborate its claims. Consider pointing at the main Portuguese site instead.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "brazil"
@@ -5766,6 +7245,19 @@
      "notes": "Investigative journalism.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "BioBioChile",
+     "url": "https://www.biobiochile.cl/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Radio network. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"BioBioChile\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private radio network",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "chile"
@@ -5805,6 +7297,32 @@
      "notes": "National daily.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "La Silla Vacía",
+     "url": "https://www.lasillavacia.com/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Political news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"La Silla Vacía\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent political news outlet",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "The City Paper Bogotá",
+     "url": "https://thecitypaperbogota.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"The City Paper Bogotá\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent English-language newspaper",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "colombia"
@@ -5844,6 +7362,20 @@
      "notes": "Digital news outlet.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "GK",
+     "url": "https://gk.city/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Digital. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"GK\", names the outlet",
+     "quality": "hold",
+     "quality_kind": "independent digital outlet, publication paused indefinitely",
+     "quality_note": "On 30 October 2026 GK announced an indefinite pause in publishing new content. The newest item is from 19 November. It is not currently active, so keep it out of automatic publishing unless it resumes.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "ecuador"
@@ -5893,6 +7425,19 @@
      "notes": "State-owned daily; current stories dated Dec 2026.",
      "status": "confirmed",
      "checked": "search result only (fetch returned HTTP 307) 2026-12-11"
+    },
+    {
+     "name": "Stabroek News",
+     "url": "https://www.stabroeknews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Stabroek News\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "guyana"
@@ -5932,6 +7477,20 @@
      "notes": "National daily.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "El Surtidor",
+     "url": "https://elsurti.com/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Digital. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200), but its title or site name (\"El Surti\") does not name the outlet; open it before use",
+     "quality": "caution",
+     "quality_kind": "independent visual-journalism outlet (mainly social and WhatsApp)",
+     "quality_note": "The outlet is real: it is a GIJN member, and IPI and IJNet have written about it. It belongs to the nonprofit Memetic.Media. But the website gives automated readers almost nothing. The homepage is an empty script shell titled 'El Surti — Inicio', and the RSS feed has one item from 9 Nov 2026 and then nothing newer than April 2024. IPI says its main channel is WhatsApp. I could not confirm regular web publishing, so keep it out of automatic publishing.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "paraguay"
@@ -5971,6 +7530,32 @@
      "notes": "National daily.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "IDL-Reporteros",
+     "url": "https://www.idl-reporteros.pe/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Investigative. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"IDL\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "investigative non-profit unit (Instituto de Defensa Legal)",
+     "quality_reviewed": "2026-12-13"
+    },
+    {
+     "name": "Ojo Público",
+     "url": "https://ojo-publico.com/",
+     "language": "Spanish, English",
+     "english": "partial",
+     "ownership": "private",
+     "notes": "Investigative. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Ojo-Público\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent investigative outlet",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "peru"
@@ -6098,6 +7683,19 @@
      "notes": "State broadcaster, government-owned since 1974; press-freedom groups (CPJ) and a 2023 media guide describe it as carrying the government's line and ignoring the opposition. Use only for official statements. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use.",
      "status": "unconfirmed",
      "checked": "fetch failed (domain did not resolve); search results named VTV but did not show this domain"
+    },
+    {
+     "name": "Armando.info",
+     "url": "https://armando.info/",
+     "language": "Spanish",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Investigative, exile. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Armando.info\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent investigative outlet (exile)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "venezuela"
@@ -6127,6 +7725,20 @@
      "notes": "Greenlandic news site; content mainly in Danish with some Greenlandic.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "High North News",
+     "url": "https://www.highnorthnews.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Arctic news, Norway-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"highnorthnews\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "university-published regional outlet (Norway-based, not Greenland-local)",
+     "quality_note": "A real, active outlet that follows the Norwegian press code. Its publisher is the High North Center at Nord University (Bodø, Norway). It is not a Greenland-local outlet: Greenland is only a small part of its Arctic coverage, written from outside. The homepage I fetched was in Norwegian, while the registry says English. Use it for Greenland only alongside a local source.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "greenland"
@@ -6195,6 +7807,19 @@
      "notes": "Leading Puerto Rican daily; mainly Spanish with an English section (elnuevodia.com/english).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Centro de Periodismo Investigativo",
+     "url": "https://periodismoinvestigativo.com/",
+     "language": "Spanish, English",
+     "english": "partial",
+     "ownership": "private",
+     "notes": "Non-profit. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "non-profit investigative newsroom",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "puerto-rico"
@@ -6263,6 +7888,20 @@
      "notes": "Tortola-based; also covers the US Virgin Islands.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "BVI Beacon",
+     "url": "https://www.bvibeacon.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "hold",
+     "quality_kind": "weekly newspaper",
+     "quality_note": "The site serves a bot-check page, which I did not bypass. Search confirms it is a real weekly founded in 1984 with a named owner (Russell Harrigan), but the latest indexed story is from March 2026, so I could not confirm it is active now.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "british-virgin-islands"
@@ -6292,6 +7931,19 @@
      "notes": "Site states Radio Cayman is an entity of the Cayman Islands Government.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Cayman Compass",
+     "url": "https://www.caymancompass.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "unconfirmed",
+     "checked": "homepage refused an automated request on 2026-12-13 (HTTP 403); open it before use",
+     "quality": "approved",
+     "quality_kind": "independent private daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "cayman-islands"
@@ -6340,6 +7992,20 @@
      "notes": "Latest story seen was dated 19 October 2026.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Anguilla Focus",
+     "url": "https://anguillafocus.com/",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Anguilla Focus | News\", names the outlet",
+     "quality": "caution",
+     "quality_kind": "small independent online outlet",
+     "quality_note": "Active, with original local reporting from 10 to 12 Dec 2026 (airport runway extension, government property deal) and a named editor (Rebecca Bird). It names no publishing company (the footer credits only a theme developer) and is a small operation. It also runs editorials. Credit it and corroborate.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "anguilla"
@@ -6359,6 +8025,20 @@
      "notes": "Official government site with news releases, not an independent newsroom. The Montserrat Reporter (themontserratreporter.com) timed out twice and could not be checked, so it is not listed.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "The Montserrat Reporter",
+     "url": "https://www.themontserratreporter.com",
+     "language": "English",
+     "english": "yes",
+     "ownership": "private",
+     "notes": "Paper. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "hold",
+     "checked": "homepage did not answer on 2026-12-13 (AbortError); confirm the address before use",
+     "quality": "hold",
+     "quality_kind": "weekly newspaper (per Wikipedia; not verified this session)",
+     "quality_note": "The site did not answer: curl timed out with no response (code 000), and WebFetch got no data in 30 seconds. Search found no 2026 articles from the domain, only a Wikipedia entry. I could not confirm that it is active.",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "montserrat"
@@ -6417,6 +8097,19 @@
      "notes": "Online edition of a Curaçao-based Dutch-language daily newspaper.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Antilliaans Dagblad",
+     "url": "https://antilliaansdagblad.com/",
+     "language": "Dutch",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Dutch daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Antilliaans Dagblad\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "private Dutch-language daily",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "curacao"
@@ -6485,6 +8178,19 @@
      "notes": "Dutch-language Bonaire news site, part of the ABC Online Media network (per site); some Papiamentu headlines.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-11"
+    },
+    {
+     "name": "Dossier Koninkrijksrelaties",
+     "url": "https://dossierkoninkrijksrelaties.nl/",
+     "language": "Dutch",
+     "english": "no",
+     "ownership": "private",
+     "notes": "Caribbean Netherlands news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent).",
+     "status": "confirmed",
+     "checked": "fetched homepage 2026-12-13 (HTTP 200); its title or site name, \"Dossier Koninkrijksrelaties\", names the outlet",
+     "quality": "approved",
+     "quality_kind": "independent private news site (Netherlands-based, covers the Caribbean parts of the Kingdom)",
+     "quality_reviewed": "2026-12-13"
     }
    ],
    "countries_slug": "bonaire"

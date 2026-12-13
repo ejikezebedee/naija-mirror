@@ -2,9 +2,9 @@
 
 # Local outlets: Asia
 
-52 places, 171 outlets, 5 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources.
+52 places, 219 outlets, 16 unconfirmed, 4 on hold. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say "Added on 13 December 2026" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: "confirmed" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a "quality" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): "approved"; "caution" (a lead source: credit it and corroborate its claims; quality_note says why); "hold" (status "hold": never a source for automatic publishing). Rejected outlets were removed.
 
-Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
+Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply: state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. An outlet **on hold** is never a source: do not cite it (the runner does not submit a story that cites it). An outlet marked **caution** is a lead source: credit it by name and corroborate its claims with another source as the tiers require; its note says why (state-owned, party-linked, aggregator: credit the original, opinion-heavy). A caution outlet is not a reason to drop a story that otherwise qualifies. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
 
 ## Central Asia
 
@@ -15,6 +15,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Kazinform International News Agency | https://en.inform.kz/ | English | yes | state | confirmed | Official national news agency, founded 1920, Astana. Reports the government's line. Sources differ on its exact current parent body (presidential TV and radio complex vs Presidential Property Management Department). |
 | The Astana Times | https://astanatimes.com/ | English | yes | unknown | confirmed | English-language Kazakhstan news site since 2010. Homepage does not name an owner. |
 | Tengrinews (English edition) | https://en.tengrinews.kz/ | English | yes | private | confirmed | Kazakh news portal with English, Kazakh and Russian editions. Copyright holder on page: LLP 'EML'. |
+| Vlast.kz | https://vlast.kz/ | Russian | no | private | **unconfirmed** | Independent; Russian-language. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Kyrgyzstan (`kyrgyzstan`)
 
@@ -23,6 +24,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | 24.kg News Agency | https://24.kg/english/ | English | yes | private | confirmed | Bishkek-based agency publishing in Russian, Kyrgyz and English. Owners not named on page. |
 | AKIpress News Agency | https://akipress.com/ | English | yes | private | confirmed | Bishkek-based agency, English service since 2001 per copyright line. Owner not named on page. |
 | Kabar National News Agency | https://en.kabar.kg/ | English | yes | state | confirmed | State news agency of Kyrgyzstan; reports the government's line. Also publishes in Kyrgyz, Russian, Turkish, Chinese, Arabic. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| Kaktus Media | https://kaktus.media/ | Russian | no | private | **unconfirmed** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Tajikistan (`tajikistan`)
 
@@ -60,6 +62,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | China Daily | https://www.chinadaily.com.cn/ | English | yes | state | confirmed | State-owned English-language newspaper, Beijing; reports the government's line. |
 | Caixin Global | https://www.caixinglobal.com/ | English | yes | private | confirmed | English site of Caixin Media (publisher Hu Shuli), business and finance focus. Operates within mainland China's censorship rules. |
 | China Digital Times | https://chinadigitaltimes.net/ | English | yes | foreign-run | confirmed | Outside-China site translating and tracking censored Chinese online content. Page does not state operator or base; not a domestic outlet. |
+| Sixth Tone | https://www.sixthtone.com/ | English | yes | state | confirmed; **caution** | State-owned (Shanghai United Media). Added on 13 December 2026 from the world-coverage list of 12 December (kind: state). Review 2026-12-13 (caution, state-owned outlet): Active, with stories dated 8 to 9 Dec 2026. It is state-owned (Shanghai United Media Group, as the registry notes), so it works under Chinese state media controls. Fine as a lead source, but its claims must be credited and corroborated. |
 
 ### Japan (`japan`)
 
@@ -77,6 +80,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Montsame National News Agency | https://www.montsame.mn/en/ | English | yes | state | confirmed | State-owned national news agency, founded 1921; reports the government's line. Publishes in Mongolian, English, Chinese, Russian, Japanese. |
 | The UB Post | https://www.ubpost.mn/ | English | yes | private | confirmed | English-language paper founded 1996, part of Mongol News Group. Old domain theubposts.com now redirects to an unrelated site; do not use it. |
 | News.MN (English) | https://news.mn/en/ | English | yes | unknown | confirmed | Mongolian news portal with English section. |
+| Ikon.mn | https://ikon.mn/ | Mongolian | no | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### North Korea (`north-korea`)
 
@@ -86,6 +90,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Rodong Sinmun | http://www.rodong.rep.kp/en/ | English | yes | state | confirmed | Workers' Party newspaper; English site since January 2012. Reports the party line only. Served over http only: the site refuses http sources, so this can be read for the government's line but never cited. |
 | NK News | https://www.nknews.org/ | English | yes | foreign-run | confirmed | Foreign-run specialist outlet covering North Korea, operated by Korea Risk Group (NK Consulting Inc.). Not a North Korean outlet. |
 | Daily NK | https://www.dailynk.com/english/ | English | yes | foreign-run | confirmed | Runs outside North Korea; says it has kept correspondents inside the DPRK since 2004. Operator and base not stated on page. |
+| KCNA Watch | https://kcnawatch.org/ | English | yes | unknown | confirmed; **caution** | Archive of state media: report as what the government says. Added on 13 December 2026 from the world-coverage list of 12 December (kind: aggregator). Review 2026-12-13 (caution, aggregator/archive of DPRK state media (run alongside NK News)): Not original reporting. It mirrors North Korean state propaganda in real time. Useful as a lead source only, and anything from it must be reported as what the North Korean government says. The site links to NK News, which identifies the operator. |
 
 ### South Korea (`south-korea`)
 
@@ -107,6 +112,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Bakhtar News Agency (English) | https://www.bakhtarnews.af/en | English | yes | state | confirmed | Official state news agency, overseen by the Taliban's Ministry of Information and Culture; reports the government's line. |
 | KabulNow | https://kabulnow.com/ | English | yes | exile | confirmed | Afghan-run; its About page says it is headquartered in Silver Spring, Maryland (USA) with a small newsroom in Pakistan; affiliated with Etilaatroz. |
 | Amu TV | https://amu.tv/ | English | yes | exile | confirmed | Says it is owned and run by its journalists; began from a Washington DC studio in 2023, reporters file from Afghanistan and abroad. Persian and Pashto editions too. |
+| Afghanistan International | https://www.afintl.com/en | English | yes | exile | confirmed; **caution** | London-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile). Review 2026-12-13 (caution, exile broadcaster (London-based)): Real and active. Owned by Volant Media UK, the parent of Iran International. Its funding is opaque, and the sister channel is widely reported to have Saudi-linked backing, which I did not confirm. As an exile outlet it has limited ability to verify on the ground. Credit and corroborate its claims. |
 
 ### Bangladesh (`bangladesh`)
 
@@ -116,6 +122,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Dhaka Tribune | https://www.dhakatribune.com/ | English | yes | private | confirmed |  |
 | New Age | https://www.newagebd.net/ | English | yes | private | confirmed | Dhaka English daily since 2003, published by Media New Age Ltd; editor Nurul Kabir. |
 | Bangladesh Sangbad Sangstha (BSS) | https://www.bssnews.net/ | English | yes | state | confirmed | State-run national news agency. |
+| The Business Standard | https://www.tbsnews.net/ | English | yes | private | confirmed | English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Bhutan (`bhutan`)
 
@@ -133,6 +140,9 @@ Use these outlets first, before international media: the owner wants news "that 
 | Scroll.in | https://scroll.in/ | English | yes | private | confirmed | Digital news and culture site. |
 | The Wire | https://thewire.in/ | English | yes | private | confirmed | Independent digital news site. |
 | DD News (English) | https://ddnews.gov.in/en/ | English | yes | public broadcaster | confirmed | News service of Doordarshan / Prasar Bharati, the state-funded public broadcaster. Did not answer a second automated check on 2026-12-11 (timeout or name lookup failure): open it before use. |
+| The Indian Express | https://indianexpress.com/ | English | yes | private | confirmed | Major daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Hindustan Times | https://www.hindustantimes.com/ | English | yes | private | confirmed | Major daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Press Trust of India | https://www.ptinews.com/ | English | yes | state | confirmed | Cooperative agency. Added on 13 December 2026 from the world-coverage list of 12 December (kind: wire). |
 
 ### Iran (`iran`)
 
@@ -158,6 +168,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Kathmandu Post | https://kathmandupost.com/ | English | yes | private | confirmed |  |
 | The Himalayan Times | https://thehimalayantimes.com/ | English | yes | private | confirmed |  |
 | The Rising Nepal | https://risingnepaldaily.com/ | English | yes | state | confirmed | Published by Gorkhapatra Corporation, a Government of Nepal undertaking. |
+| Nepali Times | https://nepalitimes.com/ | English | yes | private | confirmed | Weekly. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Republica | https://myrepublica.nagariknetwork.com/ | English | yes | private | **unconfirmed** | English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Pakistan (`pakistan`)
 
@@ -167,6 +179,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Express Tribune | https://tribune.com.pk/ | English | yes | private | confirmed |  |
 | The News International | https://www.thenews.com.pk/ | English | yes | private | confirmed |  |
 | Associated Press of Pakistan (APP) | https://www.app.com.pk/ | English | yes | state | confirmed | State news agency; Urdu and other languages via menu. |
+| Geo News | https://www.geo.tv/ | English | yes | private | confirmed | Major broadcaster. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Business Recorder | https://www.brecorder.com/ | English | yes | private | **unconfirmed** | Business daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Sri Lanka (`sri-lanka`)
 
@@ -175,6 +189,9 @@ Use these outlets first, before international media: the owner wants news "that 
 | Daily Mirror | https://www.dailymirror.lk/ | English | yes | private | confirmed |  |
 | EconomyNext | https://economynext.com/ | English | yes | private | confirmed | Business and economy news; part of Echelon Media. |
 | Daily News | https://www.dailynews.lk/ | English | yes | state | confirmed | Published by Lake House (Associated Newspapers of Ceylon Ltd), which is government-owned. |
+| Daily FT | https://www.ft.lk/ | English | yes | private | confirmed | Business daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Groundviews | https://groundviews.org/ | English | yes | private | confirmed; **caution** | Citizen journalism, analysis. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, citizen journalism / commentary site (civil-society run)): Real and active, but it is mostly commentary, analysis and citizen pieces rather than hard local news, and the homepage repeats feature headlines. Treat it as analysis or opinion, credit it, and corroborate factual claims. |
+| Tamil Guardian | https://www.tamilguardian.com/ | English | yes | private | confirmed; **caution** | Tamil perspective: attribute. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan). Review 2026-12-13 (caution, partisan/advocacy news outlet (Tamil perspective)): Active, with original coverage of Tamil areas, but it reports openly from a Tamil-nationalist perspective. Attribute and corroborate its claims. |
 
 ## Southeast Asia
 
@@ -185,6 +202,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Scoop | https://thescoop.co/ | English | yes | private | confirmed | News, culture and commentary site. |
 | RTB News | https://www.rtbnews.rtb.gov.bn/ | English | yes | state | confirmed | News site of Radio Television Brunei, the government broadcaster; Malay option too. |
 | Biz Brunei | https://www.bizbrunei.com/ | English | yes | state | confirmed | Business news platform run by the Brunei Economic Development Board; business-focused only. |
+| Borneo Bulletin | https://borneobulletin.com.bn/ | English | yes | private | **unconfirmed**; **caution** | Main English daily; limited press freedom. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, private daily in a restricted press environment (per registry)): The homepage and feed sit behind a Cloudflare challenge, which I did not bypass, so the automated newsroom cannot read it either. Third-party evidence suggests it is real and active. If it is approved after a manual check, treat it as approve_with_caution because of Brunei's limited press freedom. |
 
 ### Cambodia (`cambodia`)
 
@@ -193,6 +211,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Khmer Times | https://www.khmertimeskh.com/ | English | yes | private | confirmed |  |
 | CamboJA News | https://cambojanews.com/ | English | yes | private | confirmed | Run by the Cambodian Journalists Alliance Association; Khmer edition too. |
 | Agence Kampuchea Presse (AKP) | https://www.akp.gov.kh/ | English | yes | state | confirmed | Official national news agency; reports the government's line. |
+| Cambodianess | https://cambodianess.com/ | English | yes | private | confirmed; **caution** | Independent site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, digital outlet (publisher not clearly identified)): Active, with original Cambodian reporting posted within hours. The page names no publishing company, only '© Cambodianess' and a Phnom Penh address, and the About page URL I tried returned 404. Media working inside Cambodia face heavy government pressure. Credit and corroborate. |
+| Kiripost | https://kiripost.com/ | English | yes | private | confirmed | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Indonesia (`indonesia`)
 
@@ -201,6 +221,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Jakarta Globe | https://jakartaglobe.id/ | English | yes | private | confirmed |  |
 | Indonesia Business Post | https://indonesiabusinesspost.com/ | English | yes | unknown | confirmed | Business, politics and economy coverage. |
 | ANTARA News (English) | https://en.antaranews.com/ | English | yes | state | confirmed | State news agency; Indonesian edition too. |
+| The Jakarta Post | https://www.thejakartapost.com/ | English | yes | private | confirmed | English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Tempo English | https://en.tempo.co/ | English | yes | private | confirmed | Tempo magazine group. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
 
 ### Laos (`laos`)
 
@@ -225,6 +247,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Global New Light of Myanmar | https://www.gnlm.com.mm/ | English | yes | state | confirmed | State English daily under the military government; reports the junta's line. |
 | Myanmar Now | https://myanmar-now.org/en/ | English | yes | exile | confirmed | Independent Myanmar outlet working outside the junta's licensing; Burmese section too. |
 | Democratic Voice of Burma (DVB) | https://english.dvb.no/ | English | yes | exile | confirmed | Independent Burmese outlet; Burmese edition too. |
+| The Irrawaddy | https://www.irrawaddy.com/ | English | yes | exile | **unconfirmed** | Independent, exile. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile). |
+| Frontier Myanmar | https://www.frontiermyanmar.net/ | English | yes | private | **hold: never a source** | Magazine. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, independent magazine (reputation; not verified this session)): The homepage and both feed paths return a Cloudflare challenge (403). Search only finds undated listing pages on the domain, so I could not confirm current activity. Under junta rule an outlet may be operating from exile or at reduced output. Recheck by hand. |
 
 ### Philippines (`philippines`)
 
@@ -233,6 +257,9 @@ Use these outlets first, before international media: the owner wants news "that 
 | Inquirer.net | https://www.inquirer.net/ | English | yes | private | confirmed | Mostly English, some Filipino sections. |
 | Philstar.com | https://www.philstar.com/ | English | yes | private | confirmed | STAR Group of Publications. |
 | Philippine News Agency (PNA) | https://www.pna.gov.ph/ | English | yes | state | confirmed | Government-run news agency. |
+| Rappler | https://www.rappler.com/ | English | yes | private | confirmed | Digital outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| PCIJ | https://pcij.org/ | English | yes | private | confirmed | Investigative centre. Added on 13 December 2026 from the world-coverage list of 12 December (kind: investigative). |
+| MindaNews | https://www.mindanews.com/ | English | yes | private | **unconfirmed** | Mindanao news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Singapore (`singapore`)
 
@@ -240,6 +267,8 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | Mothership | https://mothership.sg/ | English | yes | private | confirmed |  |
 | AsiaOne | https://www.asiaone.com/ | English | yes | private | confirmed | News portal. |
+| The Straits Times | https://www.straitstimes.com/global | English | yes | private | confirmed; **caution** | Main daily (SPH Media Trust). Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, major national daily (SPH Media Trust)): An established, active daily with an identifiable publisher. Singapore's press operates under government-linked ownership and media laws; that is worth knowing when it reports on Singapore politics, but it is a normal mainstream source. |
+| CNA | https://www.channelnewsasia.com/ | English | yes | state | confirmed; **caution** | State-owned Mediacorp. Added on 13 December 2026 from the world-coverage list of 12 December (kind: state). Review 2026-12-13 (caution, state-owned broadcaster (Mediacorp)): Real and active, but state-owned (the registry says Mediacorp). Treat it as government-linked: credit it and corroborate coverage of Singapore's government. |
 
 ### Thailand (`thailand`)
 
@@ -248,6 +277,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Nation Thailand | https://www.nationthailand.com/ | English | yes | private | confirmed |  |
 | Prachatai English | https://prachataienglish.com/ | English | yes | private | confirmed | Describes itself as an independent web newspaper. |
 | Thai PBS World | https://www.thaipbsworld.com/ | English | yes | public broadcaster | confirmed | English service of the Thai Public Broadcasting Service. |
+| Bangkok Post | https://www.bangkokpost.com/ | English | yes | private | confirmed | English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Khaosod English | https://www.khaosodenglish.com/ | English | yes | private | **unconfirmed** | English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Timor-Leste (`timor-leste`)
 
@@ -275,6 +306,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Armenpress | https://armenpress.am/en | English | yes | state | confirmed | Describes itself as Armenia's sole state news agency (founded 1918). State agency: expect the government's line on official matters. |
 | CivilNet | https://www.civilnet.am/en/ | English | yes | private | confirmed | Profiled as an independent online media and TV platform; archive entry links its 2008 founding to the Civilitas Foundation. Also publishes in Armenian, French, Russian. |
 | Hetq | https://hetq.am/en | English | yes | private | confirmed | Investigative outlet; page credits 'Hetq investigative journalists'. |
+| News.am | https://news.am/eng | English | yes | private | **unconfirmed** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Azerbaijan (`azerbaijan`)
 
@@ -283,6 +315,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | AZERTAC (Azerbaijan State News Agency) | https://azertag.az/en | English | yes | state | confirmed | Describes itself as the sole source of official government news. Reports the government's line. |
 | Trend News Agency | https://www.trend.az/ | English | yes | unknown | confirmed | en.trend.az redirects to www.trend.az, which serves English news. |
 | Turan Information Agency | https://turan.az/en | English | yes | unknown | confirmed | Calls itself Turan Analytical Service. |
+| JAMnews | https://jam-news.net/ | English | yes | private | confirmed | Regional independent outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
+| Report.az | https://report.az/en | English | yes | private | confirmed; **caution** | Close to the government. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan). Review 2026-12-13 (caution, pro-government private news agency): Active, but the registry itself flags it as close to the government, and Azerbaijan's media climate is tightly controlled. Usable as a lead source only with credited, corroborated claims. |
 
 ### Bahrain (`bahrain`)
 
@@ -299,6 +333,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Cyprus Mail | https://cyprus-mail.com/ | English | yes | private | confirmed | Greek Cypriot community (published in the south); a media guide in search results notes it writes from a Greek Cypriot perspective. |
 | Cyprus News Agency (CNA) | https://cna.org.cy/en | English | partial | state | confirmed | Republic of Cyprus news agency; by 1989 law a semi-governmental body with editorial independence. English news is largely subscription-based. Treat as the state agency of the Greek Cypriot-run Republic. |
 | Cyprus Today | https://cyprustodayonline.com/ | English | yes | private | confirmed | Turkish Cypriot community (north); English-language weekly founded 1991. Note: the Turkish Cypriot agency TAK launched an English service in 2022 but it is subscriber-only. |
+| In-Cyprus | https://in-cyprus.philenews.com/ | English | yes | private | **hold: never a source** | Phileleftheros group. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, English site of the Phileleftheros group (per registry)): The fetch tool refused this domain ('unable to fetch from in-cyprus.philenews.com'), so I saw no content. Search returned no In-Cyprus pages, only photo credits and citations of Philenews in other outlets. A person needs to confirm it is active. |
 
 ### Georgia (`georgia`)
 
@@ -308,6 +343,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Georgia Today | https://georgiatoday.ge/ | English | yes | unknown | confirmed |  |
 | Interpressnews | https://www.interpressnews.ge/en/ | English | yes | unknown | confirmed | News agency. |
 | Georgian Public Broadcaster (1TV) | https://1tv.ge/lang/en/ | English | yes | public broadcaster | confirmed | National public broadcaster's English news portal. |
+| OC Media | https://oc-media.org/ | English | yes | private | confirmed | Regional independent outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Iraq (`iraq`)
 
@@ -317,6 +353,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Shafaq News | https://shafaq.com/en | English | yes | unknown | confirmed |  |
 | Rudaw (Kurdistan Region) | https://www.rudaw.net/english | English | yes | private | confirmed | Erbil-based Kurdistan Region outlet. Rudaw says it is independent (owned by RUDAW Co.), but Middle East Institute and other sources describe it as affiliated with the KDP, particularly Nechirvan Barzani. |
 | Kurdistan24 (Kurdistan Region) | https://www.kurdistan24.net/en | English | yes | party | confirmed | Described (Wikipedia, MEI context) as affiliated with the KDP, particularly Masrour Barzani; formal ownership listed variously as KDP or KRG. |
+| The New Region | https://thenewregion.com/ | English | yes | private | confirmed; **caution** | Kurdistan Region outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, private online outlet (Erbil, Kurdistan Region)): Active and young (founded 2023). The site's About page names no owner, so ownership disclosure is thin. Its structured data carries wrong dates: a December 2026 article declares datePublished 2023-10-10. The runner must not trust its schema dates. |
 
 ### Israel (`israel`)
 
@@ -325,6 +362,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Times of Israel | https://www.timesofisrael.com/ | English | yes | private | confirmed |  |
 | Haaretz (English edition) | https://www.haaretz.com/ | English | yes | private | confirmed | English edition of the Hebrew daily Haaretz. |
 | The Jerusalem Post | https://www.jpost.com/ | English | yes | private | confirmed | Founded 1932 as The Palestine Post; bought in 2004 by Mirkaei Tikshoret, controlled by Eli Azur (per search sources). |
+| +972 Magazine | https://www.972mag.com/ | English | yes | private | **unconfirmed**; **caution** | Israeli-Palestinian collective. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, independent news/commentary collective (advocacy-leaning)): Active, with dated pieces from 3 to 7 Dec 2026. It describes itself as 'Independent commentary and news'; much of the content is opinion with a clear point of view, and the page names no publisher. Credit and corroborate, and keep its opinion apart from reported fact. |
 
 ### Jordan (`jordan`)
 
@@ -366,6 +404,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | WAFA (Palestinian News & Information Agency) | https://english.wafa.ps/ | English | yes | state | confirmed | Official agency of the Palestinian Authority (Ramallah). Reports the PA's line. |
 | Palestine News Network (PNN) | https://english.pnn.ps/ | English | yes | unknown | confirmed |  |
 | Quds News Network (QNN) | https://qudsnen.co/ | English | yes | unknown | confirmed | Describes itself as an independent Palestinian youth news network; location not stated. Most recent item seen on fetch was dated April 2026, so check it is still updated. |
+| Ma'an News Agency | https://www.maannews.net/ | Arabic | no | private | **hold: never a source** | Bethlehem-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, news agency (Bethlehem; not verified this session)): The homepage and /rss return a Cloudflare challenge (403). An Arabic web search found nothing from maannews.net. I could not confirm current activity or ownership. Recheck by hand. |
 
 ### Qatar (`qatar`)
 
@@ -374,6 +413,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Qatar News Agency (QNA) | https://www.qna.org.qa/en | English | yes | state | confirmed | State-owned agency attached to the Ministry of Information. Reports the government's line. Note: Al Jazeera English is Qatari state-funded international media, not listed here as a local source. |
 | The Peninsula | https://thepeninsulaqatar.com/ | English | yes | unknown | confirmed |  |
 | Gulf Times | https://www.gulf-times.com/ | English | yes | unknown | confirmed | Doha-based daily. |
+| Doha News | https://dohanews.co/ | English | yes | private | confirmed; **caution** | Online outlet. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, online outlet with undisclosed ownership): Active, but its About page names no owner, company or editors. The outlet was sold in 2017 after Qatar blocked it in 2016, and search did not identify the buyer. Treat it as possibly state-aligned and corroborate. |
 
 ### Saudi Arabia (`saudi-arabia`)
 
@@ -382,6 +422,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Saudi Press Agency (SPA) | https://www.spa.gov.sa/en | English | yes | state | confirmed | State news agency under the Ministry of Media. Reports the government's line. |
 | Arab News | https://www.arabnews.com/ | English | yes | state | confirmed | Published by Saudi Research and Media Group (SRMG); State Media Monitor traces control to state-linked institutions and the Public Investment Fund and says output aligns with official positions. Government-aligned. |
 | Ajel English | https://english.ajel.sa/ | English | yes | unknown | confirmed | English edition of the Riyadh-based outlet Ajel. |
+| Saudi Gazette | https://saudigazette.com.sa/ | English | yes | private | confirmed; **caution** | Close to the government. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan). Review 2026-12-13 (caution, government-aligned private English daily): Active, but Saudi press operates under state control, and the registry flags it as close to the government. Credit and corroborate its claims. |
 
 ### Syria (`syria`)
 
@@ -390,6 +431,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | SANA (Syrian Arab News Agency) | https://sana.sy/en/ | English | yes | state | confirmed | State agency, now under the transitional government (publishes its presidential decrees). Reports the government's line. |
 | Enab Baladi English | https://english.enabbaladi.net/ | English | yes | private | confirmed | Independent Syrian nonprofit media organisation founded 2011. |
 | North Press Agency | https://npasyria.com/en/ | English | yes | unknown | confirmed |  |
+| Syria Direct | https://syriadirect.org/ | English | yes | private | confirmed | Independent, Amman-based. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |
 
 ### Türkiye (`turkiye`)
 
@@ -398,6 +440,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Anadolu Agency | https://www.aa.com.tr/en | English | yes | state | confirmed | Founded by the state; majority share held by the Treasury (per search sources). Reports the government's line. |
 | Hürriyet Daily News | https://www.hurriyetdailynews.com/ | English | yes | private | confirmed | Owned by Demirören Holding since 2018; RSF's media monitor and State Media Monitor describe the group as pro-government. |
 | Bianet English | https://bianet.org/english | English | yes | unknown | confirmed |  |
+| Daily Sabah | https://www.dailysabah.com/ | English | yes | private | confirmed; **caution** | Pro-government. Added on 13 December 2026 from the world-coverage list of 12 December (kind: partisan). Review 2026-12-13 (caution, partisan (pro-government) daily): Real and active, but strongly pro-government (the registry also marks it partisan). Credit its claims, particularly on Turkish politics, Kurdish issues and foreign policy, and corroborate them. |
 
 ### United Arab Emirates (`united-arab-emirates`)
 
@@ -406,6 +449,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Emirates News Agency (WAM) | https://www.wam.ae/en | English | yes | state | confirmed | Official news agency, now within the National Media Authority; State Media Monitor classes it as state-controlled. Reports the government's line. |
 | Khaleej Times | https://www.khaleejtimes.com/ | English | yes | unknown | confirmed |  |
 | Gulf News | https://gulfnews.com/ | English | yes | unknown | confirmed |  |
+| The National | https://www.thenationalnews.com/ | English | yes | state | confirmed; **caution** | State-owned. Added on 13 December 2026 from the world-coverage list of 12 December (kind: state). Review 2026-12-13 (caution, state-linked daily (Abu Dhabi)): Real and very active, but state-owned per the registry. Credit and corroborate, especially on UAE politics. |
 
 ### Yemen (`yemen`)
 
@@ -425,6 +469,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | The Moscow Times | https://www.themoscowtimes.com/ | English | yes | exile | confirmed | Independent English-language outlet; declared an 'undesirable organization' by Russia. RFE/RL's Russian service is not listed as a local outlet. |
 | Meduza in English | https://meduza.io/en | English | yes | exile | confirmed | English edition of the independent Russian exile outlet Meduza. |
 | Novaya Gazeta Europe (English) | https://novayagazeta.eu/en | English | yes | exile | confirmed | Exile offshoot of Novaya Gazeta; main site is Russian, with an English section at /en. |
+| Mediazona | https://en.zona.media/ | English | yes | exile | confirmed | Independent; courts and prisons. Added on 13 December 2026 from the world-coverage list of 12 December (kind: exile). |
 
 ### Taiwan (`taiwan`)
 
@@ -433,6 +478,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Focus Taiwan (CNA English News) | https://focustaiwan.tw/ | English | yes | state | confirmed | English edition of the Central News Agency, Taiwan's national news agency. |
 | Taipei Times | https://www.taipeitimes.com/ | English | yes | private | confirmed | English-language daily, Taipei. |
 | TaiwanPlus | https://www.taiwanplus.com/ | English | yes | public broadcaster | confirmed | English news and features; footer copyright 'PTS'. Funding not stated on page. |
+| Taiwan News | https://www.taiwannews.com.tw/ | English | yes | private | **hold: never a source** | English site. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (hold, English-language online outlet): The search index shows a current homepage with a 2026 copyright and a headline about Taiwan's local elections, so it appears active. My direct fetches were all blocked by Cloudflare, so the automated pipeline cannot read it, and I could not see its article mix or publisher page. Corroborate its claims, and recheck access before enabling. |
 
 ### Hong Kong (`hong-kong`)
 
@@ -441,6 +487,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | South China Morning Post | https://www.scmp.com/ | English | yes | private | confirmed | Hong Kong English-language daily. Partly paywalled. |
 | Hong Kong Free Press | https://hongkongfp.com/ | English | yes | private | confirmed | Non-profit, reader-funded, describes itself as 100% independent (HKFP Ltd). |
 | RTHK English News | https://news.rthk.hk/rthk/en/ | English | yes | public broadcaster | confirmed | English news of Radio Television Hong Kong, the government-funded broadcaster. |
+| The Standard | https://www.thestandard.com.hk/ | English | yes | private | **unconfirmed**; **caution** | English daily. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). Review 2026-12-13 (caution, free English daily (Sing Tao News Corporation; described as pro-Beijing)): WebFetch was refused with 403 and the curl page was a 57 KB shell with no dates, so I could not confirm current activity. It is also not 'private independent' as the registry says: search shows Sing Tao ownership and a reputation as pro-Beijing. If it is confirmed active later, re-classify it as approve_with_caution. |
 
 ### Macau (`macau`)
 
@@ -448,3 +495,4 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|
 | Macau Daily Times | https://macaudailytimes.com.mo/ | English | yes | private | confirmed | English-language daily based in Macau. |
 | The Bay (formerly Macao News) | https://thebay.mo/ | English | yes | unknown | confirmed | macaonews.org says Macao News is now part of The Bay, an English news and lifestyle site on the Greater Bay Area with a Macao Desk. Owner not stated. |
+| Macau Business | https://macaubusiness.com/ | English | yes | private | confirmed | Business and news. Added on 13 December 2026 from the world-coverage list of 12 December (kind: independent). |

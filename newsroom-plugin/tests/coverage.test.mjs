@@ -32,21 +32,23 @@ test('the registry has every listed place, real-looking addresses and an honest 
   assert.equal(regionPlaces(registry, 'asia').length, 52, 'the owner\'s 53 Asian entries, Egypt counted under Africa');
   assert.equal(regionPlaces(registry, 'americas').length, 58);
   const international = /(^|\.)(bbc\.(com|co\.uk)|reuters\.com|apnews\.com|afp\.com|aljazeera\.(com|net)|cnn\.com|france24\.com|rfi\.fr|dw\.com|voanews\.com|jeuneafrique\.com|africanews\.com)$/i;
-  let outlets = 0; let unconfirmed = 0;
+  let outlets = 0; let unconfirmed = 0; let hold = 0;
   for (const place of registry.places) {
     for (const o of place.outlets) {
       outlets += 1;
-      if (o.status !== 'confirmed') unconfirmed += 1;
+      if (o.status === 'unconfirmed') unconfirmed += 1;
+      if (o.status === 'hold') hold += 1;
       const url = new URL(o.url);
       assert.match(url.protocol, /^https?:$/, `${o.name}: web address`);
       if (url.protocol === 'http:') assert.match(o.notes, /never cited/, `${o.name}: an http-only outlet is marked as not citable`);
       assert.doesNotMatch(url.hostname, international, `${o.name}: international media is not a local outlet`);
-      assert.ok(['confirmed', 'unconfirmed'].includes(o.status), `${o.name}: status`);
+      assert.ok(['confirmed', 'unconfirmed', 'hold'].includes(o.status), `${o.name}: status`);
+      assert.equal(o.status === 'hold', o.quality === 'hold', `${o.name}: an outlet is on hold exactly when its review says hold`);
       assert.ok(['yes', 'partial', 'no'].includes(o.english), `${o.name}: English availability`);
       assert.ok(o.checked.length > 0, `${o.name}: how it was checked`);
     }
   }
-  assert.deepEqual(registry.counts, { places: registry.places.length, outlets, unconfirmed });
+  assert.deepEqual(registry.counts, { places: registry.places.length, outlets, unconfirmed, hold });
 });
 
 test('every countries slug the plugin offers is one the server accepts', () => {

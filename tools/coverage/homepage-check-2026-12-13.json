@@ -1,0 +1,935 @@
+{
+ "https://ledesk.ma": {
+  "status": 403,
+  "final": "https://ledesk.ma/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://lanouvelletribune.info": {
+  "status": 200,
+  "final": "https://lanouvelletribune.info/",
+  "title": "La Nouvelle Tribune - Informer autrement",
+  "site": "La Nouvelle Tribune",
+  "confirmed": true
+ },
+ "https://burkina24.com": {
+  "status": 200,
+  "final": "https://burkina24.com/",
+  "title": "Burkina24.com - Actualité du Burkina Faso 24h/24",
+  "site": "Burkina24.com - Actualité du Burkina Faso 24h/24",
+  "confirmed": true
+ },
+ "https://www.ghanaweb.com": {
+  "status": 200,
+  "final": "https://www.ghanaweb.com/",
+  "title": "Ghana HomePage, resource for News, Sports, Facts, Opinions, Business and Entertainment",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.guinee360.com": {
+  "status": 200,
+  "final": "https://www.guinee360.com/",
+  "title": "Guinee360 – Actualité en Guinée : Société, Politique, Éco, Sport",
+  "site": "Guinee360 - Actualité en Guinée, Politique, Économie, Sport",
+  "confirmed": true
+ },
+ "https://www.studiotamani.org": {
+  "status": 200,
+  "final": "https://www.studiotamani.org/",
+  "title": "Accueil - Studio Tamani - Informations, débats, magazines : toute l’actualité du Mali, en 5 langues",
+  "site": "Studio Tamani - Informations, débats, magazines : toute l’actualité du Mali, en 5 langues",
+  "confirmed": true
+ },
+ "https://www.thecable.ng": {
+  "status": 403,
+  "final": "https://www.thecable.ng/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://mosaiqueguinee.com": {
+  "status": 200,
+  "final": "https://mosaiqueguinee.com/",
+  "title": "Mosaiqueguinee.com | La Guinée au bout des doigts",
+  "site": "Mosaiqueguinee.com",
+  "confirmed": true
+ },
+ "https://punchng.com": {
+  "status": 200,
+  "final": "https://punchng.com/",
+  "title": "Punch newspapers - Breaking News, Nigerian News & Top Stories",
+  "site": "Punch Newspapers",
+  "confirmed": true
+ },
+ "https://dailytrust.com": {
+  "status": 200,
+  "final": "https://dailytrust.com/",
+  "title": "Daily Trust - Nigerian Breaking News, Investigative stories,Features, Videos,Pictures, Entertainment, Business Stories e.t.c.",
+  "site": "Daily Trust",
+  "confirmed": true
+ },
+ "https://humanglemedia.com": {
+  "status": 429,
+  "final": "https://humanglemedia.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.premiumtimesng.com": {
+  "status": 200,
+  "final": "https://www.premiumtimesng.com/",
+  "title": "Just a moment...",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.seneweb.com": {
+  "status": 200,
+  "final": "https://www.seneweb.com/",
+  "title": "Seneweb.com - Actualités du Sénégal et de l'Afrique",
+  "site": "Seneweb",
+  "confirmed": true
+ },
+ "https://www.human-village.org": {
+  "status": 200,
+  "final": "https://www.human-village.org/",
+  "title": "Human Village - Magazine djiboutien dédié à l’économie, à la solidarité et à l’écologie",
+  "site": "",
+  "confirmed": true
+ },
+ "https://togobreakingnews.info": {
+  "status": 200,
+  "final": "https://togobreakingnews.info/",
+  "title": "Togo Breaking News - Actualités du Togo et de l'Afrique",
+  "site": "Togo Breaking News",
+  "confirmed": true
+ },
+ "https://sunnewsonline.com": {
+  "status": 200,
+  "final": "https://thesun.ng/",
+  "title": "The Sun Nigeria - Voice of the Nation",
+  "site": "The Sun Nigeria",
+  "confirmed": true
+ },
+ "https://addisstandard.com": {
+  "status": 403,
+  "final": "https://addisstandard.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://news.abidjan.net": {
+  "status": 200,
+  "final": "https://news.abidjan.net/",
+  "title": "Abidjan.net News - Bien + qu'un portail - Côte d'Ivoire - Ivory Coast",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.ethiopia-insight.com": {
+  "status": 200,
+  "final": "https://www.ethiopia-insight.com/",
+  "title": "Ethiopia Insight - Independent, Informed, Incisive",
+  "site": "Ethiopia Insight",
+  "confirmed": true
+ },
+ "https://borkena.com": {
+  "status": 200,
+  "final": "https://borkena.com/",
+  "title": "Latest Ethiopian News ,Videos, Music, Sport, Photos, Restaurant",
+  "site": "Borkena",
+  "confirmed": true
+ },
+ "https://www.politico.cd": {
+  "status": 200,
+  "final": "https://beto.cd/",
+  "title": "BETO — Le Média du cœur du Congo",
+  "site": "BETO",
+  "confirmed": false
+ },
+ "https://inkyfada.com": {
+  "status": 200,
+  "final": "https://inkyfada.com/fr/",
+  "title": "Inkyfada - Média indépendant basé à Tunis",
+  "site": "Inkyfada",
+  "confirmed": true
+ },
+ "https://midi-madagasikara.mg": {
+  "status": 307,
+  "final": "https://midi-madagasikara.mg/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://lexpress.mu": {
+  "status": 403,
+  "final": "https://lexpress.mu/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.todayinseychelles.com": {
+  "status": 200,
+  "final": "https://www.todayinseychelles.com/",
+  "title": "Today in Seychelles - Home",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.seychellesnewsagency.com": {
+  "status": 403,
+  "final": "https://www.seychellesnewsagency.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.dailynewsegypt.com": {
+  "status": 200,
+  "final": "https://dailynewsegypt.com/",
+  "title": "Daily News Egypt | Latest Egypt News, Business and Politics",
+  "site": "Dailynewsegypt - Egypt’s Only Daily Independent Newspaper In English",
+  "confirmed": true
+ },
+ "https://www.sundaystandard.info": {
+  "status": 403,
+  "final": "https://www.sundaystandard.info/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://nilepost.co.ug": {
+  "status": 200,
+  "final": "https://nilepost.co.ug/",
+  "title": "Nilepost | Uganda News, Breaking News, Politics, Business, Sports & Entertainment",
+  "site": "Nilepost News",
+  "confirmed": true
+ },
+ "https://www.zitamar.com": {
+  "status": 200,
+  "final": "https://www.zitamar.com/",
+  "title": "Zitamar News",
+  "site": "Zitamar News",
+  "confirmed": true
+ },
+ "https://www.abpinfos.com": {
+  "status": 200,
+  "final": "https://abpinfos.com/",
+  "title": "Les meilleurs casinos en ligne à Burundi : comparatif 2026",
+  "site": "abpinfos.com",
+  "confirmed": false
+ },
+ "https://malawi24.com": {
+  "status": 200,
+  "final": "https://malawi24.com/",
+  "title": "Malawi News Today – Breaking News from Malawi | Malawi24",
+  "site": "Malawi24",
+  "confirmed": true
+ },
+ "https://www.hiiraan.com": {
+  "status": 200,
+  "final": "https://www.hiiraan.com/",
+  "title": "Somalia Breaking News Today - Wararka Maanta | Hiiraan",
+  "site": "Hiiraan Online",
+  "confirmed": true
+ },
+ "https://www.mwananchi.co.tz": {
+  "status": 200,
+  "final": "https://www.mwananchi.co.tz/mw",
+  "title": "Mwananchi | Mwananchi",
+  "site": "Mwananchi",
+  "confirmed": true
+ },
+ "https://www.ena.et": {
+  "status": 200,
+  "final": "https://www.ena.et/web/eng/",
+  "title": "ENA - ENA English - ENA",
+  "site": "ENA English",
+  "confirmed": false
+ },
+ "https://www.zimlive.com": {
+  "status": 403,
+  "final": "https://www.zimlive.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://kaktus.media": {
+  "status": 200,
+  "final": "https://kaktus.media/",
+  "title": "Кактус – новости Кыргызстана и Бишкека",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.sabcnews.com": {
+  "status": 0,
+  "error": "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+ },
+ "https://eritreahub.org": {
+  "status": 200,
+  "final": "https://hotelteusaquillo.com/en-us",
+  "title": "HOKIBET | Situs Slot Online Gacor Katalog Link Slot88 Resmi Mudah Maxwin",
+  "site": "hokibet",
+  "confirmed": false
+ },
+ "https://www.citizen.digital": {
+  "status": 200,
+  "final": "https://citizen.digital/",
+  "title": "Citizen Digital - Breaking News, Latest News, Kenya Politics, Business, Sports & TV",
+  "site": "Citizen Digital",
+  "confirmed": true
+ },
+ "https://www.thestandard.com.hk": {
+  "status": 403,
+  "final": "https://www.thestandard.com.hk/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://vlast.kz": {
+  "status": 200,
+  "final": "https://vlast.kz/",
+  "title": "Последние новости Казахстана и мира - Аналитический интернет-журнал Власть",
+  "site": "",
+  "confirmed": false
+ },
+ "https://kcnawatch.org": {
+  "status": 200,
+  "final": "https://kcnawatch.org/",
+  "title": "Latest articles from North Korea | KCNA Watch",
+  "site": "KCNA Watch",
+  "confirmed": true
+ },
+ "https://groundup.org.za": {
+  "status": 200,
+  "final": "https://groundup.org.za/",
+  "title": "GroundUp: South African news that matters",
+  "site": "GroundUp News",
+  "confirmed": true
+ },
+ "https://www.afintl.com/en": {
+  "status": 200,
+  "final": "https://www.afintl.com/en",
+  "title": "Home | Afghanistan International",
+  "site": "Afghanistan International",
+  "confirmed": true
+ },
+ "https://indianexpress.com": {
+  "status": 200,
+  "final": "https://indianexpress.com/",
+  "title": "Latest News Today, Breaking News, India News, Top Headlines | The Indian Express",
+  "site": "The Indian Express",
+  "confirmed": true
+ },
+ "https://www.hindustantimes.com": {
+  "status": 200,
+  "final": "https://www.hindustantimes.com/",
+  "title": "Hindustan Times: Breaking News, Latest News, India News, World News & Cricket Today's Headlines | Hindustan Times",
+  "site": "Hindustan Times",
+  "confirmed": true
+ },
+ "https://www.taiwannews.com.tw": {
+  "status": 403,
+  "final": "https://www.taiwannews.com.tw/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://ikon.mn": {
+  "status": 200,
+  "final": "https://ikon.mn/",
+  "title": "iKon.MN : Next Horizon",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.sixthtone.com": {
+  "status": 200,
+  "final": "https://www.sixthtone.com/",
+  "title": "Fresh voices from today's China | Sixth Tone",
+  "site": "#SixthTone",
+  "confirmed": true
+ },
+ "https://myrepublica.nagariknetwork.com": {
+  "status": 403,
+  "final": "https://myrepublica.nagariknetwork.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://nepalitimes.com": {
+  "status": 200,
+  "final": "https://nepalitimes.com/",
+  "title": "Nepali Times - Latest stories and commentary on Nepal",
+  "site": "Nepali Times",
+  "confirmed": true
+ },
+ "https://www.cartamz.com": {
+  "status": 200,
+  "final": "https://cartamz.com/",
+  "title": "Carta de Moçambique - Informação rigorosa e opinião de qualidade de e sobre Moçambique. -",
+  "site": "Carta de Moçambique - Informação rigorosa e opinião de qualidade de e sobre Moçambique.",
+  "confirmed": true
+ },
+ "https://en.sun.mv": {
+  "status": 403,
+  "final": "https://see.mv/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.brecorder.com": {
+  "status": 403,
+  "final": "https://www.brecorder.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.namibiansun.com": {
+  "status": 200,
+  "final": "https://www.namibiansun.com/",
+  "title": "Namibian Sun - Home",
+  "site": "Namibian Sun",
+  "confirmed": true
+ },
+ "https://www.ptinews.com": {
+  "status": 200,
+  "final": "https://www.ptinews.com/",
+  "title": "Press Trust Of India",
+  "site": "",
+  "confirmed": true
+ },
+ "https://borneobulletin.com.bn": {
+  "status": 403,
+  "final": "https://borneobulletin.com.bn/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.tamilguardian.com": {
+  "status": 200,
+  "final": "https://www.tamilguardian.com/",
+  "title": "Home | Tamil Guardian",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.geo.tv": {
+  "status": 200,
+  "final": "https://www.geo.tv/",
+  "title": "Geo News: Latest News Breaking, Live Videos, World, Entertainment, Royal",
+  "site": "Geo News",
+  "confirmed": true
+ },
+ "https://www.tbsnews.net": {
+  "status": 200,
+  "final": "https://www.tbsnews.net/",
+  "title": "The Business Standard | Bangladesh Newspapers | English Daily",
+  "site": "The Business Standard",
+  "confirmed": true
+ },
+ "https://www.macaubusiness.com": {
+  "status": 200,
+  "final": "https://macaubusiness.com/",
+  "title": "Macau Business - Leading Business News in Macau",
+  "site": "Macau Business",
+  "confirmed": true
+ },
+ "https://www.irrawaddy.com": {
+  "status": 403,
+  "final": "https://www.irrawaddy.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.frontiermyanmar.net": {
+  "status": 403,
+  "final": "https://www.frontiermyanmar.net/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.ft.lk": {
+  "status": 200,
+  "final": "https://www.ft.lk/",
+  "title": "Sri Lanka's only national business newspaper | Daily FT",
+  "site": "",
+  "confirmed": true
+ },
+ "https://pcij.org": {
+  "status": 200,
+  "final": "https://pcij.org/",
+  "title": "PCIJ.org",
+  "site": "PCIJ.org",
+  "confirmed": true
+ },
+ "https://www.mindanews.com": {
+  "status": 403,
+  "final": "https://www.mindanews.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.channelnewsasia.com": {
+  "status": 200,
+  "final": "https://www.channelnewsasia.com/",
+  "title": "Breaking News and Analysis on Asia and the World | Real-Time Coverage out of Asia and Singapore - CNA",
+  "site": "CNA",
+  "confirmed": true
+ },
+ "https://www.khaosodenglish.com": {
+  "status": 403,
+  "final": "https://www.khaosodenglish.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.straitstimes.com": {
+  "status": 200,
+  "final": "https://www.straitstimes.com/global",
+  "title": "The Straits Times - Breaking news, Singapore news, Asia and world news & multimedia",
+  "site": "The Straits Times",
+  "confirmed": true
+ },
+ "https://news.am/eng": {
+  "status": 403,
+  "final": "https://news.am/eng",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.thejakartapost.com": {
+  "status": 200,
+  "final": "https://www.thejakartapost.com/",
+  "title": "The Jakarta Post: Indonesia & World Breaking News | The Jakarta Post",
+  "site": "The Jakarta Post",
+  "confirmed": true
+ },
+ "https://in-cyprus.philenews.com": {
+  "status": 403,
+  "final": "https://in-cyprus.philenews.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://report.az/en": {
+  "status": 200,
+  "final": "https://report.az/en",
+  "title": "Breaking news from Baku, Azerbaijan and the World | Report.az",
+  "site": "Report.az",
+  "confirmed": true
+ },
+ "https://oc-media.org": {
+  "status": 200,
+  "final": "https://oc-media.org/",
+  "title": "OC Media | Fierce, independent journalism from the North and South Caucasus",
+  "site": "OC Media",
+  "confirmed": true
+ },
+ "https://jam-news.net": {
+  "status": 200,
+  "final": "https://jam-news.net/",
+  "title": "JAMnews | Independent News and Analysis from the Caucasus",
+  "site": "Jamnews in English",
+  "confirmed": true
+ },
+ "https://cambodianess.com": {
+  "status": 200,
+  "final": "https://cambodianess.com/",
+  "title": "Cambodianess",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.bangkokpost.com": {
+  "status": 200,
+  "final": "https://www.bangkokpost.com/",
+  "title": "Bangkok Post - The world’s window in Thailand | Breaking news, Thailand news, Latest news, World news",
+  "site": "https://www.bangkokpost.com",
+  "confirmed": true
+ },
+ "https://www.972mag.com": {
+  "status": 403,
+  "final": "https://www.972mag.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.maannews.net": {
+  "status": 403,
+  "final": "https://www.maannews.net/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://agenda.ge/en": {
+  "status": 0,
+  "error": "ECONNRESET"
+ },
+ "https://saudigazette.com.sa": {
+  "status": 200,
+  "final": "https://saudigazette.com.sa/",
+  "title": "Home - Latest News from Saudi Arabia and the World",
+  "site": "Saudi Gazette",
+  "confirmed": true
+ },
+ "https://syriadirect.org": {
+  "status": 200,
+  "final": "https://syriadirect.org/",
+  "title": "Syria News: Independent Reporting and Analysis - Syria Direct",
+  "site": "Syria Direct",
+  "confirmed": true
+ },
+ "https://www.dailysabah.com": {
+  "status": 200,
+  "final": "https://www.dailysabah.com/",
+  "title": "Daily Sabah | Latest & Breaking News from Turkey | Istanbul",
+  "site": "Daily Sabah",
+  "confirmed": true
+ },
+ "https://kerrfatou.com": {
+  "status": 200,
+  "final": "https://www.kerrfatou.com/",
+  "title": "Kerr Fatou Online Media House - Gambia Press Union 2021 TV Platform Of The Year",
+  "site": "Kerr Fatou Online Media House",
+  "confirmed": true
+ },
+ "https://en.zona.media": {
+  "status": 200,
+  "final": "https://en.zona.media/",
+  "title": "Mediazona",
+  "site": "Mediazona",
+  "confirmed": true
+ },
+ "https://www.thenationalnews.com": {
+  "status": 200,
+  "final": "https://www.thenationalnews.com/",
+  "title": "The National - Latest world news, sport & opinion",
+  "site": "The National",
+  "confirmed": true
+ },
+ "https://al-masdaronline.net": {
+  "status": 200,
+  "final": "https://al-masdaronline.net/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.aptnnews.ca": {
+  "status": 403,
+  "final": "https://www.aptnnews.ca/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://thenewregion.com": {
+  "status": 200,
+  "final": "https://thenewregion.com/",
+  "title": "The New Region",
+  "site": "The New Region",
+  "confirmed": true
+ },
+ "https://www.airinfoagadez.com": {
+  "status": 200,
+  "final": "https://airinfoagadez.com/",
+  "title": "Aïr Info - Toute l'actualité du Nord Niger",
+  "site": "Aïr Info",
+  "confirmed": true
+ },
+ "https://dohanews.co": {
+  "status": 200,
+  "final": "https://dohanews.co/",
+  "title": "Doha News | Qatar - Doha News has been covering breaking news, politics, business, culture and more in and around Qatar since 2009.",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.propublica.org": {
+  "status": 200,
+  "final": "https://www.propublica.org/",
+  "title": "ProPublica — Investigative Journalism and News in the Public Interest",
+  "site": "ProPublica",
+  "confirmed": true
+ },
+ "https://www.proceso.com.mx": {
+  "status": 200,
+  "final": "https://www.proceso.com.mx/",
+  "title": "Proceso - Noticias",
+  "site": "Proceso",
+  "confirmed": true
+ },
+ "https://www.breakingbelizenews.com": {
+  "status": 200,
+  "final": "https://www.breakingbelizenews.com/",
+  "title": "Belize News and Opinion on www.breakingbelizenews.com",
+  "site": "Belize News and Opinion on www.breakingbelizenews.com",
+  "confirmed": true
+ },
+ "https://prensacomunitaria.org": {
+  "status": 200,
+  "final": "https://prensacomunitaria.org/",
+  "title": "Inicio - Prensa Comunitaria",
+  "site": "Prensa Comunitaria",
+  "confirmed": true
+ },
+ "https://www.thecanadianpress.com": {
+  "status": 200,
+  "final": "https://www.thecanadianpress.com/",
+  "title": "The Canadian Press | Canada's Trusted News Leader",
+  "site": "The Canadian Press",
+  "confirmed": true
+ },
+ "https://animalpolitico.com": {
+  "status": 200,
+  "final": "https://grupoanimal.mx/noticias",
+  "title": "Animal Político | Noticias verificadas de México y el Mundo",
+  "site": "Grupo Animal",
+  "confirmed": true
+ },
+ "https://en.tempo.co": {
+  "status": 200,
+  "final": "https://en.tempo.co/",
+  "title": "Tempo.co English - En.tempo.co",
+  "site": "EN.TEMPO.CO",
+  "confirmed": true
+ },
+ "https://ewnews.com": {
+  "status": 403,
+  "final": "https://ewnews.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.nationnews.com": {
+  "status": 403,
+  "final": "https://www.nationnews.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://eltoque.com": {
+  "status": 403,
+  "final": "https://eltoque.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://dominicanewsonline.com": {
+  "status": 403,
+  "final": "https://dominicanewsonline.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.rappler.com": {
+  "status": 200,
+  "final": "https://www.rappler.com/",
+  "title": "RAPPLER | Philippine & World News | Investigative Journalism | Data | Civic Engagement | Public Interest",
+  "site": "RAPPLER",
+  "confirmed": true
+ },
+ "https://criterio.hn": {
+  "status": 200,
+  "final": "https://criterio.hn/",
+  "title": "Criterio.hn - Medio de comunicación independiente",
+  "site": "Criterio.hn",
+  "confirmed": true
+ },
+ "https://www.thestkittsnevisobserver.com": {
+  "status": 200,
+  "final": "https://www.thestkittsnevisobserver.com/",
+  "title": "The St Kitts Nevis Observer | For Up To Date News from the Twin Island Islands",
+  "site": "",
+  "confirmed": true
+ },
+ "https://kiripost.com": {
+  "status": 200,
+  "final": "https://kiripost.com/",
+  "title": "Kiripost | Cambodia News, Business, Tech & More",
+  "site": "Kiripost",
+  "confirmed": true
+ },
+ "https://groundviews.org": {
+  "status": 200,
+  "final": "https://groundviews.org/",
+  "title": "Groundviews - Journalism for Citizens",
+  "site": "",
+  "confirmed": true
+ },
+ "https://brazilian.report": {
+  "status": 200,
+  "final": "https://brazilian.report/",
+  "title": "The Brazilian Report - Insight, intelligence and news about Brazil",
+  "site": "",
+  "confirmed": true
+ },
+ "https://nationwideradiojm.com": {
+  "status": 200,
+  "final": "https://nationwideradiojm.com/",
+  "title": "Nationwide 90FM - Breaking News, Scoops, Opinion and Analysis",
+  "site": "Nationwide 90FM",
+  "confirmed": false
+ },
+ "https://www.laestrella.com.pa": {
+  "status": 200,
+  "final": "https://www.laestrella.com.pa/",
+  "title": "La Estrella de Panamá - Noticias de Panamá y el mundo",
+  "site": "www.laestrella.com.pa",
+  "confirmed": true
+ },
+ "https://diario.elmundo.sv": {
+  "status": 200,
+  "final": "https://diario.elmundo.sv/",
+  "title": "Diario El Mundo",
+  "site": "Diario El Mundo",
+  "confirmed": true
+ },
+ "https://buenosairesherald.com": {
+  "status": 200,
+  "final": "https://buenosairesherald.com/",
+  "title": "Home - Buenos Aires Herald",
+  "site": "Buenos Aires Herald",
+  "confirmed": true
+ },
+ "https://www.lasillavacia.com": {
+  "status": 200,
+  "final": "https://www.lasillavacia.com/",
+  "title": "La Silla Vacía – Política y poder en Colombia",
+  "site": "La Silla Vacía",
+  "confirmed": true
+ },
+ "https://gk.city": {
+  "status": 200,
+  "final": "https://gk.city/",
+  "title": "GK | Periodismo que importa sobre lo que te importa",
+  "site": "GK",
+  "confirmed": true
+ },
+ "https://www.stabroeknews.com": {
+  "status": 200,
+  "final": "https://www.stabroeknews.com/",
+  "title": "Stabroek News - Guyana's Most Trusted Newspaper",
+  "site": "Stabroek News",
+  "confirmed": true
+ },
+ "https://www.brasildefato.com.br/en": {
+  "status": 200,
+  "final": "https://www.brasildefato.com.br/english/",
+  "title": "Brasil de Fato",
+  "site": "Brasil de Fato",
+  "confirmed": true
+ },
+ "https://newsday.co.tt": {
+  "status": 0,
+  "error": "EAI_AGAIN"
+ },
+ "https://www.idl-reporteros.pe": {
+  "status": 200,
+  "final": "https://www.idl-reporteros.pe/",
+  "title": "IDL - IDL Reporteros",
+  "site": "IDL",
+  "confirmed": true
+ },
+ "https://periodismoinvestigativo.com": {
+  "status": 403,
+  "final": "https://periodismoinvestigativo.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.highnorthnews.com": {
+  "status": 200,
+  "final": "https://www.highnorthnews.com/",
+  "title": "High North News",
+  "site": "highnorthnews",
+  "confirmed": true
+ },
+ "https://armando.info": {
+  "status": 200,
+  "final": "https://armando.info/",
+  "title": "Armando.info",
+  "site": "Armando.info",
+  "confirmed": true
+ },
+ "https://www.bvibeacon.com": {
+  "status": 403,
+  "final": "https://www.bvibeacon.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.caymancompass.com": {
+  "status": 403,
+  "final": "https://www.caymancompass.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://ojo-publico.com": {
+  "status": 200,
+  "final": "https://ojo-publico.com/",
+  "title": "OjoPúblico | Periodismo de investigación",
+  "site": "Ojo-Público",
+  "confirmed": true
+ },
+ "https://www.sknvibes.com": {
+  "status": 200,
+  "final": "https://www.sknvibes.com/",
+  "title": "SKNVibes | One Caribbean Community",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www1.folha.uol.com.br/internacional/en": {
+  "status": 200,
+  "final": "https://www1.folha.uol.com.br/internacional/en/",
+  "title": "Folha International: News from Brazil in English | Folha",
+  "site": "Folha de S.Paulo",
+  "confirmed": true
+ },
+ "https://searchlight.vc": {
+  "status": 200,
+  "final": "https://www.searchlight.vc/",
+  "title": "Widget Area Template - home-20211011132950",
+  "site": "",
+  "confirmed": false
+ },
+ "https://thecitypaperbogota.com": {
+  "status": 200,
+  "final": "https://thecitypaperbogota.com/",
+  "title": "The City Paper Bogotá - Colombia's English-language newspaper",
+  "site": "The City Paper Bogotá",
+  "confirmed": true
+ },
+ "https://antilliaansdagblad.com": {
+  "status": 200,
+  "final": "https://antilliaansdagblad.com/",
+  "title": "Het Antilliaans Dagblad - Betrouwbaar. Onafhankelijk. Diepgaand.",
+  "site": "Antilliaans Dagblad",
+  "confirmed": true
+ },
+ "https://www.biobiochile.cl": {
+  "status": 200,
+  "final": "https://www.biobiochile.cl/",
+  "title": "BioBioChile - La Red de Prensa Más Grande de Chile",
+  "site": "BioBioChile",
+  "confirmed": true
+ },
+ "https://www.anguillafocus.com": {
+  "status": 200,
+  "final": "https://anguillafocus.com/",
+  "title": "Anguilla Focus | News",
+  "site": "Anguilla Focus | News",
+  "confirmed": true
+ },
+ "https://www.dossierkoninkrijksrelaties.nl": {
+  "status": 200,
+  "final": "https://dossierkoninkrijksrelaties.nl/",
+  "title": "Home - Dossier Koninkrijksrelaties",
+  "site": "Dossier Koninkrijksrelaties",
+  "confirmed": true
+ },
+ "https://elsurti.com": {
+  "status": 200,
+  "final": "https://elsurti.com/",
+  "title": "El Surti — Inicio",
+  "site": "El Surti",
+  "confirmed": false
+ },
+ "https://www.themontserratreporter.com": {
+  "status": 0,
+  "error": "AbortError"
+ }
+}
