@@ -44,7 +44,8 @@
     <h1>{{ $article->title }}</h1>
     <p class="standfirst">{{ $article->excerpt }}</p>
     <div class="byline">
-        By <a href="{{ $article->author->publicUrl() }}" rel="author">{{ $article->author->name }}</a>@if($article->author->job_title), {{ $article->author->job_title }}@endif
+        @php($byline = $article->author->publicProfile())
+        By <a href="{{ $byline->publicUrl() }}" rel="author">{{ $byline->name }}</a>@if($byline->job_title), {{ $byline->job_title }}@endif
         @if($published)
             · <time datetime="{{ $published->toAtomString() }}">{{ $published->setTimezone($tz)->format('j F Y, H:i') }} {{ $tzLabel }}</time>
         @else

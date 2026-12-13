@@ -132,8 +132,11 @@ class SitemapService
                 yield ['loc' => route('country', $country)];
             }
         }
-        foreach (User::query()->whereHas('articles', fn ($q) => $q->indexable())->get() as $author) {
-            yield ['loc' => $author->publicUrl()];
+        // One entry per public profile: accounts merged into another profile (NewsroomByline) are listed as that profile.
+        $profiles = User::query()->with('profileUser')->whereHas('articles', fn ($q) => $q->indexable())->orderBy('id')->get()
+            ->map(fn (User $author) => $author->publicUrl())->unique()->values();
+        foreach ($profiles as $url) {
+            yield ['loc' => $url];
         }
         foreach (['about', 'policy', 'corrections', 'contact'] as $page) {
             yield ['loc' => route($page)];

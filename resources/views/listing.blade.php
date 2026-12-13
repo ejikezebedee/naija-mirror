@@ -1,6 +1,6 @@
 @extends('layouts.public')
 @section('title', $title.($articles->currentPage() > 1 ? ' · Page '.$articles->currentPage() : '').' | '.config('app.name'))
-@section('description', $description)
+@section('description', $description.($articles->currentPage() > 1 ? ' Page '.$articles->currentPage().'.' : ''))
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : url()->current())
 @section('robots', config('site.indexable') && ! $noindex ? 'index,follow' : 'noindex,follow')
 @push('head')
