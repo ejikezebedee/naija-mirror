@@ -56,13 +56,12 @@
         · {{ $article->isPodcast() && $article->audio ? $article->audio->durationLabel().' listen' : $article->readingMinutes().' min read' }}
     </div>
     <p class="kind-note">{{ $article->kindNote() }}</p>
-    @if($article->kind === \App\Enums\ArticleKind::Sponsored)
-        <p class="notice notice-strong" role="note">@if($article->sponsor)Sponsored content, paid for by <strong>{{ $article->sponsor }}</strong>.@else Sponsored content.@endif Our journalists were not involved in producing it.</p>
-    @endif
-    {{-- Owner decision of 2026-12-13: no "written by AI" wording for readers (the internal ai_generated flag stays). Every
-         story already ends with "Spotted an error?" and the complaints link, so only a later staff edit is noted here. --}}
-    @if($article->ai_generated && $article->editedByStaff())
-        <p class="notice" role="note">This story was later edited by our staff.</p>
+    {{-- One label per story (App\Support\Disclosure): paid, agency or partner copy, or a later staff edit of a newsroom
+         story; none for staff reporting and opinion, whose byline and type note say it. No AI wording for readers (owner
+         decision of 2026-12-13); every story ends with "Spotted an error?" and the complaints link. --}}
+    @php($disclosure = \App\Support\Disclosure::for($article))
+    @if($disclosure->text)
+        <p class="notice{{ $disclosure->type === \App\Support\Disclosure::EDITED ? '' : ' notice-strong' }} disclosure disclosure-{{ $disclosure->type }}" role="note" data-disclosure="{{ $disclosure->type }}">{{ $disclosure->text }}</p>
     @endif
     @if($article->affiliate_links)
         <p class="notice" role="note">This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>
@@ -136,8 +135,17 @@
         <section class="source-box" aria-labelledby="sources-title">
             <h2 id="sources-title">Sources and references</h2>
             @if($article->sourceRecords->isNotEmpty())
+                {{-- An entry repeated word for word is listed once (ArticleSource::distinctForReaders). When the story cites both an original statement or record and reports by other outlets, the two are listed apart, because reports often repeat the same statement. --}}
+                @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
+                @php($primarySources = $readerSources->filter->isPrimary()->values())
+                @php($reportSources = $readerSources->reject->isPrimary()->values())
+                @php($sourceGroups = $primarySources->isNotEmpty() && $reportSources->isNotEmpty()
+                    ? [['Original statements and records', $primarySources], ['Reports by other outlets (they may repeat the statements above; they are not separate confirmation)', $reportSources]]
+                    : [[null, $readerSources]])
+                @foreach($sourceGroups as [$groupTitle, $groupSources])
+                @if($groupTitle)<h3 class="source-group">{{ $groupTitle }}</h3>@endif
                 <ol class="sources">
-                    @foreach($article->sourceRecords as $source)
+                    @foreach($groupSources as $source)
                         @if($source->isMovementStatement())
                             {{-- A movement's own statement: plain text, never a link, and never its address (owner decision of 2026-12-12). --}}
                             <li>
@@ -160,6 +168,7 @@
                         @endif
                     @endforeach
                 </ol>
+                @endforeach
             @endif
             @if($article->sources)<p class="preserve">{{ $article->sources }}</p>@endif
         </section>

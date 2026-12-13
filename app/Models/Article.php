@@ -37,6 +37,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int|null $season_number
  * @property bool $explicit
  * @property bool $ai_generated
+ * @property string|null $provenance
+ * @property string|null $provenance_source
  * @property-read FactCheck|null $factCheck
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Tag> $tags
  * @property-read \Illuminate\Database\Eloquent\Collection<int, LiveUpdate> $liveUpdates
@@ -47,7 +49,25 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source'];
+
+    /**
+     * Where a story's copy came from, for its reader label (audit brief 2026-12-13, P0): our own reporting, or copy from a
+     * named news agency or partner. Null (every story written before the column) shows no label. Stories by the automated
+     * newsroom ignore this field. There is no AI value: readers see no AI wording (owner decision of 2026-12-13).
+     */
+    public const PROVENANCE_STAFF = 'staff';
+
+    public const PROVENANCE_AGENCY = 'agency';
+
+    /** @var array<string, string> value => label in the editing form */
+    public const PROVENANCES = [
+        self::PROVENANCE_STAFF => 'Our own reporting (staff)',
+        self::PROVENANCE_AGENCY => 'Copy from a news agency or partner',
+    ];
+
+    /** Optional content fields hashed only when set, so adding them did not change any existing story's hash. */
+    public const OPTIONAL_HASH_FIELDS = ['ai_generated', 'provenance', 'provenance_source'];
 
     /**
      * Podcast fields are hashed only when set, so adding them did not change the content hash (and so did not
@@ -56,7 +76,7 @@ class Article extends Model
     public const PODCAST_FIELDS = ['audio_id', 'episode_number', 'season_number', 'explicit'];
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
-    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit'];
+    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'provenance', 'provenance_source'];
 
     public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
 
@@ -65,7 +85,7 @@ class Article extends Model
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
-        'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated',
+        'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -130,6 +150,7 @@ class Article extends Model
         return $this->hasMany(Correction::class)->orderBy('published_at');
     }
 
+    /** @return HasMany<ArticleSource, $this> */
     public function sourceRecords(): HasMany
     {
         return $this->hasMany(ArticleSource::class)->orderBy('position')->orderBy('id');
@@ -294,7 +315,7 @@ class Article extends Model
             }
             $value = ($value === null || $value === '') ? null : (string) $value;
             // Like the podcast fields, the AI flag is hashed only when set, so stories without it keep their hash.
-            if ($value === null && ($field === 'ai_generated' || in_array($field, self::PODCAST_FIELDS, true))) {
+            if ($value === null && (in_array($field, self::OPTIONAL_HASH_FIELDS, true) || in_array($field, self::PODCAST_FIELDS, true))) {
                 continue;
             }
             $normalised[$field] = $value;

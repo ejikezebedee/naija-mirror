@@ -97,10 +97,21 @@ class NewsroomPublisher
                     'slug' => $p['slug'] ?? null,
                 ]);
 
-                foreach (array_values($p['sources']) as $i => $source) {
+                // An entry repeated word for word in the package (same address, title, outlet and type) is recorded
+                // once (audit brief 2026-12-13, P0): repeats are not separate evidence. Distinct entries are all kept.
+                $seen = [];
+                $position = 0;
+                foreach (array_values($p['sources']) as $source) {
+                    $statement = DeskSections::isMovementStatement($source);
+                    $key = ArticleSource::entryKey((string) $source['url'], (string) $source['title'],
+                        (string) ($statement ? ($source['movement'] ?? $source['outlet']) : $source['outlet']), (string) ($source['type'] ?? 'media'));
+                    if (isset($seen[$key])) {
+                        continue;
+                    }
+                    $seen[$key] = true;
+                    $position++;
                     // A movement's own statement keeps its address on the server (audit, verification) but is shown to
                     // readers as "Statement by <movement> (not linked)" (ArticleSource::isMovementStatement).
-                    $statement = DeskSections::isMovementStatement($source);
                     ArticleSource::query()->create([
                         'article_id' => $article->id,
                         'title' => Str::limit((string) $source['title'], 250, ''),
@@ -111,12 +122,12 @@ class NewsroomPublisher
                         'published_on' => self::day($source['published_at'] ?? null),
                         // Round 2, finding 1: a source whose outlet names a movement is on the movement's site too.
                         'on_movement_site' => $statement ? DeskSections::statementOnMovementSite($source) : (DeskSections::outletNamesMovement($source) ? true : null),
-                        'position' => $i + 1,
+                        'position' => $position,
                     ]);
                 }
                 $fresh = $article->fresh() ?? $article;
                 $this->workflow->snapshot($desk, $fresh, 'source_added');
-                $this->audit->record('article.source_added', $fresh, ['sources' => count($p['sources'])], $desk);
+                $this->audit->record('article.source_added', $fresh, ['sources' => $position] + ($position < count($p['sources']) ? ['repeats_skipped' => count($p['sources']) - $position] : []), $desk);
 
                 $input = $this->workflow->currentInput($fresh);
                 $input['status'] = $status->value;
