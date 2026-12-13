@@ -142,6 +142,7 @@
                      story has more than one kind; with one kind the list is shown as before, without a heading. --}}
                 @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
                 @php($movementDomains = \App\Models\ArticleSource::movementDomainsIn($article->sourceRecords))
+                @php($namedHosts = \App\Models\ArticleSource::movementNamedHostsIn($article->sourceRecords))
                 @php($sourceGroups = collect([
                     ['Original statements and records', $readerSources->filter->isPrimary()->values()],
                     ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],
@@ -158,7 +159,7 @@
                                  published it and where, the date, the title, why it is not linked and, when there is one, a checked
                                  public copy on another website (ArticleSource::publicCopyUrl, Services\Newsroom\PublicCopy). --}}
                             <li class="source-unlinked">
-                                {{ $source->unlinkedOrigin($article->sourceRecords, $movementDomains) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
+                                {{ $source->unlinkedOrigin($article->sourceRecords, $namedHosts) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
                                 @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
                                 @php($publicCopy = $source->publicCopyUrl($article->sourceRecords, $movementDomains))
                                 @if($publicCopy)<span class="source-copy">Public copy: <a href="{{ $publicCopy }}" rel="noopener">{{ \App\Models\ArticleSource::shownHost($publicCopy) }}</a></span>@endif
