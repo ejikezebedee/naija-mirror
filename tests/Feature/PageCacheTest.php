@@ -398,13 +398,15 @@ class PageCacheTest extends TestCase
         $this->published($this->staff(), null, ['slug' => 'index-story']);
         $script = ['SCRIPT_NAME' => '/index.php', 'SCRIPT_FILENAME' => public_path('index.php')];
 
-        // Its links and canonical tag would keep "/index.php", while its path is the same as the plain address. (Full
-        // addresses: the test client builds relative ones with url(), which keeps the last request's base.)
-        foreach (['http://localhost/index.php', 'http://localhost/index.php/news/index-story'] as $url) {
+        // Such a request would build links and a canonical tag with "/index.php", while its path is the same as the plain
+        // address. It is now redirected (RedirectFrontControllerPaths) before routing, so it never reaches this
+        // middleware: no page is rendered, kept or served from the store. (Full addresses: the test client builds
+        // relative ones with url(), which keeps the last request's base.)
+        foreach (['http://localhost/index.php' => '/', 'http://localhost/index.php/news/index-story' => '/news/index-story'] as $url => $target) {
             $poisoned = $this->withServerVariables($script)->get($url);
-            $poisoned->assertOk();
-            $this->assertSame('bypass', $this->state($poisoned), $url);
-            $this->assertStringContainsString('/index.php/', (string) $poisoned->getContent(), 'this request does generate such links');
+            $poisoned->assertStatus(301)->assertHeader('Location', $target);
+            $this->assertNull($this->state($poisoned), $url);
+            $this->assertStringNotContainsString('/index.php/', (string) $poisoned->getContent(), $url);
         }
         $this->withServerVariables([]);
         foreach (['http://localhost/', 'http://localhost/news/index-story'] as $url) {
