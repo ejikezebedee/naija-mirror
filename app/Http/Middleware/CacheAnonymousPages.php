@@ -66,6 +66,9 @@ class CacheAnonymousPages
     /** @param  string  ...$options  "paged" on routes whose listing takes ?page=N */
     public function handle(Request $request, Closure $next, string ...$options): Response
     {
+        if (! config('site.page_cache', false)) {
+            return $next($request); // switched off: exactly as without this middleware (no header, no cache access)
+        }
         if (! $this->eligible($request, in_array('paged', $options, true))) {
             return $this->mark($next($request), 'bypass');
         }
@@ -151,7 +154,7 @@ class CacheAnonymousPages
 
     private function eligible(Request $request, bool $paged): bool
     {
-        if (! config('site.page_cache', false) || ! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+        if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
             return false;
         }
         if ($request->user() !== null || ! $request->hasSession()) {

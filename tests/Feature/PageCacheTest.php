@@ -381,9 +381,16 @@ class PageCacheTest extends TestCase
     public function test_it_can_be_turned_off(): void
     {
         config(['site.page_cache' => false]);
-        $this->published($this->staff());
-        $this->assertSame('bypass', $this->state($this->get('/')));
-        $this->assertSame('bypass', $this->state($this->get('/')));
+        Setting::put('features.comments', true);
+        $story = $this->published($this->staff(), null, ['slug' => 'off-story', 'comments_enabled' => true]);
+        // Exactly as without the page cache: no X-Page-Cache header, nothing stored ...
+        foreach (['/', '/', $story->url()] as $url) {
+            $response = $this->get($url)->assertOk();
+            $this->assertNull($this->state($response), $url);
+        }
+        // ... and a comment change writes nothing to the store.
+        Comment::create(['article_id' => $story->id, 'display_name' => 'Ada', 'body' => 'Nothing to drop', 'status' => Comment::APPROVED]);
+        $this->assertNull(PageCache::store()->get('page:story:off-story'));
     }
 
     public function test_a_request_through_index_php_is_never_kept_or_served_a_kept_copy(): void
@@ -422,6 +429,24 @@ class PageCacheTest extends TestCase
         $menu = app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => [], 300, 3600);
         $this->assertNotEmpty($menu, 'one menu, kept for the site address');
         $this->assertStringNotContainsString(':808', json_encode($menu));
+    }
+
+    public function test_the_live_address_with_another_port_neither_gets_a_kept_page_nor_adds_menu_entries(): void
+    {
+        config(['app.url' => 'https://thenaijamirror.com']);
+        $this->assertSame('miss', $this->state($this->get('https://thenaijamirror.com/')));
+        $other = $this->get('https://thenaijamirror.com:8443/');
+        $other->assertOk();
+        $this->assertSame('bypass', $this->state($other), 'not kept, and no front-page budget spent');
+        $this->assertStringContainsString('https://thenaijamirror.com:8443/politics', (string) $other->getContent());
+        $this->assertSame(1, (int) PageCache::store()->get('page:stored:front:'.intdiv(time(), 60)));
+        $plain = $this->get('https://thenaijamirror.com/');
+        $this->assertSame('hit', $this->state($plain));
+        $this->assertStringNotContainsString(':8443', (string) $plain->getContent());
+        // One menu, for the configured address; the port variant was built for that request alone.
+        $menu = app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => [], 300, 3600);
+        $this->assertStringContainsString('https://thenaijamirror.com/sections', json_encode($menu, JSON_UNESCAPED_SLASHES));
+        $this->assertStringNotContainsString(':8443', json_encode($menu));
     }
 
     public function test_only_one_builder_stores_a_page_and_a_page_already_being_stored_costs_nothing(): void
@@ -474,8 +499,7 @@ class PageCacheTest extends TestCase
         // The default when PAGE_CACHE is not set at all (the test run sets it to false in phpunit.xml).
         $this->assertStringContainsString("'page_cache' => (bool) env('PAGE_CACHE', false),", (string) file_get_contents(config_path('site.php')));
         config(['site.page_cache' => false]);
-        $this->assertSame('bypass', $this->state($this->get('/')));
-        $this->assertSame('bypass', $this->state($this->get('/')));
+        $this->assertNull($this->state($this->get('/')));
     }
 
     public function test_a_failing_cache_store_never_breaks_a_page(): void

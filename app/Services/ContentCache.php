@@ -36,7 +36,8 @@ class ContentCache
                 Cache::increment(self::VERSION_KEY);
             } catch (\Throwable $e) {
                 // The write is committed: a cache error must not turn it into an error page or skip the code after it.
-                // Cached copies then expire on their own (pages within 60 s).
+                // Ready-made pages then expire on their own within 60 s; values kept with remember() (the menu,
+                // listings, sitemaps) can show the old content until their stale time runs out (up to an hour).
                 report($e);
             }
         });

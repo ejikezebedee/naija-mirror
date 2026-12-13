@@ -87,6 +87,9 @@ final class PageCache
      */
     public static function forgetStories(iterable $articles): void
     {
+        if (! config('site.page_cache', false)) {
+            return; // switched off: no story copies to drop, and no writes to the store
+        }
         $ids = [];
         foreach ($articles as $article) {
             $ids[] = $article instanceof Article ? $article->id : (int) $article;
