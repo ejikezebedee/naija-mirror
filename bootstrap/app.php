@@ -3,6 +3,7 @@
 use App\Http\Middleware\EditorialAccess;
 use App\Http\Middleware\EnsureMfaVerified;
 use App\Http\Middleware\EnsureSessionIsCurrent;
+use App\Http\Middleware\RedirectFrontControllerPaths;
 use App\Http\Middleware\ResolveRedirects;
 use App\Http\Middleware\ResponseHeaders;
 use App\Http\Middleware\TrustProxies;
@@ -21,7 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('admin.dashboard'));
 
+        // Before routing: /index.php/... is redirected (301) to the same address without /index.php,
+        // so no link built with an /index.php base URL can reach a page, feed or the content cache.
+        $middleware->prepend(RedirectFrontControllerPaths::class);
         // Security headers are global so error responses (404, 419, 500 ...) carry them too.
+        // Prepended last, so it is the outermost middleware and the redirect above carries them as well.
         $middleware->prepend(ResponseHeaders::class);
         // Consulted only when a request would end in 404 (managed redirects and 410s).
         $middleware->append(ResolveRedirects::class);
