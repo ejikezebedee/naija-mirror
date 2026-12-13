@@ -128,8 +128,11 @@ class CoverageDeskTest extends TestCase
 
     public function test_countries_are_checked_and_optional(): void
     {
-        $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['atlantis']]), $this->researchSecret)
-            ->assertStatus(422)->assertJsonValidationErrors('countries.0');
+        // A place the site does not cover is left out with a warning, not a refusal of the whole story (movements desk fix
+        // of 2026-12-13); the stored package is the one without it.
+        $unknown = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['atlantis']]), $this->researchSecret)->assertOk();
+        $this->assertStringContainsString('"atlantis" is not a place the site covers', (string) $unknown->json('warnings.0'));
+        $this->assertSame($this->check([])['content_hash'], $unknown->json('content_hash'));
         $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['ghana', 'togo', 'benin', 'niger']]), $this->researchSecret)
             ->assertStatus(422)->assertJsonValidationErrors('countries');
         $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['ghana', 'ghana']]), $this->researchSecret)

@@ -31,6 +31,14 @@ a targeted quote request, and cite it only when WebFetch opens it and gives you 
 quotation marks. Otherwise the page is unavailable: you may still read what you can of it to understand the story, but a
 fact you take from it needs the usual sources on other websites (two for a consequential claim, G3), or it is left out.
 
+## Rate-limited the server's G1 fetch (HTTP 429: the site asked the server to slow down)
+Since 2026-12-13 the server waits as the site asks (a few seconds) and tries again twice, and fetches each address only
+once per check. When a check still says HTTP 429, cite another outlet's copy of the same report, and do not repeat one
+page in more than two source entries.
+| Domain | Seen |
+|---|---|
+| darfur24.com | 2026-12-13 (m2 s3, m3 s2 and s3) |
+
 ## Seen working on the server (excerpt grounded "found" in a check, 2026-12-11 or 2026-12-12)
 Use these first when they carry the story. Reachability only: the tiers and the two-independent-sources rule still apply.
 * Nigeria: premiumtimesng.com, dailytrust.com, leadership.ng, nairametrics.com, tribuneonlineng.com, newtelegraphng.com,
