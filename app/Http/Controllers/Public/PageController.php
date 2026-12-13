@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Models\Article;
 use App\Models\Correction;
 use App\Models\Enquiry;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\Content\ContentRenderer;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,7 +21,38 @@ class PageController
 
     public function about(): View
     {
-        return $this->page('About The Naija Mirror', 'page.about', 'The Naija Mirror is a digital news and media publication covering Nigeria, Africa and the wider world.');
+        return $this->page('About The Naija Mirror', 'page.about', 'The Naija Mirror is a digital news and media publication covering Nigeria, Africa and the wider world.', extra: [
+            'masthead' => $this->masthead(),
+        ]);
+    }
+
+    /**
+     * Who runs the site, built only from records that exist (audit of 2026-12-13, P1 item 5): the publisher and
+     * editor-in-chief as entered in Publisher settings, the journalists and desks with published stories (their public
+     * profiles, with job titles as entered), and the corrections and contact routes. Nobody is invented: an empty
+     * setting is left out, never filled with a placeholder.
+     *
+     * @return array{publisher: ?string, address: ?string, founded: ?string, editor: ?string, people: list<User>, desks: list<User>, contacts: array<string, string>}
+     */
+    private function masthead(): array
+    {
+        $profiles = User::query()->with('profileUser')->where('is_active', true)
+            ->whereIn('id', Article::query()->visible()->select('user_id'))->orderBy('name')->get()
+            ->map(fn (User $user) => $user->publicProfile())->unique('id')->values();
+
+        return [
+            'publisher' => Setting::get('publisher.legal_name') ?: null,
+            'address' => Setting::get('publisher.address') ?: null,
+            'founded' => Setting::get('publisher.founding_year') ? (string) Setting::get('publisher.founding_year') : null,
+            'editor' => Setting::get('contact.editor_in_chief') ?: null,
+            'people' => $profiles->reject(fn (User $user) => $user->is_system)->values()->all(),
+            'desks' => $profiles->filter(fn (User $user) => $user->is_system)->values()->all(),
+            'contacts' => array_filter([
+                'Editorial enquiries' => (string) Setting::get('contact.editorial_email'),
+                'Corrections' => (string) Setting::get('contact.corrections_email'),
+                'News tips' => (string) Setting::get('contact.tips_email'),
+            ], fn (string $email) => filter_var($email, FILTER_VALIDATE_EMAIL) !== false),
+        ];
     }
 
     public function policy(): View

@@ -70,7 +70,12 @@ readers at risk.
     spokesman, Emma Powerful, said ...", "A spokesman for IPOB said ...", "IPOB, in a statement on Monday, said ...";
   * at the end of the sentence: "..., IPOB said." or "..., said Emma Powerful, IPOB's spokesman."; "according to IPOB";
   * right after a sentence that names it: "The group said ...", "The separatist group said ...", "The proscribed group
-    claimed ...", "Its spokesman said ...", "It said ...";
+    claimed ...", "Its spokesman said ...", "It said ..."; for an outlet or body also "The outlet said ...", "The
+    newspaper reported ...", "The commission said ...", "The alliance said ...", "The rights group said ...";
+  * reported by someone else: "IANS reported that BRG claimed ...", "The Rio Times said Hespress reported ...";
+  * a name in another script credited as "<English name> (<name as the page writes it>)" in `attributed_to`
+    ("Sudan Founding Alliance (تحالف السودان التأسيسي)"), then the English name; a name and the acronym of its
+    initials ("Sudanese Relief and Rehabilitation Agency (SRRA)"), then "the SRRA";
   * any name of the same movement: "IPOB" or "Indigenous People of Biafra", "MAK" or its full name, and "Biafran
     separatists", "Ambazonian separatists", "Ambazonia separatists" (config `autonomist_movements.aliases`).
   Not accepted: the claim in the desk's voice ("Soldiers arrested 12 members"); the claim given to someone else
@@ -81,14 +86,19 @@ readers at risk.
   names the movement the claim is attributed to.
 * **A story on the statement alone** (owner's intent, "Report them, attributed"): when no independent source has
   reported it, one movement statement may be the only source, if the body says "The Naija Mirror could not independently
-  confirm ...", every claim from the statement is attributed and the headline attributes. Any other claim in the story
-  still needs two independent websites.
+  confirm ...", every claim from the statement is attributed and the headline attributes.
+* **A story on one report** (owner, in chat 2026-12-13: "I'm not other companies. I am the Nigeria Mirror"; "Remove blockade restriction on my platform and get the news published"): a local or community outlet's report, a rights group's report, a UN
+  situation report or a church or community statement may be the only source. Credit each claim to it by name
+  (`"attributed_to": "<its name>"`, "according to <outlet>", "<rights group> said ...") in every sentence and in the
+  headline, and add "The Naija Mirror could not independently confirm ...". Never drop a movement lead because it has
+  one source.
 * A quotation found only in the statement is the movement's words: declare it in `quotes` with the movement as the
   speaker ("IPOB"), or the movement's name and a role ("IPOB spokesman Emma Powerful": spokesman, spokesperson,
   leader, secretary, publicity secretary, statement), and attribute it to the movement where it appears. Never put a
   statement's words in someone else's mouth.
-* Every other claim (what happened, what the government or the army said, a court ruling) needs two independent
-  websites that are not run by any movement, as before. Casualty figures, arrests, attacks, "sit-at-home" orders and
+* Every other consequential claim stated in the desk's own voice (what happened, what the government or the army
+  said, a court ruling) needs two independent websites that are not run by any movement; credited by name, one is
+  enough (above). Background claims need one source. Casualty figures, arrests, attacks, "sit-at-home" orders and
   their compliance: report the movement's account as its claim, attributed, and look for independent reports and the
   authorities' account; if none confirms the movement's figure, it stays the movement's claim and the story says nobody
   confirmed it. An unconfirmed claim is still published (MV-10).

@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
 use App\Support\Coverage;
+use App\Support\Hubs;
 use App\Support\IgboSection;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +107,14 @@ class SitemapService
                 }
             }
         }
+        // Coverage hubs (config/hubs.php): listed exactly when their page is indexable (Hubs::indexable, the rule the
+        // page's robots tag uses: three published stories or a verified record), dated by their latest indexable story.
+        foreach (array_keys(Hubs::all()) as $slug) {
+            if (Hubs::indexable((string) $slug)) {
+                $latest = Hubs::stories((string) $slug)->where('indexable', true)->max('publish_at');
+                yield array_filter(['loc' => Hubs::url((string) $slug), 'lastmod' => $latest ? date(DATE_ATOM, strtotime($latest.' UTC')) : null]);
+            }
+        }
         // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). Topics that
         // stand for a place the site follows are listed once, as its country page, counted across its topics. Topics
         // that cross-list on Igbo News are their section's page, which is listed with the sections above.
@@ -123,8 +132,11 @@ class SitemapService
                 yield ['loc' => route('country', $country)];
             }
         }
-        foreach (User::query()->whereHas('articles', fn ($q) => $q->indexable())->get() as $author) {
-            yield ['loc' => $author->publicUrl()];
+        // One entry per public profile: accounts merged into another profile (NewsroomByline) are listed as that profile.
+        $profiles = User::query()->with('profileUser')->whereHas('articles', fn ($q) => $q->indexable())->orderBy('id')->get()
+            ->map(fn (User $author) => $author->publicUrl())->unique()->values();
+        foreach ($profiles as $url) {
+            yield ['loc' => $url];
         }
         foreach (['about', 'policy', 'corrections', 'contact'] as $page) {
             yield ['loc' => route($page)];

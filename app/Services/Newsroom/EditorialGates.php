@@ -10,6 +10,7 @@ use App\Models\Media;
 use App\Models\NewsroomPackage;
 use App\Models\NewsroomVerification;
 use App\Services\Content\ContentRenderer;
+use App\Services\Newsroom\Fetch\FetchedResource;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use App\Support\ArticleSlug;
@@ -165,7 +166,11 @@ class EditorialGates
         // F0 (owner intent, "Report them, attributed"): a movement story may rest on one movement statement alone when it
         // says plainly that it could not be confirmed, attributes every claim from the statement and has an attributed
         // headline (singleStatementStory). Non-movement claims still need two websites (G3).
-        if (count($domains) < $min && ! ($movementOpen && $this->singleStatementStory($p))) {
+        // Owner, in chat 2026-12-13 ("Remove blockade restriction on my platform"): in the Igbo sections and movement
+        // stories one website is enough when every consequential claim is credited by name, the headline credits it and
+        // the body says it could not be confirmed (singleCreditedStory).
+        if (count($domains) < $min && ! ($movementOpen && $this->singleStatementStory($p))
+            && ! (count($domains) >= 1 && $this->singleCreditedStory($p))) {
             $reasons[] = 'the sources come from '.count($domains).' distinct website(s); at least '.$min.' are needed';
         }
 
@@ -189,19 +194,25 @@ class EditorialGates
         }
 
         $grounding = [];
+        // Each address is fetched once, however many source entries cite it (several excerpts of one page): asking a
+        // site for the same page again and again is what makes it answer 429 Too Many Requests.
+        /** @var array<string, FetchedResource|FetchException> $pages */
+        $pages = [];
         $deadline = now()->addSeconds((int) config('newsroom_api.gates.fetch_deadline_seconds'));
         foreach ($this->sources($p) as $source) {
             $id = $source['id'];
             $remaining = now()->diffInMilliseconds($deadline, false) / 1000;
-            if ($remaining <= 0) {
+            if ($remaining <= 0 && ! isset($pages[$source['url']])) {
                 $grounding[$id] = 'deadline_exceeded';
                 $reasons[] = 'source '.$id.': deadline_exceeded: the sources could not all be checked within '.config('newsroom_api.gates.fetch_deadline_seconds').' seconds';
 
                 continue;
             }
             try {
-                $page = $this->fetcher->get($source['url'], (int) config('newsroom_api.gates.reachability_max_bytes'), null, self::GROUNDING_TYPES,
-                    min((float) config('newsroom_api.gates.fetch_timeout_seconds'), $remaining));
+                $page = $pages[$source['url']] ??= $this->fetchOrFailure($source['url'], min((float) config('newsroom_api.gates.fetch_timeout_seconds'), $remaining));
+                if ($page instanceof FetchException) {
+                    throw $page;
+                }
             } catch (FetchException $e) {
                 $grounding[$id] = 'unreachable';
                 $reasons[] = 'source '.$id.' could not be reached: '.$e->getMessage();
@@ -245,6 +256,99 @@ class EditorialGates
 
         return GateResult::from($reasons, $grounding);
     }
+
+    /** A page for G1, or the failure to fetch it (kept, so the same address is not asked for again). */
+    private function fetchOrFailure(string $url, float $timeout): FetchedResource|FetchException
+    {
+        try {
+            return $this->fetcher->get($url, (int) config('newsroom_api.gates.reachability_max_bytes'), null, self::GROUNDING_TYPES, $timeout);
+        } catch (FetchException $e) {
+            return $e;
+        }
+    }
+
+    /**
+     * Whether a story in a single_source section, or a movement story (DeskSections::isSingleSourceStory), may rest on one
+     * website (owner, 2026-12-13): the body carries the "could not independently confirm" line, every consequential claim
+     * is credited by name (attributed_to; G3 checks each one) and the headline credits one of those names.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function singleCreditedStory(array $p): bool
+    {
+        if (! DeskSections::isSingleSourceStory($p)) {
+            return false;
+        }
+        $texts = $this->readerTexts($p);
+        if (! MovementChecks::hasDisclosure($texts['body'])) {
+            return false;
+        }
+        $names = [];
+        foreach ($this->claims($p) as $claim) {
+            if ($claim['attributed_to'] !== '') {
+                $names[] = $claim['attributed_to'];
+            } elseif ($claim['consequential']) {
+                return false;
+            }
+        }
+
+        return $names !== [] && MovementChecks::headlineAttributes($texts['headline'], $names);
+    }
+
+    /**
+     * Whether a credited name is a named party (a group, official, outlet or organisation: "IPOB", "Imo Trumpeta",
+     * "Amnesty International", "Nigerian Army", "تحالف السودان التأسيسي"), not a general label ("residents", "sources",
+     * "the committee", "Police", "مصادر محلية", "les habitants"): it has a word that is not one of the general words and
+     * starts with a capital letter, a digit or, in a script without capital letters (Arabic, Ethiopic, Hebrew, Chinese
+     * ...), any letter (review of 2026-12-13; movements desk fix of 2026-12-13: Arabic, Amharic and Tigrinya names have no
+     * capitals and were always refused). A word is compared in lower case without a French elided article ("l'armée") or
+     * the Arabic article ("الشرطة").
+     */
+    private static function isNamedParty(string $name): bool
+    {
+        foreach (preg_split('/[^\p{L}\p{M}\p{N}\'’-]+/u', TextChecks::clean($name), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (preg_match('/^[\p{Lu}\p{Lt}\p{Lo}\p{N}]/u', $word) === 1 && ! in_array(self::genericForm($word), self::GENERIC_NAMES, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** A word as it is compared with GENERIC_NAMES: lower case, without "l'"/"d'" or the Arabic article "ال" (also "وال", "بال", "لل"). */
+    private static function genericForm(string $word): string
+    {
+        $word = mb_strtolower(str_replace('’', "'", $word));
+        $word = (string) preg_replace("/^(?:l|d|qu)'(?=\p{L})/u", '', $word);
+        $stripped = (string) preg_replace('/^(?:وال|بال|فال|كال|لل|ال)/u', '', $word);
+
+        return mb_strlen($stripped) >= 2 ? $stripped : $word;
+    }
+
+    /**
+     * General words that never name a party on their own (isNamedParty()), in English, French and Arabic (Arabic words
+     * without the article, genericForm()).
+     */
+    private const GENERIC_NAMES = ['the', 'a', 'an', 'residents', 'resident', 'sources', 'source', 'witnesses', 'witness',
+        'eyewitnesses', 'eyewitness', 'officials', 'official', 'police', 'army', 'military', 'troops', 'soldiers',
+        'government', 'authorities', 'locals', 'villagers', 'youths', 'community', 'communities', 'committee', 'group',
+        'groups', 'spokesman', 'spokesperson', 'spokeswoman', 'people', 'report', 'reports', 'media', 'observers',
+        'activists', 'family', 'families', 'members', 'leaders', 'elders', 'security', 'agencies', 'agency', 'forces',
+        'some', 'many', 'several', 'others', 'unnamed', 'anonymous', 'insiders', 'local', 'state',
+        // French.
+        'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'et', 'habitants', 'habitant', 'témoins', 'témoin', 'responsables',
+        'responsable', 'autorités', 'gouvernement', 'armée', 'militaires', 'soldats', 'sécurité', 'sécuritaires',
+        'locaux', 'locales', 'locale', 'villageois', 'jeunes', 'communauté', 'communautés', 'comité', 'groupe', 'groupes',
+        'porte-parole', 'gens', 'rapport', 'rapports', 'médias', 'observateurs', 'militants', 'activistes', 'famille',
+        'proches', 'membres', 'dirigeants', 'anciens', 'agence', 'agences', 'certains', 'plusieurs', 'autres', 'anonyme',
+        'anonymes', 'informées', 'bien', 'état', 'officiels', 'officiel', 'policiers', 'gendarmerie', 'gendarmes',
+        // Arabic.
+        'مصادر', 'مصدر', 'سكان', 'ساكن', 'أهالي', 'اهالي', 'مواطنون', 'مواطنين', 'شهود', 'شاهد', 'عيان', 'مسؤولون', 'مسؤولين',
+        'مسؤول', 'مسئولون', 'مسئول', 'شرطة', 'جيش', 'قوات', 'جنود', 'عسكريون', 'عسكري', 'عسكرية', 'أمن', 'أمني', 'أمنية',
+        'حكومة', 'حكومي', 'حكومية', 'سلطات', 'سلطة', 'محلي', 'محلية', 'محليون', 'ناشطون', 'ناشطين', 'نشطاء', 'لجنة', 'مجموعة',
+        'جماعة', 'متحدث', 'ناطق', 'تقارير', 'تقرير', 'إعلام', 'وسائل', 'مراقبون', 'عائلة', 'عائلات', 'أسر', 'أعضاء', 'قادة',
+        'شيوخ', 'وكالة', 'وكالات', 'بعض', 'عدة', 'آخرون', 'مجهول', 'مجهولة', 'مطلع', 'مطلعة', 'مطلعون', 'مقربة', 'مقربون',
+        'دولة', 'شباب', 'مجتمع', 'قرويون', 'منطقة', 'من', 'في', 'على', 'عن', 'و'];
 
     /**
      * F0: whether a movement story may rest on movement statements alone: it has a movement statement, the body carries
@@ -305,8 +409,35 @@ class EditorialGates
         return false;
     }
 
-    /** Words an outlet adds after the name in its address (outletNamed()), as letters without spaces. */
-    private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com';
+    /**
+     * Whether a website is the named party's own (attributed claims, security review 2026-12-13): the name's letters
+     * (without a leading "the") are exactly the first label of the registrable domain, either of them with the words
+     * outlets add at the end (OUTLET_SUFFIXES) removed, at least 4 letters: "Imo Trumpeta" for imotrumpeta.com, "Premium
+     * Times" for premiumtimesng.com. A name that is only part of the address ("Imo" for imotrumpeta.com) is not.
+     */
+    private function isOwnWebsite(string $name, string $url): bool
+    {
+        $letters = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(TextChecks::clean($name)));
+        $letters = (string) preg_replace('/^the(?=[\p{L}\p{N}]{4})/u', '', $letters);
+        $label = mb_strtolower(explode('.', (string) RegistrableDomain::ofUrl($url))[0]);
+        $strip = fn (string $s): string => (string) preg_replace('/(?:'.self::OUTLET_SUFFIXES.')+$/u', '', $s);
+        foreach ([$letters, $strip($letters)] as $a) {
+            foreach ([$label, $strip($label)] as $b) {
+                if (mb_strlen($a) >= 4 && $a === $b) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Words an outlet or organisation adds after the name in its address (outletNamed(), isOwnWebsite()), as letters
+     * without spaces. "group", "international", "foundation" and "institute" (movements desk fix of 2026-12-13): "MENA
+     * Rights Group" is menarights.org and "Amnesty International" amnesty.org.
+     */
+    private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com|group|international|foundation|institute';
 
     /**
      * G2 dates: the event date is not in the future (5 minutes' clock tolerance) and, for kind "news", no older than
@@ -371,12 +502,13 @@ class EditorialGates
         // Global coverage: in some sections (Autonomist Movements) every claim needs two independent websites.
         $everyClaim = DeskSections::allClaimsCorroborated($p);
         $movementStory = DeskSections::isMovementStory($p);
+        $singleSource = DeskSections::isSingleSourceStory($p);
         $movementDomains = DeskSections::movementDomainsOf($p);
         foreach ($this->claims($p) as $claim) {
             // Movements desk (owner decision of 2026-12-12, "Report them, attributed"): a claim attributed to a movement
             // rests on that movement's own statement and says in its own text that it is the movement's claim.
             if ($claim['attributed_to'] !== '') {
-                array_push($reasons, ...$this->attributedClaimProblems($claim, $byId, $movementStory));
+                array_push($reasons, ...$this->attributedClaimProblems($claim, $byId, $singleSource));
 
                 continue;
             }
@@ -445,10 +577,13 @@ class EditorialGates
                     }
                 }
                 unset($domains['']);
-                if (count($domains) < 2) {
-                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in the excerpts of '.count($domains).' website(s) not run by a movement; two different websites are needed (or, if they are a movement\'s own words from its statement, declare the movement as the speaker and attribute them to it)';
+                // Owner, in chat 2026-12-13 ("Remove blockade restriction on my platform"): one website's excerpt is enough.
+                if ($domains === []) {
+                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in no excerpt of a website not run by a movement; put it in a source\'s excerpt (or, if they are a movement\'s own words from its statement, declare the movement as the speaker and attribute them to it)';
                 }
             }
+            array_push($reasons, ...$this->movementFramingProblems($p, $byId));
+        } elseif ($singleSource) {
             array_push($reasons, ...$this->movementFramingProblems($p, $byId));
         }
 
@@ -463,23 +598,42 @@ class EditorialGates
      * @param  array<string, Source>  $byId
      * @return list<string>
      */
-    private function attributedClaimProblems(array $claim, array $byId, bool $movementStory): array
+    private function attributedClaimProblems(array $claim, array $byId, bool $singleSource): array
     {
         $name = $claim['attributed_to'];
-        if (! $movementStory) {
-            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories'];
+        if (! $singleSource) {
+            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories and in the sections '
+                .implode(', ', (array) config('newsroom_api.sections.single_source', []))];
+        }
+        if (! self::isNamedParty($name)) {
+            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'", which is not a named party: credit a named group, official, outlet or organisation ("Imo Trumpeta", "Amnesty International", "the Anambra State Police Command"), never a general label such as residents, sources or police'];
         }
         $reasons = [];
+        // A movement's statement counts only for that movement; any other source the claim cites (an outlet's report, a
+        // rights group's report, an official's statement) may carry a claim credited by name (owner, 2026-12-13).
         $cites = false;
         foreach ($claim['source_ids'] as $sourceId) {
             $source = $byId[$sourceId] ?? null;
-            if ($source !== null && DeskSections::isMovementStatement($source) && MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
+            if ($source === null) {
+                continue;
+            }
+            if (DeskSections::isMovementStatement($source)) {
+                $cites = $cites || MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name);
+
+                continue;
+            }
+            // Any other source counts only when it is the named party's own website (its outlet is that name and the
+            // name is in the page's address, outletNamed(): "Imo Trumpeta" on imotrumpeta.com; the outlet field alone is
+            // the reporter's word, security review 2026-12-13) or when its excerpt, grounded word for word on the page by
+            // G1, names that party: a claim is never credited to a name its source does not carry.
+            if ((MovementChecks::sameMovement($source['outlet'], $name) && $this->isOwnWebsite($name, $source['url']))
+                || MovementChecks::namesMovement($source['excerpt'], $name)) {
                 $cites = true;
             }
         }
         if (! $cites) {
             $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).' but cites no statement by '.mb_substr($name, 0, 80)
-                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'")';
+                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'") and no other source that is its own page or names it in its excerpt';
         }
         if (! MovementChecks::attributesTo($claim['text'], $name)) {
             $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).', so its text must say so ("'.mb_substr($name, 0, 80).' said ...", claimed, alleged, according to ...)';
@@ -549,7 +703,11 @@ class EditorialGates
                 $reasons[] = 'the story never names '.mb_substr($name, 0, 80).', to whom claim '.$claim['id'].' is attributed';
             }
             $independent = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && ! DeskSections::isMovementSourceIn($byId[$id], $movementDomains));
-            if ($independent === []) {
+            $ownStatement = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && DeskSections::isMovementStatement($byId[$id])
+                && MovementChecks::sameMovement((string) ($byId[$id]['movement'] ?? ''), $name));
+            $websites = array_unique(array_map(fn (string $id) => (string) RegistrableDomain::ofUrl($byId[$id]['url']), $independent));
+            // Resting on the movement's statement alone, or (owner, 2026-12-13) on one outlet's report alone.
+            if ($independent === [] || ($ownStatement === [] && count($websites) < 2)) {
                 $unconfirmed[] = $claim['id'];
             }
         }
@@ -560,7 +718,7 @@ class EditorialGates
         }
         $allMovement = $byId !== [] && array_filter($byId, fn (array $s) => ! DeskSections::isMovementSourceIn($s, $movementDomains)) === [];
         if (($allMovement || $unconfirmed !== []) && ! MovementChecks::hasDisclosure($texts['body'])) {
-            $reasons[] = ($allMovement ? 'every source is run by a movement' : 'claim '.implode(', ', $unconfirmed).' rests only on a movement\'s own statement')
+            $reasons[] = ($allMovement ? 'every source is run by a movement' : 'claim '.implode(', ', $unconfirmed).' rests only on a movement\'s own statement or on one source')
                 .': the body must say so plainly, for example "The Naija Mirror could not independently confirm the movement\'s account."';
         }
 

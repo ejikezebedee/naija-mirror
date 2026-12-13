@@ -322,20 +322,39 @@ final class DeskSections
     }
 
     /**
-     * Whether every claim of this package needs two different websites (G3), not only the consequential ones: every
-     * movement story, and stories in an all_claims_corroborated section.
+     * Whether every claim of this package needs two different websites (G3), not only the consequential ones: stories
+     * in an all_claims_corroborated section.
      *
      * @param  array<string, mixed>  $p
      */
     public static function allClaimsCorroborated(array $p): bool
     {
-        if (self::isMovementStory($p)) {
+        // Owner, in chat 2026-12-13 ("Remove blockade restriction on my platform"): movement stories no longer need two
+        // websites for every background claim; consequential claims still do, unless credited by name (single_source).
+        $slug = (string) ($p['section'] ?? '');
+        $root = self::root($slug);
+
+        return $root !== null && array_intersect(array_unique([$slug, $root]), (array) config('newsroom_api.sections.all_claims_corroborated', [])) !== [];
+    }
+
+    /**
+     * Whether claims of this package may rest on one named source, attributed (config sections.single_source, owner in
+     * chat 2026-12-13): stories in the movements section or naming a watched movement, and stories in a single_source
+     * section or one of its sub-sections.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public static function isSingleSourceStory(array $p): bool
+    {
+        // Not the reporter's "movement": true alone (review of 2026-12-13): the story is in the movements section or
+        // names a watched movement, or it is in a single_source section.
+        if (self::inMovementsSection($p) || self::watchedTerms($p) !== []) {
             return true;
         }
         $slug = (string) ($p['section'] ?? '');
         $root = self::root($slug);
 
-        return $root !== null && array_intersect(array_unique([$slug, $root]), (array) config('newsroom_api.sections.all_claims_corroborated', [])) !== [];
+        return $root !== null && array_intersect(array_unique([$slug, $root]), (array) config('newsroom_api.sections.single_source', [])) !== [];
     }
 
     /**
@@ -349,7 +368,7 @@ final class DeskSections
         return (bool) config('newsroom_api.sections.movement_human_review', false) && self::isMovementStory($p);
     }
 
-    /** @return array{allowed: list<string>, closed: list<string>, movements_open: bool, movements_desk: bool, movement_human_review: bool, movement_rules: list<string>, all_claims_corroborated: list<string>, no_opinion: list<string>, max_countries: int} for GET /status */
+    /** @return array{allowed: list<string>, closed: list<string>, movements_open: bool, movements_desk: bool, movement_human_review: bool, movement_rules: list<string>, all_claims_corroborated: list<string>, single_source: list<string>, no_opinion: list<string>, max_countries: int} for GET /status */
     public static function status(): array
     {
         $review = (bool) config('newsroom_api.sections.movement_human_review', false);
@@ -366,14 +385,16 @@ final class DeskSections
                 'mark every movement story "movement": true',
                 'a movement\'s own publication may be a source only in a movement story: "type": "movement_statement" and "movement": "<its name>"; it is fetched and its excerpt must be on the page, it never counts as an independent website and it is never linked to readers (no link to it in the body; readers see "Statement by <movement> (not linked)"); movement websites are refused in every other package',
                 'a claim with "attributed_to": "<movement>" rests on that movement\'s statement and must say so in its own text; every sentence of the headline, summary and body that carries it attributes it (said, claimed, alleged, according to ...), and the headline of a story that carries a movement\'s claim attributes it',
-                'every other claim needs two different websites not run by a movement; every quotation needs two different websites, or the movement\'s own statement when they are its words',
-                'when every source is run by a movement, or a movement\'s claim rests only on its own statement, the body says "The Naija Mirror could not independently confirm ..."',
+                'a claim with "attributed_to": "<name>" may also rest on one other source it cites (an outlet\'s report, a rights group\'s report, an official\'s statement), credited to that name in its own text and in every sentence that carries it (owner, 2026-12-13; also in the sections listed in single_source)',
+                'every other consequential claim needs two different websites not run by a movement; every quotation must be in the excerpt of one website not run by a movement, or of the movement\'s own statement when they are its words',
+                'when every source is run by a movement, or an attributed claim rests only on a movement\'s own statement or on one source, the body says "The Naija Mirror could not independently confirm ..."',
                 'the full neutrality checklist; no opinion; no loaded or celebratory words in the desk\'s own voice',
                 $review
                     ? 'an accepted movement story goes to Review: a person approves it before it is published'
                     : 'an accepted movement story is published like any other, within the daily limit and the movement daily limit',
             ],
             'all_claims_corroborated' => array_values((array) config('newsroom_api.sections.all_claims_corroborated', [])),
+            'single_source' => array_values((array) config('newsroom_api.sections.single_source', [])),
             'no_opinion' => array_values((array) config('newsroom_api.sections.no_opinion', [])),
             'max_countries' => (int) config('newsroom_api.max_countries'),
         ];

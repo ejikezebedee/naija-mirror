@@ -1,7 +1,9 @@
 @extends('layouts.public')
 @section('title', $heading.' | Accountability | '.config('app.name'))
-@section('description', 'Public projects tracked from announcement to completion, with budgets, spending and official sources.')
+@section('description', 'Public projects in Nigeria tracked from promise to delivery: responsible office, verified amounts, status and the official documents behind each record.')
 @section('canonical', route('accountability.projects', array_filter($filters)))
+{{-- An empty tracker list is kept out of search indexes until it has records (thin-page guard). --}}
+@if($projects->total() === 0)@section('robots', 'noindex,follow')@endif
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 @php($A = \App\Support\Accountability::class)
@@ -17,25 +19,15 @@
     </form>
 
     @if($projects->isEmpty())
-        <p>No verified projects match yet.</p>
+        @if(array_filter($filters) === [])
+            <p class="notice" role="status">The first verified records are being added. Each project appears here only after a member of our newsroom has checked it against an official document, such as a budget, a contract award or a government statement.</p>
+        @else
+            <p role="status">No verified projects match these filters yet. <a href="{{ route('accountability.projects') }}">Show all projects</a>.</p>
+        @endif
     @else
-    <div class="table-scroll"><table class="acc-table">
-        <thead><tr><th scope="col">Project</th><th scope="col">Where</th><th scope="col">Status</th><th scope="col">Budget</th><th scope="col">Spent</th><th scope="col">Due</th></tr></thead>
-        <tbody>
-        @foreach($projects as $p)
-            <tr>
-                <th scope="row"><a href="{{ $p->url() }}">{{ $p->title }}</a><br><span class="muted">{{ $A::SECTORS[$p->sector] ?? $p->sector }}</span></th>
-                <td>{{ $A::STATES[$p->state] ?? $p->state }}@if($p->lga)<br><span class="muted">{{ $p->lga }}</span>@endif</td>
-                <td><span class="acc-status acc-{{ $p->project_status }}">{{ $p->statusLabel() }}</span>@if($p->isOverdue()) <span class="acc-late">past promised date</span>@endif</td>
-                <td>{{ $A::naira($p->budget_ngn) }}</td>
-                <td>{{ $A::naira($p->spent_ngn) }}@if($pct = $A::percent($p->spent_ngn, $p->budget_ngn))<br><span class="muted">{{ $pct }}%</span>@endif</td>
-                <td>{{ $p->expected_completion_on?->format('M Y') ?? '—' }}</td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table></div>
+    @include('accountability.partials.project-table', ['projects' => $projects, 'caption' => $heading.': responsible office, promise, verified amount, status and latest documented update'])
     {{ $projects->links() }}
     @endif
-    <p class="muted">Only entries verified against an official source are listed. Amounts are as documented in official records; "—" means no figure has been published. <a href="{{ route('accountability.report') }}">Know something about a project? Tell us.</a></p>
+    <p class="muted">Only entries verified against an official source are listed. An amount is shown only when we hold the official document that states it; otherwise the table says "Not verified". <a href="{{ route('accountability.report') }}">Know something about a project? Tell us.</a></p>
 </article>
 @endsection

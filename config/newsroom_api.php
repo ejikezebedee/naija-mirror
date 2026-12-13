@@ -141,7 +141,17 @@ return [
         // section, a website run by a movement never counts as one of them: a claim marked `attributed_to` a movement
         // rests on that movement's own statement (a source of type movement_statement) instead, and must be written as
         // the movement's claim (owner decision of 2026-12-12, docs/newsroom/COVERAGE-DECISIONS.md).
-        'all_claims_corroborated' => ['autonomist-movements'],
+        // Owner, in chat 2026-12-13 ("Remove blockade restriction on my platform and get the news published"): no section
+        // needs two websites for every background claim any more; consequential claims still do unless credited by name.
+        'all_claims_corroborated' => [],
+        // Sections whose stories may rest on one named source (owner, in chat, 2026-12-13: "I'm not other companies. I am
+        // the Nigeria Mirror ... get me those news that a normal mainstream media don't want to publish"; and "Remove
+        // blockade restriction on my platform and get the news published"). In these sections, and in every movement
+        // story, a claim marked `attributed_to` a named group, official, outlet or organisation may rest on one source it
+        // cites: its own text, and every reader sentence carrying it, credits it to that name, and when it rests on no
+        // second independent website the body says "The Naija Mirror could not independently confirm ...". A claim that
+        // is not attributed still needs two different websites when consequential (G3).
+        'single_source' => ['autonomist-movements', 'igbo'],
         // No house editorials here, nor in any movement story.
         'no_opinion' => ['autonomist-movements', 'igbo'],
         // When true, a movement story the gates accept goes to Review (a person approves it in the newsroom) instead of

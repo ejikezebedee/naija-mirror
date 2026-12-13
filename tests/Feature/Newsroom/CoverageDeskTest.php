@@ -45,7 +45,8 @@ class CoverageDeskTest extends TestCase
         $status = $this->api('GET', '/status', [], $this->researchSecret)->assertOk();
         $status->assertJsonPath('sections.closed', ['autonomist-movements'])
             ->assertJsonPath('sections.movements_open', false)
-            ->assertJsonPath('sections.all_claims_corroborated', ['autonomist-movements'])
+            // Owner, 2026-12-13: no section needs two websites for every background claim any more.
+            ->assertJsonPath('sections.all_claims_corroborated', [])
             ->assertJsonPath('sections.no_opinion', ['autonomist-movements', 'igbo'])
             ->assertJsonPath('sections.max_countries', 3);
         $this->assertContains('asia', $status->json('sections.allowed'));
@@ -83,11 +84,11 @@ class CoverageDeskTest extends TestCase
         config(['newsroom_api.sections.owner_switched.autonomist-movements' => true]);
         $this->api('GET', '/status', [], $this->researchSecret)->assertJsonPath('sections.closed', []);
 
-        // validPackage's claim C2 is not consequential and rests on one website: fine in Business, refused here.
+        // validPackage's claim C2 is not consequential and rests on one website: fine in Business, and since the owner's
+        // decision of 2026-12-13 ("Remove blockade restriction on my platform") fine here too.
         $this->assertTrue($this->check([])['gates']['G3']['pass']);
         $single = $this->check(['section' => 'autonomist-movements', 'neutrality' => self::NEUTRAL]);
-        $this->assertFalse($single['gates']['G3']['pass']);
-        $this->assertStringContainsString('claim C2 is in a section where every claim needs corroboration', implode(' ', $single['gates']['G3']['reasons']));
+        $this->assertTrue($single['gates']['G3']['pass'], implode(' ', $single['gates']['G3']['reasons']));
 
         $claims = $this->validPackage()['claims'];
         $claims[1]['source_ids'] = ['S1', 'S2'];
@@ -127,8 +128,11 @@ class CoverageDeskTest extends TestCase
 
     public function test_countries_are_checked_and_optional(): void
     {
-        $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['atlantis']]), $this->researchSecret)
-            ->assertStatus(422)->assertJsonValidationErrors('countries.0');
+        // A place the site does not cover is left out with a warning, not a refusal of the whole story (movements desk fix
+        // of 2026-12-13); the stored package is the one without it.
+        $unknown = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['atlantis']]), $this->researchSecret)->assertOk();
+        $this->assertStringContainsString('"atlantis" is not a place the site covers', (string) $unknown->json('warnings.0'));
+        $this->assertSame($this->check([])['content_hash'], $unknown->json('content_hash'));
         $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['ghana', 'togo', 'benin', 'niger']]), $this->researchSecret)
             ->assertStatus(422)->assertJsonValidationErrors('countries');
         $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['ghana', 'ghana']]), $this->researchSecret)
@@ -175,15 +179,15 @@ class CoverageDeskTest extends TestCase
         $unmarked = $this->check($this->namingIpob(['neutrality' => self::NEUTRAL]));
         $this->assertStringContainsString('(it names: IPOB): set "movement": true', implode(' ', $unmarked['gates']['G7']['reasons']));
 
-        // Marked, in Business: every claim corroborated, the checklist, no editorial.
+        // Marked, in Business: the checklist and no editorial (since 2026-12-13 a background claim may rest on one website).
         $marked = $this->check($this->namingIpob(['movement' => true]));
-        $this->assertStringContainsString('claim C2 is in a section where every claim needs corroboration', implode(' ', $marked['gates']['G3']['reasons']));
+        $this->assertStringNotContainsString('every claim needs corroboration', implode(' ', $marked['gates']['G3']['reasons']));
         $this->assertStringContainsString('needs the full neutrality checklist', implode(' ', $marked['gates']['G7']['reasons']));
         $opinion = $this->check($this->namingIpob(['movement' => true, 'kind' => 'opinion', 'neutrality' => self::NEUTRAL,
             'headline' => 'Editorial: Central Bank of Nigeria raises benchmark rate to 27.5 per cent']));
         $this->assertStringContainsString('writes no editorials about separatist or autonomist movements', implode(' ', $opinion['gates']['G7']['reasons']));
 
-        // A quotation must be on two different websites.
+        // A quotation must be in a source's excerpt; one website is enough since the owner's decision of 2026-12-13.
         $sources = $this->validPackage()['sources'];
         $sources[1]['excerpt'] = 'Headline inflation eased to 24.2 percent in November, after the monetary policy committee said rates would rise.';
         $quote = [['text' => 'the monetary policy committee said', 'source_id' => 'S1', 'speaker' => 'The central bank']];
@@ -191,9 +195,9 @@ class CoverageDeskTest extends TestCase
         $claims[1]['source_ids'] = ['S1', 'S2'];
         $one = $this->check($this->namingIpob(['movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims,
             'quotes' => [['text' => 'raised its benchmark interest rate', 'source_id' => 'S1', 'speaker' => 'The central bank']]]));
-        $this->assertStringContainsString('in a movement story appears in the excerpts of 1 website(s)', implode(' ', $one['gates']['G3']['reasons']));
+        $this->assertStringNotContainsString('the quotation', implode(' ', $one['gates']['G3']['reasons']));
         $inline = $this->check(['body' => self::BODY."\n\nIPOB said it was \"raising its benchmark rate\" too.", 'movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims]);
-        $this->assertStringContainsString('appears in the excerpts of 0 website(s)', implode(' ', $inline['gates']['G3']['reasons']));
+        $this->assertStringContainsString('appears in no excerpt of a website not run by a movement', implode(' ', $inline['gates']['G3']['reasons']));
         $two = $this->check($this->namingIpob(['movement' => true, 'neutrality' => self::NEUTRAL, 'claims' => $claims, 'sources' => $sources, 'quotes' => $quote]));
         $this->assertTrue($two['gates']['G3']['pass'], implode(' | ', $two['gates']['G3']['reasons']));
     }

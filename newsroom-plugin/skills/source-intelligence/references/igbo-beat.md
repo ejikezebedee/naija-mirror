@@ -4,7 +4,11 @@
 
 The owner asked on 2026-12-12: "look the news that google send to me everyday about the Igbos, which is my people, create the menu for the Igbo news and start writing about my people, and at the same time create sub-menu and arrange those menu that is getting too long, build thinks as a developer"
 
-Look at this beat **every day**, like Nigeria. Candidates are **news only**: an event within 48 hours and a lead published within the last 72 hours, checked on the lead's own page. No evergreen essays about heritage or culture: a heritage story needs a news peg (a find, a ruling, an event, an announcement). Set `section` to `igbo` or the sub-section below; a story filed in another section (for example politics) may add `"also_in": ["<sub-section>"]` (at most 2) to appear on the Igbo page too. Ordinary rules apply: two independent sources, excerpts from the pages, no opinion pieces in the Igbo section, and the neutrality checklist for `igbo-politics` and `igbo-courts`.
+The owner added on 2026-12-13: "go to google news too and get Igbo news but Igbo cultural activate news too"
+
+The owner added on 2026-12-13: "you can go to eastern Nigeria local news too"
+
+Look at this beat **every day**, like Nigeria. Candidates are **news only**: an event within 48 hours and a lead published within the last 72 hours, checked on the lead's own page. No evergreen essays about heritage or culture: a heritage story needs a news peg (a find, a ruling, an event, an announcement). Set `section` to `igbo` or the sub-section below; a story filed in another section (for example politics) may add `"also_in": ["<sub-section>"]` (at most 2) to appear on the Igbo page too. Ordinary rules apply: two independent sources, or one source credited by name with the "could not independently confirm" line (owner, 2026-12-13: `newsroom-package`, "One credited source is enough"), excerpts from the pages, no opinion pieces in the Igbo section, and the neutrality checklist for `igbo-politics` and `igbo-courts`.
 
 ## Watch topics
 
@@ -16,9 +20,33 @@ Look at this beat **every day**, like Nigeria. Candidates are **news only**: an 
 | Nri Kingdom | yes | "Nri Kingdom", "Eze Nri" | `igbo-heritage` |  |
 | Ohanaeze Ndigbo | yes | "Ohanaeze Ndigbo" | `igbo-politics` |  |
 | Igbo festival | yes | "Igbo festival", "New Yam festival Igbo", "Ofala festival" | `igbo-culture` |  |
+| Igbo cultural activities | no | "Ofala festival", "Iri Ji festival", "New Yam festival", "Ikeji festival", "Mmanwu masquerade festival", "Igbo Day", "Ahiajoku lecture", "Igbo language day", "Igbo cultural festival", "Igbo cuisine", "Igbo art exhibition", "Igbo traditional ruler coronation", "Obi of Onitsha" | `igbo-culture` | Owner's request of 2026-12-13. Cultural activities are news when they happen or are announced: a festival held or dated, a lecture delivered, a coronation, an award, an exhibition, a language or cuisine event. Report what took place, who organised it and what was said, attributed; no evergreen essays. |
 | South-East states | no | "Anambra State government", "Enugu State government", "Imo State government", "Abia State government", "Ebonyi State government", "South-East Nigeria" | `south-east` |  |
 | Igbo diaspora | no | "Igbo diaspora", "Ndigbo abroad" | `igbo-diaspora` |  |
 | General Igbo news | no | "Igbo", "Ndigbo" | `igbo` |  |
+
+## Google News (discovery only)
+
+Discovery only. Fetch each search feed below (and the feed for any watch-topic search) to find fresh leads. Google News is never a source: never cite a news.google.com address and do not open its /rss/articles/ links (they are redirects). For each lead, find and open the outlet's own article page (search the headline with the outlet name, or open the outlet's site), and cite that page. Skip opinion pieces, press releases dressed as news, blogs, gossip and entertainment aggregators. The usual rules then apply: two independent outlets, or one credited by name with the "could not independently confirm" line, excerpts copied from the pages, an event within 48 hours.
+
+Search feeds to fetch every day (also fetch the feed for a watch-topic search, replacing the query):
+
+- "Igbo": https://news.google.com/rss/search?q=Igbo+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Ndigbo": https://news.google.com/rss/search?q=Ndigbo+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Ohanaeze": https://news.google.com/rss/search?q=Ohanaeze+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "South-East Nigeria": https://news.google.com/rss/search?q=South-East+Nigeria+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Anambra": https://news.google.com/rss/search?q=Anambra+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Enugu": https://news.google.com/rss/search?q=Enugu+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Imo State": https://news.google.com/rss/search?q=Imo+State+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Abia State": https://news.google.com/rss/search?q=Abia+State+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Ebonyi": https://news.google.com/rss/search?q=Ebonyi+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Onitsha": https://news.google.com/rss/search?q=Onitsha+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Owerri": https://news.google.com/rss/search?q=Owerri+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Igbo culture": https://news.google.com/rss/search?q=Igbo+culture+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Igbo festival": https://news.google.com/rss/search?q=Igbo+festival+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Ofala festival": https://news.google.com/rss/search?q=Ofala+festival+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "New Yam festival Igbo": https://news.google.com/rss/search?q=New+Yam+festival+Igbo+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+- "Igbo language": https://news.google.com/rss/search?q=Igbo+language+when:3d&hl=en-NG&gl=NG&ceid=NG:en
 
 ## Sub-sections
 
@@ -37,9 +65,17 @@ Prefer these local and national outlets to international media. Tiers in `SKILL.
 |---|---|---|
 | Premium Times | https://www.premiumtimesng.com | Tier 2 national; has a South-East regional section. |
 | The Whistler | https://thewhistler.ng | National online outlet; open the article page to confirm it before citing. |
-| Daily Post | https://dailypost.ng | National online outlet with frequent South-East reports; confirm with a second outlet. |
+| Daily Post | https://dailypost.ng | National online outlet with frequent South-East reports; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
 | Leadership | https://leadership.ng | Tier 2 national. |
 | Vanguard | https://www.vanguardngr.com | Tier 2 national; long South-East coverage. |
 | The Sun | https://thesun.ng | National daily with strong South-East coverage; open the article page to confirm the address. |
-| Daily News Nigeria | https://dailynewsnigeria.ng | Named by the owner's coordinator; address not confirmed: open it and check before use. |
+| Daily News Nigeria | https://dailynewsngr.com.ng | Online outlet with frequent Enugu and South-East reports; address confirmed from the server and Google News on 2026-12-13. |
 | Ikengaonline | https://ikengaonline.com | South-East regional outlet (sections for Abia, Anambra, Ebonyi, Enugu, Imo); in the outlet registry. |
+| Imo Trumpeta | https://www.imotrumpeta.com | Imo State newspaper (Owerri). Home page checked from the server on 2026-12-13. |
+| The Trumpet | https://thetrumpet.ng | Newspaper with heavy South-East coverage. Home page checked from the server on 2026-12-13. |
+| Anambra People | https://anambrapeople.com.ng | Anambra State news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
+| INNONEWS | https://innonews.com.ng | Online outlet with South-East reports. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
+| Igbere TV | https://www.igberetvnews.com | Igbo-focused news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
+| Anambra State Government | https://anambrastate.gov.ng | Official: the state government's own statements. Attribute them to the government; not independent of it. |
+| Enugu State Government | https://www.enugustate.gov.ng | Official: the state government's own statements. Attribute them to the government; not independent of it. |
+| Imo State Government | https://imostate.gov.ng | Official: the state government's own statements. Attribute them to the government; not independent of it. |

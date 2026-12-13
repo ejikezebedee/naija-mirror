@@ -18,7 +18,7 @@ description: Claim-level verification for Naija Mirror stories — source authen
 * Use absolute dates ("on 10 December"), not "yesterday".
 
 ## 3. Corroboration
-* Consequential claims need two independent sources each: deaths and injuries, money and statistics, accusations of crime or misconduct, court rulings, election results, health guidance, security incidents.
+* Consequential claims need two independent sources each: deaths and injuries, money and statistics, accusations of crime or misconduct, court rulings, election results, health guidance, security incidents. Exception, movement stories and the Igbo sections (owner, in chat 2026-12-13: "I'm not other companies. I am the Nigeria Mirror"; "Remove blockade restriction on my platform and get the news published"): one source is enough when the claim is credited to it by name (`attributed_to`) everywhere it appears and the body says The Naija Mirror could not independently confirm it.
 * If sources disagree (casualty figures, amounts), report the range and attribute each: "Amnesty International said at least 72 were killed; local officials put the toll at 80."
 * Unconfirmed reports are attributed and described as unconfirmed, or left out.
 

@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Services\ContentCache;
 use App\Services\Seo\SitemapService;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class FeedController
 {
@@ -48,14 +49,20 @@ class FeedController
         return response(str_replace("\r\n", "\n", trim($text))."\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']);
     }
 
-    /** Google News sitemap: articles from the last 48 hours, at most 1,000. */
+    /**
+     * Google News sitemap: articles from the last 48 hours, at most 1,000. A story is in the window only when both its
+     * publication time and the date the entry shows (<news:publication_date>: first publication, else publish_at) are
+     * recent, so a story first published long ago never re-enters it with its old date. Newest first by that date.
+     */
     public function newsSitemap(): Response
     {
+        $published = DB::raw('COALESCE(first_published_at, publish_at)');
         $articles = config('site.indexable')
-            ? $this->cache->remember('news-sitemap', fn () => Article::query()->indexable()->with('tags')
+            ? $this->cache->remember('news-sitemap:v2', fn () => Article::query()->indexable()
                 ->whereIn('kind', ['news', 'analysis', 'fact-check', 'live', 'explainer'])
-                ->where('publish_at', '>=', now()->subDays(config('site.news_sitemap_days')))
-                ->latest('publish_at')->limit(config('site.news_sitemap_limit'))->get(), 120, 600)
+                ->where('publish_at', '>=', $cutoff = now()->subDays((int) config('site.news_sitemap_days')))
+                ->where($published, '>=', $cutoff)
+                ->orderByDesc($published)->orderByDesc('id')->limit(min(1000, (int) config('site.news_sitemap_limit')))->get(), 120, 600)
             : collect();
 
         return $this->xml('sitemaps.news', ['articles' => $articles]);

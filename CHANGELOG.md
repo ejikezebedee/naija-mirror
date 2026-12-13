@@ -1,5 +1,80 @@
 # Changelog
 
+## Newsroom: two more credit forms for movement stories (2026-12-13, rerun findings m20 and m14)
+
+- **A job title before the credited name in a headline** now credits the person: "Minister Natalius Pigai says ...", "Governor ... says", "President ... says", "Spokesman ... says", also with ranks and portfolios ("Deputy Governor", "Indonesian Human Rights Minister") and in the closing form ("..., Minister ... says"). This also lets a one-website credited story pass G1 when its headline uses a title. A title with a negation or an opposing word ("Former Minister", "Ex-Governor", "Rival Governor"), a verb before the title ("Police arrest Minister ...") and a credit only in an "as ... says" clause still do not count.
+- **A credit verb after another verb of speaking** now credits the speaker: "Mahrang Baloch pointed to reports ..., alleged that ..., and described ..."; "IPOB denied the attack and said ...". A verb of doing before the credit ("IPOB attacked the village and said ...") still states the attack as fact, and a bare ", said police" still belongs to the police.
+- No other check changed. Tests: new `tests/Feature/Newsroom/MovementCreditFormsTest.php` (5 tests, positive and negative cases).
+
+## Not released: search signals from the 2026-12-13 audit (branch `claude/audit-p1-search-ce78ec`, brief P1 items 5, 6 and 7)
+
+- **One newsroom profile.** Production has two accounts named "The Naija Mirror Newsroom": the editor account the old unattended runs used (user 2, `/authors/the-naija-mirror-newsroom`, job title "Newsroom") and the newsroom's system account (user 3, `/authors/the-naija-mirror-newsroom-2`). Both are the same automated desk. New migration `2026_12_13_001000_merge_newsroom_byline_profiles` adds `users.profile_user_id` and (`App\Services\Newsroom\NewsroomByline::merge`) points every other account with the byline at the system account. The system account takes the plain address; the old "-2" address now forwards with one permanent redirect (301) to it. Bylines, `article:author`, structured data, the author page (which lists the stories of both accounts) and the pages sitemap (listed once) all use the one profile. No story is changed (`articles.user_id` stays as recorded); the change is audited (`author.profile_merged`). Rollback: the migration's `down()` (`NewsroomByline::separate`) gives each account its own profile and address back, then drops the column.
+- **The desk is an Organization, not a Person**, in the story markup (`author`: Organization, part of the publisher) and on its profile page (ProfilePage with an Organization). Journalists stay Person. The desk page says plainly that the byline is a newsroom desk, not an individual journalist, and links to the masthead, editorial policy, corrections and contact (no AI wording here: the reader-facing AI disclosure is the P0 work's).
+- **Masthead on the About page** (`/about#masthead`): publisher and owner, editor-in-chief, journalists with published stories (name and job title as entered), the newsroom desk, corrections and contact. Built only from Publisher settings and real accounts; a setting left empty is left out (no invented people).
+- **One address per listing page** (`App\Support\ListingPaginator`, used by sections, Politics, topics, countries, Autonomist Movements, authors, search and podcast): page 1 links are the plain address (never `?page=1`); tracking parameters such as `utm_source` no longer end up in page links or in the canonical of page 2 and later (reproduced on the live site: `/politics?utm_source=x&page=2` was canonical to itself); search keeps only `q`. A page number that is not a whole number (`?page=abc`, `?page=0`, `?page[]=2`) is now 404 instead of a 302 redirect to the home page (reproduced live on `/sections/igbo?page=abc`). An old section address that forwards (for example `/sections/nigeria` to `/politics/nigeria`) now keeps the page number, like topic addresses already did. Page 2 and later have their own title and description.
+- **News sitemap**: a story is listed only when both its publication time and the date the entry shows (first publication) are within the two-day window, newest first, never more than 1,000 entries (the configured limit is capped).
+- **Structured data**: the whole headline (no longer cut at 110 characters, so it matches the H1); a legacy SVG illustration is no longer offered as the story's image (a story without a photo has no image in its markup; the site's branded share card stays a link-preview fallback only). `max-image-preview:large` kept.
+- **Tests**: new `tests/Feature/SearchSignalsTest.php` (15 tests): desk merge, redirect in one hop, Organization markup, separate/merge again, the migration down and up, masthead; invalid page numbers on every list; one canonical per page with tracking parameters; section forwards keep the page; Igbo pages past the first; robots; every sitemap entry answers 200, is its own canonical, is indexable and the article shards equal the public indexable stories; news sitemap window, dates and limit; RSS; one repeatable NewsArticle/OpinionNewsArticle check (headline = H1, canonical, dates with time zone, author URL answers 200, publisher, crawlable images, breadcrumbs); one H1 on 15 public templates; unique titles and descriptions.
+- **Checked and not changed**: the Igbo section's page 2 is 404 because the section has 7 stories, fewer than one page (15); every Igbo story is on page 1, and a test shows page 2 appears and is linked once there are more. Podcast stays noindex and out of the sitemap while it has no episodes. Not deployed.
+
+## Not released: P0 editorial accuracy (branch `claude/audit-p0-editorial-d6f844`, audit brief of 2026-12-13; builds on `claude/remove-ai-reader-label`)
+
+- **One label per story** (`App\Support\Disclosure`): paid (sponsored), agency or partner copy (named), or "This story was later edited by our staff." on a newsroom story; none for staff reporting and opinion. No AI label (owner decision of 2026-12-13). New optional editor field "Where the copy came from" (our own reporting / agency or partner, with its name). A sponsored story written with AI no longer shows two notices.
+- **Sources panel**: an entry repeated word for word is listed once (nothing deleted; two "#page" parts of one document stay apart); original statements and records, reports by other outlets and other sources are listed under neutral headings when a story has more than one kind; new newsroom stories record a repeated package entry once.
+- **Re-check list**: `php artisan editorial:recheck-backlog` (read only) lists home page and high-risk stories (elections, health, money, allegations, safety) for an editor to re-check.
+- **Leak tests**: drafts, review, future-scheduled, embargoed and archived stories never appear in sitemaps, RSS, related stories, the public API or cached lists.
+- **Not built** (owner decision of 2026-12-13): human approval of each AI story. Entry-point map and the rest: `docs/editorial/P0-PUBLICATION-CONTROL.md`.
+- **Data**: one additive migration, `2026_12_13_000100_article_provenance` (two nullable columns); `down()` drops them.
+- **Tests**: `tests/Feature/DisclosureAndSourcesTest.php` (8). Not deployed.
+
+## Not released: no AI wording for readers (branch `claude/remove-ai-reader-label`, owner decision of 2026-12-13)
+
+- **Readers** no longer see "This story was written by AI…" / "written with the help of AI" on story pages, nor the closing sentence "This report was prepared with AI assistance and checked against the sources listed." in story text, search results or the podcast feed. The sentence is left out when a story is shown; stored story text and revisions are not changed. "This story was later edited by our staff." still shows where it applies; every story keeps its "Spotted an error?" line.
+- **Newsroom**: the writing instructions (`newsroom-plugin` reporter agent and skills, including the G4/G7 self-checks and the E-E-A-T list) no longer ask for the sentence; the owner screen and `docs/newsroom/ARCHITECTURE.md` no longer say stories carry an AI notice. The checks never required it and still skip it in older stories. The newsroom server picks up the new instructions only when its plugin copy is updated (not done from this branch).
+- **Editorial policy**: one paragraph describing The Naija Mirror Newsroom (automated research from the cited sources, automatic checks against them, the byline, how to report an error). No claim of human reporting or human checking.
+- Unchanged: the internal AI flag, the system account, admin screens and audit log; the byline "The Naija Mirror Newsroom"; the single-source line "The Naija Mirror could not independently confirm …".
+- Tests: new `tests/Feature/Newsroom/NoAiReaderLabelTest.php` (story page, structured data, RSS feed, search document); three newsroom tests updated from "shows the AI notice" to "shows no AI wording". Not deployed.
+
+## Not released: coverage hubs and accountability tracker (branch `claude/audit-p2-desks-1bc1de`, audit brief 2026-12-13 items 11–12)
+
+- **Readers**: three permanent hub pages:
+  - `/hubs/imo-south-east-promises`
+  - `/hubs/igbo-culture-diaspora`
+  - `/hubs/nigeria-elections-explained`
+
+  Each has a plain introduction, the desk that keeps it, key stories (explainers, analysis, fact checks) and latest reporting. Stories are picked by rules in `config/hubs.php`, so the lists stay current with no hand-picking. The South East hub shows the tracker for the five South-East states. The elections hub shows verified Nigerian election records. An empty hub says coverage is coming and is kept out of search and the sitemap until it has 3 stories or a verified record. Matching stories, section pages and the Accountability page link to their hub.
+- **Tracker**:
+  - Projects can record what was promised, quoted from its source, with a link to that source (required with the promise).
+  - Amounts can only be saved with the document that states them, and readers see them only then; otherwise "Not verified".
+  - New table columns: responsible office, promise, verified amount, status, latest documented update and source. It has a caption, row headers and sideways scrolling on phones.
+  - An empty tracker says "The first verified records are being added" and is noindexed.
+  - Changes made in the political database screens now refresh the public content cache.
+- **Review fixes (main-session review of PR #56)**:
+  - The public API (`/api/v1/public-projects`) now gives amounts only with their document. It adds `amount_source_url`, and the OpenAPI schema is updated.
+  - A linked official's name is shown only when that official's record is verified. This applies to the table, project and promise pages, the hubs and the promises API.
+  - Hub pages and the sitemap now use one rule (`Hubs::indexable`), so a hub is listed exactly when its page may be indexed. Election records now count, as they do on the page.
+  - The tracker table shows whichever verified amounts exist, for example spending without a budget.
+  - `ApiAndNotificationsTest`'s project now has the document for its amount.
+- **Not seeded**: no tracker record is added by code. Records go public only after a named staff verifier checks them. Candidate Imo projects and their official sources are listed for the editors in `docs/newsroom/HUBS-AND-TRACKER.md`.
+- **Data**: one additive migration, `2026_12_13_000400_tracker_promise_and_amount_source`. It adds three nullable columns to `public_projects`, and `down()` drops them.
+- **Tests**:
+  - New: `tests/Feature/CoverageHubsTest.php` (8).
+  - Three new tests in `AccountabilityCentreTest`. Its project input now includes the document for its amounts, which the new rule requires.
+
+## Newsroom: wrong refusals of movement stories fixed (branch `claude/movement-refusals-2c6766`, 2026-12-13)
+
+- **Why**: the owner asked on 2026-12-13 to "fix the turned down movement stories and run again". Every refusal of that day's run (log `/var/lib/newsroom/desks/main/newsroom-runs.log`) was checked against the code. Server bugs fixed; reporter mistakes covered by new instructions; correct refusals left alone. No check that a claim matches its source was weakened.
+- **Server bugs fixed** (`EditorialGates`, `MovementChecks`, `PackageRules`, `SafeFetcher`):
+  - a credited name in a script without capital letters (Arabic, Amharic, Tigrinya) was always "not a named party"; general labels stay refused, now also in French and Arabic ("les habitants", "مصادر محلية");
+  - sentences that do credit the claim were refused: "The ... Commission (CONASADH) said", "The commission/outlet/newspaper/alliance said" right after the name, "IANS reported that BRG additionally claimed", "The Rio Times said Hespress reported", "The SPLM-North-affiliated SRRA said"; critics, relative clauses and objects are still refused;
+  - a credited name may be written "English name (name in its own script)" or "Name (ACRONYM)" (initials only), so a source that names a party only in Arabic can be credited in English;
+  - an organisation's own website now matches names ending in Group, International, Foundation or Institute ("MENA Rights Group" on menarights.org, "Amnesty International" on amnesty.org);
+  - a place the site does not cover (Spain, Germany) is left out of `countries` with a warning instead of refusing the story (`warnings` in the check and submit answers; the runner logs them);
+  - a 429 Too Many Requests answer is asked again at most twice, after the site's Retry-After (1 to 8 seconds) or 2 then 4 seconds, within the time limit; G1 fetches each address once per check.
+- **Instructions** (`newsroom-package` "Credited claims (G3)", reporter, verifier, revise command, movements reference, reachability list): every sentence and claim text names who said it; a claim cites the excerpt that names the party; outlets whose address does not spell their name need an excerpt naming them; exact excerpts; no counts of one's own; another outlet's copy after a 429.
+- **Correct refusals, unchanged**: events older than 72 hours (m4, m6, c2), numbers not in any excerpt (m5 "two", m9 "three"), excerpts not on the page (m12), claims credited to an outlet no cited excerpt names (m10 Hespress k4, m13 Asharq Al-Awsat), wording beyond the source at verification.
+- **Tests**: `tests/Feature/Newsroom/MovementRefusalFixesTest.php` (15), `CoverageDeskTest::test_countries_are_checked_and_optional` now expects the warning, plugin test for the runner warning. The sentences quoted in that day's G3 refusals of m5, m6, m7, m10, m11 and m14 are now accepted (tests). Replaying the day's last package versions locally (G3 and G4 only, no network): m9 passes; m2 and m3 pass once the credited name is written in the new "English (original)" form.
+
 ## Unreleased: reader comments (branch `feature/reader-comments`)
 
 - **Readers** can comment (display name shown; email required but stored only as a keyed hash, never shown), reply one level, sort newest/oldest, read the house rules and report a comment. Plain text, escaped, http(s) links only (nofollow ugc). Works without JavaScript.

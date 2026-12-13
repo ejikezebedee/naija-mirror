@@ -23,7 +23,7 @@ function setup({ remaining = 10, enabled = true, paused = false } = {}) {
     if (p === '/status') return { status: 200, ok: true, body: script.status };
     if (p.startsWith('/stories?')) return { status: 200, ok: true, body: { stories: [{ id: 41, ai_generated: true, url: 'https://x/41' }, { id: 42, ai_generated: false, url: 'https://x/42' }] } };
     if (p === '/media') return JSON.parse(body).file_url.includes('bad') ? { status: 422, ok: false, body: { error: { code: 'licence' } } } : { status: 201, ok: true, body: { media: { id: nextMedia++, status: 'approved', approved: true } } };
-    if (p === '/packages/check') { const b = JSON.parse(body); return b.headline?.includes('BAD') ? { status: 422, ok: false, body: { ok: false, reasons: ['G3: needs two sources'] } } : { status: 200, ok: true, body: { ok: true, reasons: [] } }; }
+    if (p === '/packages/check') { const b = JSON.parse(body); return b.headline?.includes('BAD') ? { status: 422, ok: false, body: { ok: false, reasons: ['G3: needs two sources'] } } : { status: 200, ok: true, body: { ok: true, reasons: [], warnings: (b.countries ?? []).filter((c) => c === 'spain').map((c) => `countries: "${c}" is not a place the site covers (config/coverage.php), so it was left out`) } }; }
     if (p === '/packages') { const id = nextPackage++; return { status: 201, ok: true, body: { package: { id, content_hash: hash(id % 10) } } }; }
     if (/\/verification$/.test(p)) { const b = JSON.parse(body); return b.verdict === 'pass' ? { status: 200, ok: true, body: { package: { status: 'verified' } } } : { status: 422, ok: false, body: { error: { code: 'verification_failed' } } }; }
     if (/\/publish$/.test(p)) { const r = script.publish.shift() ?? { status: 200 }; return { ok: r.status === 200, retryAfter: r.retryAfter ?? null, body: r.status === 200 ? { outcome: 'published', article: { id: 9, url: `https://thenaijamirror.com/news/${p}` } } : { error: { code: r.code } }, ...r }; }
@@ -78,6 +78,17 @@ test('prepare imports photos, strips agent-set media ids, runs the server check 
   assert.equal(JSON.parse(fs.readFileSync(path.join(t.d.runner, 'prepared', 'pkg-c5.json'), 'utf8')).image_media_id, undefined);
   assert.ok(!t.calls.some((c) => c.path.includes('evil')));
   assert.ok(t.calls.every((c) => c.role === 'research'));
+});
+
+test('a place the site leaves out of countries is a warning in the check, not a refusal', async () => {
+  const t = setup();
+  await preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'work', 'pkg-m1.json', pkg('Catalan leader returns', { countries: ['spain'] }));
+  const out = await prepare({ d: t.d, api: t.api });
+  const s = loadState(t.d);
+  assert.equal(s.packages.m1.check.ok, true);
+  assert.match(s.packages.m1.check.warnings[0], /"spain" is not a place the site covers/);
+  assert.match(out.find(([id]) => id === 'm1')[1], /^ok; warning: countries: "spain"/);
 });
 
 test('submit sends only checked packages, within the daily room, and freezes the exact copy', async () => {

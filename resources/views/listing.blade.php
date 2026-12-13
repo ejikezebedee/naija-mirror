@@ -1,6 +1,6 @@
 @extends('layouts.public')
 @section('title', $title.($articles->currentPage() > 1 ? ' · Page '.$articles->currentPage() : '').' | '.config('app.name'))
-@section('description', $description)
+@section('description', $description.($articles->currentPage() > 1 ? ' Page '.$articles->currentPage().'.' : ''))
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : url()->current())
 @section('robots', config('site.indexable') && ! $noindex ? 'index,follow' : 'noindex,follow')
 @push('head')
@@ -17,6 +17,7 @@
     <h1>{{ $title }}</h1>
     @if($category)
         <p>{{ $category->description }}</p>
+        @include('partials.hub-pointer', ['category' => $category])
         {{-- Igbo News: the sub-section filter, on the section page and on each sub-section page (App\Support\IgboSection). --}}
         @if(! empty($subsectionFilter))
             <nav class="topic-nav subsection-filter" aria-label="Filter {{ $category->parent?->name ?? $category->name }} by sub-section">

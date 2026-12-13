@@ -38,7 +38,7 @@ export const LIMITS = {
   maxCorrectionsPerDay: 5,
   maxRetractionsPerDay: 1,
   extraCandidates: 5,            // packages checked per run: today's remaining room + this
-  maxImagesPerRun: 40,           // Commons imports per run date, whatever the research stage wrote
+  maxImagesPerRun: 200,          // Commons imports per run date, whatever the research stage wrote (owner, 2026-12-13: remove every blockage)
   maxGapWaitSeconds: 900,        // a minimum-gap wait always accepted ...
   maxTotalGapWaitSeconds: 16 * 3600, // ... and longer ones up to the owner's gap, within this budget per publish step
   beatMaxStories: 10,            // beat desks: stories one beat run may submit, at most (see beatShare())
@@ -403,12 +403,15 @@ export async function prepare({ d, api, revisedOnly = false }) {
     // compares it with the hash the site records at submission.
     if (/^[0-9a-f]{64}$/.test(check.body?.content_hash ?? '')) entry.check.content_hash = check.body.content_hash;
     if (check.status === 422 && isObj(check.body?.errors)) entry.check.reasons.push(...Object.values(check.body.errors).flat().map(String));
+    // Things the site corrected instead of refusing (a place it does not cover, left out of `countries`).
+    if (Array.isArray(check.body?.warnings) && check.body.warnings.length > 0) entry.check.warnings = check.body.warnings.map((w) => oneLine(w, 300));
     if (!entry.check.ok && entry.check.reasons.length === 0) entry.check.reasons.push(`refused by the server: ${errorOf(check)}`);
     entry.prepared_sha256 = sha256(body);
     entry.work_sha256 = workSha;
     writeCheck();
     const photo = isObj(entry.image) && !entry.image.ok ? `; no cover photo: ${oneLine(entry.image.reason, 300)}` : '';
-    out.push([id, (entry.check.ok ? 'ok' : `refused: ${entry.check.reasons.slice(0, 2).join('; ')}`) + photo]);
+    const warned = entry.check.warnings?.length ? `; warning: ${entry.check.warnings.join('; ')}` : '';
+    out.push([id, (entry.check.ok ? 'ok' : `refused: ${entry.check.reasons.slice(0, 2).join('; ')}`) + warned + photo]);
   }
   saveState(d, state);
   return out;

@@ -48,6 +48,38 @@ final class MovementChecks
     private const VERB = '(?:said|says|say|saying|claim(?:s|ed|ing)?|alleg(?:e|es|ed|ing)|accus(?:e|es|ed|ing)|report(?:s|ed)?|stated|states|posted'
         .'|wrote|writes|added|adds|insist(?:s|ed)?|told|tells)(?![\p{L}\p{N}])';
 
+    /** The verbs after which a reported clause starts ("X said [that] IPOB claimed ..."), for opensClause(). */
+    private const REPORTING = '(?:said|says|reported|reports|stated|states|wrote|writes|added|adds)';
+
+    /**
+     * Verbs of speaking that open a list of the speaker's statements ("Mahrang Baloch pointed to reports ..., alleged that
+     * ..."): a credit verb later in the same list credits the speaker (attributesTo, $coordinated). Verbs of doing
+     * ("attacked", "seized") are not here, so "IPOB attacked the village and said ..." still states the attack as fact.
+     */
+    private const STATEMENT = '(?:point(?:s|ed)\s+to|referr?(?:s|ed)\s+to|cit(?:e|es|ed)|describ(?:es|ed)|call(?:s|ed)|urg(?:es|ed)|warn(?:s|ed)'
+        .'|demand(?:s|ed)|den(?:ies|ied)|condemn(?:s|ed)|reject(?:s|ed)|not(?:es|ed)|argu(?:es|ed)|criticis(?:es|ed)|criticiz(?:es|ed)'
+        .'|welcom(?:es|ed)|appeal(?:s|ed)|ask(?:s|ed)|announc(?:es|ed)|highlight(?:s|ed)|question(?:s|ed)|recall(?:s|ed)|recount(?:s|ed)'
+        .'|list(?:s|ed)|blam(?:es|ed)|prais(?:es|ed)|vow(?:s|ed)|pledg(?:es|ed)|promis(?:es|ed)|repeat(?:s|ed)|reiterat(?:es|ed)'
+        .'|maintain(?:s|ed)|explain(?:s|ed)|stress(?:es|ed)|emphasis(?:es|ed)|emphasiz(?:es|ed)|complain(?:s|ed)|lament(?:s|ed))(?![\p{L}\p{N}])';
+
+    /**
+     * Job titles before a credited name in a headline ("Minister Natalius Pigai says", "Governor Soludo says", "Spokesman
+     * Emma Powerful says"); a title with a negation or an opposing word ("Former Minister", "Ex-Governor") is never one.
+     */
+    private const TITLES = '(?:prime\s+minister|minister|governor|president|premier|chancellor|spokes(?:man|woman|person)|senator|sen'
+        .'|chair(?:man|woman|person)?|commissioner|secretary(?:-general)?|mayor|ambassador|king|queen|prince|princess|emir|sultan|oba|obi'
+        .'|eze|igwe|chief|leader|commander|general|gen|colonel|col|major|maj|captain|capt|lieutenant|lt|dr|doctor|prof|professor|rev'
+        .'|reverend|bishop|archbishop|imam|pastor|sheikh|cleric|judge|justice|lawmaker|legislator|mp|speaker|director|coordinator'
+        .'|activist|lawyer|official)(?:\.|(?![\p{L}\p{N}]))';
+
+    /**
+     * Words that may stand before a job title ("Deputy Governor", "Human Rights Minister", "Indonesian Minister", "Taliban
+     * Spokesman"): a list of ranks and portfolios, or a capitalised demonym; never a verb ("Police Arrest Minister X").
+     */
+    private const TITLE_MODIFIERS = '(?:deputy|vice|acting|chief|senior|federal|regional|provincial|state|prime|foreign|interior|defen[cs]e'
+        .'|information|justice|finance|health|education|security|home|internal|affairs|human|rights|police|army|military|party|group'
+        .'|movement|(?-i:\p{Lu})\p{L}+(?:an|ese|ish|i))(?![\p{L}\p{N}])';
+
     /** Words that report how someone labelled others; together with ATTRIBUTION they attribute a loaded word to its speaker. */
     private const LABELLING = '/(?<![\p{L}\p{N}])(?:describ(?:e|es|ed|ing)|call(?:s|ed|ing)?|label(?:s|led|ling)|brand(?:s|ed|ing)|designat(?:e|es|ed|ing))(?![\p{L}\p{N}])/iu';
 
@@ -63,13 +95,18 @@ final class MovementChecks
         .'|nationalists|fighters|agitators)';
 
     /** Back-references to a movement named just before ("the group", "the proscribed group", "its spokesman"). */
-    private const BACK_REFERENCE = 'the\s+(?:(?:separatist|secessionist|proscribed|banned|outlawed|armed|pro-independence|self-determination)\s+){0,2}'
-        .'(?:group|movement|organi[sz]ation|separatists|secessionists|statement)|its\s+'.self::ROLES;
+    private const BACK_REFERENCE = 'the\s+(?:(?:separatist|secessionist|proscribed|banned|outlawed|armed|pro-independence|self-determination'
+        .'|rights|human\s+rights|news|online|exiled|opposition|rebel|militant|advocacy|campaign)\s+){0,2}'
+        .'(?:group|movement|organi[sz]ation|separatists|secessionists|statement|commission|collective|alliance|coalition|council|front'
+        .'|party|union|association|federation|network|committee|outlet|newspaper|paper|website|site|broadcaster|station|channel'
+        .'|agency)|its\s+'.self::ROLES;
 
     /** Words between the speaker and the verb that keep the movement as the speaker ("IPOB on Monday said"). */
     private const ADVERBS = '(?:also|has|have|had|further|again|later|earlier|previously|now|then|itself|themselves|separately|repeatedly'
-        .'|in\s+(?:a|its|their)\s+statement|in\s+statements|on\s+(?:its\s+website|monday|tuesday|wednesday|thursday|friday|saturday|sunday)'
-        .'|last\s+(?:week|month|year|night)|on\s+\d{1,2}\s+\p{L}+)';
+        .'|additionally|subsequently|likewise|similarly|meanwhile|reportedly|publicly|formally|officially|initially|recently|first'
+        .'|in\s+(?:a|its|their)\s+(?:statement|post|video|message|letter|communiqu[eé]|report)|in\s+statements'
+        .'|on\s+(?:its\s+website|x|telegram|social\s+media|monday|tuesday|wednesday|thursday|friday|saturday|sunday)'
+        .'|last\s+(?:week|month|year|night)|on\s+\d{1,2}\s+\p{L}+|on\s+\p{L}+\s+\d{1,2})';
 
     /** Negations and opposing roles: a speaker described with one of them is not the movement. */
     private const NEGATION = ['not', 'non', 'anti', 'ex', 'former', 'rival', 'rivals', 'critic', 'critics', 'opponent', 'opponents', 'enemy', 'enemies',
@@ -111,7 +148,7 @@ final class MovementChecks
      */
     public static function aliases(string $movement): array
     {
-        $names = [trim($movement)];
+        $names = [trim($movement), ...self::translatedName($movement)];
         $demonyms = [];
         foreach ((array) config('autonomist_movements.aliases', []) as $entry) {
             $entryNames = array_map('strval', (array) ($entry['names'] ?? []));
@@ -126,6 +163,42 @@ final class MovementChecks
         $clean = fn (array $list) => array_values(array_unique(array_filter(array_map('trim', $list), fn (string $n) => $n !== '')));
 
         return ['names' => $clean($names), 'demonyms' => $clean($demonyms)];
+    }
+
+    /**
+     * The two parts of a name written as "<name in Latin letters> (<the name in its own script>)" or the other way round:
+     * "Sudan Founding Alliance (تحالف السودان التأسيسي)" is credited by either part (movements desk fix of 2026-12-13: a
+     * source that names a party only in Arabic, Amharic or Tigrinya can be credited in English). Only a pair in two
+     * different scripts, one in Latin letters and one with none, is split, or a name and the acronym of its initials
+     * ("Sudanese Relief and Rehabilitation Agency (SRRA)"); "IPOB (Amnesty International)" is one name.
+     *
+     * @return list<string>
+     */
+    public static function translatedName(string $name): array
+    {
+        if (preg_match('/^\s*([^()]+?)\s*\(([^()]+)\)\s*$/u', TextChecks::clean($name), $m) !== 1) {
+            return [];
+        }
+        $latin = fn (string $s): bool => preg_match('/\p{Latin}/u', $s) === 1;
+        $other = fn (string $s): bool => preg_match('/[^\p{Latin}\p{Common}\p{Inherited}]/u', $s) === 1;
+        $parts = [trim($m[1]), trim($m[2])];
+        // "Sudanese Relief and Rehabilitation Agency (SRRA)", "Indigenous People of Biafra (IPOB)": an acronym made of the
+        // initials of the name's capitalised words, or of all its words.
+        foreach ([[0, 1], [1, 0]] as [$full, $short]) {
+            if (preg_match('/^\p{Lu}{2,10}$/u', $parts[$short]) === 1) {
+                $words = preg_split('/[\s-]+/u', $parts[$full]) ?: [];
+                $initials = fn (array $list): string => mb_strtoupper(implode('', array_map(fn (string $w) => mb_substr($w, 0, 1), $list)));
+                $capitalised = array_filter($words, fn (string $w) => preg_match('/^\p{Lu}/u', $w) === 1);
+
+                return in_array($parts[$short], [$initials($capitalised), $initials($words)], true) ? $parts : [];
+            }
+        }
+        if (($latin($parts[0]) && ! $other($parts[0]) && $other($parts[1]) && ! $latin($parts[1]))
+            || ($latin($parts[1]) && ! $other($parts[1]) && $other($parts[0]) && ! $latin($parts[0]))) {
+            return $parts;
+        }
+
+        return [];
     }
 
     /** Whether two names are the same movement: the same name, or names of one config aliases entry ("IPOB", "Indigenous People of Biafra"). */
@@ -168,11 +241,23 @@ final class MovementChecks
         $subject = '(?<m>'.$m.')'.$tail.'\s+'.self::VERB;
         $verbFirst = self::VERB.'\s+(?:(?:(?-i:\p{Lu})[\p{L}\'.-]*\s*){1,3},\s+)?'.$lead.'(?<m>'.$m.')(?:\'s?)?(?:\s+'.self::ROLES.'(?:\s+(?-i:\p{Lu})[\p{L}\'.-]*){0,3})?';
         $according = 'according\s+to\s+'.$by.'(?<m>'.$m.')';
+        // "The Sahrawi National Human Rights Commission (CONASADH) said": the full name, then the credited name in brackets.
+        // No word of the full name may be a negation or an opposing role ("Critics of the ... (IPOB) said" is not IPOB).
+        $word = '(?!(?:'.implode('|', self::NEGATION).')(?![\p{L}\p{N}]))(?-i:\p{Lu})[\p{L}\p{M}\'.-]*';
+        $fullName = '(?<m>'.$word.'(?:\s+(?:'.$word.'|of|in|for|and|the|on|de|du|des|la|le|el|al)){0,12})'
+            .'\s*\((?:'.$m.')\)'.$tail.'\s+'.self::VERB;
+        // "Mahrang Baloch pointed to reports ..., alleged that ...": a verb of speaking, then a credit verb in the same list
+        // (", and alleged", "and said", or ", alleged that"; a bare ", said police" names another speaker).
+        $coordinated = '(?<m>'.$m.')'.$tail.'\s+'.self::STATEMENT.'[^,;:.!?"“”()\[\]]{0,160}?'
+            .'(?:,\s+and\s+|\s+and\s+|,\s+(?='.self::VERB.'\s+that(?![\p{L}\p{N}])))'.self::VERB;
 
         if ($headline) {
+            // A job title before the name ("Minister Natalius Pigai says"); no word of it may be a negation (matchesSpeaker).
+            $word = '(?!(?:'.implode('|', self::NEGATION).')(?![\p{L}\p{N}]))';
+            $titled = '(?:(?:'.$word.self::TITLE_MODIFIERS.'\s+){0,3}'.$word.self::TITLES.'\s*)?';
             // The main clause only: at the start, or a closing attribution after a comma, colon or dash.
-            foreach (['/^\W*'.$lead.$subject.'/iu', '/^\W*'.$lead.'(?<m>'.$m.')\s*:/iu', '/^\W*'.$according.'/iu',
-                '/[,;:–—-]\s*'.$lead.$subject.'\W*$/iu', '/[,;:–—-]\s*'.$verbFirst.'\W*$/iu', '/[,;:–—-]\s*'.$according.'\W*$/iu'] as $pattern) {
+            foreach (['/^\W*'.$lead.$titled.$subject.'/iu', '/^\W*'.$lead.$titled.'(?<m>'.$m.')\s*:/iu', '/^\W*'.$according.'/iu',
+                '/[,;:–—-]\s*'.$lead.$titled.$subject.'\W*$/iu', '/[,;:–—-]\s*'.$verbFirst.'\W*$/iu', '/[,;:–—-]\s*'.$according.'\W*$/iu'] as $pattern) {
                 if (self::matchesSpeaker($pattern, $text, false)) {
                     return true;
                 }
@@ -183,6 +268,8 @@ final class MovementChecks
 
         return self::matchesSpeaker('/^\W*'.$lead.'(?<m>'.$m.')\s*:/iu', $text, false)
             || self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])'.$subject.'/iu', $text, true)
+            || self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])'.$fullName.'/iu', $text, true)
+            || self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])'.$coordinated.'/iu', $text, true)
             || ($referent && self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])(?<m>it|they)\s+'.self::VERB.'/iu', $text, true))
             || self::matchesSpeaker('/(?<v>(?<![\p{L}\p{N}])'.$verbFirst.')(?=\s*(?:[,.;:!?"”)\]]|$))/iu', $text, false, true)
             || self::matchesSpeaker('/(?<v>(?<![\p{L}\p{N}])'.$according.')/iu', $text, false, false, true);
@@ -494,7 +581,9 @@ final class MovementChecks
     {
         $before = rtrim($before);
         while (true) {
-            if (preg_match('/(?:^|\s)'.self::DESCRIBERS.'$/iu', $before, $m) === 1 || preg_match('/(?:^|\s)'.self::ROLES.'\s+(?:for|of)$/iu', $before, $m) === 1) {
+            // A describer, "spokesman for", or a hyphenated adjective ("Iran-backed", "SPLM-North-affiliated"; never "anti-").
+            if (preg_match('/(?:^|\s)'.self::DESCRIBERS.'$/iu', $before, $m) === 1 || preg_match('/(?:^|\s)'.self::ROLES.'\s+(?:for|of)$/iu', $before, $m) === 1
+                || (preg_match('/(?:^|\s)[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*-\p{L}+ed$/u', $before, $m) === 1 && ! self::hasNegation($m[0]))) {
                 $before = rtrim(substr($before, 0, strlen($before) - strlen(ltrim($m[0]))));
 
                 continue;
@@ -509,6 +598,12 @@ final class MovementChecks
         }
         $word = mb_strtolower($w[1]);
         if (trim(substr($before, 0, strlen($before) - strlen($w[1]))) === '' && in_array($word, ['and', 'but', 'yet', 'so', 'still'], true)) {
+            return true;
+        }
+        // "IANS reported that BRG claimed ...", "The Rio Times said Hespress reported ...": after a reporting verb (and
+        // "that") a reported clause opens, whose speaker the movement is; a relative "that" ("the video that IPOB posted
+        // shows ...") does not, nor does a verb whose object the name is ("accused IPOB", "told IPOB").
+        if (preg_match('/(?<![\p{L}\p{N}])'.self::REPORTING.'(?:\s+that)?$/iu', $before) === 1) {
             return true;
         }
 

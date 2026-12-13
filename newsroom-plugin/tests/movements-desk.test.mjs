@@ -214,8 +214,17 @@ test('the movements command and agent exist and carry the owner\'s decisions', (
   assert.match(agent, /^name: movements-editor$/m);
   assert.match(agent, /72 hours/);
   assert.match(agent, /mainstream/);
-  assert.match(agent, /coverage-rotation\.md/);
   assert.match(agent, /movement-candidates\.json/);
+  // Owner, 2026-12-13: every movement every day, worldwide, down to the village; no once-a-month rotation.
+  assert.doesNotMatch(agent, /coverage-rotation\.md/);
+  assert.match(agent, /every\*\* movement and group of your batch today/);
+  assert.match(agent, /killings and massacres/);
+  assert.match(agent, /Human Rights Watch/);
+  assert.doesNotMatch(agent, /no two about the same movement/);
+  for (const batch of ['Batch a', 'Batch b', 'Batch c', 'Batch d']) assert.match(cmd, new RegExp(`\\*\\*${batch}:\\*\\*`));
+  assert.match(cmd, /four times at once/);
+  assert.match(cmd, /movement-candidates-<batch>\.json/);
+  assert.match(cmd, /Kurdistan/);
 });
 
 test('the guardrails, package skill, reporter and verifier carry the new movement rules', () => {

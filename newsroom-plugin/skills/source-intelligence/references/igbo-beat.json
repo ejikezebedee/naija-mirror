@@ -17,28 +17,224 @@
     {
       "topic": "Nnamdi Kanu: Court of Appeal and Supreme Court",
       "alert": true,
-      "searches": ["Nnamdi Kanu Court of Appeal", "Nnamdi Kanu Supreme Court"],
+      "searches": [
+        "Nnamdi Kanu Court of Appeal",
+        "Nnamdi Kanu Supreme Court"
+      ],
       "subsection": "igbo-courts",
       "movement_watch": true,
       "note": "Ordinary court reporting: facts from court records and reliable outlets only. The server's movement guard names Nnamdi Kanu, so the automated desk may file this only while status.json shows sections.movements_open: true, marked \"movement\": true; while it is false, leave it out (a human editor can write it)."
     },
-    { "topic": "Igbo-Ukwu", "alert": true, "searches": ["Igbo-Ukwu"], "subsection": "igbo-heritage" },
-    { "topic": "Lejja iron smelting", "alert": true, "searches": ["Lejja iron smelting", "Lejja Enugu"], "subsection": "igbo-heritage" },
-    { "topic": "Nri Kingdom", "alert": true, "searches": ["Nri Kingdom", "Eze Nri"], "subsection": "igbo-heritage" },
-    { "topic": "Ohanaeze Ndigbo", "alert": true, "searches": ["Ohanaeze Ndigbo"], "subsection": "igbo-politics" },
-    { "topic": "Igbo festival", "alert": true, "searches": ["Igbo festival", "New Yam festival Igbo", "Ofala festival"], "subsection": "igbo-culture" },
-    { "topic": "South-East states", "alert": false, "searches": ["Anambra State government", "Enugu State government", "Imo State government", "Abia State government", "Ebonyi State government", "South-East Nigeria"], "subsection": "south-east" },
-    { "topic": "Igbo diaspora", "alert": false, "searches": ["Igbo diaspora", "Ndigbo abroad"], "subsection": "igbo-diaspora" },
-    { "topic": "General Igbo news", "alert": false, "searches": ["Igbo", "Ndigbo"], "subsection": "igbo" }
+    {
+      "topic": "Igbo-Ukwu",
+      "alert": true,
+      "searches": [
+        "Igbo-Ukwu"
+      ],
+      "subsection": "igbo-heritage"
+    },
+    {
+      "topic": "Lejja iron smelting",
+      "alert": true,
+      "searches": [
+        "Lejja iron smelting",
+        "Lejja Enugu"
+      ],
+      "subsection": "igbo-heritage"
+    },
+    {
+      "topic": "Nri Kingdom",
+      "alert": true,
+      "searches": [
+        "Nri Kingdom",
+        "Eze Nri"
+      ],
+      "subsection": "igbo-heritage"
+    },
+    {
+      "topic": "Ohanaeze Ndigbo",
+      "alert": true,
+      "searches": [
+        "Ohanaeze Ndigbo"
+      ],
+      "subsection": "igbo-politics"
+    },
+    {
+      "topic": "Igbo festival",
+      "alert": true,
+      "searches": [
+        "Igbo festival",
+        "New Yam festival Igbo",
+        "Ofala festival"
+      ],
+      "subsection": "igbo-culture"
+    },
+    {
+      "topic": "Igbo cultural activities",
+      "alert": false,
+      "requested": "2026-12-13",
+      "searches": [
+        "Ofala festival",
+        "Iri Ji festival",
+        "New Yam festival",
+        "Ikeji festival",
+        "Mmanwu masquerade festival",
+        "Igbo Day",
+        "Ahiajoku lecture",
+        "Igbo language day",
+        "Igbo cultural festival",
+        "Igbo cuisine",
+        "Igbo art exhibition",
+        "Igbo traditional ruler coronation",
+        "Obi of Onitsha"
+      ],
+      "subsection": "igbo-culture",
+      "note": "Owner's request of 2026-12-13. Cultural activities are news when they happen or are announced: a festival held or dated, a lecture delivered, a coronation, an award, an exhibition, a language or cuisine event. Report what took place, who organised it and what was said, attributed; no evergreen essays."
+    },
+    {
+      "topic": "South-East states",
+      "alert": false,
+      "searches": [
+        "Anambra State government",
+        "Enugu State government",
+        "Imo State government",
+        "Abia State government",
+        "Ebonyi State government",
+        "South-East Nigeria"
+      ],
+      "subsection": "south-east"
+    },
+    {
+      "topic": "Igbo diaspora",
+      "alert": false,
+      "searches": [
+        "Igbo diaspora",
+        "Ndigbo abroad"
+      ],
+      "subsection": "igbo-diaspora"
+    },
+    {
+      "topic": "General Igbo news",
+      "alert": false,
+      "searches": [
+        "Igbo",
+        "Ndigbo"
+      ],
+      "subsection": "igbo"
+    }
   ],
   "outlets": [
-    { "name": "Premium Times", "url": "https://www.premiumtimesng.com", "notes": "Tier 2 national; has a South-East regional section." },
-    { "name": "The Whistler", "url": "https://thewhistler.ng", "notes": "National online outlet; open the article page to confirm it before citing." },
-    { "name": "Daily Post", "url": "https://dailypost.ng", "notes": "National online outlet with frequent South-East reports; confirm with a second outlet." },
-    { "name": "Leadership", "url": "https://leadership.ng", "notes": "Tier 2 national." },
-    { "name": "Vanguard", "url": "https://www.vanguardngr.com", "notes": "Tier 2 national; long South-East coverage." },
-    { "name": "The Sun", "url": "https://thesun.ng", "notes": "National daily with strong South-East coverage; open the article page to confirm the address." },
-    { "name": "Daily News Nigeria", "url": "https://dailynewsnigeria.ng", "notes": "Named by the owner's coordinator; address not confirmed: open it and check before use." },
-    { "name": "Ikengaonline", "url": "https://ikengaonline.com", "notes": "South-East regional outlet (sections for Abia, Anambra, Ebonyi, Enugu, Imo); in the outlet registry." }
-  ]
+    {
+      "name": "Premium Times",
+      "url": "https://www.premiumtimesng.com",
+      "notes": "Tier 2 national; has a South-East regional section."
+    },
+    {
+      "name": "The Whistler",
+      "url": "https://thewhistler.ng",
+      "notes": "National online outlet; open the article page to confirm it before citing."
+    },
+    {
+      "name": "Daily Post",
+      "url": "https://dailypost.ng",
+      "notes": "National online outlet with frequent South-East reports; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
+    },
+    {
+      "name": "Leadership",
+      "url": "https://leadership.ng",
+      "notes": "Tier 2 national."
+    },
+    {
+      "name": "Vanguard",
+      "url": "https://www.vanguardngr.com",
+      "notes": "Tier 2 national; long South-East coverage."
+    },
+    {
+      "name": "The Sun",
+      "url": "https://thesun.ng",
+      "notes": "National daily with strong South-East coverage; open the article page to confirm the address."
+    },
+    {
+      "name": "Daily News Nigeria",
+      "url": "https://dailynewsngr.com.ng",
+      "notes": "Online outlet with frequent Enugu and South-East reports; address confirmed from the server and Google News on 2026-12-13."
+    },
+    {
+      "name": "Ikengaonline",
+      "url": "https://ikengaonline.com",
+      "notes": "South-East regional outlet (sections for Abia, Anambra, Ebonyi, Enugu, Imo); in the outlet registry."
+    },
+    {
+      "name": "Imo Trumpeta",
+      "url": "https://www.imotrumpeta.com",
+      "notes": "Imo State newspaper (Owerri). Home page checked from the server on 2026-12-13."
+    },
+    {
+      "name": "The Trumpet",
+      "url": "https://thetrumpet.ng",
+      "notes": "Newspaper with heavy South-East coverage. Home page checked from the server on 2026-12-13."
+    },
+    {
+      "name": "Anambra People",
+      "url": "https://anambrapeople.com.ng",
+      "notes": "Anambra State news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
+    },
+    {
+      "name": "INNONEWS",
+      "url": "https://innonews.com.ng",
+      "notes": "Online outlet with South-East reports. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
+    },
+    {
+      "name": "Igbere TV",
+      "url": "https://www.igberetvnews.com",
+      "notes": "Igbo-focused news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
+    },
+    {
+      "name": "Anambra State Government",
+      "url": "https://anambrastate.gov.ng",
+      "notes": "Official: the state government's own statements. Attribute them to the government; not independent of it."
+    },
+    {
+      "name": "Enugu State Government",
+      "url": "https://www.enugustate.gov.ng",
+      "notes": "Official: the state government's own statements. Attribute them to the government; not independent of it."
+    },
+    {
+      "name": "Imo State Government",
+      "url": "https://imostate.gov.ng",
+      "notes": "Official: the state government's own statements. Attribute them to the government; not independent of it."
+    }
+  ],
+  "owner_requests_later": [
+    {
+      "requested": "2026-12-13",
+      "request": "go to google news too and get Igbo news but Igbo cultural activate news too"
+    },
+    {
+      "requested": "2026-12-13",
+      "request": "you can go to eastern Nigeria local news too"
+    }
+  ],
+  "google_news": {
+    "note": "Discovery only. Fetch each search feed below (and the feed for any watch-topic search) to find fresh leads. Google News is never a source: never cite a news.google.com address and do not open its /rss/articles/ links (they are redirects). For each lead, find and open the outlet's own article page (search the headline with the outlet name, or open the outlet's site), and cite that page. Skip opinion pieces, press releases dressed as news, blogs, gossip and entertainment aggregators. The usual rules then apply: two independent outlets, or one credited by name with the \"could not independently confirm\" line, excerpts copied from the pages, an event within 48 hours.",
+    "feed": "https://news.google.com/rss/search?q={query}+when:3d&hl=en-NG&gl=NG&ceid=NG:en",
+    "queries": [
+      "Igbo",
+      "Ndigbo",
+      "Ohanaeze",
+      "South-East Nigeria",
+      "Anambra",
+      "Enugu",
+      "Imo State",
+      "Abia State",
+      "Ebonyi",
+      "Onitsha",
+      "Owerri",
+      "Igbo culture",
+      "Igbo festival",
+      "Ofala festival",
+      "New Yam festival Igbo",
+      "Igbo language"
+    ]
+  }
 }

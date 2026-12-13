@@ -619,7 +619,11 @@ TEXT;
         $this->assertFalse($answer['ok']);
         $this->assertStringContainsString('source S3: its outlet "Radio Biafra" names a movement', self::reasons($answer, 'G1'));
         $this->assertSame(['ipob.org', 'radiobiafra.com'], array_values(array_intersect(\App\Services\Newsroom\DeskSections::movementDomainsOf($package), ['ipob.org', 'radiobiafra.com'])));
-        $this->assertStringContainsString('claim C2 is backed by 1 independent website(s)', self::reasons($answer, 'G3'));
+        // Radio Biafra is never an independent website: C2 (S2 and S3) rests on one, which is enough for a background claim
+        // since the owner's decision of 2026-12-13, but the same claim marked consequential still needs two.
+        $consequential = $package;
+        $consequential['claims'][1]['consequential'] = true;
+        $this->assertStringContainsString('claim C2 is backed by 1 independent website(s)', self::reasons($this->check($consequential), 'G3'));
         $named = $this->check(array_replace($package, ['body' => self::MOVEMENT_BODY."\n\nThe bulletin is on radiobiafra.com."]));
         $this->assertStringContainsString('radiobiafra.com', self::reasons($named, 'G7'));
 

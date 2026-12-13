@@ -78,7 +78,8 @@ class PublishFlowTest extends TestCase
         $this->assertSame($this->desk->id, $log->user_id);
 
         $page = $this->get(route('article', $article->slug))->assertOk()->getContent();
-        $this->assertStringContainsString('This story was written by AI from the sources listed below and checked automatically.', $page);
+        // Owner decision of 2026-12-13: no "written by AI" wording for readers.
+        $this->assertStringNotContainsString('written by AI', $page);
         $this->assertStringContainsString('The Naija Mirror Newsroom', $page);
     }
 
@@ -93,7 +94,7 @@ class PublishFlowTest extends TestCase
         $page = $this->get(route('article', Article::query()->findOrFail($articleId)->slug))->assertOk()->getContent();
         $this->assertStringContainsString('Editorial: the view of The Naija Mirror.', $page);
         $this->assertStringNotContainsString('the views of the author, not those of The Naija Mirror', $page);
-        $this->assertStringContainsString('checked automatically', $page);
+        $this->assertStringNotContainsString('written by AI', $page); // owner decision of 2026-12-13: no AI wording for readers
 
         // A person's opinion piece keeps the author note.
         $column = $this->published($this->staff(), null, ['kind' => 'opinion', 'title' => 'Editorial: a columnist\'s view']);
