@@ -56,7 +56,7 @@ class AccountabilityController
         ]);
 
         return view('accountability.projects', [
-            'projects' => PublicProject::query()->live()
+            'projects' => PublicProject::query()->live()->with(['latestUpdate', 'figure'])
                 ->when($filters['sector'] ?? null, fn ($q, $v) => $q->where('sector', $v))
                 ->when($filters['state'] ?? null, fn ($q, $v) => $q->where('state', $v))
                 ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('project_status', $v))
