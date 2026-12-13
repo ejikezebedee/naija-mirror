@@ -35,7 +35,39 @@ final class PageCache
      */
     public static function canonicalRoot(\Illuminate\Http\Request $request): bool
     {
-        return strtolower(rtrim($request->root(), '/')) === strtolower(rtrim((string) config('app.url'), '/'));
+        $scheme = $request->getScheme();
+        $port = (int) $request->getPort();
+        $defaultPort = $port === ($scheme === 'https' ? 443 : 80);
+        $root = self::normalRoot($scheme, $request->getHost(), $defaultPort ? null : $port, $request->getBaseUrl());
+        $url = parse_url((string) config('app.url'));
+        $configured = is_array($url) && isset($url['scheme'], $url['host'])
+            ? self::normalRoot($url['scheme'], $url['host'], $url['port'] ?? null, $url['path'] ?? '')
+            : null;
+        if ($root === $configured) {
+            return true;
+        }
+        // An ordinary request (default port, no /index.php) that still differs means APP_URL does not match the public
+        // address (http or https, www): the menu and page caching then stay off. Said in the log at most once an hour.
+        if ($defaultPort && $request->getBaseUrl() === '') {
+            try {
+                if (Cache::add('page:root-mismatch-logged', 1, 3600)) {
+                    Log::warning('The request address does not match APP_URL, so the menu and pages are not kept ready-made.', ['request_root' => $root, 'app_url' => $configured]);
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        return false;
+    }
+
+    /** scheme://host[:port]/base, lower case, without the scheme's default port or a trailing slash. */
+    private static function normalRoot(string $scheme, string $host, ?int $port, string $base): string
+    {
+        $scheme = strtolower($scheme);
+        $port = $port === null || $port === ($scheme === 'https' ? 443 : 80) ? '' : ':'.$port;
+
+        return $scheme.'://'.strtolower($host).$port.rtrim($base, '/');
     }
 
     public const LISTINGS = 'listings';

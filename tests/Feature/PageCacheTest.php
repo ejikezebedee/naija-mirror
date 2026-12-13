@@ -449,6 +449,23 @@ class PageCacheTest extends TestCase
         $this->assertStringNotContainsString(':8443', json_encode($menu));
     }
 
+    public function test_app_url_is_compared_without_default_ports_and_a_mismatch_is_logged_once(): void
+    {
+        foreach (['https://thenaijamirror.com:443', 'https://THENAIJAMIRROR.com/', 'https://thenaijamirror.com'] as $appUrl) {
+            config(['app.url' => $appUrl]);
+            $this->assertTrue(PageCache::canonicalRoot(\Illuminate\Http\Request::create('https://thenaijamirror.com/news/x')), $appUrl);
+        }
+        config(['app.url' => 'https://www.thenaijamirror.com']);
+        Log::spy();
+        $this->assertFalse(PageCache::canonicalRoot(\Illuminate\Http\Request::create('https://thenaijamirror.com/')));
+        $this->assertFalse(PageCache::canonicalRoot(\Illuminate\Http\Request::create('https://thenaijamirror.com/about')));
+        // A probe on another port is not a configuration problem and is not logged.
+        Cache::forget('page:root-mismatch-logged');
+        $this->assertFalse(PageCache::canonicalRoot(\Illuminate\Http\Request::create('https://thenaijamirror.com:8443/')));
+        Log::shouldNotHaveReceived('warning', [\Mockery::any(), \Mockery::on(fn ($c) => str_contains((string) ($c['request_root'] ?? ''), ':8443'))]);
+        Log::shouldHaveReceived('warning')->once();
+    }
+
     public function test_only_one_builder_stores_a_page_and_a_page_already_being_stored_costs_nothing(): void
     {
         $this->assertSame('miss', $this->state($this->get('/about')));
