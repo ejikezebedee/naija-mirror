@@ -8,8 +8,13 @@ use App\Models\Comment;
 use App\Models\Setting;
 use App\Services\Comments\CommentGuard;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Support\PageCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -29,7 +34,7 @@ class PageCacheTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Off in the general test run (phpunit.xml PAGE_CACHE=false); on here, as in production.
+        // Off by default and in the general test run (phpunit.xml PAGE_CACHE=false); on here, as when switched on.
         config(['site.page_cache' => true]);
     }
 
@@ -208,18 +213,18 @@ class PageCacheTest extends TestCase
         config(['site.page_cache_max_kb' => 1]);
         $this->assertSame('bypass', $this->state($this->get('/news/bounded-1')->assertOk()));
         $this->assertSame('bypass', $this->state($this->get('/news/bounded-1')));
-        // At most page_cache_max_per_minute copies are stored a minute.
-        config(['site.page_cache_max_kb' => 64, 'site.page_cache_max_per_minute' => 2]);
+        // At most page_cache_max_stories_per_minute story copies are stored a minute.
+        config(['site.page_cache_max_kb' => 64, 'site.page_cache_max_stories_per_minute' => 2]);
         $this->assertSame('miss', $this->state($this->get('/news/bounded-2')));
         $this->assertSame('miss', $this->state($this->get('/news/bounded-3')));
         $this->assertSame('bypass', $this->state($this->get('/news/bounded-1')), 'the third copy this minute is not kept');
         $this->assertSame('hit', $this->state($this->get('/news/bounded-2')));
         // Kept compressed (a front page of about 125 KB is about 11 KB).
         $html = str_repeat('<p>The Naija Mirror</p>', 500);
-        $packed = \App\Support\PageCache::pack($html);
+        $packed = PageCache::pack($html);
         $this->assertNotNull($packed);
         $this->assertLessThan(strlen($html) / 10, strlen($packed));
-        $this->assertSame($html, \App\Support\PageCache::unpack($packed));
+        $this->assertSame($html, PageCache::unpack($packed));
     }
 
     public function test_a_forwarded_prefix_cannot_change_the_links_of_a_kept_page(): void
@@ -270,8 +275,8 @@ class PageCacheTest extends TestCase
         $page = $this->get($story->url());
         $this->assertSame('hit', $this->state($page), 'the old fixed placeholder text no longer stops caching');
         $page->assertSee('Look @@nm-csrf-token@@ and @@nm-comment-token:1@@');
-        $this->assertStringNotContainsString(\App\Support\PageCache::hole('csrf'), (string) $page->getContent());
-        $this->assertNotSame('@@nm-csrf-token@@', \App\Support\PageCache::hole('csrf'));
+        $this->assertStringNotContainsString(PageCache::hole('csrf'), (string) $page->getContent());
+        $this->assertNotSame('@@nm-csrf-token@@', PageCache::hole('csrf'));
     }
 
     public function test_a_fact_check_verdict_and_its_sign_off_show_at_once(): void
@@ -379,5 +384,187 @@ class PageCacheTest extends TestCase
         $this->published($this->staff());
         $this->assertSame('bypass', $this->state($this->get('/')));
         $this->assertSame('bypass', $this->state($this->get('/')));
+    }
+
+    public function test_a_request_through_index_php_is_never_kept_or_served_a_kept_copy(): void
+    {
+        $this->published($this->staff(), null, ['slug' => 'index-story']);
+        $script = ['SCRIPT_NAME' => '/index.php', 'SCRIPT_FILENAME' => public_path('index.php')];
+
+        // Its links and canonical tag would keep "/index.php", while its path is the same as the plain address. (Full
+        // addresses: the test client builds relative ones with url(), which keeps the last request's base.)
+        foreach (['http://localhost/index.php', 'http://localhost/index.php/news/index-story'] as $url) {
+            $poisoned = $this->withServerVariables($script)->get($url);
+            $poisoned->assertOk();
+            $this->assertSame('bypass', $this->state($poisoned), $url);
+            $this->assertStringContainsString('/index.php/', (string) $poisoned->getContent(), 'this request does generate such links');
+        }
+        $this->withServerVariables([]);
+        foreach (['http://localhost/', 'http://localhost/news/index-story'] as $url) {
+            $plain = $this->get($url);
+            $this->assertSame('miss', $this->state($plain), $url.' was not stored by the /index.php request');
+            $this->assertStringNotContainsString('/index.php/', (string) $plain->getContent(), $url.' (nor the menu, which is kept for an hour)');
+        }
+    }
+
+    public function test_only_one_builder_stores_a_page_and_a_page_already_being_stored_costs_nothing(): void
+    {
+        $this->assertSame('miss', $this->state($this->get('/about')));
+        $key = (new \ReflectionMethod(CacheAnonymousPages::class, 'key'))->invoke(app(CacheAnonymousPages::class), \Illuminate\Http\Request::create('http://localhost/about'));
+        $budget = 'page:stored:front:'.intdiv(time(), 60);
+        $spent = (int) PageCache::store()->get($budget);
+
+        // The copy is gone (expired) but another builder holds the store lock: this one serves the page, stores nothing.
+        PageCache::store()->forget($key);
+        $this->assertSame('bypass', $this->state($this->get('/about')));
+        $this->assertNull(PageCache::store()->get($key));
+        $this->assertSame($spent, (int) PageCache::store()->get($budget), 'no budget spent');
+        // Once the lock lapses, the next builder stores it.
+        PageCache::store()->forget('page:lock:'.$key);
+        $this->assertSame('miss', $this->state($this->get('/about')));
+    }
+
+    public function test_each_kind_of_page_has_its_own_budget_and_a_spent_budget_is_logged(): void
+    {
+        config(['site.page_cache_max_stories_per_minute' => 1, 'site.page_cache_max_listings_per_minute' => 1, 'site.page_cache_max_front_per_minute' => 1]);
+        $editor = $this->staff();
+        $this->category('business');
+        foreach (range(1, 3) as $i) {
+            $this->published($editor, $this->category('business'), ['slug' => "budget-$i"]);
+        }
+        Log::spy();
+
+        $this->assertSame('miss', $this->state($this->get('/news/budget-1')));
+        // A crawler reading stories spends the stories' budget ...
+        $this->assertSame('bypass', $this->state($this->get('/news/budget-2')));
+        $this->assertSame('bypass', $this->state($this->get('/news/budget-3')));
+        // ... and the front pages and listings are still kept.
+        $this->assertSame('miss', $this->state($this->get('/')));
+        $this->assertSame('miss', $this->state($this->get('/sections/business')));
+        Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context = []) => ($context['kind'] ?? null) === PageCache::STORIES);
+    }
+
+    public function test_the_ttl_is_never_more_than_a_minute(): void
+    {
+        config(['site.page_cache_ttl' => 3600]);
+        $this->assertSame(60, PageCache::ttl(), 'the storage bound counts copies stored in two minutes');
+        config(['site.page_cache_ttl' => 0]);
+        $this->assertSame(1, PageCache::ttl());
+    }
+
+    public function test_the_page_cache_is_off_unless_switched_on(): void
+    {
+        // The default when PAGE_CACHE is not set at all (the test run sets it to false in phpunit.xml).
+        $this->assertStringContainsString("'page_cache' => (bool) env('PAGE_CACHE', false),", (string) file_get_contents(config_path('site.php')));
+        config(['site.page_cache' => false]);
+        $this->assertSame('bypass', $this->state($this->get('/')));
+        $this->assertSame('bypass', $this->state($this->get('/')));
+    }
+
+    public function test_a_failing_cache_store_never_breaks_a_page(): void
+    {
+        $this->useFailingStore();
+        config(['site.page_cache_store' => 'failing']);
+        Exceptions::fake();
+        $this->published($this->staff(), null, ['slug' => 'store-down']);
+
+        foreach (['/', '/news/store-down'] as $url) {
+            $response = $this->get($url);
+            $response->assertOk();
+            $this->assertSame('bypass', $this->state($response), $url);
+        }
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'cache store down');
+    }
+
+    public function test_a_failing_cache_store_never_undoes_or_breaks_a_committed_write(): void
+    {
+        Setting::put('features.comments', true);
+        $story = $this->published($this->staff(), null, ['slug' => 'write-store-down', 'comments_enabled' => true]);
+        $this->useFailingStore();
+        Exceptions::fake();
+
+        // A comment's story refresh (the page cache store) ...
+        config(['site.page_cache_store' => 'failing']);
+        $comment = Comment::create(['article_id' => $story->id, 'display_name' => 'Ada', 'body' => 'Saved even if the cache is down', 'status' => Comment::APPROVED]);
+        $this->assertTrue($comment->exists);
+        // ... and the content version (the default store), inside a transaction, as editorial writes do.
+        config(['cache.default' => 'failing']);
+        $after = DB::transaction(function () {
+            app(\App\Services\ContentCache::class)->bump();
+
+            return 'the code after it still runs';
+        });
+        $this->assertSame('the code after it still runs', $after);
+        config(['cache.default' => 'array']);
+
+        $this->assertDatabaseHas('comments', ['id' => $comment->id]);
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'cache store down');
+    }
+
+    private function useFailingStore(): void
+    {
+        Cache::extend('failing', fn () => Cache::repository(new class implements \Illuminate\Contracts\Cache\Store
+        {
+            private function down(): never
+            {
+                throw new \RuntimeException('cache store down');
+            }
+
+            public function get($key)
+            {
+                $this->down();
+            }
+
+            public function many(array $keys)
+            {
+                $this->down();
+            }
+
+            public function put($key, $value, $seconds)
+            {
+                $this->down();
+            }
+
+            public function putMany(array $values, $seconds)
+            {
+                $this->down();
+            }
+
+            public function increment($key, $value = 1)
+            {
+                $this->down();
+            }
+
+            public function decrement($key, $value = 1)
+            {
+                $this->down();
+            }
+
+            public function forever($key, $value)
+            {
+                $this->down();
+            }
+
+            public function touch($key, $seconds)
+            {
+                $this->down();
+            }
+
+            public function forget($key)
+            {
+                $this->down();
+            }
+
+            public function flush()
+            {
+                $this->down();
+            }
+
+            public function getPrefix()
+            {
+                return '';
+            }
+        }));
+        config(['cache.stores.failing' => ['driver' => 'failing']]);
     }
 }

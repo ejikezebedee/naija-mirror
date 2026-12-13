@@ -56,7 +56,7 @@ class SectionController
     /** Every section, grouped as in the header menu: the page a menu group links to without JavaScript. */
     public function index(): View
     {
-        return view('sections', ['groups' => $this->cache->remember('nav:v3', fn () => Navigation::build(), 300, 3600)]);
+        return view('sections', ['groups' => Navigation::cached()]);
     }
 
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse

@@ -29,10 +29,16 @@ class ContentCache
     public function bump(): void
     {
         DB::afterCommit(function (): void {
-            if (! Cache::has(self::VERSION_KEY)) {
-                Cache::forever(self::VERSION_KEY, 1);
+            try {
+                if (! Cache::has(self::VERSION_KEY)) {
+                    Cache::forever(self::VERSION_KEY, 1);
+                }
+                Cache::increment(self::VERSION_KEY);
+            } catch (\Throwable $e) {
+                // The write is committed: a cache error must not turn it into an error page or skip the code after it.
+                // Cached copies then expire on their own (pages within 60 s).
+                report($e);
             }
-            Cache::increment(self::VERSION_KEY);
         });
     }
 

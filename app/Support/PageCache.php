@@ -6,19 +6,39 @@ use App\Models\Article;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Storage for pages kept ready-made for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages).
  *
  * The store is config site.page_cache_store (PAGE_CACHE_STORE), the default cache store when unset. In production
  * the default store is the Redis that also holds sessions, queues and the newsroom publish lock, under "noeviction",
- * so the page cache can never be allowed to fill it: every copy expires after site.page_cache_ttl seconds, a copy
- * larger than site.page_cache_max_kb (compressed) is not kept, and at most site.page_cache_max_per_minute copies are
- * stored per minute. With the defaults (60 s, 64 KB, 400 a minute) the page cache can never hold more than about
- * 2 x 400 x 64 KB = 51 MB, and in practice a few MB (a compressed front page is about 11 KB).
+ * so the page cache can never be allowed to fill it: every copy expires after site.page_cache_ttl seconds (at most
+ * 60: ttl() clamps it, because the bound below counts copies stored in the current and the previous minute), a copy
+ * larger than site.page_cache_max_kb (compressed) is not kept, and each kind of page has its own budget of copies
+ * stored per minute (stories, listings, and the small fixed set of front pages, so crawlers reading stories or
+ * listings can never leave the front pages uncached). With the defaults (64 KB; 300 + 100 + 100 a minute) the page
+ * cache can never hold more than about 2 x 500 x 64 KB = 64 MB, and in practice a few MB (a compressed front page is
+ * about 11 KB). A spent budget is logged once a minute per kind.
+ *
+ * Every use of the store fails open: an error is reported and the page is built (or the write goes on) as usual.
  */
 final class PageCache
 {
+    public const STORIES = 'stories';
+
+    public const LISTINGS = 'listings';
+
+    public const FRONT = 'front';
+
+    /** Budget per kind of page: config key and default copies stored per minute. */
+    private const BUDGETS = [
+        self::STORIES => ['site.page_cache_max_stories_per_minute', 300],
+        self::LISTINGS => ['site.page_cache_max_listings_per_minute', 100],
+        self::FRONT => ['site.page_cache_max_front_per_minute', 100],
+    ];
+
     public static function store(): Repository
     {
         $store = config('site.page_cache_store');
@@ -28,7 +48,7 @@ final class PageCache
 
     public static function ttl(): int
     {
-        return max(1, (int) config('site.page_cache_ttl', 60));
+        return min(60, max(1, (int) config('site.page_cache_ttl', 60)));
     }
 
     /**
@@ -66,20 +86,30 @@ final class PageCache
             return;
         }
         DB::afterCommit(function () use ($ids): void {
-            foreach (Article::query()->whereKey($ids)->pluck('slug') as $slug) {
-                self::store()->put('page:story:'.$slug, bin2hex(random_bytes(6)), 2 * self::ttl());
+            try {
+                foreach (Article::query()->whereKey($ids)->pluck('slug') as $slug) {
+                    self::store()->put('page:story:'.$slug, bin2hex(random_bytes(6)), 2 * self::ttl());
+                }
+            } catch (Throwable $e) {
+                report($e); // the comment change is committed; its story's copy then expires within the TTL
             }
         });
     }
 
-    /** Whether one more copy may be stored this minute (site.page_cache_max_per_minute). */
-    public static function allowStore(): bool
+    /** Whether one more copy of this kind of page (STORIES, LISTINGS, FRONT) may be stored this minute. */
+    public static function allowStore(string $kind): bool
     {
-        $bucket = 'page:stored:'.intdiv(time(), 60);
+        [$configKey, $default] = self::BUDGETS[$kind] ?? self::BUDGETS[self::LISTINGS];
+        $limit = max(1, (int) config($configKey, $default));
+        $bucket = 'page:stored:'.$kind.':'.intdiv(time(), 60);
         $store = self::store();
         $store->add($bucket, 0, 120);
+        $used = (int) $store->increment($bucket);
+        if ($used === $limit + 1) {
+            Log::warning('Page cache: the store budget for '.$kind.' pages is spent for this minute; further pages are served without being kept.', ['kind' => $kind, 'limit' => $limit]);
+        }
 
-        return (int) $store->increment($bucket) <= max(1, (int) config('site.page_cache_max_per_minute', 400));
+        return $used <= $limit;
     }
 
     /** The page compressed for storage, or null when it is larger than site.page_cache_max_kb once compressed. */

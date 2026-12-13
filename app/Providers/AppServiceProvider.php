@@ -41,9 +41,8 @@ class AppServiceProvider extends ServiceProvider
         View::share('assetVersion', (string) config('site.asset_version'));
 
         View::composer('layouts.public', function ($view) {
-            $cache = app(ContentCache::class);
             // The header navigation in two rows (config/navigation.php, App\Support\Navigation).
-            $view->with('navRows', $cache->remember('nav:v3', fn () => \App\Support\Navigation::build(), 300, 3600));
+            $view->with('navRows', \App\Support\Navigation::cached());
             $view->with('publisher', ['name' => Setting::get('publisher.legal_name')]);
             $view->with('consentRequired', filled(config('services.ga4_measurement_id')));
         });

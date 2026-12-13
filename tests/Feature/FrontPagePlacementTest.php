@@ -22,7 +22,7 @@ class FrontPagePlacementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['site.page_cache' => true]); // as in production (phpunit.xml turns it off for the general run)
+        config(['site.page_cache' => true]); // switched on (off by default and in the general run)
     }
 
     /** @return string the HTML of the section that opens with $open, up to its </section> */

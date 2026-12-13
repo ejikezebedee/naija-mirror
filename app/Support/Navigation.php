@@ -13,6 +13,18 @@ use Illuminate\Support\Collection;
 final class Navigation
 {
     /**
+     * The menu holds absolute links built from the request (scheme, host and base path), so it is kept once per site
+     * root: a request through /index.php, or over plain http behind a misconfigured proxy, cannot put its links into
+     * the menu every reader gets.
+     *
+     * @return list<array{key: string, label: string, url: string, sub: list<array{label: string, url: string}>, roots: list<string>}>
+     */
+    public static function cached(): array
+    {
+        return app(\App\Services\ContentCache::class)->remember('nav:v4:'.md5(url('/')), fn () => self::build(), 300, 3600);
+    }
+
+    /**
      * @return list<array{key: string, label: string, url: string, sub: list<array{label: string, url: string}>, roots: list<string>}>
      */
     public static function build(): array

@@ -186,7 +186,7 @@ class AdvertisingManagerTest extends TestCase
 
     public function test_a_page_whose_advert_depends_on_the_reader_is_never_kept_for_other_readers(): void
     {
-        config(['site.page_cache' => true]); // as in production (CacheAnonymousPages)
+        config(['site.page_cache' => true]); // switched on (CacheAnonymousPages; off by default)
         $campaign = $this->runningCampaign(['frequency_cap' => 2]);
         $creative = $campaign->creatives()->firstOrFail();
         $this->published($this->staff(Role::Editor), null, ['slug' => 'budget-passes']);

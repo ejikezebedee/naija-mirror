@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HtmlResponse;
 use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * Server-side cache of public pages for readers who are not signed in (audit brief of 2026-12-13, P1 item 9).
@@ -69,31 +70,88 @@ class CacheAnonymousPages
             return $this->mark($next($request), 'bypass');
         }
 
-        $key = $this->key($request);
-        $entry = PageCache::store()->get($key);
-        $html = is_array($entry) && is_string($entry['html'] ?? null) ? PageCache::unpack($entry['html']) : null;
-        if (is_array($entry) && $html !== null) {
-            if (is_int($entry['counts'] ?? null) && $request->isMethod('GET')) {
-                app(ArticleViewCounter::class)->count($entry['counts'], app(BotDetector::class)->isBot($request->userAgent()));
-            }
+        // Fail open: if the cache store (or anything reading it) fails, the page is built as usual and not kept.
+        $key = null;
+        try {
+            $key = $this->key($request);
+            $entry = PageCache::store()->get($key);
+            $html = is_array($entry) && is_string($entry['html'] ?? null) ? PageCache::unpack($entry['html']) : null;
+            if (is_array($entry) && $html !== null) {
+                $hit = $this->serve($request, $html, $entry);
+                $this->countReading($request, $entry);
 
-            return $this->mark($this->serve($request, $html, $entry), 'hit');
+                return $this->mark($hit, 'hit');
+            }
+        } catch (Throwable $e) {
+            report($e);
+            $key = null;
         }
 
         CommentGuard::forgetIssued();
         $response = $next($request);
-        $entry = $this->storable($request, $response) ? $this->template($request, $response) : null;
-        if ($entry === null || ! PageCache::allowStore()) {
-            return $this->mark($response, 'bypass');
+        $kept = false;
+        if ($key !== null) {
+            try {
+                $kept = $this->keep($request, $response, $key);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
-        PageCache::store()->put($key, $entry, PageCache::ttl());
 
-        return $this->mark($response, 'miss');
+        return $this->mark($response, $kept ? 'miss' : 'bypass');
+    }
+
+    /**
+     * Stores the page once: one builder per key (a short lock, so replicas rebuilding the same expired page do not
+     * each store it), nothing when a copy is already there, and only within the minute's budget for its kind of page.
+     */
+    private function keep(Request $request, Response $response, string $key): bool
+    {
+        $entry = $this->storable($request, $response) ? $this->template($request, $response) : null;
+        if ($entry === null) {
+            return false;
+        }
+        $store = PageCache::store();
+        if (! $store->add('page:lock:'.$key, 1, 10) || $store->has($key) || ! PageCache::allowStore($this->kind($request))) {
+            return false;
+        }
+        $store->put($key, $entry, PageCache::ttl());
+
+        return true;
+    }
+
+    /**
+     * The budget a page is stored under (PageCache::allowStore): stories; the front pages (routes without parameters
+     * and without a page number: a small fixed set, so crawling stories or listings can never leave them uncached);
+     * and every other listing (sections, topics, authors, countries, later pages).
+     */
+    private function kind(Request $request): string
+    {
+        $route = $request->route();
+        if ($route?->getName() === 'article') {
+            return PageCache::STORIES;
+        }
+
+        return $route !== null && $route->parameters() === [] && (string) $request->server->get('QUERY_STRING', '') === ''
+            ? PageCache::FRONT : PageCache::LISTINGS;
+    }
+
+    /** @param  array<string, mixed>  $entry */
+    private function countReading(Request $request, array $entry): void
+    {
+        if (! is_int($entry['counts'] ?? null) || ! $request->isMethod('GET')) {
+            return;
+        }
+        try {
+            app(ArticleViewCounter::class)->count($entry['counts'], app(BotDetector::class)->isBot($request->userAgent()));
+        } catch (Throwable $e) {
+            report($e); // the reader still gets the page
+        }
     }
 
     private function eligible(Request $request, bool $paged): bool
     {
-        if (! config('site.page_cache', true) || ! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+        if (! config('site.page_cache', false) || ! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
             return false;
         }
         if ($request->user() !== null || ! $request->hasSession()) {
@@ -103,7 +161,9 @@ class CacheAnonymousPages
         if (! empty($session->get('_flash.old')) || ! empty($session->get('_flash.new')) || $session->has('errors') || $session->has('_old_input')) {
             return false;
         }
-        if (preg_match(self::CANONICAL_PATH, $request->getPathInfo()) !== 1) {
+        // Served from the root only: a request through /index.php keeps "/index.php" in every link and the canonical
+        // tag that the page generates, while its path (and so the key) is the same as the plain address.
+        if ($request->getBaseUrl() !== '' || preg_match(self::CANONICAL_PATH, $request->getPathInfo()) !== 1) {
             return false;
         }
         // The raw query string, not the parsed one: "?page=2&x", "?page[]=2" or "?page=2&page=3" are other spellings.
@@ -121,11 +181,12 @@ class CacheAnonymousPages
         $story = $request->route()?->getName() === 'article' ? PageCache::storyGeneration((string) $request->route('slug')) : '';
 
         return 'page:'.$this->content->version().':'.sha1(implode('|', [
-            (string) config('site.asset_version'), $request->getSchemeAndHttpHost(), $request->getPathInfo(),
+            (string) config('site.asset_version'), $request->getSchemeAndHttpHost(), $request->getBaseUrl(), $request->getPathInfo(),
             (string) $request->server->get('QUERY_STRING', ''), $story,
         ]));
     }
 
+    /** @phpstan-assert-if-true HtmlResponse $response */
     private function storable(Request $request, Response $response): bool
     {
         // Stored from GET only: a story page built for a HEAD request has not counted a reading (see 'counts').
