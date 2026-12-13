@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('title', 'Automated newsroom')
 @section('content')
-<div class="admin-heading"><div><div class="kicker">Newsroom / Automated newsroom</div><h1>Automated newsroom</h1><p>Stories prepared on the newsroom PC arrive here through the newsroom API. The website checks every story itself (sources, dates, corroboration, evidence, copyright, independent verification, headline and summary) and publishes only what passes, within the limits below. Stories carry an AI notice and can be unpublished here at any time.</p></div></div>
+<div class="admin-heading"><div><div class="kicker">Newsroom / Automated newsroom</div><h1>Automated newsroom</h1><p>Stories prepared on the newsroom PC arrive here through the newsroom API. The website checks every story itself (sources, dates, corroboration, evidence, copyright, independent verification, headline and summary) and publishes only what passes, within the limits below. Readers see no AI notice (owner decision of 2026-12-13); every story can be unpublished here at any time.</p></div></div>
 
 <section class="panel" id="status">
     <h2>Status</h2>

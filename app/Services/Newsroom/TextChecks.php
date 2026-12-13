@@ -673,7 +673,7 @@ final class TextChecks
     public static function withoutAiNote(string $text): string
     {
         $note = self::normalised(self::DISCLOSURE);
-        if (! str_contains(mb_strtolower($text), 'ai assistance')) {
+        if (! str_contains(self::normalised($text), 'ai assistance')) {
             return $text;
         }
         $lines = preg_split('/\r\n|\n|\r/', $text) ?: [$text];

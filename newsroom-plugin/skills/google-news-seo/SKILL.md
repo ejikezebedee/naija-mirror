@@ -14,4 +14,4 @@ Google rewards original, accurate, clearly dated, well-sourced reporting from a 
 * **Freshness**: the server sets publication time; `event_date` must be true. Updates go through corrections/updates, which change the modified time honestly.
 * **Images**: at least 1200 px wide preferred (800 minimum), with real alt text; Google shows large previews only for good, licensed images.
 * **Never**: keyword stuffing, repeating the same story with different wording, thin rewrites of one source, fake freshness (changing dates without new information), mass-producing pages for search terms ("programmatic SEO"), hidden text, or misleading headlines. These violate Google's spam policies (scaled content abuse) and can remove the whole site from Google News.
-* **E-E-A-T signals** the newsroom supports: sources listed and linked, AI disclosure, corrections visible, editorial policy page, publisher identity.
+* **E-E-A-T signals** the newsroom supports: sources listed and linked, corrections visible, editorial policy page, publisher identity.
