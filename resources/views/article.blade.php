@@ -128,6 +128,7 @@
         </section>
     @endif
 
+    @include('partials.hub-links', ['article' => $article])
     @if($article->tags->isNotEmpty())
         <nav class="topic-nav" aria-label="Topics in this article">@foreach($article->tags as $tag)<a href="{{ $tag->url() }}">{{ $tag->name }}</a>@endforeach</nav>
     @endif

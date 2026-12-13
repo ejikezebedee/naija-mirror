@@ -14,7 +14,7 @@
     </header>
 
     <dl class="acc-facts">
-        <div><dt>Made by</dt><dd>@if($promise->figure)<a href="{{ $promise->figure->url() }}">{{ $promise->figure->name }}</a>@else{{ $promise->made_by }}@endif</dd></div>
+        <div><dt>Made by</dt><dd>@if($official = $promise->liveFigure())<a href="{{ $official->url() }}">{{ $official->name }}</a>@else{{ $promise->made_by ?? '—' }}@endif</dd></div>
         @if($promise->made_on)<div><dt>When</dt><dd>{{ $promise->made_on->format('j F Y') }}</dd></div>@endif
         @if($promise->deadline_on)<div><dt>Deadline given</dt><dd>{{ $promise->deadline_on->format('j F Y') }}</dd></div>@endif
         <div><dt>Where</dt><dd>{{ $A::STATES[$promise->state] ?? $promise->state }}</dd></div>

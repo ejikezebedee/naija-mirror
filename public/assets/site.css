@@ -283,3 +283,4 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 }
 /* Masthead on the About page (pages/partials/masthead) */
 .masthead-section{margin-top:32px}.masthead-list dt{font-weight:700;margin-top:14px}.masthead-list dd{margin:4px 0 0}.plain-list{list-style:none;padding:0;margin:0}
+.hub-callout{border-left:3px solid var(--accent);background:var(--soft);padding:8px 12px;margin:18px 0;font-size:14px}.hub-callout p{margin:2px 0}.hub-callout a,.hub-pointer a{color:var(--accent);font-weight:bold;text-decoration:underline;text-underline-offset:3px}.hub-pointer{font-size:14px;margin:8px 0 0}

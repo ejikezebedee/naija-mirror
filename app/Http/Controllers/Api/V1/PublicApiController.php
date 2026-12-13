@@ -120,10 +120,12 @@ class PublicApiController
             ->when($filters['state'] ?? null, fn ($q, $v) => $q->where('state', $v))
             ->orderBy('title');
 
+        // Amounts are published only with the document that states them, as on the HTML pages (PublicProject::amountsVerified).
         return $this->paginated($query->paginate(self::PER_PAGE)->withQueryString(), fn (PublicProject $p) => [
             'title' => $p->title, 'slug' => $p->slug, 'url' => $p->url(), 'sector' => $p->sector, 'state' => $p->state, 'lga' => $p->lga,
             'agency' => $p->agency, 'contractor' => $p->contractor, 'status' => $p->project_status,
-            'budget_ngn' => $p->budget_ngn, 'released_ngn' => $p->released_ngn, 'spent_ngn' => $p->spent_ngn,
+            'budget_ngn' => $p->amountsVerified() ? $p->budget_ngn : null, 'released_ngn' => $p->amountsVerified() ? $p->released_ngn : null,
+            'spent_ngn' => $p->amountsVerified() ? $p->spent_ngn : null, 'amount_source_url' => $p->amount_source_url,
             'expected_completion_on' => $p->expected_completion_on?->toDateString(), 'completed_on' => $p->completed_on?->toDateString(),
             'official_url' => $p->official_url, 'verified_at' => $p->verified_at?->toAtomString(),
         ]);

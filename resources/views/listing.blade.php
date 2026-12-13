@@ -17,6 +17,7 @@
     <h1>{{ $title }}</h1>
     @if($category)
         <p>{{ $category->description }}</p>
+        @include('partials.hub-pointer', ['category' => $category])
         {{-- Igbo News: the sub-section filter, on the section page and on each sub-section page (App\Support\IgboSection). --}}
         @if(! empty($subsectionFilter))
             <nav class="topic-nav subsection-filter" aria-label="Filter {{ $category->parent?->name ?? $category->name }} by sub-section">
