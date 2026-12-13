@@ -83,6 +83,8 @@ jobs:
           cp .env.example .env
           # The browser checks run with the page cache switched on (off by default), so cached pages are checked too.
           sed -i 's/^PAGE_CACHE=false$/PAGE_CACHE=true/' .env && grep -q '^PAGE_CACHE=true$' .env
+          # Pages are kept only for the site's own address (APP_URL), so it must be the address the browser uses.
+          sed -i 's#^APP_URL=.*#APP_URL=http://127.0.0.1:8000#' .env && grep -q '^APP_URL=http://127.0.0.1:8000$' .env
           php artisan key:generate
           touch database/database.sqlite
           php artisan migrate --seed --force

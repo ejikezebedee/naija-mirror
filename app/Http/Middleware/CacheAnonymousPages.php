@@ -161,9 +161,9 @@ class CacheAnonymousPages
         if (! empty($session->get('_flash.old')) || ! empty($session->get('_flash.new')) || $session->has('errors') || $session->has('_old_input')) {
             return false;
         }
-        // Served from the root only: a request through /index.php keeps "/index.php" in every link and the canonical
-        // tag that the page generates, while its path (and so the key) is the same as the plain address.
-        if ($request->getBaseUrl() !== '' || preg_match(self::CANONICAL_PATH, $request->getPathInfo()) !== 1) {
+        // The site's own address only (APP_URL): a request through /index.php, or with another port in its Host header,
+        // keeps that in every link and the canonical tag the page generates, while its path is the same.
+        if ($request->getBaseUrl() !== '' || ! PageCache::canonicalRoot($request) || preg_match(self::CANONICAL_PATH, $request->getPathInfo()) !== 1) {
             return false;
         }
         // The raw query string, not the parsed one: "?page=2&x", "?page[]=2" or "?page=2&page=3" are other spellings.

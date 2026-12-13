@@ -13,15 +13,20 @@ use Illuminate\Support\Collection;
 final class Navigation
 {
     /**
-     * The menu holds absolute links built from the request (scheme, host and base path), so it is kept once per site
-     * root: a request through /index.php, or over plain http behind a misconfigured proxy, cannot put its links into
-     * the menu every reader gets.
+     * The menu holds absolute links built from the request (scheme, host, port and base path), so it is kept only for
+     * requests to the site's own address (APP_URL), under one fixed key; any other root (a request through /index.php,
+     * another port in the Host header) gets a menu built for it alone (one query) and never stored, so it can neither
+     * put its links into the menu every reader gets nor add cache entries.
      *
      * @return list<array{key: string, label: string, url: string, sub: list<array{label: string, url: string}>, roots: list<string>}>
      */
     public static function cached(): array
     {
-        return app(\App\Services\ContentCache::class)->remember('nav:v4:'.md5(url('/')), fn () => self::build(), 300, 3600);
+        if (! \App\Support\PageCache::canonicalRoot(request())) {
+            return self::build();
+        }
+
+        return app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => self::build(), 300, 3600);
     }
 
     /**

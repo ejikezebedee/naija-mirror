@@ -28,6 +28,16 @@ final class PageCache
 {
     public const STORIES = 'stories';
 
+    /**
+     * Whether the request is for the site's own address (APP_URL: scheme, host, port and base path). Trusted hosts do
+     * not check the port, and a request through /index.php keeps that in its base path, so any other root would make
+     * links that only that request should get; such requests are built as usual and never kept.
+     */
+    public static function canonicalRoot(\Illuminate\Http\Request $request): bool
+    {
+        return strtolower(rtrim($request->root(), '/')) === strtolower(rtrim((string) config('app.url'), '/'));
+    }
+
     public const LISTINGS = 'listings';
 
     public const FRONT = 'front';

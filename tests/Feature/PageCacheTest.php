@@ -407,6 +407,23 @@ class PageCacheTest extends TestCase
         }
     }
 
+    public function test_a_request_with_another_port_in_its_host_is_never_kept_nor_stores_a_menu(): void
+    {
+        $this->assertSame('miss', $this->state($this->get('http://localhost/')));
+        foreach ([8081, 8082, 8083] as $port) {
+            $other = $this->get("http://localhost:$port/");
+            $other->assertOk();
+            $this->assertSame('bypass', $this->state($other), "port $port");
+            $this->assertStringContainsString("http://localhost:$port/politics", (string) $other->getContent(), 'its links carry the port');
+        }
+        $plain = $this->get('http://localhost/');
+        $this->assertSame('hit', $this->state($plain));
+        $this->assertStringNotContainsString('localhost:808', (string) $plain->getContent());
+        $menu = app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => [], 300, 3600);
+        $this->assertNotEmpty($menu, 'one menu, kept for the site address');
+        $this->assertStringNotContainsString(':808', json_encode($menu));
+    }
+
     public function test_only_one_builder_stores_a_page_and_a_page_already_being_stored_costs_nothing(): void
     {
         $this->assertSame('miss', $this->state($this->get('/about')));
