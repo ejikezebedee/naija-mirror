@@ -13,7 +13,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
  * - page 1 is the plain address (its links never say ?page=1), page N is the address plus ?page=N;
  * - only the parameters a list really uses travel in its page links and canonical (search keeps q); tracking
  *   parameters such as utm_source are dropped, so they never make a second canonical address;
- * - a page number that is not a whole number from 1 to 100,000 (page=abc, page=0, page[]=1) is 404, not a redirect;
+ * - a page number that is not a whole number from 1 to 100,000 (page=abc, page=0, page[]=1) is 404, not a redirect
+ *   (an empty ?page= is page 1);
  * - a page past the last one is 404 (an empty first page stays 200 where the list allows it).
  */
 final class ListingPaginator extends LengthAwarePaginator
@@ -23,10 +24,11 @@ final class ListingPaginator extends LengthAwarePaginator
     /** The requested page number; 404 when it is present but not a whole number from 1 to MAX_PAGE. */
     public static function requestedPage(Request $request): int
     {
-        if (! $request->query->has('page')) {
+        $raw = $request->query->all()['page'] ?? null;
+        // Absent or empty (?page=, which ConvertEmptyStringsToNull turns into null) is page 1, as before.
+        if ($raw === null || $raw === '') {
             return 1;
         }
-        $raw = $request->query->all()['page'] ?? null;
         $page = is_string($raw) && preg_match('/^[1-9][0-9]{0,5}$/', $raw) === 1 ? (int) $raw : null;
         abort_if($page === null || $page > self::MAX_PAGE, 404);
 

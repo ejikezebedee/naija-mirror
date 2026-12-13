@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Services\Newsroom\NewsroomByline;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -17,9 +18,13 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->unsignedBigInteger('profile_user_id')->nullable()->after('slug')->index();
-        });
+        // Guarded: MariaDB has no transactional DDL, so a run that failed after adding the column must be able to run again.
+        if (! Schema::hasColumn('users', 'profile_user_id')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->unsignedBigInteger('profile_user_id')->nullable()->after('slug')->index();
+            });
+        }
+        User::forgetProfileColumn();
         NewsroomByline::merge();
     }
 
@@ -33,5 +38,6 @@ return new class extends Migration
             $table->dropIndex(['profile_user_id']);
             $table->dropColumn('profile_user_id');
         });
+        User::forgetProfileColumn();
     }
 };

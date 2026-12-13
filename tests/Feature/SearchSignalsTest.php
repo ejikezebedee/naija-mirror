@@ -128,6 +128,59 @@ class SearchSignalsTest extends TestCase
         $migration->up(); // leave the schema as the other tests expect
     }
 
+    public function test_the_public_api_lists_the_desk_once_at_its_one_address(): void
+    {
+        [$legacy, $desk] = $this->twoNewsroomAccounts();
+        $this->published($legacy, null, ['slug' => 'old-run-story', 'publish_at' => now()->subHour()]);
+        $this->published($desk, null, ['slug' => 'desk-story']);
+        $reporter = $this->staff(Role::Editor, ['name' => 'Ada Reporter']);
+        $this->published($reporter, null, ['slug' => 'person-story', 'publish_at' => now()->subHours(2)]);
+        NewsroomByline::merge();
+        $canonical = url('/authors/the-naija-mirror-newsroom');
+
+        $authors = $this->getJson('/api/v1/authors')->assertOk()->json('data');
+        $this->assertSame([['name' => 'Ada Reporter', 'url' => $reporter->publicUrl()], ['name' => 'The Naija Mirror Newsroom', 'url' => $canonical]],
+            array_map(fn ($a) => ['name' => $a['name'], 'url' => $a['url']], $authors));
+        $this->assertSame('the-naija-mirror-newsroom', $authors[1]['slug']);
+        $this->assertNull($authors[1]['job_title'], 'the profile\'s own job title, not the old account\'s');
+
+        $articles = collect($this->getJson('/api/v1/articles')->assertOk()->json('data'))->keyBy('slug');
+        $this->assertSame(['name' => 'The Naija Mirror Newsroom', 'url' => $canonical], $articles['old-run-story']['author']);
+        $this->assertSame(['name' => 'The Naija Mirror Newsroom', 'url' => $canonical], $articles['desk-story']['author']);
+        $this->assertSame($reporter->publicUrl(), $articles['person-story']['author']['url']);
+    }
+
+    public function test_author_pages_work_before_the_migration_has_run(): void
+    {
+        // The release starts the new image before it migrates: without users.profile_user_id, every account is its own.
+        $reporter = $this->staff(Role::Editor, ['name' => 'Ada Reporter']);
+        $this->published($reporter);
+        $migration = require database_path('migrations/2026_12_13_001000_merge_newsroom_byline_profiles.php');
+        $migration->down();
+        $this->assertFalse(User::hasProfileColumn());
+        $this->get($reporter->publicUrl())->assertOk()->assertSee('<link rel="canonical" href="'.$reporter->publicUrl().'">', false);
+        $this->get('/sitemaps/pages.xml')->assertOk();
+        $migration->up();
+        $this->assertTrue(User::hasProfileColumn());
+        // A re-run after a partial failure (column already there) does not fail.
+        $migration->up();
+    }
+
+    public function test_the_author_canonical_is_the_profile_address_whatever_the_case_of_the_request(): void
+    {
+        $reporter = $this->staff(Role::Editor, ['name' => 'Ada Reporter']);
+        $this->published($reporter);
+        $upper = '/authors/'.strtoupper($reporter->slug);
+        if (in_array(\Illuminate\Support\Facades\DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            // MariaDB compares the slug case-insensitively: the page answers, but its canonical is the profile's own address.
+            $page = $this->get($upper)->assertOk()->assertSee('<link rel="canonical" href="'.$reporter->publicUrl().'">', false);
+            $this->assertSame($reporter->publicUrl(), $this->jsonLd($page)[0]['url']);
+        } else {
+            $this->get($upper)->assertNotFound();
+        }
+        $this->get($reporter->publicUrl())->assertSee('<link rel="canonical" href="'.$reporter->publicUrl().'">', false);
+    }
+
     public function test_merge_does_nothing_without_a_system_account_or_a_namesake(): void
     {
         $this->staff(Role::Editor, ['name' => 'The Naija Mirror Newsroom']);
@@ -185,10 +238,11 @@ class SearchSignalsTest extends TestCase
                 $this->category('politics-desk');
             }
             $glue = str_contains($path, '?') ? '&' : '?';
-            foreach (['page=abc', 'page=0', 'page=-1', 'page=01', 'page=1.5', 'page[]=2', 'page=100001', 'page='] as $bad) {
+            foreach (['page=abc', 'page=0', 'page=-1', 'page=01', 'page=1.5', 'page[]=2', 'page=100001'] as $bad) {
                 $this->get($path.$glue.$bad)->assertNotFound();
             }
             $this->get($path.$glue.'page=1')->assertOk();
+            $this->get($path.$glue.'page=')->assertOk(); // an empty page number is page 1, as before
         }
     }
 

@@ -169,8 +169,26 @@ class User extends Authenticatable
     /** @return list<int> this account and every account whose bylines use its public profile */
     public function bylineAccountIds(): array
     {
+        // The release starts the new image before it migrates: until users.profile_user_id exists, each account is its own.
+        if (! self::hasProfileColumn()) {
+            return [(int) $this->id];
+        }
+
         return User::query()->where('profile_user_id', $this->id)->pluck('id')->map(fn ($id) => (int) $id)
             ->prepend((int) $this->id)->unique()->values()->all();
+    }
+
+    private static ?bool $profileColumn = null;
+
+    /** Whether users.profile_user_id exists (checked once per process; the migration resets it). */
+    public static function hasProfileColumn(): bool
+    {
+        return self::$profileColumn ??= \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_user_id');
+    }
+
+    public static function forgetProfileColumn(): void
+    {
+        self::$profileColumn = null;
     }
 
     public function publicUrl(): string
