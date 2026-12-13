@@ -483,13 +483,21 @@ class EditorialGates
             if ($source === null) {
                 continue;
             }
-            if (! DeskSections::isMovementStatement($source) || MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
+            if (DeskSections::isMovementStatement($source)) {
+                $cites = $cites || MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name);
+
+                continue;
+            }
+            // Any other source counts only when it is the named party's own page (its outlet is that name) or when its
+            // excerpt, grounded word for word on the page by G1, names that party: a claim is never credited to a name
+            // its source does not carry.
+            if (MovementChecks::sameMovement((string) ($source['outlet'] ?? ''), $name) || MovementChecks::namesMovement((string) ($source['excerpt'] ?? ''), $name)) {
                 $cites = true;
             }
         }
         if (! $cites) {
             $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).' but cites no statement by '.mb_substr($name, 0, 80)
-                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'") and no other source that reports it';
+                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'") and no other source that is its own page or names it in its excerpt';
         }
         if (! MovementChecks::attributesTo($claim['text'], $name)) {
             $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).', so its text must say so ("'.mb_substr($name, 0, 80).' said ...", claimed, alleged, according to ...)';

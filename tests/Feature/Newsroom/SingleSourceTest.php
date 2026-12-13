@@ -81,6 +81,21 @@ class SingleSourceTest extends TestCase
         $this->assertFalse($this->check($story)['gates']['G3']['pass']);
     }
 
+    public function test_a_claim_is_never_credited_to_a_name_its_source_does_not_carry(): void
+    {
+        // Security review of 2026-12-13: S1 is Premium Times and its excerpt never names Amnesty International.
+        $story = $this->singleSourceStory('igbo');
+        $story['claims'][0]['attributed_to'] = 'Amnesty International';
+        $story['claims'][0]['text'] = 'Amnesty International said the CBN raised its benchmark rate to 27.5 per cent.';
+        $this->assertStringContainsString('no other source that is its own page or names it in its excerpt', self::reasons($this->check($story), 'G3'));
+
+        // Named in the excerpt (the outlet reports what the committee said): accepted.
+        $story = $this->singleSourceStory('igbo');
+        $story['claims'][0]['attributed_to'] = 'the monetary policy committee';
+        $story['claims'][0]['text'] = 'The monetary policy committee said the CBN raised its benchmark rate to 27.5 per cent.';
+        $this->assertStringNotContainsString('cites no statement', self::reasons($this->check($story), 'G3'));
+    }
+
     public function test_other_sections_keep_the_two_website_rule(): void
     {
         $answer = $this->check($this->singleSourceStory('business'));
