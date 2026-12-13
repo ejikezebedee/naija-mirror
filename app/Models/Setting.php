@@ -63,6 +63,9 @@ class Setting extends Model
             static::query()->updateOrCreate(['key' => $key], ['value' => $value, 'updated_by' => $userId]);
         });
         Cache::forget('settings:all');
+        // Settings shape public pages (publisher text, front-page choices, feature switches): a new generation of the
+        // public caches, the server-side page cache included, so the change shows at once.
+        app(\App\Services\ContentCache::class)->bump();
     }
 
     /** When a setting last changed and who changed it (null editor = installed default). */

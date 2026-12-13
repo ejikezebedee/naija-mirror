@@ -25,6 +25,16 @@
     <section class="news-block news-block-top" aria-label="Lead story" data-area="Home: Lead story">
         @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories'])
     </section>
+    {{-- Nigeria & South East (App\Services\HomePage, rule 3): editors' picks, then the newest home stories. --}}
+    @if($homeDesk->isNotEmpty())
+        <section class="news-block home-desk" aria-labelledby="home-desk-title" data-area="Home: Nigeria and South East">
+            <div class="block-head">
+                <h2 class="block-label" id="home-desk-title"><a href="{{ route('country', 'nigeria') }}">Nigeria &amp; South East</a></h2>
+                <a class="block-more" href="{{ route('country', 'nigeria') }}">More Nigeria →</a>
+            </div>
+            <div class="card-row">@foreach($homeDesk as $item)@include('partials.news-card', ['cardSizes' => \App\Support\ImageSizes::DESK])@endforeach</div>
+        </section>
+    @endif
     @if($cards->isNotEmpty())
         <section class="news-block" aria-labelledby="cards-title" data-area="Home: Top stories">
             <h2 class="sr" id="cards-title">More top stories</h2>

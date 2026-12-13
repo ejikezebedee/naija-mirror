@@ -30,6 +30,12 @@ class FeedController
 
     public function sitemap(SitemapService $sitemaps, string $name): Response
     {
+        // Only the fixed shards and the article shards the index lists are built and kept: any other name is a 404 before
+        // the cache is touched, so made-up names cannot add cache entries (the index itself is one key).
+        $listed = array_column($this->cache->remember('sitemap-index', fn () => $sitemaps->index(), 300, 3600), 'name');
+        if ($name !== 'pages' && $name !== 'politics' && ! in_array($name, $listed, true)) {
+            abort(404);
+        }
         $entries = $this->cache->remember('sitemap:'.$name, function () use ($sitemaps, $name) {
             $shard = $sitemaps->shard($name);
 

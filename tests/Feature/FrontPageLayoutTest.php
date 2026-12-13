@@ -55,7 +55,8 @@ class FrontPageLayoutTest extends TestCase
         foreach (range(1, 6) as $i) {
             $this->published($editor, $politics, ['title' => "Politics story $i", 'slug' => "politics-$i", 'excerpt' => "Politics summary $i", 'illustration' => 'governance', 'publish_at' => now()->subDays(1)->subMinutes($i)]);
         }
-        // 12 older stories in a section without a block: ten fill "Latest", two "More from the Mirror".
+        // 12 older stories in a section without a block: the first sits beside the lead (the side list takes one story
+        // per section, HomePage rule 4), ten fill "Latest", one "More from the Mirror".
         foreach (range(1, 12) as $i) {
             $this->published($editor, $accountability, ['title' => "Accountability story $i", 'slug' => "accountability-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
         }
@@ -63,11 +64,15 @@ class FrontPageLayoutTest extends TestCase
 
         $html = $this->get('/')->assertOk()->getContent();
 
-        // Lead block: the newest story as lead (h2), three beside it.
+        // Lead block: the newest story as lead (h2), three beside it: from three sections where it can (rule 4), here
+        // Politics and Accountability, then the newest Africa story because there is no third section.
         $top = $this->block($html, '<section class="news-block news-block-top"[^>]*>');
         $this->assertStringContainsString('<h2 class="lead-title"><a href="'.route('article', 'africa-1').'">Africa story 1</a></h2>', $top);
         $this->assertStringContainsString('Africa summary 1', $top);
         $this->assertSame(3, substr_count($top, 'class="lb-side-story"'));
+        foreach (['Africa story 2', 'Politics story 1', 'Accountability story 1'] as $title) {
+            $this->assertStringContainsString('>'.$title.'<', $top);
+        }
         // Row of four cards, then five text headlines.
         $cards = $this->block($html, '<section class="news-block" aria-labelledby="cards-title"[^>]*>');
         $this->assertSame(4, substr_count($cards, 'class="news-card"'));
@@ -95,8 +100,10 @@ class FrontPageLayoutTest extends TestCase
         // "Latest" never repeats a story shown above: here, the ten newest stories not already on the page.
         $this->assertStringNotContainsString('Africa story', $ranked);
         $this->assertStringNotContainsString('Politics story', $ranked);
-        foreach (range(1, 10) as $i) {
+        foreach (range(2, 11) as $i) {
             $this->assertStringContainsString('>Accountability story '.$i.'<', $ranked);
+        }
+        foreach (range(1, 11) as $i) { // (12 is a card in "More from the Mirror": its picture and headline both link)
             $this->assertSame(1, substr_count($html, 'href="'.route('article', "accountability-$i").'"'), "accountability-$i appears once");
         }
 
@@ -111,7 +118,7 @@ class FrontPageLayoutTest extends TestCase
         foreach ($images[0] as $img) {
             $this->assertStringContainsString('loading="lazy"', $img);
         }
-        $this->assertMatchesRegularExpression('~<article class="lb-side-story">\s*<a [^>]*><img [^>]*loading="lazy"~', $politicsBlock);
+        $this->assertMatchesRegularExpression('~<article class="lb-side-story">\s*<a [^>]*>\s*<img [^>]*loading="lazy"~', $politicsBlock);
     }
 
     public function test_most_read_appears_only_with_real_human_readers(): void
