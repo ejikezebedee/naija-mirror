@@ -8,7 +8,7 @@ The owner added on 2026-12-13: "go to google news too and get Igbo news but Igbo
 
 The owner added on 2026-12-13: "you can go to eastern Nigeria local news too"
 
-Look at this beat **every day**, like Nigeria. Candidates are **news only**: an event within 48 hours and a lead published within the last 72 hours, checked on the lead's own page. No evergreen essays about heritage or culture: a heritage story needs a news peg (a find, a ruling, an event, an announcement). Set `section` to `igbo` or the sub-section below; a story filed in another section (for example politics) may add `"also_in": ["<sub-section>"]` (at most 2) to appear on the Igbo page too. Ordinary rules apply: two independent sources, excerpts from the pages, no opinion pieces in the Igbo section, and the neutrality checklist for `igbo-politics` and `igbo-courts`.
+Look at this beat **every day**, like Nigeria. Candidates are **news only**: an event within 48 hours and a lead published within the last 72 hours, checked on the lead's own page. No evergreen essays about heritage or culture: a heritage story needs a news peg (a find, a ruling, an event, an announcement). Set `section` to `igbo` or the sub-section below; a story filed in another section (for example politics) may add `"also_in": ["<sub-section>"]` (at most 2) to appear on the Igbo page too. Ordinary rules apply: two independent sources, or one source credited by name with the "could not independently confirm" line (owner, 2026-12-13: `newsroom-package`, "One credited source is enough"), excerpts from the pages, no opinion pieces in the Igbo section, and the neutrality checklist for `igbo-politics` and `igbo-courts`.
 
 ## Watch topics
 
@@ -27,7 +27,7 @@ Look at this beat **every day**, like Nigeria. Candidates are **news only**: an 
 
 ## Google News (discovery only)
 
-Discovery only. Fetch each search feed below (and the feed for any watch-topic search) to find fresh leads. Google News is never a source: never cite a news.google.com address and do not open its /rss/articles/ links (they are redirects). For each lead, find and open the outlet's own article page (search the headline with the outlet name, or open the outlet's site), and cite that page. Skip opinion pieces, press releases dressed as news, blogs, gossip and entertainment aggregators. The usual rules then apply: two independent outlets, excerpts copied from the pages, an event within 48 hours.
+Discovery only. Fetch each search feed below (and the feed for any watch-topic search) to find fresh leads. Google News is never a source: never cite a news.google.com address and do not open its /rss/articles/ links (they are redirects). For each lead, find and open the outlet's own article page (search the headline with the outlet name, or open the outlet's site), and cite that page. Skip opinion pieces, press releases dressed as news, blogs, gossip and entertainment aggregators. The usual rules then apply: two independent outlets, or one credited by name with the "could not independently confirm" line, excerpts copied from the pages, an event within 48 hours.
 
 Search feeds to fetch every day (also fetch the feed for a watch-topic search, replacing the query):
 
@@ -65,7 +65,7 @@ Prefer these local and national outlets to international media. Tiers in `SKILL.
 |---|---|---|
 | Premium Times | https://www.premiumtimesng.com | Tier 2 national; has a South-East regional section. |
 | The Whistler | https://thewhistler.ng | National online outlet; open the article page to confirm it before citing. |
-| Daily Post | https://dailypost.ng | National online outlet with frequent South-East reports; confirm with a second outlet. |
+| Daily Post | https://dailypost.ng | National online outlet with frequent South-East reports; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
 | Leadership | https://leadership.ng | Tier 2 national. |
 | Vanguard | https://www.vanguardngr.com | Tier 2 national; long South-East coverage. |
 | The Sun | https://thesun.ng | National daily with strong South-East coverage; open the article page to confirm the address. |
@@ -73,9 +73,9 @@ Prefer these local and national outlets to international media. Tiers in `SKILL.
 | Ikengaonline | https://ikengaonline.com | South-East regional outlet (sections for Abia, Anambra, Ebonyi, Enugu, Imo); in the outlet registry. |
 | Imo Trumpeta | https://www.imotrumpeta.com | Imo State newspaper (Owerri). Home page checked from the server on 2026-12-13. |
 | The Trumpet | https://thetrumpet.ng | Newspaper with heavy South-East coverage. Home page checked from the server on 2026-12-13. |
-| Anambra People | https://anambrapeople.com.ng | Anambra State news site. Home page checked from the server on 2026-12-13; confirm with a second outlet. |
-| INNONEWS | https://innonews.com.ng | Online outlet with South-East reports. Home page checked from the server on 2026-12-13; confirm with a second outlet. |
-| Igbere TV | https://www.igberetvnews.com | Igbo-focused news site. Home page checked from the server on 2026-12-13; confirm with a second outlet. |
+| Anambra People | https://anambrapeople.com.ng | Anambra State news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
+| INNONEWS | https://innonews.com.ng | Online outlet with South-East reports. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
+| Igbere TV | https://www.igberetvnews.com | Igbo-focused news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet. |
 | Anambra State Government | https://anambrastate.gov.ng | Official: the state government's own statements. Attribute them to the government; not independent of it. |
 | Enugu State Government | https://www.enugustate.gov.ng | Official: the state government's own statements. Attribute them to the government; not independent of it. |
 | Imo State Government | https://imostate.gov.ng | Official: the state government's own statements. Attribute them to the government; not independent of it. |

@@ -137,7 +137,7 @@
     {
       "name": "Daily Post",
       "url": "https://dailypost.ng",
-      "notes": "National online outlet with frequent South-East reports; confirm with a second outlet."
+      "notes": "National online outlet with frequent South-East reports; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
     },
     {
       "name": "Leadership",
@@ -177,17 +177,17 @@
     {
       "name": "Anambra People",
       "url": "https://anambrapeople.com.ng",
-      "notes": "Anambra State news site. Home page checked from the server on 2026-12-13; confirm with a second outlet."
+      "notes": "Anambra State news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
     },
     {
       "name": "INNONEWS",
       "url": "https://innonews.com.ng",
-      "notes": "Online outlet with South-East reports. Home page checked from the server on 2026-12-13; confirm with a second outlet."
+      "notes": "Online outlet with South-East reports. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
     },
     {
       "name": "Igbere TV",
       "url": "https://www.igberetvnews.com",
-      "notes": "Igbo-focused news site. Home page checked from the server on 2026-12-13; confirm with a second outlet."
+      "notes": "Igbo-focused news site. Home page checked from the server on 2026-12-13; credit its reports to it by name (one credited source is enough in the Igbo sections), or confirm with a second outlet."
     },
     {
       "name": "Anambra State Government",
@@ -216,7 +216,7 @@
     }
   ],
   "google_news": {
-    "note": "Discovery only. Fetch each search feed below (and the feed for any watch-topic search) to find fresh leads. Google News is never a source: never cite a news.google.com address and do not open its /rss/articles/ links (they are redirects). For each lead, find and open the outlet's own article page (search the headline with the outlet name, or open the outlet's site), and cite that page. Skip opinion pieces, press releases dressed as news, blogs, gossip and entertainment aggregators. The usual rules then apply: two independent outlets, excerpts copied from the pages, an event within 48 hours.",
+    "note": "Discovery only. Fetch each search feed below (and the feed for any watch-topic search) to find fresh leads. Google News is never a source: never cite a news.google.com address and do not open its /rss/articles/ links (they are redirects). For each lead, find and open the outlet's own article page (search the headline with the outlet name, or open the outlet's site), and cite that page. Skip opinion pieces, press releases dressed as news, blogs, gossip and entertainment aggregators. The usual rules then apply: two independent outlets, or one credited by name with the \"could not independently confirm\" line, excerpts copied from the pages, an event within 48 hours.",
     "feed": "https://news.google.com/rss/search?q={query}+when:3d&hl=en-NG&gl=NG&ceid=NG:en",
     "queries": [
       "Igbo",
