@@ -18,6 +18,32 @@
 - Unchanged: the internal AI flag, the system account, admin screens and audit log; the byline "The Naija Mirror Newsroom"; the single-source line "The Naija Mirror could not independently confirm …".
 - Tests: new `tests/Feature/Newsroom/NoAiReaderLabelTest.php` (story page, structured data, RSS feed, search document); three newsroom tests updated from "shows the AI notice" to "shows no AI wording". Not deployed.
 
+## Not released: coverage hubs and accountability tracker (branch `claude/audit-p2-desks-1bc1de`, audit brief 2026-12-13 items 11–12)
+
+- **Readers**: three permanent hub pages:
+  - `/hubs/imo-south-east-promises`
+  - `/hubs/igbo-culture-diaspora`
+  - `/hubs/nigeria-elections-explained`
+
+  Each has a plain introduction, the desk that keeps it, key stories (explainers, analysis, fact checks) and latest reporting. Stories are picked by rules in `config/hubs.php`, so the lists stay current with no hand-picking. The South East hub shows the tracker for the five South-East states. The elections hub shows verified Nigerian election records. An empty hub says coverage is coming and is kept out of search and the sitemap until it has 3 stories or a verified record. Matching stories, section pages and the Accountability page link to their hub.
+- **Tracker**:
+  - Projects can record what was promised, quoted from its source, with a link to that source (required with the promise).
+  - Amounts can only be saved with the document that states them, and readers see them only then; otherwise "Not verified".
+  - New table columns: responsible office, promise, verified amount, status, latest documented update and source. It has a caption, row headers and sideways scrolling on phones.
+  - An empty tracker says "The first verified records are being added" and is noindexed.
+  - Changes made in the political database screens now refresh the public content cache.
+- **Review fixes (main-session review of PR #56)**:
+  - The public API (`/api/v1/public-projects`) now gives amounts only with their document. It adds `amount_source_url`, and the OpenAPI schema is updated.
+  - A linked official's name is shown only when that official's record is verified. This applies to the table, project and promise pages, the hubs and the promises API.
+  - Hub pages and the sitemap now use one rule (`Hubs::indexable`), so a hub is listed exactly when its page may be indexed. Election records now count, as they do on the page.
+  - The tracker table shows whichever verified amounts exist, for example spending without a budget.
+  - `ApiAndNotificationsTest`'s project now has the document for its amount.
+- **Not seeded**: no tracker record is added by code. Records go public only after a named staff verifier checks them. Candidate Imo projects and their official sources are listed for the editors in `docs/newsroom/HUBS-AND-TRACKER.md`.
+- **Data**: one additive migration, `2026_12_13_000400_tracker_promise_and_amount_source`. It adds three nullable columns to `public_projects`, and `down()` drops them.
+- **Tests**:
+  - New: `tests/Feature/CoverageHubsTest.php` (8).
+  - Three new tests in `AccountabilityCentreTest`. Its project input now includes the document for its amounts, which the new rule requires.
+
 ## Newsroom: wrong refusals of movement stories fixed (branch `claude/movement-refusals-2c6766`, 2026-12-13)
 
 - **Why**: the owner asked on 2026-12-13 to "fix the turned down movement stories and run again". Every refusal of that day's run (log `/var/lib/newsroom/desks/main/newsroom-runs.log`) was checked against the code. Server bugs fixed; reporter mistakes covered by new instructions; correct refusals left alone. No check that a claim matches its source was weakened.

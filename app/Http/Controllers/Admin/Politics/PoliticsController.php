@@ -19,6 +19,9 @@ abstract class PoliticsController
     protected function audit(string $event, Model $subject, array $context = []): void
     {
         app(AuditLogger::class)->record($event, $subject, $context);
+        // Every audited change here can alter a public page that reads cached content (the coverage hubs list
+        // stories linked to verified tracker records), so the public content cache is refreshed.
+        app(\App\Services\ContentCache::class)->bump();
     }
 
     protected function toEdit(string $type, Model $record, string $message): RedirectResponse

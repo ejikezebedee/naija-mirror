@@ -39,7 +39,8 @@ class ApiAndNotificationsTest extends TestCase
 
     public function test_api_shows_only_verified_accountability_records(): void
     {
-        $live = new PublicProject(['title' => 'Verified road', 'sector' => 'roads', 'state' => 'Lagos', 'project_status' => 'ongoing', 'budget_ngn' => 1000, 'official_url' => 'https://example.gov.ng']);
+        $live = new PublicProject(['title' => 'Verified road', 'sector' => 'roads', 'state' => 'Lagos', 'project_status' => 'ongoing', 'budget_ngn' => 1000, 'official_url' => 'https://example.gov.ng',
+            'amount_source_url' => 'https://example.gov.ng/budget.pdf']);
         $live->forceFill(['slug' => 'verified-road', 'status' => 'published', 'verified_at' => now(), 'published_at' => now()])->save();
         $draft = new PublicProject(['title' => 'Unverified clinic', 'sector' => 'health', 'state' => 'Kano', 'project_status' => 'announced']);
         $draft->forceFill(['slug' => 'unverified-clinic', 'status' => 'published'])->save();
