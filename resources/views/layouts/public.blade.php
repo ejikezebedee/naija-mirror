@@ -43,8 +43,11 @@
     </div>
     <div class="masthead">
         <a href="{{ route('home') }}" class="brand-logo">
-            <picture class="logo-light"><source srcset="{{ asset('brand/logo-480.webp') }} 480w, {{ asset('brand/logo.webp') }} 960w" sizes="(max-width: 720px) 88vw, 520px" type="image/webp"><img src="{{ asset('brand/logo.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home"></picture>
-            <picture class="logo-dark"><source srcset="{{ asset('brand/logo-dark-480.webp') }} 480w, {{ asset('brand/logo-dark.webp') }} 960w" sizes="(max-width: 720px) 88vw, 520px" type="image/webp"><img src="{{ asset('brand/logo-dark.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home" loading="lazy"></picture>
+            {{-- The official masthead, unchanged, in smaller files (audit brief P1 item 8): AVIF, then WebP, in three widths;
+                 the PNG is only for browsers that read neither. The sizes match .masthead .brand-logo in site.css. --}}
+            @php($logoSizes = '(max-width: 720px) min(250px, 66vw), min(440px, 88vw)')
+            <picture class="logo-light"><source srcset="{{ asset('brand/logo-480.avif') }} 480w, {{ asset('brand/logo-720.avif') }} 720w, {{ asset('brand/logo.avif') }} 960w" sizes="{{ $logoSizes }}" type="image/avif"><source srcset="{{ asset('brand/logo-480.webp') }} 480w, {{ asset('brand/logo-720.webp') }} 720w, {{ asset('brand/logo.webp') }} 960w" sizes="{{ $logoSizes }}" type="image/webp"><img src="{{ asset('brand/logo.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home"></picture>
+            <picture class="logo-dark"><source srcset="{{ asset('brand/logo-dark-480.avif') }} 480w, {{ asset('brand/logo-dark-720.avif') }} 720w, {{ asset('brand/logo-dark.avif') }} 960w" sizes="{{ $logoSizes }}" type="image/avif"><source srcset="{{ asset('brand/logo-dark-480.webp') }} 480w, {{ asset('brand/logo-dark-720.webp') }} 720w, {{ asset('brand/logo-dark.webp') }} 960w" sizes="{{ $logoSizes }}" type="image/webp"><img src="{{ asset('brand/logo-dark.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home" loading="lazy"></picture>
         </a>
         <p>{{ config('site.tagline') }}</p>
     </div>

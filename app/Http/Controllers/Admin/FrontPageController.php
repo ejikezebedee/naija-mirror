@@ -40,6 +40,7 @@ class FrontPageController
             'recent' => $recent,
             'lead' => $curation['lead_id'],
             'top' => $curation['top_ids'],
+            'desk' => $curation['desk_ids'],
             'sections' => $sections,
             'shownSections' => $order,
             'hidden' => $curation['hidden_sections'],
@@ -55,6 +56,8 @@ class FrontPageController
             'lead_id' => ['nullable', 'integer'],
             'top' => ['nullable', 'array', 'max:60'],
             'top.*' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'desk' => ['nullable', 'array', 'max:60'],
+            'desk.*' => ['nullable', 'integer', 'min:0', 'max:99'],
             'section_order' => ['nullable', 'array'],
             'section_order.*' => ['nullable', 'integer', 'min:0', 'max:999'],
             'sections_present' => ['nullable', 'boolean'],
@@ -73,6 +76,11 @@ class FrontPageController
             ->map(fn ($pos) => (int) $pos)->sort()->keys()->map(fn ($id) => (int) $id)
             ->filter(fn ($id) => in_array($id, $visible, true) && $id !== $lead)->values()->take(HomePage::TOP_MAX)->all();
 
+        // Nigeria & South East picks (HomePage rule 3), numbered the same way; a story is not in both lists.
+        $desk = collect($data['desk'] ?? [])->filter(fn ($pos) => $pos !== null && (int) $pos > 0)
+            ->map(fn ($pos) => (int) $pos)->sort()->keys()->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => in_array($id, $visible, true) && $id !== $lead && ! in_array($id, $top, true))->values()->take(HomePage::HOME_DESK_SIZE)->all();
+
         $slugs = Category::query()->whereNull('parent_id')->pluck('slug')->all();
         $order = collect($data['section_order'] ?? [])->filter(fn ($pos, $slug) => in_array($slug, $slugs, true) && $pos !== null)
             ->map(fn ($pos) => (int) $pos)->sort()->keys()->all();
@@ -82,11 +90,12 @@ class FrontPageController
         $userId = $request->user()->id;
         Setting::put('home.lead_id', $lead, $userId);
         Setting::put('home.top_ids', $top, $userId);
+        Setting::put('home.desk_ids', $desk, $userId);
         if ($order !== []) {
             Setting::put('home.sections', implode("\n", array_values(array_diff($order, $hidden))), $userId);
         }
         Setting::put('home.hidden_sections', $hidden, $userId);
-        $this->audit->record('homepage.updated', null, ['lead' => $lead, 'top' => count($top), 'hidden' => count($hidden)], $request->user());
+        $this->audit->record('homepage.updated', null, ['lead' => $lead, 'top' => count($top), 'desk' => count($desk), 'hidden' => count($hidden)], $request->user());
         $this->cache->bump();
 
         return back()->with('message', 'Front page saved. Readers see it now.');
