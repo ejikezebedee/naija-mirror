@@ -1,5 +1,25 @@
 # Changelog
 
+## Not released: coverage hubs and accountability tracker (branch `claude/audit-p2-desks-1bc1de`, audit brief 2026-12-13 items 11–12)
+
+- **Readers**: three permanent hub pages:
+  - `/hubs/imo-south-east-promises`
+  - `/hubs/igbo-culture-diaspora`
+  - `/hubs/nigeria-elections-explained`
+
+  Each has a plain introduction, the desk that keeps it, key stories (explainers, analysis, fact checks) and latest reporting. Stories are picked by rules in `config/hubs.php`, so the lists stay current with no hand-picking. The South East hub shows the tracker for the five South-East states. The elections hub shows verified Nigerian election records. An empty hub says coverage is coming and is kept out of search and the sitemap until it has 3 stories or a verified record. Matching stories, section pages and the Accountability page link to their hub.
+- **Tracker**:
+  - Projects can record what was promised, quoted from its source, with a link to that source (required with the promise).
+  - Amounts can only be saved with the document that states them, and readers see them only then; otherwise "Not verified".
+  - New table columns: responsible office, promise, verified amount, status, latest documented update and source. It has a caption, row headers and sideways scrolling on phones.
+  - An empty tracker says "The first verified records are being added" and is noindexed.
+  - Changes made in the political database screens now refresh the public content cache.
+- **Not seeded**: no tracker record is added by code. Records go public only after a named staff verifier checks them. Candidate Imo projects and their official sources are listed for the editors in `docs/newsroom/HUBS-AND-TRACKER.md`.
+- **Data**: one additive migration, `2026_12_13_000400_tracker_promise_and_amount_source`. It adds three nullable columns to `public_projects`, and `down()` drops them.
+- **Tests**:
+  - New: `tests/Feature/CoverageHubsTest.php` (8).
+  - Three new tests in `AccountabilityCentreTest`. Its project input now includes the document for its amounts, which the new rule requires.
+
 ## Unreleased: reader comments (branch `feature/reader-comments`)
 
 - **Readers** can comment (display name shown; email required but stored only as a keyed hash, never shown), reply one level, sort newest/oldest, read the house rules and report a comment. Plain text, escaped, http(s) links only (nofollow ugc). Works without JavaScript.

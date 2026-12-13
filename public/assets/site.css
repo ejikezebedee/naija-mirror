@@ -281,3 +281,4 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .nav-row::-webkit-scrollbar{display:none}
 .nav-row>li:first-child{margin-left:auto}.nav-row>li:last-child{margin-right:auto}
 }
+.hub-callout{border-left:3px solid var(--accent);background:var(--soft);padding:8px 12px;margin:18px 0;font-size:14px}.hub-callout p{margin:2px 0}.hub-callout a,.hub-pointer a{color:var(--accent);font-weight:bold;text-decoration:underline;text-underline-offset:3px}.hub-pointer{font-size:14px;margin:8px 0 0}

@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Article;
+use App\Models\Category;
+use App\Models\PublicCommitment;
+use App\Models\PublicProject;
+use App\Models\Tag;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Durable coverage hubs (config/hubs.php; audit brief of 2026-12-13, item 11). A hub's story list is drawn from
+ * published stories by rule (section, topic, kind, and for the accountability hub the stories linked to its verified
+ * tracker records), so it stays current without hand-picking. Only stories in Article::visible() are ever listed.
+ */
+final class Hubs
+{
+    /** @return array<string, array<string, mixed>> */
+    public static function all(): array
+    {
+        return (array) config('hubs', []);
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function get(string $slug): ?array
+    {
+        $hub = self::all()[$slug] ?? null;
+
+        return is_array($hub) ? $hub : null;
+    }
+
+    public static function url(string $slug): string
+    {
+        return route('hub', $slug);
+    }
+
+    /**
+     * The hub's visible stories, newest first (no eager loading or ordering beyond publish time; callers add those).
+     */
+    public static function stories(string $slug): Builder
+    {
+        $hub = self::get($slug) ?? [];
+        $query = Article::query()->visible();
+        $rules = array_values(array_filter((array) ($hub['rules'] ?? []), fn ($rule) => is_array($rule) && $rule !== []));
+        $trackers = (array) ($hub['trackers'] ?? []);
+
+        if ($rules === [] && $trackers === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $any) use ($rules, $trackers) {
+            foreach ($rules as $rule) {
+                $any->orWhere(function (Builder $q) use ($rule) {
+                    if (isset($rule['sections'])) {
+                        $q->whereIn('articles.category_id', self::ids(Category::query(), (array) $rule['sections']));
+                    }
+                    if (isset($rule['topics'])) {
+                        $tagIds = self::ids(Tag::query(), (array) $rule['topics']);
+                        $q->whereIn('articles.id', fn (QueryBuilder $s) => $s->select('article_id')->from('article_tag')->whereIn('tag_id', $tagIds));
+                    }
+                    if (isset($rule['kinds'])) {
+                        $q->whereIn('articles.kind', (array) $rule['kinds']);
+                    }
+                });
+            }
+            if ($trackers !== []) {
+                $any->orWhereIn('articles.id', fn (QueryBuilder $s) => self::trackerLinks($s, $trackers));
+            }
+        });
+    }
+
+    /**
+     * Verified tracker projects of the hub's states, for the tracker table (projects only: promises have their own
+     * tracker page, linked from the hub).
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, PublicProject>
+     */
+    public static function trackerProjects(string $slug, int $limit = 50): \Illuminate\Database\Eloquent\Collection
+    {
+        $states = (array) (self::get($slug)['trackers'] ?? []);
+        if ($states === []) {
+            return new \Illuminate\Database\Eloquent\Collection;
+        }
+
+        return PublicProject::query()->live()->whereIn('state', $states)->with(['latestUpdate', 'figure'])
+            ->orderBy('state')->orderBy('title')->limit($limit)->get();
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, PublicCommitment> */
+    public static function trackerPromises(string $slug, int $limit = 20): \Illuminate\Database\Eloquent\Collection
+    {
+        $states = (array) (self::get($slug)['trackers'] ?? []);
+        if ($states === []) {
+            return new \Illuminate\Database\Eloquent\Collection;
+        }
+
+        return PublicCommitment::query()->live()->whereIn('state', $states)->with('figure')->orderByDesc('made_on')->limit($limit)->get();
+    }
+
+    /**
+     * The hubs this story belongs to, for the "part of" link on the story page (the same rules as the hub's list).
+     * Uses the story's already loaded section, topics and kind; one query only when a hub has trackers.
+     *
+     * @return list<array{slug: string, title: string, url: string, desk: string}>
+     */
+    public static function forArticle(Article $article): array
+    {
+        if (! $article->isVisible()) {
+            return [];
+        }
+        $section = $article->category->slug;
+        $topics = $article->relationLoaded('tags') ? $article->tags->pluck('slug')->all() : $article->tags()->pluck('slug')->all();
+        $kind = $article->kind->value;
+
+        $found = [];
+        foreach (self::all() as $slug => $hub) {
+            $match = false;
+            foreach ((array) ($hub['rules'] ?? []) as $rule) {
+                if (! is_array($rule) || $rule === []) {
+                    continue;
+                }
+                if ((! isset($rule['sections']) || in_array($section, (array) $rule['sections'], true))
+                    && (! isset($rule['topics']) || array_intersect($topics, (array) $rule['topics']) !== [])
+                    && (! isset($rule['kinds']) || in_array($kind, (array) $rule['kinds'], true))) {
+                    $match = true;
+                    break;
+                }
+            }
+            $trackers = (array) ($hub['trackers'] ?? []);
+            if (! $match && $trackers !== []) {
+                $match = DB::table('article_politics')->where('article_id', $article->id)
+                    ->whereIn('id', fn (QueryBuilder $s) => self::trackerLinks($s, $trackers, 'id'))->exists();
+            }
+            if ($match) {
+                $found[] = ['slug' => (string) $slug, 'title' => (string) $hub['title'], 'url' => self::url((string) $slug), 'desk' => (string) $hub['desk']];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Hubs to point to from a section page: those whose rules name the section, or whose parent is the section.
+     *
+     * @return list<array{slug: string, title: string, url: string}>
+     */
+    public static function forCategory(?Category $category): array
+    {
+        if ($category === null) {
+            return [];
+        }
+        $found = [];
+        foreach (self::all() as $slug => $hub) {
+            $named = ($hub['parent']['section'] ?? null) === $category->slug;
+            foreach ((array) ($hub['rules'] ?? []) as $rule) {
+                $named = $named || (is_array($rule) && in_array($category->slug, (array) ($rule['sections'] ?? []), true));
+            }
+            if ($named) {
+                $found[] = ['slug' => (string) $slug, 'title' => (string) $hub['title'], 'url' => self::url((string) $slug)];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * A link list entry from config ("section" => category slug, or "route" [+ "params"]); null when the section
+     * does not exist, so a missing section never becomes a broken link.
+     *
+     * @param  array<string, mixed>  $link
+     * @return array{label: string, url: string}|null
+     */
+    public static function link(array $link): ?array
+    {
+        if (isset($link['section'])) {
+            $category = Category::query()->with('parent')->where('slug', $link['section'])->first();
+
+            return $category ? ['label' => (string) $link['label'], 'url' => $category->url()] : null;
+        }
+        if (isset($link['route'])) {
+            if (str_starts_with((string) $link['route'], 'politics.topic')) {
+                $topic = ((array) ($link['params'] ?? []))[0] ?? null;
+                $exists = Category::query()->where('slug', $topic)->whereHas('parent', fn ($q) => $q->where('slug', 'politics'))->exists();
+                if (! $exists) {
+                    return null;
+                }
+            }
+
+            return ['label' => (string) $link['label'], 'url' => route((string) $link['route'], (array) ($link['params'] ?? []))];
+        }
+
+        return null;
+    }
+
+    /**
+     * Article ids (or article_politics row ids) linked to verified tracker records of these states.
+     *
+     * @param  list<string>  $states
+     */
+    private static function trackerLinks(QueryBuilder $query, array $states, string $column = 'article_id'): QueryBuilder
+    {
+        return $query->select($column)->from('article_politics')->where(function (QueryBuilder $q) use ($states) {
+            foreach ([PublicProject::class, PublicCommitment::class] as $model) {
+                $q->orWhere(fn (QueryBuilder $w) => $w->where('politicable_type', (new $model)->getMorphClass())
+                    ->whereIn('politicable_id', $model::query()->live()->whereIn('state', $states)->select('id')));
+            }
+        });
+    }
+
+    /**
+     * Ids of the rows with these slugs (as a sub-select). An unknown slug matches nothing.
+     *
+     * @param  list<string>  $slugs
+     */
+    private static function ids(Builder $query, array $slugs): Builder
+    {
+        return $query->whereIn('slug', $slugs === [] ? [''] : $slugs)->select('id');
+    }
+}

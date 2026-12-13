@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
 use App\Support\Coverage;
+use App\Support\Hubs;
 use App\Support\IgboSection;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
@@ -104,6 +105,16 @@ class SitemapService
                 if (Coverage::hasMovementFilter($country) && $this->countryStories($country)->whereIn('category_id', $sectionIds)->count() >= 3) {
                     yield ['loc' => route('movements.country', $country)];
                 }
+            }
+        }
+        // Coverage hubs (config/hubs.php) follow the same thin-page guard as their pages (HubController): listed once
+        // they have three stories, or verified tracker or election records, dated by their latest story.
+        foreach (array_keys(Hubs::all()) as $slug) {
+            $stories = Hubs::stories((string) $slug)->where('indexable', true);
+            $records = Hubs::trackerProjects((string) $slug, 1)->count() + Hubs::trackerPromises((string) $slug, 1)->count();
+            if ((clone $stories)->count() >= 3 || $records > 0) {
+                $latest = $stories->max('publish_at');
+                yield array_filter(['loc' => Hubs::url((string) $slug), 'lastmod' => $latest ? date(DATE_ATOM, strtotime($latest.' UTC')) : null]);
             }
         }
         // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). Topics that
