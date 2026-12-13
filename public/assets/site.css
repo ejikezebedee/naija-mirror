@@ -281,3 +281,5 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 .nav-row::-webkit-scrollbar{display:none}
 .nav-row>li:first-child{margin-left:auto}.nav-row>li:last-child{margin-right:auto}
 }
+/* Masthead on the About page (pages/partials/masthead) */
+.masthead-section{margin-top:32px}.masthead-list dt{font-weight:700;margin-top:14px}.masthead-list dd{margin:4px 0 0}.plain-list{list-style:none;padding:0;margin:0}

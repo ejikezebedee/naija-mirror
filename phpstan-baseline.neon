@@ -163,12 +163,6 @@ parameters:
 			path: app/Http/Controllers/Public/PageController.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:visible\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Controllers/Public/SectionController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>description" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1

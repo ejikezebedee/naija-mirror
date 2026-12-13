@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Models\Category;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
+use App\Support\ListingPaginator;
 use App\Support\Podcast;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,9 +18,7 @@ class PodcastController
 
     public function index(Request $request): View
     {
-        $page = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:100000']])['page'] ?? 1;
-        $episodes = Podcast::episodes()->paginate(config('site.per_page'), ['*'], 'page', $page)->withQueryString();
-        abort_if($page > 1 && $page > $episodes->lastPage(), 404);
+        $episodes = ListingPaginator::for($request, Podcast::episodes(), (int) config('site.per_page'));
 
         return view('podcast', [
             'episodes' => $episodes,

@@ -13,5 +13,6 @@
         <p class="standfirst">{{ $summary }}</p>
         <div class="notice" role="note">The full text of this page has not yet been approved by the publisher. It will be published before launch.</div>
     @endif
+    @isset($masthead)@include('pages.partials.masthead')@endisset
 </article>
 @endsection

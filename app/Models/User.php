@@ -136,9 +136,46 @@ class User extends Authenticatable
         return $this->mfa_confirmed_at !== null && filled($this->mfa_secret);
     }
 
+    /**
+     * The account whose public profile this account's bylines use: itself, or the account it was merged into
+     * (users.profile_user_id, App\Services\Newsroom\NewsroomByline). Bylines, structured data, the pages sitemap and
+     * the author page all go through this, so one desk has one public address.
+     */
+    public function publicProfile(): User
+    {
+        $id = $this->getAttribute('profile_user_id');
+        if ($id === null || (int) $id === (int) $this->id) {
+            return $this;
+        }
+
+        return $this->profileUser ?? $this;
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function profileUser(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'profile_user_id');
+    }
+
+    /**
+     * True when the byline is a newsroom desk, not a person: the public profile is a system account (it can never
+     * sign in, so no individual stands behind it). Structured data describes it as an Organization.
+     */
+    public function isCollectiveByline(): bool
+    {
+        return (bool) $this->publicProfile()->is_system;
+    }
+
+    /** @return list<int> this account and every account whose bylines use its public profile */
+    public function bylineAccountIds(): array
+    {
+        return User::query()->where('profile_user_id', $this->id)->pluck('id')->map(fn ($id) => (int) $id)
+            ->prepend((int) $this->id)->unique()->values()->all();
+    }
+
     public function publicUrl(): string
     {
-        return route('author', $this->slug);
+        return route('author', $this->publicProfile()->slug);
     }
 
     public function getRouteKeyName(): string
