@@ -38,7 +38,7 @@ export const LIMITS = {
   maxCorrectionsPerDay: 5,
   maxRetractionsPerDay: 1,
   extraCandidates: 5,            // packages checked per run: today's remaining room + this
-  maxImagesPerRun: 40,           // Commons imports per run date, whatever the research stage wrote
+  maxImagesPerRun: 200,          // Commons imports per run date, whatever the research stage wrote (owner, 2026-12-13: remove every blockage)
   maxGapWaitSeconds: 900,        // a minimum-gap wait always accepted ...
   maxTotalGapWaitSeconds: 16 * 3600, // ... and longer ones up to the owner's gap, within this budget per publish step
   beatMaxStories: 10,            // beat desks: stories one beat run may submit, at most (see beatShare())
