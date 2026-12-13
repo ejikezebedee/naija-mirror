@@ -79,7 +79,8 @@ The loader refuses (and writes nothing) when a draft is not approved, has any pr
 missing or bad source, a table, raw HTML, an unsafe link, placeholder text, AI wording, too short or too long), or was
 already loaded. "Already loaded" is decided by the draft's `draft_id` (or the tracker record's `id`) and a hash of its
 content, kept in the audit log as event `hub_draft.loaded`, not by the title or the file's location, so retitling a
-story in the newsroom, or copying the file somewhere else, does not allow a second copy. Two loads of the same draft at
+story in the newsroom, or copying the file somewhere else, does not allow a second copy. The content hash covers what
+readers would get (title, deck, body and sources), so the same story under a new `draft_id` is refused too. Two loads of the same draft at
 the same moment are serialised by a lock.
 
 ## Loading on the live site
@@ -89,16 +90,26 @@ the default tracker file, work only in a development checkout. On the live serve
 container, load it, and delete the copy. We chose this over shipping the drafts inside the image, so that unreviewed
 drafts never sit on the production server.
 
-1. Approve the draft in the repository (step 2 above) and use that approved file.
-2. Find the app container: `ssh kvm4 "docker ps --format '{{.Names}}' | grep '^app-'"` (shown below as `app-<id>`).
-3. Copy the file in: `scp <file>.md kvm4:/tmp/hub-draft.md`, then
-   `ssh kvm4 "docker cp /tmp/hub-draft.md app-<id>:/tmp/hub-draft.md"`.
-4. Check it: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import article /tmp/hub-draft.md --dry-run"`.
-5. Load it: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import article /tmp/hub-draft.md --author=<user id>"`.
-6. Delete both copies: `ssh kvm4 "docker exec -u root app-<id> rm /tmp/hub-draft.md && rm /tmp/hub-draft.md"`.
+The app containers (as in `docs/HANDOVER.md`): production `app-hrqivekvguedt1qcbt9ykqey`, staging
+`app-drtqdwmqqdam7nuregtbkpny`. Try a load on staging first: run the same steps with the staging name in place of
+`app-<id>`. Staging has its own database, so the load must then be repeated on production.
 
-For a tracker record, copy `tracker-candidates.json` the same way and add `--file=/tmp/tracker-candidates.json`:
-`ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import tracker <record id> --file=/tmp/tracker-candidates.json --author=<user id>"`.
+1. Approve the draft in the repository (step 2 above) and use that approved file.
+2. Copy it to the server: `scp <file>.md kvm4:/tmp/hub-draft.md`
+3. Copy it into the container: `ssh kvm4 "docker cp /tmp/hub-draft.md app-<id>:/tmp/hub-draft.md"`
+4. Check it: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import article /tmp/hub-draft.md --dry-run"`
+5. Load it: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import article /tmp/hub-draft.md --author=<user id>"`
+6. Delete the container copy: `ssh kvm4 "docker exec -u root app-<id> rm -f /tmp/hub-draft.md"`
+7. Delete the server copy (always, even if step 6 failed): `ssh kvm4 "rm -f /tmp/hub-draft.md"`
+
+For a tracker record, use `tracker-candidates.json` in the same way:
+
+1. `scp docs/newsroom/hub-drafts/tracker-candidates.json kvm4:/tmp/tracker-candidates.json`
+2. `ssh kvm4 "docker cp /tmp/tracker-candidates.json app-<id>:/tmp/tracker-candidates.json"`
+3. Check: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import tracker <record id> --file=/tmp/tracker-candidates.json --dry-run"`
+4. Load: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import tracker <record id> --file=/tmp/tracker-candidates.json --author=<user id>"`
+5. Delete the container copy: `ssh kvm4 "docker exec -u root app-<id> rm -f /tmp/tracker-candidates.json"`
+6. Delete the server copy (always): `ssh kvm4 "rm -f /tmp/tracker-candidates.json"`
 
 Loading writes to the production database (an unpublished draft only), so it needs the owner's go-ahead like any other
 production change.

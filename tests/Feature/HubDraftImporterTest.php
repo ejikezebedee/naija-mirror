@@ -13,6 +13,7 @@ use App\Services\Newsroom\NewsroomAccount;
 use App\Support\EditorTrail;
 use App\Support\Hubs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
@@ -222,8 +223,22 @@ class HubDraftImporterTest extends TestCase
         // key is the draft's own draft_id, not its location.
         $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $moved, '--author' => $editor])
             ->expectsOutputToContain('already loaded')->assertFailed();
+        // The same story under a different draft_id and different approval details: refused by its content hash
+        // (title, deck, body and sources).
+        $renamed = $this->draftCopy(self::VOTING, ['draft_id' => 'hub-a-different-id', 'review_status' => 'approved', 'approved_by' => 'Another Editor', 'approved_on' => '2026-12-01']);
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $renamed, '--author' => $editor])
+            ->expectsOutputToContain('already loaded')->assertFailed();
 
         $this->assertSame(1, Article::query()->count());
+    }
+
+    public function test_nothing_is_loaded_when_the_lock_store_is_unreachable(): void
+    {
+        Cache::shouldReceive('lock')->andThrow(new \RuntimeException('Connection refused'));
+
+        $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $this->draftCopy(self::VOTING, $this->approved()), '--author' => $this->staff(Role::Editor)->id])
+            ->expectsOutputToContain('Could not take the load lock')->expectsOutputToContain('Nothing was loaded.')->assertFailed();
+        $this->assertSame(0, Article::query()->count());
     }
 
     public function test_the_checks_catch_unsafe_or_incomplete_drafts(): void
@@ -252,6 +267,8 @@ class HubDraftImporterTest extends TestCase
         $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[x]: data:text/html;base64,AAAA\n"));
         $this->assertStringContainsString('draft_id is required', $problems(['draft_id' => null]));
         $this->assertStringContainsString('draft_id is required', $problems(['draft_id' => 'Has Spaces']));
+        $this->assertStringContainsString('draft_id is required', $problems(['draft_id' => "hub-trailing-newline\n"]));
+        $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[x]: jav&#97;script:alert(1)\n"));
         // Prose with angle brackets is not HTML, and neither is a markdown autolink.
         $this->assertStringNotContainsString('raw HTML', $problems([], fn ($b) => $b."\nVoters aged < thirty and > fifty.\n"));
         $this->assertStringNotContainsString('raw HTML', $problems([], fn ($b) => $b."\nSee <https://inecnigeria.org/>.\n"));

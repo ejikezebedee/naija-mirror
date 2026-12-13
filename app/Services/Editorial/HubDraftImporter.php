@@ -60,7 +60,7 @@ class HubDraftImporter
     public const LOADED_EVENT = 'hub_draft.loaded';
 
     /** A draft's stable identity (front matter draft_id). */
-    public const DRAFT_ID = '/^[a-z0-9][a-z0-9-]{2,99}$/';
+    public const DRAFT_ID = '/\A[a-z0-9][a-z0-9-]{2,99}\z/';
 
     /** The newsroom form's limit for a story body (Admin\ArticleController). */
     public const BODY_MAX = 100000;
@@ -153,7 +153,7 @@ class HubDraftImporter
         }
         $meta = $draft['meta'];
         $key = 'article '.$meta['draft_id'];
-        $hash = hash('sha256', str_replace("\r\n", "\n", (string) file_get_contents($path)));
+        $hash = self::contentHash($meta, $draft['body']);
 
         $category = Category::query()->where('slug', $meta['section'])->firstOrFail();
         $tagIds = Tag::query()->whereIn('slug', $meta['topics'] ?: [''])->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -376,17 +376,36 @@ class HubDraftImporter
      */
     private function locked(string $key, callable $load): mixed
     {
-        $lock = Cache::lock('hub-draft:'.hash('sha256', $key), 120);
         try {
+            $lock = Cache::lock('hub-draft:'.hash('sha256', $key), 120);
             $lock->block(10);
         } catch (LockTimeoutException) {
             throw new HubDraftException(['Another load of this draft is running; nothing was loaded. Try again in a minute.']);
+        } catch (\Throwable $e) {
+            // The lock store (Redis in production) is unreachable: refuse rather than load without the lock.
+            throw new HubDraftException(['Could not take the load lock ('.class_basename($e).': '.mb_substr($e->getMessage(), 0, 200).'); nothing was loaded.']);
         }
         try {
             return $load();
         } finally {
-            $lock->release();
+            try {
+                $lock->release();
+            } catch (\Throwable) {
+                // The load has already committed or rolled back; the lock expires by itself after 120 seconds.
+            }
         }
+    }
+
+    /**
+     * The hash of what a reader would get: title, deck, body and sources. It leaves out draft_id, the approval fields and
+     * everything else in the front matter, so the same story under another draft_id is still recognised.
+     */
+    private static function contentHash(array $meta, string $body): string
+    {
+        return hash('sha256', (string) json_encode([
+            trim(is_string($meta['title'] ?? null) ? $meta['title'] : ''), trim(is_string($meta['deck'] ?? null) ? $meta['deck'] : ''), trim(str_replace("\r\n", "\n", $body)),
+            array_values(is_array($meta['sources'] ?? null) ? $meta['sources'] : []),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /** Refuse a second load of the same draft: same key (path or record id), or the same content under another key. */
@@ -421,7 +440,7 @@ class HubDraftImporter
         if (preg_match('/<!--|<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i', $body) === 1) {
             $problems[] = 'The body contains raw HTML; the site shows it as literal text. Use markdown only.';
         }
-        if (preg_match('/\b(javascript|vbscript)\s*(:|&#0*58;?|&#x0*3a;?|&colon;)|\]\(\s*<?\s*data\s*:|^\s{0,3}\[[^\]]+\]:\s*<?\s*data\s*:|\]\([^)]*&#/im', $body) === 1) {
+        if (preg_match('/\b(javascript|vbscript)\s*(:|&#0*58;?|&#x0*3a;?|&colon;)|\]\(\s*<?\s*data\s*:|^\s{0,3}\[[^\]]+\]:\s*<?\s*data\s*:|\]\([^)]*&#|^\s{0,3}\[[^\]]+\]:\s*<?[^\s>]*&#/im', $body) === 1) {
             $problems[] = 'The body contains an unsafe link (javascript:, vbscript: or data:). Links must be http or https.';
         }
         if (preg_match('/^\s*\|.*\|\s*$/m', $body) === 1) {
