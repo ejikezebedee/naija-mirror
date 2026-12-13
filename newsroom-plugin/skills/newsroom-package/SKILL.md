@@ -12,7 +12,7 @@ A package is one story with its evidence. You write it as a file; the runner sen
 {
   "headline": "Senate confirms six INEC commissioners weeks before 2027 polls",
   "summary": "The Senate approved six national commissioners for the electoral body on 10 December after screening them in Abuja.",
-  "body": "Markdown paragraphs ...\n\nSources: [Premium Times](https://...), [Channels TV](https://...)\n\nThis report was prepared with AI assistance and checked against the sources listed.",
+  "body": "Markdown paragraphs ...\n\nSources: [Premium Times](https://...), [Channels TV](https://...)",
   "section": "politics",
   "kind": "news",
   "event_date": "2026-12-10",

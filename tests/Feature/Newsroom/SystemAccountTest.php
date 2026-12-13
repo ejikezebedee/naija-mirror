@@ -236,9 +236,10 @@ class SystemAccountTest extends TestCase
         $this->assertNull($converted->user_id, 'the owner\'s console action, not the account\'s own');
         $this->assertSame('console', $converted->context['by']);
 
-        // A legacy story never went through the gates: readers are not told it was "checked automatically". (R2-70)
+        // A legacy story never went through the gates: readers are not told it was "checked automatically" (R2-70), and
+        // since the owner decision of 2026-12-13 they see no AI wording at all.
         $page = $this->get(route('article', $story->fresh()->slug))->assertOk()->getContent();
-        $this->assertStringContainsString('This story was written with the help of AI', $page);
+        $this->assertStringNotContainsString('help of AI', $page);
         $this->assertStringNotContainsString('checked automatically', $page);
 
         // Report only, then release: no users row keeps the role an older image cannot read.
