@@ -55,6 +55,7 @@ class GlobalCoverageTest extends TestCase
     {
         $registry = json_decode((string) file_get_contents(base_path('newsroom-plugin/skills/source-intelligence/references/outlet-registry.json')), true);
         $places = array_column($registry['places'], 'slug');
+        $held = [];
         foreach (array_keys(config('coverage.countries')) as $slug) {
             $this->assertContains($slug, $places, 'outlet registry lacks '.$slug);
         }
@@ -69,8 +70,25 @@ class GlobalCoverageTest extends TestCase
                 if (str_starts_with($outlet['url'], 'http://')) {
                     $this->assertStringContainsString('never cited', $outlet['notes'], $outlet['name']);
                 }
-                $this->assertContains($outlet['status'], ['confirmed', 'unconfirmed'], $outlet['name']);
+                // Outlet review of 2026-12-13 (tools/coverage/README.md): an outlet on hold is listed but never a source
+                // (the newsroom runner refuses to submit a story citing it); status "hold" goes with quality "hold" only.
+                $this->assertContains($outlet['status'], ['confirmed', 'unconfirmed', 'hold'], $outlet['name']);
+                $this->assertSame($outlet['status'] === 'hold', ($outlet['quality'] ?? null) === 'hold', $outlet['name']);
+                $this->assertContains($outlet['quality'] ?? 'unreviewed', ['unreviewed', 'approved', 'caution', 'hold'], $outlet['name']);
+                if (in_array($outlet['quality'] ?? null, ['caution', 'hold'], true)) {
+                    $this->assertNotSame('', $outlet['quality_kind'] ?? '', $outlet['name']);
+                    $this->assertNotSame('', $outlet['quality_note'] ?? '', $outlet['name']);
+                }
+                $held[] = $outlet['status'] === 'hold' ? $outlet['name'] : null;
             }
+        }
+        $held = array_values(array_filter($held));
+        $this->assertCount(14, $held);
+        $this->assertSame(count($held), $registry['counts']['hold']);
+        $this->assertContains('HumAngle', $held);
+        $hosts = array_map(fn (array $o): string => (string) parse_url($o['url'], PHP_URL_HOST), array_merge(...array_column($registry['places'], 'outlets')));
+        foreach (['agenda.ge', 'newsday.co.tt', 'abpinfos.com', 'al-masdaronline.net', 'www.searchlight.vc'] as $rejected) {
+            $this->assertNotContains($rejected, $hosts, 'rejected by the outlet review: '.$rejected);
         }
     }
 
