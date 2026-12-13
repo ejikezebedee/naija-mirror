@@ -157,10 +157,135 @@ class PageCacheTest extends TestCase
     {
         $story = $this->published($this->staff(), null, ['slug' => 'with-query']);
 
-        foreach (['?utm_source=x', '?comments=oldest', '?reply=1', '?page=abc', '?page[]=2'] as $query) {
+        foreach (['?utm_source=x', '?comments=oldest', '?reply=1', '?page=abc', '?page[]=2', '?page=2'] as $query) {
             $this->assertSame('bypass', $this->state($this->get($story->url().$query)), $query);
         }
         $this->assertNull($this->state($this->get('/search?q=budget')), 'search is not a cached route');
+    }
+
+    public function test_only_listings_that_paginate_take_a_page_number_and_only_as_the_paginator_writes_it(): void
+    {
+        config(['site.per_page' => 2]);
+        $editor = $this->staff();
+        $business = $this->category('business');
+        foreach (range(1, 5) as $i) {
+            $this->published($editor, $business, ['slug' => "business-$i", 'publish_at' => now()->subMinutes($i)]);
+        }
+
+        // A listing that paginates: ?page=N is one more page, kept like any other.
+        $this->assertSame('miss', $this->state($this->get('/sections/business?page=2')->assertOk()));
+        $this->assertSame('hit', $this->state($this->get('/sections/business?page=2')));
+        // Pages that do not paginate ignore ?page, so it would only make copies of the same page: never kept.
+        foreach (['/?page=2', '/about?page=3', '/sections?page=2', '/news/business-1?page=2'] as $url) {
+            $this->assertSame('bypass', $this->state($this->get($url)), $url);
+        }
+        // Other spellings of a page number, extra parameters, and pages past the last one (404) are never kept.
+        foreach (['/sections/business?page=02', '/sections/business?page=2&x=1', '/sections/business?x=1&page=2', '/sections/business?page=9'] as $url) {
+            $this->assertSame('bypass', $this->state($this->get($url)), $url);
+        }
+    }
+
+    public function test_a_page_is_kept_only_under_its_canonical_path(): void
+    {
+        $this->published($this->staff(), null, ['slug' => 'canonical-story']);
+        $this->assertSame('miss', $this->state($this->get('/news/canonical-story')));
+        // The router finds the same story under these spellings; none of them creates a copy of its own.
+        // (A trailing slash is trimmed by the test client before the request is made, so it is not listed here.)
+        foreach (['/news/canonical%2Dstory', '/news//canonical-story'] as $url) {
+            $response = $this->get($url);
+            $this->assertNotSame('miss', $this->state($response), $url);
+            $this->assertNotSame('hit', $this->state($response), $url);
+        }
+    }
+
+    public function test_storage_is_bounded_and_compressed(): void
+    {
+        $editor = $this->staff();
+        foreach (range(1, 3) as $i) {
+            $this->published($editor, null, ['slug' => "bounded-$i"]);
+        }
+        // A copy larger than the cap is served but not kept.
+        config(['site.page_cache_max_kb' => 1]);
+        $this->assertSame('bypass', $this->state($this->get('/news/bounded-1')->assertOk()));
+        $this->assertSame('bypass', $this->state($this->get('/news/bounded-1')));
+        // At most page_cache_max_per_minute copies are stored a minute.
+        config(['site.page_cache_max_kb' => 64, 'site.page_cache_max_per_minute' => 2]);
+        $this->assertSame('miss', $this->state($this->get('/news/bounded-2')));
+        $this->assertSame('miss', $this->state($this->get('/news/bounded-3')));
+        $this->assertSame('bypass', $this->state($this->get('/news/bounded-1')), 'the third copy this minute is not kept');
+        $this->assertSame('hit', $this->state($this->get('/news/bounded-2')));
+        // Kept compressed (a front page of about 125 KB is about 11 KB).
+        $html = str_repeat('<p>The Naija Mirror</p>', 500);
+        $packed = \App\Support\PageCache::pack($html);
+        $this->assertNotNull($packed);
+        $this->assertLessThan(strlen($html) / 10, strlen($packed));
+        $this->assertSame($html, \App\Support\PageCache::unpack($packed));
+    }
+
+    public function test_a_forwarded_prefix_cannot_change_the_links_of_a_kept_page(): void
+    {
+        config(['site.trusted_proxies' => '10.0.0.0/8']);
+        $this->published($this->staff(), null, ['slug' => 'prefix-story']);
+        $poisoned = $this->withServerVariables(['REMOTE_ADDR' => '10.1.2.3'])->withHeaders(['X-Forwarded-Prefix' => '/evil'])->get('/');
+        $poisoned->assertOk();
+        $this->assertStringNotContainsString('/evil', (string) $poisoned->getContent(), 'the prefix header is not trusted');
+        $this->flushSession();
+        $next = $this->withServerVariables(['REMOTE_ADDR' => '102.89.1.10'])->withHeaders(['X-Forwarded-Prefix' => ''])->get('/');
+        $this->assertSame('hit', $this->state($next));
+        $this->assertStringNotContainsString('/evil', (string) $next->getContent());
+        // The scheme from the proxy is still trusted (HTTPS behind the proxy).
+        $this->flushSession();
+        $https = $this->withServerVariables(['REMOTE_ADDR' => '10.1.2.3'])->withHeaders(['X-Forwarded-Proto' => 'https'])->get('/news/prefix-story');
+        $this->assertStringContainsString('https://localhost/news/prefix-story', (string) $https->getContent());
+    }
+
+    public function test_a_new_comment_drops_only_its_own_story_page(): void
+    {
+        Setting::put('features.comments', true);
+        $editor = $this->staff();
+        $commented = $this->published($editor, null, ['slug' => 'commented-story', 'comments_enabled' => true]);
+        $other = $this->published($editor, null, ['slug' => 'quiet-story', 'comments_enabled' => true]);
+        foreach (['/', $commented->url(), $other->url()] as $url) {
+            $this->get($url);
+            $this->assertSame('hit', $this->state($this->get($url)), $url);
+        }
+        $version = app(\App\Services\ContentCache::class)->version();
+
+        Comment::create(['article_id' => $commented->id, 'display_name' => 'Ngozi', 'body' => 'A trusted reader comments', 'status' => Comment::APPROVED]);
+
+        $this->assertSame($version, app(\App\Services\ContentCache::class)->version(), 'the rest of the site keeps its copies');
+        $page = $this->get($commented->url());
+        $this->assertSame('miss', $this->state($page));
+        $page->assertSee('A trusted reader comments');
+        $this->assertSame('hit', $this->state($this->get($other->url())));
+        $this->assertSame('hit', $this->state($this->get('/')));
+    }
+
+    public function test_a_reader_cannot_switch_the_cache_off_or_place_a_token_with_placeholder_text(): void
+    {
+        Setting::put('features.comments', true);
+        $story = $this->published($this->staff(), null, ['slug' => 'placeholder-story', 'comments_enabled' => true]);
+        Comment::create(['article_id' => $story->id, 'display_name' => 'Tricky', 'body' => 'Look @@nm-csrf-token@@ and @@nm-comment-token:1@@', 'status' => Comment::APPROVED]);
+        $this->get($story->url());
+        $page = $this->get($story->url());
+        $this->assertSame('hit', $this->state($page), 'the old fixed placeholder text no longer stops caching');
+        $page->assertSee('Look @@nm-csrf-token@@ and @@nm-comment-token:1@@');
+        $this->assertStringNotContainsString(\App\Support\PageCache::hole('csrf'), (string) $page->getContent());
+        $this->assertNotSame('@@nm-csrf-token@@', \App\Support\PageCache::hole('csrf'));
+    }
+
+    public function test_a_fact_check_verdict_and_its_sign_off_show_at_once(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        $checker = $this->staff(Role::FactChecker);
+        $story = $this->published($owner, null, ['slug' => 'checked-claim', 'kind' => 'fact-check']);
+        $cache = app(\App\Services\ContentCache::class);
+
+        $before = $cache->version();
+        $this->signIn($owner)->put('/admin/articles/'.$story->id.'/fact-check', ['claim' => 'A claim', 'claimant' => 'A speaker', 'rating' => 'false', 'rating_explanation' => 'Because evidence.'])->assertRedirect();
+        $this->assertGreaterThan($before, $after = $cache->version(), 'saving a verdict');
+        $this->signIn($checker)->post('/admin/articles/'.$story->id.'/fact-check/sign-off')->assertRedirect();
+        $this->assertGreaterThan($after, $cache->version(), 'signing it off');
     }
 
     public function test_an_editorial_change_shows_at_once(): void

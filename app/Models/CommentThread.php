@@ -22,8 +22,8 @@ class CommentThread extends Model
     /** Closing or reopening a story's comments shows at once on pages kept ready-made (CacheAnonymousPages). */
     protected static function booted(): void
     {
-        static::saved(fn () => app(\App\Services\ContentCache::class)->bump());
-        static::deleted(fn () => app(\App\Services\ContentCache::class)->bump());
+        static::saved(fn (CommentThread $thread) => \App\Support\PageCache::forgetStories([(int) $thread->article_id]));
+        static::deleted(fn (CommentThread $thread) => \App\Support\PageCache::forgetStories([(int) $thread->article_id]));
     }
 
     protected function casts(): array

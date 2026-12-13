@@ -2,13 +2,12 @@
 
 namespace App\Models;
 
-use App\Services\ContentCache;
 use App\Support\CommentText;
+use App\Support\PageCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
 
 /**
  * A reader's comment on an article. Only keyed one-way codes of the commenter's email and network
@@ -53,9 +52,9 @@ class Comment extends Model
 
     /**
      * Story pages are kept ready-made for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages). A
-     * change to what readers see (a published comment, any change of status, an edit, a deletion) bumps the content
-     * version, so a comment a moderator hides or deletes disappears at once. Bulk updates that skip these events
-     * bump it themselves (CommentModerationController::ban).
+     * change to what readers see (a published comment, any change of status, an edit, a deletion) drops that story's
+     * page alone, once the change commits; the rest of the site keeps its copies. Bulk updates that skip these events
+     * do it themselves (CommentModerationController::ban).
      */
     protected static function booted(): void
     {
@@ -64,16 +63,10 @@ class Comment extends Model
                 ? $comment->status === self::APPROVED
                 : $comment->wasChanged(['status', 'body', 'display_name', 'parent_id']);
             if ($visible) {
-                self::bumpAfterCommit();
+                PageCache::forgetStories([(int) $comment->article_id]);
             }
         });
-        static::deleted(fn () => self::bumpAfterCommit());
-    }
-
-    /** After the transaction commits (at once outside one), so no reader can rebuild the page from the old rows. */
-    private static function bumpAfterCommit(): void
-    {
-        DB::afterCommit(fn () => app(ContentCache::class)->bump());
+        static::deleted(fn (Comment $comment) => PageCache::forgetStories([(int) $comment->article_id]));
     }
 
     protected $fillable = [

@@ -6,10 +6,10 @@ use App\Services\Analytics\ArticleViewCounter;
 use App\Services\Analytics\BotDetector;
 use App\Services\Comments\CommentGuard;
 use App\Services\ContentCache;
+use App\Support\PageCache;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HtmlResponse;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,11 +28,19 @@ use Symfony\Component\HttpFoundation\Response;
  *  - a GET or HEAD request from a reader who is not signed in (staff never get or create cached pages);
  *  - no one-time message, form error or old form input in the reader's session (a page that shows "Thank you for
  *    subscribing" is that reader's alone);
- *  - no query string other than a page number (search, comment sorting, replies, signed previews, tracking tags ...);
- *  - the page came back 200, as HTML, without setting a cookie or asking not to be stored.
- * Publishing, editing, unpublishing and the front-page builder bump ContentCache's version, which is part of the key,
- * so an editorial change shows at once; everything else (new comments, scheduled stories) within the TTL. The asset
- * version is in the key too, so a release with new templates or styles never serves pages built by the old one.
+ *  - the path in its one canonical spelling (lower-case letters, digits, hyphens and single slashes; no
+ *    percent-encoding, no trailing slash), so one page can never be stored under many spellings;
+ *  - no query string at all, except ?page=N on the routes that paginate ("page-cache:paged"), N written as the
+ *    paginator writes it (1 to 999999, no leading zero); the paginator answers 404 past the last page, which is
+ *    never stored, so the number of copies is bounded by the real pages;
+ *  - the page came back 200, as HTML, without setting a cookie or asking not to be stored, and nothing on it was chosen
+ *    for this reader alone (PERSONAL).
+ * Storage is bounded (App\Support\PageCache: TTL, compressed size cap, stores per minute), because the store is shared
+ * with sessions and queues. Publishing, editing, unpublishing and the front-page builder bump ContentCache's version,
+ * which is part of the key, so an editorial change shows at once; a comment change drops only that story's page
+ * (PageCache::forgetStories); everything else (scheduled stories) within the TTL. The asset version is in the key too,
+ * so a release with new templates or styles never serves pages built by the old one. Placeholders are derived from
+ * the application key (PageCache::hole), so no reader can write one into a page.
  * A story page served ready-made still counts as a reading (ArticleViewCounter), exactly as when it is built.
  * The X-Page-Cache response header says hit, miss (built and stored) or bypass.
  */
@@ -46,40 +54,44 @@ class CacheAnonymousPages
      */
     public const PERSONAL = 'nm.page_is_personal';
 
-    private const CSRF_HOLE = '@@nm-csrf-token@@';
+    /** The path in its canonical spelling: lower-case slugs separated by single slashes, or the root. */
+    private const CANONICAL_PATH = '~^/(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*)?$~';
 
-    private const COMMENT_HOLE = '@@nm-comment-token:%d@@';
+    /** A page number as the paginator writes it (App\Support\ListingPaginator). */
+    private const CANONICAL_PAGE = '/^[1-9][0-9]{0,5}$/';
 
     public function __construct(private readonly ContentCache $content) {}
 
-    public function handle(Request $request, Closure $next): Response
+    /** @param  string  ...$options  "paged" on routes whose listing takes ?page=N */
+    public function handle(Request $request, Closure $next, string ...$options): Response
     {
-        if (! $this->eligible($request)) {
+        if (! $this->eligible($request, in_array('paged', $options, true))) {
             return $this->mark($next($request), 'bypass');
         }
 
         $key = $this->key($request);
-        $entry = Cache::get($key);
-        if (is_array($entry) && is_string($entry['html'] ?? null)) {
+        $entry = PageCache::store()->get($key);
+        $html = is_array($entry) && is_string($entry['html'] ?? null) ? PageCache::unpack($entry['html']) : null;
+        if (is_array($entry) && $html !== null) {
             if (is_int($entry['counts'] ?? null) && $request->isMethod('GET')) {
                 app(ArticleViewCounter::class)->count($entry['counts'], app(BotDetector::class)->isBot($request->userAgent()));
             }
 
-            return $this->mark($this->serve($request, $entry), 'hit');
+            return $this->mark($this->serve($request, $html, $entry), 'hit');
         }
 
         CommentGuard::forgetIssued();
         $response = $next($request);
         $entry = $this->storable($request, $response) ? $this->template($request, $response) : null;
-        if ($entry === null) {
+        if ($entry === null || ! PageCache::allowStore()) {
             return $this->mark($response, 'bypass');
         }
-        Cache::put($key, $entry, max(1, (int) config('site.page_cache_ttl', 60)));
+        PageCache::store()->put($key, $entry, PageCache::ttl());
 
         return $this->mark($response, 'miss');
     }
 
-    private function eligible(Request $request): bool
+    private function eligible(Request $request, bool $paged): bool
     {
         if (! config('site.page_cache', true) || ! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
             return false;
@@ -91,18 +103,27 @@ class CacheAnonymousPages
         if (! empty($session->get('_flash.old')) || ! empty($session->get('_flash.new')) || $session->has('errors') || $session->has('_old_input')) {
             return false;
         }
-        $query = $request->query();
-        unset($query['page']);
-        $page = $request->query('page');
+        if (preg_match(self::CANONICAL_PATH, $request->getPathInfo()) !== 1) {
+            return false;
+        }
+        // The raw query string, not the parsed one: "?page=2&x", "?page[]=2" or "?page=2&page=3" are other spellings.
+        $query = (string) $request->server->get('QUERY_STRING', '');
+        if ($query === '') {
+            return true;
+        }
 
-        return $query === [] && ($page === null || (is_string($page) && ctype_digit($page) && strlen($page) <= 6));
+        return $paged && str_starts_with($query, 'page=') && preg_match(self::CANONICAL_PAGE, substr($query, 5)) === 1;
     }
 
     private function key(Request $request): string
     {
-        $page = $request->query('page');
+        // Eligible requests have a canonical path and at most "page=N"; a story page also carries its own generation.
+        $story = $request->route()?->getName() === 'article' ? PageCache::storyGeneration((string) $request->route('slug')) : '';
 
-        return 'page:'.$this->content->version().':'.sha1((string) config('site.asset_version').'|'.$request->getSchemeAndHttpHost().'|'.$request->getPathInfo().'|'.($page ?? ''));
+        return 'page:'.$this->content->version().':'.sha1(implode('|', [
+            (string) config('site.asset_version'), $request->getSchemeAndHttpHost(), $request->getPathInfo(),
+            (string) $request->server->get('QUERY_STRING', ''), $story,
+        ]));
     }
 
     private function storable(Request $request, Response $response): bool
@@ -137,20 +158,25 @@ class CacheAnonymousPages
     {
         $html = (string) $response->getContent();
         $token = (string) $request->session()->token();
-        if ($token === '' || str_contains($html, self::CSRF_HOLE)) {
+        $csrfHole = PageCache::hole('csrf');
+        if ($token === '' || str_contains($html, $csrfHole)) {
             return null;
         }
-        $html = str_replace($token, self::CSRF_HOLE, $html);
+        $html = str_replace($token, $csrfHole, $html);
         $comments = [];
         foreach (CommentGuard::issued() as $issued => $articleId) {
-            $html = str_replace($issued, sprintf(self::COMMENT_HOLE, $articleId), $html);
+            $html = str_replace($issued, PageCache::hole('comment:'.$articleId), $html);
             $comments[] = $articleId;
+        }
+        $packed = PageCache::pack($html);
+        if ($packed === null) {
+            return null; // larger than site.page_cache_max_kb compressed: served, not kept
         }
 
         $counts = $request->attributes->get(ArticleViewCounter::ATTRIBUTE);
 
         return [
-            'html' => $html,
+            'html' => $packed,
             'type' => (string) $response->headers->get('Content-Type'),
             'headers' => array_filter($response->headers->allPreserveCaseWithoutCookies(),
                 fn (string $name) => ! in_array(strtolower($name), self::NOT_KEPT, true), ARRAY_FILTER_USE_KEY),
@@ -161,13 +187,13 @@ class CacheAnonymousPages
     }
 
     /** @param  array{html: string, type?: string, headers?: array<string, list<string|null>>, comments?: list<int>}  $entry */
-    private function serve(Request $request, array $entry): HtmlResponse
+    private function serve(Request $request, string $html, array $entry): HtmlResponse
     {
-        $html = str_replace(self::CSRF_HOLE, (string) $request->session()->token(), $entry['html']);
+        $html = str_replace(PageCache::hole('csrf'), (string) $request->session()->token(), $html);
         foreach ($entry['comments'] ?? [] as $articleId) {
             // A fresh signed token for this reader (each is accepted once); the comment form and the report forms of a
             // story share it, as when the page is built (comments.js solves one challenge for all of them).
-            $html = str_replace(sprintf(self::COMMENT_HOLE, $articleId), app(CommentGuard::class)->issueTokenForArticle((int) $articleId), $html);
+            $html = str_replace(PageCache::hole('comment:'.$articleId), app(CommentGuard::class)->issueTokenForArticle((int) $articleId), $html);
         }
 
         $response = new HtmlResponse($html, 200, $entry['headers'] ?? []);

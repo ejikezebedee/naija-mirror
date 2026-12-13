@@ -25,10 +25,15 @@ return [
     // Send HSTS only once HTTPS has been verified end to end in the target environment.
     'hsts' => (bool) env('SITE_HSTS', false),
     // Server-side cache of public pages for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages).
-    // PAGE_CACHE=false turns it off without a code change; the TTL bounds how long a new comment or a scheduled story
-    // can take to appear (editorial changes show at once).
+    // PAGE_CACHE=false turns it off without a code change; the TTL bounds how long a scheduled story can take to
+    // appear (editorial and comment changes show at once). Bounded storage (App\Support\PageCache): a store of its own
+    // if PAGE_CACHE_STORE names one (default: the default cache store), copies over PAGE_CACHE_MAX_KB compressed are not
+    // kept, and at most PAGE_CACHE_MAX_PER_MINUTE copies are stored a minute (defaults: at most about 51 MB in all).
     'page_cache' => (bool) env('PAGE_CACHE', true),
     'page_cache_ttl' => (int) env('PAGE_CACHE_TTL', 60),
+    'page_cache_store' => env('PAGE_CACHE_STORE'),
+    'page_cache_max_kb' => (int) env('PAGE_CACHE_MAX_KB', 64),
+    'page_cache_max_per_minute' => (int) env('PAGE_CACHE_MAX_PER_MINUTE', 400),
     'hsts_max_age' => (int) env('SITE_HSTS_MAX_AGE', 31536000),
 
     // Hosts SEO editors may redirect to (owners may redirect anywhere). Comma separated.

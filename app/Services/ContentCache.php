@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Versioned public-content cache. Any publish, unpublish or edit to public content
@@ -20,12 +21,19 @@ class ContentCache
         return (int) Cache::rememberForever(self::VERSION_KEY, fn () => 1);
     }
 
+    /**
+     * Inside a database transaction the new version takes effect only once it commits (at once outside one). A reader
+     * whose request falls between a bump and the commit would otherwise build the page from the old rows and keep it
+     * under the new version (pages kept ready-made by CacheAnonymousPages, and every key of remember()).
+     */
     public function bump(): void
     {
-        if (! Cache::has(self::VERSION_KEY)) {
-            Cache::forever(self::VERSION_KEY, 1);
-        }
-        Cache::increment(self::VERSION_KEY);
+        DB::afterCommit(function (): void {
+            if (! Cache::has(self::VERSION_KEY)) {
+                Cache::forever(self::VERSION_KEY, 1);
+            }
+            Cache::increment(self::VERSION_KEY);
+        });
     }
 
     /**
