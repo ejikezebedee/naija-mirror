@@ -371,12 +371,13 @@ class EditorialGates
         // Global coverage: in some sections (Autonomist Movements) every claim needs two independent websites.
         $everyClaim = DeskSections::allClaimsCorroborated($p);
         $movementStory = DeskSections::isMovementStory($p);
+        $singleSource = DeskSections::isSingleSourceStory($p);
         $movementDomains = DeskSections::movementDomainsOf($p);
         foreach ($this->claims($p) as $claim) {
             // Movements desk (owner decision of 2026-12-12, "Report them, attributed"): a claim attributed to a movement
             // rests on that movement's own statement and says in its own text that it is the movement's claim.
             if ($claim['attributed_to'] !== '') {
-                array_push($reasons, ...$this->attributedClaimProblems($claim, $byId, $movementStory));
+                array_push($reasons, ...$this->attributedClaimProblems($claim, $byId, $singleSource));
 
                 continue;
             }
@@ -445,10 +446,13 @@ class EditorialGates
                     }
                 }
                 unset($domains['']);
-                if (count($domains) < 2) {
-                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in the excerpts of '.count($domains).' website(s) not run by a movement; two different websites are needed (or, if they are a movement\'s own words from its statement, declare the movement as the speaker and attribute them to it)';
+                // Owner, in chat 2026-12-13 ("Remove blockade restriction on my platform"): one website's excerpt is enough.
+                if ($domains === []) {
+                    $reasons[] = 'the quotation "'.mb_substr(trim($quotation), 0, 80).'" in a movement story appears in no excerpt of a website not run by a movement; put it in a source\'s excerpt (or, if they are a movement\'s own words from its statement, declare the movement as the speaker and attribute them to it)';
                 }
             }
+            array_push($reasons, ...$this->movementFramingProblems($p, $byId));
+        } elseif ($singleSource) {
             array_push($reasons, ...$this->movementFramingProblems($p, $byId));
         }
 
@@ -463,23 +467,29 @@ class EditorialGates
      * @param  array<string, Source>  $byId
      * @return list<string>
      */
-    private function attributedClaimProblems(array $claim, array $byId, bool $movementStory): array
+    private function attributedClaimProblems(array $claim, array $byId, bool $singleSource): array
     {
         $name = $claim['attributed_to'];
-        if (! $movementStory) {
-            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories'];
+        if (! $singleSource) {
+            return ['claim '.$claim['id'].' is attributed to "'.mb_substr($name, 0, 80).'"; attributed claims are allowed only in movement stories and in the sections '
+                .implode(', ', (array) config('newsroom_api.sections.single_source', []))];
         }
         $reasons = [];
+        // A movement's statement counts only for that movement; any other source the claim cites (an outlet's report, a
+        // rights group's report, an official's statement) may carry a claim credited by name (owner, 2026-12-13).
         $cites = false;
         foreach ($claim['source_ids'] as $sourceId) {
             $source = $byId[$sourceId] ?? null;
-            if ($source !== null && DeskSections::isMovementStatement($source) && MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
+            if ($source === null) {
+                continue;
+            }
+            if (! DeskSections::isMovementStatement($source) || MovementChecks::sameMovement((string) ($source['movement'] ?? ''), $name)) {
                 $cites = true;
             }
         }
         if (! $cites) {
             $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).' but cites no statement by '.mb_substr($name, 0, 80)
-                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'")';
+                .' (a source of type "movement_statement" with "movement": "'.mb_substr($name, 0, 80).'") and no other source that reports it';
         }
         if (! MovementChecks::attributesTo($claim['text'], $name)) {
             $reasons[] = 'claim '.$claim['id'].' is attributed to '.mb_substr($name, 0, 80).', so its text must say so ("'.mb_substr($name, 0, 80).' said ...", claimed, alleged, according to ...)';
@@ -549,7 +559,11 @@ class EditorialGates
                 $reasons[] = 'the story never names '.mb_substr($name, 0, 80).', to whom claim '.$claim['id'].' is attributed';
             }
             $independent = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && ! DeskSections::isMovementSourceIn($byId[$id], $movementDomains));
-            if ($independent === []) {
+            $ownStatement = array_filter($claim['source_ids'], fn (string $id) => isset($byId[$id]) && DeskSections::isMovementStatement($byId[$id])
+                && MovementChecks::sameMovement((string) ($byId[$id]['movement'] ?? ''), $name));
+            $websites = array_unique(array_map(fn (string $id) => (string) RegistrableDomain::ofUrl($byId[$id]['url']), $independent));
+            // Resting on the movement's statement alone, or (owner, 2026-12-13) on one outlet's report alone.
+            if ($independent === [] || ($ownStatement === [] && count($websites) < 2)) {
                 $unconfirmed[] = $claim['id'];
             }
         }
@@ -560,7 +574,7 @@ class EditorialGates
         }
         $allMovement = $byId !== [] && array_filter($byId, fn (array $s) => ! DeskSections::isMovementSourceIn($s, $movementDomains)) === [];
         if (($allMovement || $unconfirmed !== []) && ! MovementChecks::hasDisclosure($texts['body'])) {
-            $reasons[] = ($allMovement ? 'every source is run by a movement' : 'claim '.implode(', ', $unconfirmed).' rests only on a movement\'s own statement')
+            $reasons[] = ($allMovement ? 'every source is run by a movement' : 'claim '.implode(', ', $unconfirmed).' rests only on a movement\'s own statement or on one source')
                 .': the body must say so plainly, for example "The Naija Mirror could not independently confirm the movement\'s account."';
         }
 

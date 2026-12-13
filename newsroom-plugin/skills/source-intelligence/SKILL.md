@@ -5,7 +5,7 @@ description: Which Nigerian, African and international sources The Naija Mirror 
 
 # Source intelligence
 
-Tiers guide trust; every story still needs two independent sources and the verification protocol. A source's tier never replaces opening and reading it.
+Tiers guide trust; every story still needs two independent sources and the verification protocol, except movement stories and the Igbo sections, where one source credited by name is enough (owner, 2026-12-13; `newsroom-package`). A source's tier never replaces opening and reading it.
 
 ## Tier 1 — primary and official (best for facts and figures)
 Federal and state government sites (`*.gov.ng`), National Assembly (nass.gov.ng), Presidency statements, INEC (inecnigeria.org), CBN (cbn.gov.ng), NBS (nigerianstat.gov.ng), NCDC (ncdc.gov.ng), courts and law reports, EFCC/ICPC releases, NGX (ngxgroup.com), company filings; AU, ECOWAS, UN agencies, WHO, IMF, World Bank; foreign governments' official sites. Official sources speak for themselves: attribute ("the CBN said"), do not treat as independent confirmation of their own claims. Many of these publish documents as PDF files; a package may cite only web pages (HTML), so cite their press-release or news pages, never the PDF itself.
