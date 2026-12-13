@@ -162,7 +162,7 @@ class Article extends Model
     }
 
     /** Revision events that change what readers see even when the article's content hash stays the same. */
-    public const CONTENT_EVENTS = ['source_added', 'source_removed', 'live_update'];
+    public const CONTENT_EVENTS = ['source_added', 'source_removed', 'source_marked_movement_site', 'source_unmarked_movement_site', 'live_update'];
 
     /**
      * True for an AI story whose content a person (an account that is not a system account) has saved since: a revision

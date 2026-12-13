@@ -254,6 +254,14 @@
                     @if($source->outlet) · carried by {{ $source->outlet }}@endif
                     @if($source->public_url) · <a href="{{ $source->public_url }}" rel="noopener noreferrer">public copy</a>@endif
                     <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('Y-m-d') }}@endif)</span>
+                    @if($source->on_movement_site === true)<span class="pill">On a movement's own website: never linked</span>@endif
+                    @can('manageSources', $article)
+                        @if($source->on_movement_site !== true)
+                            <form method="post" action="{{ route('admin.sources.movement-site', $source) }}" class="inline">@csrf @method('PATCH')<input type="hidden" name="on_movement_site" value="1"><button class="link-button">Mark as on a movement's own website</button></form>
+                        @elseif(! $article->isVisible() && $approval === null)
+                            <form method="post" action="{{ route('admin.sources.movement-site', $source) }}" class="inline">@csrf @method('PATCH')<input type="hidden" name="on_movement_site" value="0"><button class="link-button">Remove the movement-website mark</button></form>
+                        @endif
+                    @endcan
                     @if($source->isVerified())
                         <span class="pill pill-ok">Verified by {{ $source->verifier?->name ?? 'former staff' }}</span> <span class="muted">{{ $source->verification_note }}</span>
                     @else
@@ -279,6 +287,8 @@
                 <label>Type<select name="source_type">@foreach(\App\Models\ArticleSource::TYPES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
                 <label>Accessed on<input type="date" name="accessed_on" max="{{ now()->toDateString() }}"></label>
                 <label>Published on (optional)<input type="date" name="published_on" max="{{ now()->toDateString() }}"></label>
+                <label><input type="checkbox" name="on_movement_site" value="1"> This source is on a movement's own website</label>
+                <p class="muted">Tick it when the page is on a website run by a separatist or autonomist movement (for example its radio or news site). That website is then never linked: not this page, not any other page of it, and no public copy on it. A media report whose publisher names a movement ("Radio Biafra") is marked by itself.</p>
                 <p class="muted">For a movement's statement, which readers see without a link: the outlet that carried it (leave empty when it is the movement's own website), and a public copy on another website readers may follow (an official body, a court or UN document, or an independent outlet's page with the same words; never a movement's website).</p>
                 <label>Carried by (optional)<input name="outlet" maxlength="160"></label>
                 <label>Public copy (optional)<input name="public_url" type="url" maxlength="2048" placeholder="https://"></label>

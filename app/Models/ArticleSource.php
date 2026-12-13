@@ -48,14 +48,24 @@ class ArticleSource extends Model
     }
 
     /**
-     * Shared platforms and publishing services: many unrelated people publish under one domain, so a movement's page there
-     * never makes the whole domain the movement's (movementDomainsIn()). A domain on the known movement list still counts.
+     * Whole-host platforms (review of 7639314): many unrelated people publish under one host (facebook.com/ipob,
+     * youtube.com/@biafra), so a mark "on a movement's own website" on one of their pages never makes any website the
+     * movement's (movementSiteOf()). A host on the known movement list still counts.
      */
-    public const SHARED_PLATFORMS = [
+    public const WHOLE_HOST_PLATFORMS = [
         'facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'youtube.com', 'youtu.be', 'tiktok.com', 't.me', 'telegram.org',
         'telegram.me', 'whatsapp.com', 'linkedin.com', 'threads.net', 'soundcloud.com', 'spotify.com', 'reddit.com', 'medium.com',
-        'substack.com', 'blogspot.com', 'blogger.com', 'wordpress.com', 'tumblr.com', 'wixsite.com', 'weebly.com', 'sites.google.com',
-        'google.com', 'scribd.com', 'issuu.com', 'archive.org', 'github.io', 'pages.dev', 'netlify.app', 'vercel.app',
+        'blogger.com', 'sites.google.com', 'google.com', 'scribd.com', 'issuu.com', 'archive.org',
+    ];
+
+    /**
+     * Per-subdomain hosting platforms (review of 7639314): each site has its own host (biafranews.substack.com,
+     * biafravoice.netlify.app), so a mark makes that full host the movement's website, never the whole platform.
+     */
+    public const SUBDOMAIN_PLATFORMS = [
+        'substack.com', 'blogspot.com', 'wordpress.com', 'tumblr.com', 'wixsite.com', 'weebly.com', 'github.io', 'gitlab.io',
+        'pages.dev', 'workers.dev', 'netlify.app', 'vercel.app', 'web.app', 'firebaseapp.com', 'herokuapp.com', 'onrender.com',
+        'carrd.co', 'webflow.io', 'squarespace.com', 'wixstudio.io', 'ghost.io', 'mystrikingly.com', 'jimdosite.com', 'site123.me',
     ];
 
     /**
@@ -123,7 +133,7 @@ class ArticleSource extends Model
         }
         $what = ($this->publisher ? $this->publisher.' ' : '').'('.(self::TYPES[$this->source_type] ?? 'Source').')';
         $movementSite = $this->onMovementWebsite($movementDomains ?? self::movementDomainsIn($siblings))
-            || ($this->on_movement_site === true && ! self::onSharedPlatform((string) $this->url));
+            || ($this->on_movement_site === true && self::movementSiteOf((string) $this->url) !== null);
 
         return $movementSite ? $what.', on a website run by a movement' : $what;
     }
@@ -136,20 +146,31 @@ class ArticleSource extends Model
         return is_string($host) && DeskSections::isMovementHost($host);
     }
 
-    /** Whether an address is on a shared platform (SHARED_PLATFORMS). */
-    private static function onSharedPlatform(string $url): bool
+    /**
+     * The website a mark "on a movement's own website" makes the movement's, for a source at $url: its registrable domain
+     * (biafra-voice.net); on a per-subdomain hosting platform (SUBDOMAIN_PLATFORMS) its full host without "www."
+     * (biafranews.substack.com), never the platform; null on a whole-host platform (WHOLE_HOST_PLATFORMS) or on a
+     * platform's own host (substack.com itself), where many unrelated people publish.
+     */
+    public static function movementSiteOf(string $url): ?string
     {
         $host = parse_url($url, PHP_URL_HOST);
-        if (! is_string($host)) {
-            return false;
+        if (! is_string($host) || $host === '') {
+            return null;
         }
-        foreach (self::SHARED_PLATFORMS as $platform) {
-            if (RegistrableDomain::hostMatches(strtolower($host), $platform)) {
-                return true;
+        $host = (string) preg_replace('/^www\./', '', rtrim(strtolower($host), '.'));
+        foreach (self::WHOLE_HOST_PLATFORMS as $platform) {
+            if (RegistrableDomain::hostMatches($host, $platform)) {
+                return null;
+            }
+        }
+        foreach (self::SUBDOMAIN_PLATFORMS as $platform) {
+            if (RegistrableDomain::hostMatches($host, $platform)) {
+                return $host === $platform ? null : $host;
             }
         }
 
-        return false;
+        return RegistrableDomain::of($host);
     }
 
     /**
@@ -181,8 +202,10 @@ class ArticleSource extends Model
      * The registrable domains of a story's sources that are run by a movement: those of sources marked as on a movement's
      * site (on_movement_site: the newsroom sets it when the outlet, the website's own name, is or names the movement, and
      * for a statement on a known movement website) or on a known movement website. A name typed by a person (the editor's
-     * "Publisher or originator", which may be the person interviewed) never makes a domain the movement's, and neither does
-     * any mark on a shared platform (SHARED_PLATFORMS). The one rule for isShownUnlinked(), the editor's public copy check
+     * "Publisher or originator", which may be the person interviewed) never makes a domain the movement's. A mark on a
+     * per-subdomain hosting platform gives the full host, and a mark on a whole-host platform gives nothing
+     * (movementSiteOf()). The admin form marks a source as the newsroom does (ArticleExtrasController::movementSiteMark).
+     * The one rule for isShownUnlinked(), the editor's public copy check
      * and publicCopyUrl(). The known list itself (config autonomist_movements.movement_domains) is added by
      * PublicCopy::problem and isShownUnlinked().
      *
@@ -193,13 +216,12 @@ class ArticleSource extends Model
     {
         $domains = [];
         foreach ($sources as $source) {
-            if (! $source->url || ! ($source->on_movement_site === true || $source->onMovementHost())) {
+            if (! $source->url) {
                 continue;
             }
-            if (! $source->onMovementHost() && self::onSharedPlatform((string) $source->url)) {
-                continue;
-            }
-            if (($domain = RegistrableDomain::ofUrl((string) $source->url)) !== null) {
+            $domain = $source->onMovementHost() ? RegistrableDomain::ofUrl((string) $source->url)
+                : ($source->on_movement_site === true ? self::movementSiteOf((string) $source->url) : null);
+            if ($domain !== null) {
                 $domains[] = strtolower($domain);
             }
         }

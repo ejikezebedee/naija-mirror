@@ -50,12 +50,17 @@ final class PublicCopy
                 return 'the website '.$domain.' is run by a separatist or autonomist movement and is never linked';
             }
         }
-        // A movement's address in the subdomain part of the host ("ipob.org.example-mirror.com", read as ipob.org) or
-        // anywhere after the host (path, query, fragment), also when percent-encoded. The registrable domain itself was
-        // checked above by domain, so "www.cabinda.org.ao" is not read as naming "cabinda.org".
+        // A movement's address anywhere in the host ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"),
+        // except a host whose registrable domain is that address plus one public suffix label: "www.cabinda.org.ao" is
+        // Angola's cabinda.org.ao, not cabinda.org (review of 7639314). Then anywhere after the host (path, query,
+        // fragment), also when percent-encoded.
         $registrable = RegistrableDomain::of($host);
-        $subdomains = $registrable !== null && str_ends_with($host, '.'.$registrable) ? substr($host, 0, -strlen('.'.$registrable)) : '';
-        $carried = $subdomains.' '.($parts['path'] ?? '').' '.($parts['query'] ?? '').' '.($parts['fragment'] ?? '');
+        foreach ($domains as $domain) {
+            if (MovementChecks::namedAddress($host, [$domain]) !== null && ! self::isCountryTwin($registrable, $domain)) {
+                return 'the address names the website '.$domain.', which is run by a separatist or autonomist movement';
+            }
+        }
+        $carried = ($parts['path'] ?? '').' '.($parts['query'] ?? '').' '.($parts['fragment'] ?? '');
         for ($i = 0; $i < 3 && str_contains($carried, '%'); $i++) {
             $carried = rawurldecode($carried);
         }
@@ -77,5 +82,15 @@ final class PublicCopy
         }
 
         return null;
+    }
+
+    /** Whether $registrable is $domain plus one more label ("cabinda.org.ao" for "cabinda.org"): another website. */
+    private static function isCountryTwin(?string $registrable, string $domain): bool
+    {
+        if ($registrable === null || ! str_starts_with($registrable, $domain.'.')) {
+            return false;
+        }
+
+        return preg_match('/^[a-z]{2}$/', substr($registrable, strlen($domain) + 1)) === 1;
     }
 }

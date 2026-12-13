@@ -60,11 +60,14 @@ class ArticleExtrasController
             'published_on' => ['nullable', 'date', 'before_or_equal:today'],
             'outlet' => ['nullable', 'string', 'max:160'],
             'public_url' => ['nullable', 'string', 'max:2048'],
+            'on_movement_site' => ['nullable', 'boolean'],
         ]);
+        $onMovementSite = self::movementSiteMark($data);
+        unset($data['on_movement_site']);
         // A public copy is a link readers may follow beside a source shown unlinked (Services\Newsroom\PublicCopy): never a
         // movement's website, never the source's own website. Movement websites by the same rule the page uses
         // (ArticleSource::movementDomainsIn, over the story's sources and this new one).
-        $candidate = new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])));
+        $candidate = new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])) + ['on_movement_site' => $onMovementSite]);
         $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$article->sourceRecords()->get()]);
         if (filled($data['public_url'] ?? null) && ($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
             throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
@@ -84,16 +87,67 @@ class ArticleExtrasController
             }
         }
 
-        // Round 2, finding 11: a movement statement a person adds is on the movement's own site only when its host is a
-        // known movement website; otherwise it is a reprint and the outlet's other pages stay linked.
-        $host = isset($data['url']) ? parse_url((string) $data['url'], PHP_URL_HOST) : null;
-        $onMovementSite = $data['source_type'] === 'movement_statement' ? (is_string($host) && DeskSections::isMovementHost($host)) : null;
         $source = $article->sourceRecords()->create($data + ['position' => (int) $article->sourceRecords()->max('position') + 1, 'on_movement_site' => $onMovementSite]);
         $this->workflow->snapshot($request->user(), $article->fresh(), 'source_added');
         $this->audit->record('article.source_added', $article, ['source' => $source->id]);
         $this->bumpIfPublic($article);
 
         return back()->with('message', 'Source added.');
+    }
+
+    /**
+     * Whether a source a person adds is on a movement's own website (review of 7639314, MV-10: such a website is never
+     * linked, nor any page of it, nor a "public copy" on it):
+     * - staff say so with the "This source is on a movement's own website" box;
+     * - a movement statement is on the movement's own website when its host is a known movement website (config);
+     *   otherwise it is a reprint and the outlet's other pages stay linked (round 2, finding 11);
+     * - a media report whose publisher names a watched movement ("Radio Biafra"): for a media report the publisher is the
+     *   website's own name, as the newsroom's outlet is (DeskSections::outletNamesMovement). Other types are not marked by
+     *   a name, because there the publisher may be the person interviewed or quoted (an interview of Nnamdi Kanu on the
+     *   BBC is not on a movement's website).
+     * Null (not known) otherwise, which counts as not marked.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function movementSiteMark(array $data): ?bool
+    {
+        if (filter_var($data['on_movement_site'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return true;
+        }
+        if ($data['source_type'] === 'movement_statement') {
+            $host = isset($data['url']) ? parse_url((string) $data['url'], PHP_URL_HOST) : null;
+
+            return is_string($host) && DeskSections::isMovementHost($host);
+        }
+        if ($data['source_type'] === 'media' && DeskSections::watchedIn((string) ($data['publisher'] ?? '')) !== []) {
+            return true;
+        }
+
+        return null;
+    }
+
+    /**
+     * Staff set or clear the mark "on a movement's own website" on a source (review of 7639314). Setting it is allowed at
+     * any time, because it only takes links away. Clearing it would turn pages of that website back into links without a
+     * change to the approved content (the mark is not part of the content hash, so approvals given before this change
+     * stay valid), so it is refused once the story is approved or public; add a correction instead.
+     */
+    public function markSourceMovementSite(Request $request, ArticleSource $source): RedirectResponse
+    {
+        $article = Article::query()->findOrFail($source->article_id);
+        Gate::authorize('manageSources', $article);
+        $data = $request->validate(['on_movement_site' => ['required', 'boolean']]);
+        $mark = filter_var($data['on_movement_site'], FILTER_VALIDATE_BOOLEAN);
+        if (! $mark && $source->on_movement_site === true
+            && ($article->isVisible() || $this->workflow->validApprovalFor($article, $article->currentContentHash()) !== null)) {
+            throw ValidationException::withMessages(['on_movement_site' => 'This mark cannot be removed once the story is approved or public. Add a correction instead.']);
+        }
+        $source->update(['on_movement_site' => $mark ? true : null]);
+        $this->workflow->snapshot($request->user(), $article->fresh(), $mark ? 'source_marked_movement_site' : 'source_unmarked_movement_site');
+        $this->audit->record($mark ? 'article.source_marked_movement_site' : 'article.source_unmarked_movement_site', $article, ['source' => $source->id]);
+        $this->bumpIfPublic($article);
+
+        return back()->with('message', $mark ? 'Source marked as on a movement\'s own website.' : 'Mark removed.');
     }
 
     public function verifySource(Request $request, ArticleSource $source): RedirectResponse

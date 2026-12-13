@@ -99,6 +99,15 @@ title and the date are enough to search for it.
   note.
 * **From your staff:** the "Add a source" form in the editor has three new optional fields: *Published on*, *Carried by*
   and *Public copy*. The form refuses a public copy on a movement's website or on the source's own website.
+* **Marking a movement's website from the editor.** The "Add a source" form has a box, "This source is on a movement's
+  own website". Tick it for a page on a website a movement runs (its radio, news or blog site). The form also marks a
+  source by itself in two cases: a movement statement on a website on the known list, and a *media report* whose
+  publisher names a movement ("Radio Biafra"), because for a media report the publisher is the website's own name. Other
+  types (an interview, a document, an official record) are not marked by a name, because there the publisher may be the
+  person interviewed or quoted. The source list shows "On a movement's own website: never linked" on a marked source, and
+  staff who may manage the story's sources can mark any source there. The mark can be removed only before the story is
+  approved or public, because removing it would turn pages back into links; after that, add a correction. Every change is
+  recorded in the audit log and the story's history.
 * **Checked again when shown:** if a website is later added to the list of movement websites, any public copy on it stops
   being shown at once.
 * **Never a way round the rule:** a public copy is refused when its website name uses look-alike or international letters
@@ -109,13 +118,18 @@ title and the date are enough to search for it.
   story's sources is marked as being on a movement's site (the newsroom marks a page whose outlet, the website's own
   name, is or names the movement, such as "Radio Biafra"). A name a person types in the editor ("Publisher or
   originator", which may be the person interviewed) never makes a website the movement's, so an interview of a movement's
-  leader on the BBC does not make the BBC a movement's website; and a mark on a shared platform (Facebook, YouTube, X,
-  Telegram, Blogspot and similar) never makes the whole platform the movement's. The same rule decides which of the
+  leader on the BBC does not make the BBC a movement's website. On a platform where every site has its own name
+  (biafranews.substack.com, biafravoice.netlify.app, and similar on Blogspot, WordPress.com, Tumblr, Wix, Weebly, GitHub
+  Pages, Cloudflare Pages, Vercel and others), a mark makes only that one site the movement's, never the whole platform.
+  On a platform where everyone shares one website name (Facebook, YouTube, X, Telegram, Instagram, TikTok, Medium,
+  Google Sites and similar), a mark makes no website the movement's. The same rule decides which of the
   story's sources are shown unlinked, which public copies the editor form accepts and which the page shows: every page of
   such a website is unlinked, whatever publisher name it carries. A source whose own publisher names a movement is still
   shown unlinked itself, without saying it is on a movement's website.
-* A public copy is also refused when a movement's address is written as part of another website's name
-  ("ipob.org.example-mirror.com").
+* A public copy is also refused when a movement's address is written anywhere in another website's name
+  ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"). One exception keeps real websites usable: a name
+  that is a movement's address plus one country ending, such as Angola's cabinda.org.ao next to cabinda.org, is a
+  different website and is judged on its own.
 * **"Carried by"** typed by staff gets the same checks as an outlet name sent by the newsroom: plain text only, no web
   address, no movement's address, at most 10 words, and not the name of a movement.
 
@@ -133,7 +147,12 @@ title and the date are enough to search for it.
   (result in G1's grounding under `public_url:<source id>`, never a refusal reason). Publishing: `NewsroomPublisher` keeps
   the copy only when that result is `found`. Reader wording: `ArticleSource::unlinkedOrigin`, `publicCopyUrl`.
 * The approval hash (`Article::currentContentHash`) includes the carrying outlet and the public copy only when present, so
-  existing stories keep the hash they had.
+  existing stories keep the hash they had. The movement-website mark (`article_sources.on_movement_site`) is not part of
+  the hash, so existing approvals stay valid; instead the admin action `ArticleExtrasController::markSourceMovementSite`
+  (route `admin.sources.movement-site`, `PATCH /admin/sources/{source}/movement-site`, policy `manageSources`) refuses to
+  clear it once the story is approved or public. The form's own marking: `ArticleExtrasController::movementSiteMark`.
+  Which website a mark covers: `ArticleSource::movementSiteOf` (`SUBDOMAIN_PLATFORMS` give the full host,
+  `WHOLE_HOST_PLATFORMS` give none).
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, two new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, and updated expectations in `SearchSignalsTest`,
   `DisclosureAndSourcesTest` and `MovementsDeskTest`.
