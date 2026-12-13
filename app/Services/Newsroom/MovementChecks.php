@@ -51,6 +51,35 @@ final class MovementChecks
     /** The verbs after which a reported clause starts ("X said [that] IPOB claimed ..."), for opensClause(). */
     private const REPORTING = '(?:said|says|reported|reports|stated|states|wrote|writes|added|adds)';
 
+    /**
+     * Verbs of speaking that open a list of the speaker's statements ("Mahrang Baloch pointed to reports ..., alleged that
+     * ..."): a credit verb later in the same list credits the speaker (attributesTo, $coordinated). Verbs of doing
+     * ("attacked", "seized") are not here, so "IPOB attacked the village and said ..." still states the attack as fact.
+     */
+    private const STATEMENT = '(?:point(?:s|ed)\s+to|referr?(?:s|ed)\s+to|cit(?:e|es|ed)|describ(?:es|ed)|call(?:s|ed)|urg(?:es|ed)|warn(?:s|ed)'
+        .'|demand(?:s|ed)|den(?:ies|ied)|condemn(?:s|ed)|reject(?:s|ed)|not(?:es|ed)|argu(?:es|ed)|criticis(?:es|ed)|criticiz(?:es|ed)'
+        .'|welcom(?:es|ed)|appeal(?:s|ed)|ask(?:s|ed)|announc(?:es|ed)|highlight(?:s|ed)|question(?:s|ed)|recall(?:s|ed)|recount(?:s|ed)'
+        .'|list(?:s|ed)|blam(?:es|ed)|prais(?:es|ed)|vow(?:s|ed)|pledg(?:es|ed)|promis(?:es|ed)|repeat(?:s|ed)|reiterat(?:es|ed)'
+        .'|maintain(?:s|ed)|explain(?:s|ed)|stress(?:es|ed)|emphasis(?:es|ed)|emphasiz(?:es|ed)|complain(?:s|ed)|lament(?:s|ed))(?![\p{L}\p{N}])';
+
+    /**
+     * Job titles before a credited name in a headline ("Minister Natalius Pigai says", "Governor Soludo says", "Spokesman
+     * Emma Powerful says"); a title with a negation or an opposing word ("Former Minister", "Ex-Governor") is never one.
+     */
+    private const TITLES = '(?:prime\s+minister|minister|governor|president|premier|chancellor|spokes(?:man|woman|person)|senator|sen'
+        .'|chair(?:man|woman|person)?|commissioner|secretary(?:-general)?|mayor|ambassador|king|queen|prince|princess|emir|sultan|oba|obi'
+        .'|eze|igwe|chief|leader|commander|general|gen|colonel|col|major|maj|captain|capt|lieutenant|lt|dr|doctor|prof|professor|rev'
+        .'|reverend|bishop|archbishop|imam|pastor|sheikh|cleric|judge|justice|lawmaker|legislator|mp|speaker|director|coordinator'
+        .'|activist|lawyer|official)(?:\.|(?![\p{L}\p{N}]))';
+
+    /**
+     * Words that may stand before a job title ("Deputy Governor", "Human Rights Minister", "Indonesian Minister", "Taliban
+     * Spokesman"): a list of ranks and portfolios, or a capitalised demonym; never a verb ("Police Arrest Minister X").
+     */
+    private const TITLE_MODIFIERS = '(?:deputy|vice|acting|chief|senior|federal|regional|provincial|state|prime|foreign|interior|defen[cs]e'
+        .'|information|justice|finance|health|education|security|home|internal|affairs|human|rights|police|army|military|party|group'
+        .'|movement|(?-i:\p{Lu})\p{L}+(?:an|ese|ish|i))(?![\p{L}\p{N}])';
+
     /** Words that report how someone labelled others; together with ATTRIBUTION they attribute a loaded word to its speaker. */
     private const LABELLING = '/(?<![\p{L}\p{N}])(?:describ(?:e|es|ed|ing)|call(?:s|ed|ing)?|label(?:s|led|ling)|brand(?:s|ed|ing)|designat(?:e|es|ed|ing))(?![\p{L}\p{N}])/iu';
 
@@ -217,11 +246,18 @@ final class MovementChecks
         $word = '(?!(?:'.implode('|', self::NEGATION).')(?![\p{L}\p{N}]))(?-i:\p{Lu})[\p{L}\p{M}\'.-]*';
         $fullName = '(?<m>'.$word.'(?:\s+(?:'.$word.'|of|in|for|and|the|on|de|du|des|la|le|el|al)){0,12})'
             .'\s*\((?:'.$m.')\)'.$tail.'\s+'.self::VERB;
+        // "Mahrang Baloch pointed to reports ..., alleged that ...": a verb of speaking, then a credit verb in the same list
+        // (", and alleged", "and said", or ", alleged that"; a bare ", said police" names another speaker).
+        $coordinated = '(?<m>'.$m.')'.$tail.'\s+'.self::STATEMENT.'[^,;:.!?"“”()\[\]]{0,160}?'
+            .'(?:,\s+and\s+|\s+and\s+|,\s+(?='.self::VERB.'\s+that(?![\p{L}\p{N}])))'.self::VERB;
 
         if ($headline) {
+            // A job title before the name ("Minister Natalius Pigai says"); no word of it may be a negation (matchesSpeaker).
+            $word = '(?!(?:'.implode('|', self::NEGATION).')(?![\p{L}\p{N}]))';
+            $titled = '(?:(?:'.$word.self::TITLE_MODIFIERS.'\s+){0,3}'.$word.self::TITLES.'\s*)?';
             // The main clause only: at the start, or a closing attribution after a comma, colon or dash.
-            foreach (['/^\W*'.$lead.$subject.'/iu', '/^\W*'.$lead.'(?<m>'.$m.')\s*:/iu', '/^\W*'.$according.'/iu',
-                '/[,;:–—-]\s*'.$lead.$subject.'\W*$/iu', '/[,;:–—-]\s*'.$verbFirst.'\W*$/iu', '/[,;:–—-]\s*'.$according.'\W*$/iu'] as $pattern) {
+            foreach (['/^\W*'.$lead.$titled.$subject.'/iu', '/^\W*'.$lead.$titled.'(?<m>'.$m.')\s*:/iu', '/^\W*'.$according.'/iu',
+                '/[,;:–—-]\s*'.$lead.$titled.$subject.'\W*$/iu', '/[,;:–—-]\s*'.$verbFirst.'\W*$/iu', '/[,;:–—-]\s*'.$according.'\W*$/iu'] as $pattern) {
                 if (self::matchesSpeaker($pattern, $text, false)) {
                     return true;
                 }
@@ -233,6 +269,7 @@ final class MovementChecks
         return self::matchesSpeaker('/^\W*'.$lead.'(?<m>'.$m.')\s*:/iu', $text, false)
             || self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])'.$subject.'/iu', $text, true)
             || self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])'.$fullName.'/iu', $text, true)
+            || self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])'.$coordinated.'/iu', $text, true)
             || ($referent && self::matchesSpeaker('/(?<![\p{L}\p{N}\'-])(?<m>it|they)\s+'.self::VERB.'/iu', $text, true))
             || self::matchesSpeaker('/(?<v>(?<![\p{L}\p{N}])'.$verbFirst.')(?=\s*(?:[,.;:!?"”)\]]|$))/iu', $text, false, true)
             || self::matchesSpeaker('/(?<v>(?<![\p{L}\p{N}])'.$according.')/iu', $text, false, false, true);
