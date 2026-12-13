@@ -14,10 +14,13 @@ exactly this and nothing more:
 | `news-sitemap.xml` (Google News) | listed while recent | not listed | not listed |
 | `/feed-index.xml` (new: feed for search engines) | listed | not listed | not listed |
 | `/feed.xml` (the reader feed) | listed | **listed** (changed today) | not listed |
+| `/podcast/feed.xml` (the feed podcast apps such as Apple Podcasts and Spotify read) | listed | **listed** (changed today) | not listed |
 | Related Reporting under other stories | shown | shown (unchanged) | not shown |
 | Section and topic pages, home page, public API | shown | shown (unchanged) | not shown |
 
-Before today, a story marked "Don't show in Google" also dropped out of the reader feed. It no longer does.
+Before today, a story or podcast episode marked "Don't show in Google" also dropped out of the reader feed and the
+podcast feed. It no longer does. No separate podcast feed for Google is added: Google finds episodes through the sitemap,
+which keeps leaving out episodes marked "Don't show in Google".
 
 `robots.txt` lists only `sitemap.xml` and `news-sitemap.xml`. Neither feed is listed there.
 
@@ -98,9 +101,17 @@ title and the date are enough to search for it.
   and *Public copy*. The form refuses a public copy on a movement's website or on the source's own website.
 * **Checked again when shown:** if a website is later added to the list of movement websites, any public copy on it stops
   being shown at once.
+* **Never a way round the rule:** a public copy is refused when its website name uses look-alike or international letters
+  (for example a full-width "ｉｐｏｂ.org", which a browser would open as ipob.org), when it is a link shortener or redirector
+  (bit.ly, ow.ly, t.co and others), when a movement's address appears anywhere in it ("?ref=ipob.org"), or when it is on a
+  website the story's own sources show to be a movement's (the same rule the page uses to decide what is not linked).
+* **"Carried by"** typed by staff gets the same checks as an outlet name sent by the newsroom: plain text only, no web
+  address, no movement's address, at most 10 words, and not the name of a movement.
 
 ## 4. Technical notes
 
+* Podcast feed: `PodcastController::feed` now lists every public episode with audio (`Podcast::episodes()`, which uses
+  `Article::visible()`), without the `indexable` filter.
 * Reader feed: `FeedController::feed` now uses `Article::visible()`; the new `/feed-index.xml`
   (`FeedController::feedForSearch`, route `feed.search`) uses `Article::indexable()`. Sitemaps and the news sitemap are
   unchanged (`Article::indexable()`).
@@ -113,5 +124,5 @@ title and the date are enough to search for it.
 * The approval hash (`Article::currentContentHash`) includes the carrying outlet and the public copy only when present, so
   existing stories keep the hash they had.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, two new tests in
-  `tests/Feature/Newsroom/MovementsDeskTest.php`, and updated expectations in `SearchSignalsTest`,
+  `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, and updated expectations in `SearchSignalsTest`,
   `DisclosureAndSourcesTest` and `MovementsDeskTest`.

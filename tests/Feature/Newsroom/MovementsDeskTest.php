@@ -837,7 +837,9 @@ TEXT;
             'https://radiobiafra.co/statement-copy' => 'refused: the website radiobiafra.co is run by a separatist or autonomist movement',
             'https://www.ipob.org/statements/enugu-arrests-copy' => 'refused: the website ipob.org is run by a separatist or autonomist movement and is never linked',
             'http://www.vanguardngr.com/2026/12/copy/' => 'refused: only https addresses are accepted',
-            'https://web.archive.org/web/2026/https://www.ipob.org/x' => 'refused: the website archive.org serves copies',
+            'https://web.archive.org/web/2026/https://www.ipob.org/x' => 'refused: the address names the website ipob.org',
+            'https://web.archive.org/web/2026/https://www.premiumtimesng.com/x' => 'refused: the website archive.org serves copies',
+            'https://bit.ly/ipob-copy' => 'refused: the website bit.ly is a link shortener or redirector',
             'https://www.thecable.ng/ipob-statement/' => 'unreachable',
         ];
         foreach ($cases as $copy => $expected) {

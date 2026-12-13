@@ -706,6 +706,27 @@ class PodcastTest extends TestCase
         $this->assertCount(0, $xml->channel->item);
     }
 
+    public function test_an_episode_kept_out_of_google_stays_in_the_podcast_feed_but_not_in_the_sitemaps(): void
+    {
+        config(['site.indexable' => true]);
+        $owner = $this->staff(Role::Owner);
+        $this->publishEpisode($owner);
+        $quiet = $this->publishEpisode($owner, ['title' => 'Quiet episode', 'indexable' => '0']);
+        $this->assertFalse($quiet->indexable);
+
+        // Owner, 2026-12-13: search visibility is not distribution. Podcast apps still get the episode ...
+        $xml = simplexml_load_string((string) $this->get('/podcast/feed.xml')->assertOk()->getContent());
+        $this->assertCount(2, $xml->channel->item);
+        $this->assertContains($quiet->url(), array_map(fn ($item) => (string) $item->link, iterator_to_array($xml->channel->item, false)));
+        // ... search engines do not.
+        $this->get('/sitemaps/articles-0.xml')->assertOk()->assertDontSee($quiet->url(), false);
+        $this->get('/feed-index.xml')->assertOk()->assertDontSee($quiet->url(), false);
+        $this->get($quiet->url())->assertOk()->assertSee('<meta name="robots" content="noindex,nofollow">', false);
+        // A draft episode is never in it.
+        $this->signIn($owner)->post('/admin/articles', $this->form(['title' => 'Draft episode', 'publish_action' => 'draft', 'audio_file' => $this->upload('tone-3s.mp3')]));
+        $this->assertCount(2, simplexml_load_string((string) $this->get('/podcast/feed.xml')->getContent())->channel->item);
+    }
+
     public function test_episodes_and_the_hub_are_in_the_sitemap(): void
     {
         config(['site.indexable' => true]);

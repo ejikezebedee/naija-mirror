@@ -29,13 +29,15 @@ class PodcastController
     }
 
     /**
-     * RSS 2.0 with the Apple Podcasts (itunes:) and Podcasting 2.0 (podcast:) elements. Like /feed.xml it lists
-     * nothing while the site is not indexable (staging), and only visible, indexable episodes with audio.
+     * RSS 2.0 with the Apple Podcasts (itunes:) and Podcasting 2.0 (podcast:) elements, the reader feed podcast apps
+     * subscribe to. Like /feed.xml it lists nothing while the site is not indexable (staging), and every public episode
+     * with audio (Podcast::episodes(): Article::visible()). An episode marked "don't show in Google" stays in it: search
+     * visibility is not distribution (owner, 2026-12-13). It is not a sitemap and robots.txt does not list it.
      */
     public function feed(Request $request, ContentRenderer $renderer): Response
     {
         $episodes = config('site.indexable')
-            ? $this->cache->remember('podcast-feed', fn () => Podcast::episodes()->where('indexable', true)->limit(300)->get(), 120, 600)
+            ? $this->cache->remember('podcast-feed:v2', fn () => Podcast::episodes()->limit(300)->get(), 120, 600)
             : collect();
 
         $response = response()->view('podcast-feed', [

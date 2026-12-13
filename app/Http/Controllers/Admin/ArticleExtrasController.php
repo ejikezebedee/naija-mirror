@@ -12,8 +12,9 @@ use App\Models\LiveUpdate;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Newsroom\DeskSections;
+use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\PublicCopy;
-use App\Services\Newsroom\RegistrableDomain;
+use App\Services\Newsroom\TextChecks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -61,16 +62,25 @@ class ArticleExtrasController
             'public_url' => ['nullable', 'string', 'max:2048'],
         ]);
         // A public copy is a link readers may follow beside a source shown unlinked (Services\Newsroom\PublicCopy): never a
-        // movement's website, never the source's own website.
-        if (filled($data['public_url'] ?? null)) {
-            $movementDomains = array_map('strtolower', array_map('strval', (array) config('autonomist_movements.movement_domains', [])));
-            foreach ($article->sourceRecords()->where('on_movement_site', true)->whereNotNull('url')->pluck('url') as $siblingUrl) {
-                if (($domain = RegistrableDomain::ofUrl((string) $siblingUrl)) !== null) {
-                    $movementDomains[] = strtolower($domain);
-                }
-            }
-            if (($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
-                throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
+        // movement's website, never the source's own website. Movement websites by the same rule the page uses
+        // (ArticleSource::movementDomainsIn, over the story's sources and this new one).
+        $candidate = new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])));
+        $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$article->sourceRecords()->get()]);
+        if (filled($data['public_url'] ?? null) && ($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
+            throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
+        }
+        // "Carried by" is shown to readers as plain text ("as carried by ..."): the checks the newsroom applies to an
+        // outlet (EditorialGates G7 and G1): no markup, address or Markdown; no movement's address; not too long; and not
+        // a name of a movement, whose own website is never named as a carrying outlet.
+        if (filled($data['outlet'] ?? null)) {
+            $outlet = (string) $data['outlet'];
+            $why = TextChecks::plainTextProblem($outlet)
+                ?? (($named = MovementChecks::namedAddress($outlet, [...array_map('strval', (array) config('autonomist_movements.movement_domains', [])), ...$movementDomains])) !== null
+                    ? 'it names the address of a movement\'s website ('.$named.')' : null)
+                ?? (TextChecks::wordCount($outlet) > (int) config('newsroom_api.gates.outlet_max_words') ? 'it is longer than '.(int) config('newsroom_api.gates.outlet_max_words').' words' : null)
+                ?? (DeskSections::watchedIn($outlet) !== [] ? 'it names a movement; leave it empty when the statement is on the movement\'s own website' : null);
+            if ($why !== null) {
+                throw ValidationException::withMessages(['outlet' => '"Carried by" is shown to readers as plain text, but '.$why.'.']);
             }
         }
 

@@ -64,7 +64,7 @@ final class SafeFetcher
     public const RATE_LIMIT_MAX_WAIT = 8;
 
     /** An ASCII host name whose last label starts with a letter (so numeric forms such as 2130706433 are refused). */
-    private const HOST_NAME = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/';
+    public const HOST_NAME = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/';
 
     /** @var \Closure(string): (list<string>|false) */
     private readonly \Closure $resolver;

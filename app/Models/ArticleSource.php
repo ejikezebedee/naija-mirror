@@ -114,26 +114,49 @@ class ArticleSource extends Model
 
     /**
      * The checked public copy readers may follow instead (an official, court, UN or independent outlet's page carrying the
-     * same words; Services\Newsroom\PublicCopy), or null. Shown only beside a source readers see unlinked.
+     * same words; Services\Newsroom\PublicCopy), or null. Shown only beside a source readers see unlinked. Checked again
+     * whenever it is shown, with the same movement-site rule as isShownUnlinked() (movementDomainsIn()), so a website
+     * added to the movement list later, or a copy stored some other way, is never linked.
+     *
+     * @param  iterable<ArticleSource>  $siblings  the story's sources
      */
-    public function publicCopyUrl(): ?string
+    public function publicCopyUrl(iterable $siblings = []): ?string
     {
         if (blank($this->public_url)) {
             return null;
         }
-        // Checked again when shown, so a website added to the movement list later, or a copy on the source's own website
-        // however it was stored, is never linked.
-        $movementDomains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
 
-        return PublicCopy::problem((string) $this->public_url, $this->url, $movementDomains) === null ? (string) $this->public_url : null;
+        return PublicCopy::problem((string) $this->public_url, $this->url, self::movementDomainsIn([$this, ...$siblings])) === null
+            ? (string) $this->public_url : null;
     }
 
-    /** The website of the public copy as readers see it ("vanguardngr.com"), for the link text. */
-    public function publicCopyHost(): ?string
+    /** The website of an address as readers see it ("vanguardngr.com"), for the public copy's link text. */
+    public static function shownHost(string $url): string
     {
-        $host = $this->publicCopyUrl() !== null ? parse_url((string) $this->public_url, PHP_URL_HOST) : null;
+        return (string) preg_replace('/^www\./i', '', strtolower((string) parse_url($url, PHP_URL_HOST)));
+    }
 
-        return is_string($host) ? (string) preg_replace('/^www\./i', '', strtolower($host)) : null;
+    /**
+     * The registrable domains of a story's sources that are run by a movement, by the rule isShownUnlinked() uses: a
+     * source marked as on a movement's site, on a known movement website, or (not a statement, whose publisher is the
+     * movement by design, even when an independent outlet carried it) whose publisher names a watched movement. The known
+     * list itself (config autonomist_movements.movement_domains) is added by PublicCopy::problem.
+     *
+     * @param  iterable<ArticleSource>  $sources
+     * @return list<string>
+     */
+    public static function movementDomainsIn(iterable $sources): array
+    {
+        $domains = [];
+        foreach ($sources as $source) {
+            $runByMovement = $source->on_movement_site === true || $source->onMovementHost()
+                || (! $source->isMovementStatement() && DeskSections::watchedIn((string) $source->publisher) !== []);
+            if ($runByMovement && $source->url && ($domain = RegistrableDomain::ofUrl((string) $source->url)) !== null) {
+                $domains[] = strtolower($domain);
+            }
+        }
+
+        return array_values(array_unique($domains));
     }
 
     public function isVerified(): bool

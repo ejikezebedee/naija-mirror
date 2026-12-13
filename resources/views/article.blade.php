@@ -159,7 +159,8 @@
                             <li class="source-unlinked">
                                 {{ $source->unlinkedOrigin($article->sourceRecords) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
                                 @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
-                                @if($source->publicCopyUrl())<span class="source-copy">Public copy: <a href="{{ $source->publicCopyUrl() }}" rel="noopener">{{ $source->publicCopyHost() }}</a></span>@endif
+                                @php($publicCopy = $source->publicCopyUrl($article->sourceRecords))
+                                @if($publicCopy)<span class="source-copy">Public copy: <a href="{{ $publicCopy }}" rel="noopener">{{ \App\Models\ArticleSource::shownHost($publicCopy) }}</a></span>@endif
                                 <span class="source-note">Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements. The details above are given so you can find it yourself.</span>
                             </li>
                         @else

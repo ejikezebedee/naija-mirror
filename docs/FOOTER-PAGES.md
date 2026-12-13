@@ -12,7 +12,7 @@ Specification: the owner's handover "THE NAIJA MIRROR — Footer Pages and Publi
 | Contact | `/contact` | Spec text + working form → newsroom inbox; published contact addresses appear once set in settings | Done |
 | Privacy | `/privacy` | Notice written from an audit of the deployed system; controller block from settings | **Publisher identity missing** (see below) |
 | Political database | `/politics/data` (alias `/political-database`) | Existing verified-records database; disclaimer; truthful empty state | Done (no records yet) |
-| RSS | `/feed.xml` (alias `/rss.xml`) | Valid RSS 2.0, published + indexable articles only, 30 items, ETag/304 (the hash changes when an item is removed), autodiscovery in `<head>` | Done |
+| RSS | `/feed.xml` (alias `/rss.xml`) | Valid RSS 2.0, every public story (also those marked "don't show in Google"; only `/feed-index.xml`, the feed for search engines, is limited to indexable stories), 30 items, ETag/304 (the hash changes when an item is removed), autodiscovery in `<head>` | Done |
 | Cookie settings | `/cookies` (alias `/cookie-settings`) | Real inventory; no switches because no optional technology is in use; analytics choice appears only if GA4 is configured | Done |
 
 Existing routes were kept; the spec's suggested paths are permanent redirects to them.

@@ -102,4 +102,62 @@ class TraceableSourcesTest extends TestCase
         $source->update(['public_url' => null, 'outlet' => null]);
         $this->assertSame($before, $article->currentContentHash(), 'without them, the hash is the one it had before these fields existed');
     }
+
+    public function test_a_public_copy_never_leads_to_a_movement_by_look_alike_names_shorteners_carried_addresses_or_siblings(): void
+    {
+        $refused = [
+            'https://ｉｐｏｂ.org/statement' => 'the website name must be written in plain letters',
+            'https://xn--ipb-wka.org/statement' => 'the website name must be written in plain letters',
+            'https://ow.ly/abc123' => 'the website ow.ly is a link shortener or redirector',
+            'https://bit.ly/abc123' => 'the website bit.ly is a link shortener or redirector',
+            'https://news.lnkd.in/x' => 'the website lnkd.in is a link shortener or redirector',
+            'https://www.ohchr.org/x?ref=ipob.org' => 'the address names the website ipob.org',
+            'https://www.ohchr.org/x?ref=news%2Eipob%252Eorg' => 'the address names the website ipob.org',
+            'https://www.ohchr.org/go/radiobiafra.co/page' => 'the address names the website radiobiafra.co',
+        ];
+        foreach ($refused as $copy => $why) {
+            $this->assertStringStartsWith($why, (string) \App\Services\Newsroom\PublicCopy::problem($copy, 'https://www.ipob.org/s'), $copy);
+        }
+        $this->assertNull(\App\Services\Newsroom\PublicCopy::problem('https://www.ohchr.org/en/statements/2026/12/enugu', 'https://www.ipob.org/s'));
+
+        // The page uses the rule isShownUnlinked() uses: a story's source whose publisher names a movement marks its website
+        // as the movement's, so a public copy there is never linked, however it was stored.
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/bulletin', 'publisher' => 'Radio Biafra', 'source_type' => 'media', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Statement', 'url' => 'https://www.ipob.org/s', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
+            'on_movement_site' => true, 'public_url' => 'https://biafra-voice.net/copy', 'position' => 2]);
+        $article->sourceRecords()->create(['title' => 'Statement two', 'url' => 'https://www.ipob.org/s2', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
+            'on_movement_site' => true, 'public_url' => 'https://ｉｐｏｂ.org/copy', 'position' => 3]);
+        $page = $this->get($article->url())->assertOk()->assertDontSee('Public copy')->getContent();
+        $this->assertStringNotContainsString('biafra-voice.net', $page);
+
+        // The editor's form refuses the same copy, and a shortener.
+        $owner = $this->staff(Role::Owner);
+        $base = ['title' => 'IPOB statement', 'url' => 'https://www.ipob.org/statements/y', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'];
+        $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), $base + ['public_url' => 'https://biafra-voice.net/copy'])
+            ->assertSessionHasErrors(['public_url' => 'This public copy cannot be linked: the website biafra-voice.net is run by a separatist or autonomist movement and is never linked.']);
+        $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), $base + ['public_url' => 'https://rb.gy/x1'])
+            ->assertSessionHasErrors('public_url');
+        $this->assertSame(3, $article->sourceRecords()->count());
+    }
+
+    public function test_the_carried_by_name_gets_the_newsroom_text_checks(): void
+    {
+        $article = $this->story();
+        $owner = $this->staff(Role::Owner);
+        $base = ['title' => 'IPOB statement reprinted', 'url' => 'https://www.vanguardngr.com/ipob', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'];
+        foreach ([
+            '<b>Vanguard</b>' => 'it contains HTML markup',
+            'Vanguard www.vanguardngr.com' => 'it contains a web address',
+            'Vanguard via ipob.org' => 'it names the address of a movement\'s website (ipob.org)',
+            'The Vanguard newspaper of Lagos and the wider south west of Nigeria' => 'it is longer than 10 words',
+            'IPOB' => 'it names a movement; leave it empty when the statement is on the movement\'s own website',
+        ] as $outlet => $why) {
+            $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), $base + ['outlet' => $outlet])
+                ->assertSessionHasErrors(['outlet' => '"Carried by" is shown to readers as plain text, but '.$why.'.']);
+        }
+        $this->assertSame(0, $article->sourceRecords()->count());
+        $this->signIn($owner)->post(route('admin.sources.store', $article), $base + ['outlet' => 'Vanguard'])->assertSessionHasNoErrors();
+        $this->get($article->url())->assertOk()->assertSee('Statement by IPOB, as carried by Vanguard: “IPOB statement reprinted” (not linked)', false);
+    }
 }
