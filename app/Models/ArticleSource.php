@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Newsroom\DeskSections;
+use App\Services\Newsroom\PublicCopy;
 use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ class ArticleSource extends Model
         'movement_statement' => 'Statement by a movement',
     ];
 
-    protected $fillable = ['article_id', 'title', 'url', 'publisher', 'source_type', 'accessed_on', 'published_on', 'on_movement_site', 'verified_by', 'verified_at', 'verification_note', 'position'];
+    protected $fillable = ['article_id', 'title', 'url', 'public_url', 'publisher', 'outlet', 'source_type', 'accessed_on', 'published_on', 'on_movement_site', 'verified_by', 'verified_at', 'verification_note', 'position'];
 
     protected function casts(): array
     {
@@ -77,6 +78,62 @@ class ArticleSource extends Model
         }
 
         return false;
+    }
+
+    /**
+     * What readers are told about a source they see unlinked, so that they can find it themselves (owner, 2026-12-13): who
+     * published it and where, in plain words. A movement's statement keeps its attribution ("Statement by IPOB") and
+     * says whether it sits on the movement's own website or was carried by another outlet; another source on a website
+     * run by a movement names its publisher and type. The address is never part of it (MV-10: never its address).
+     *
+     * @param  iterable<ArticleSource>  $siblings  the story's sources (isShownUnlinked())
+     */
+    public function unlinkedOrigin(iterable $siblings = []): string
+    {
+        if ($this->isMovementStatement()) {
+            $who = 'Statement by '.($this->publisher ?: 'a movement');
+            if ($this->on_movement_site === true || $this->onMovementHost()) {
+                return $who.' on its own website';
+            }
+
+            return filled($this->outlet) && mb_strtolower(trim((string) $this->outlet)) !== mb_strtolower(trim((string) $this->publisher))
+                ? $who.', as carried by '.$this->outlet
+                : $who;
+        }
+
+        return ($this->publisher ? $this->publisher.' ' : '').'('.(self::TYPES[$this->source_type] ?? 'Source').'), on a website run by a movement';
+    }
+
+    /** Whether the source's own address is on a known movement website (config autonomist_movements.movement_domains). */
+    private function onMovementHost(): bool
+    {
+        $host = $this->url ? parse_url((string) $this->url, PHP_URL_HOST) : null;
+
+        return is_string($host) && DeskSections::isMovementHost($host);
+    }
+
+    /**
+     * The checked public copy readers may follow instead (an official, court, UN or independent outlet's page carrying the
+     * same words; Services\Newsroom\PublicCopy), or null. Shown only beside a source readers see unlinked.
+     */
+    public function publicCopyUrl(): ?string
+    {
+        if (blank($this->public_url)) {
+            return null;
+        }
+        // Checked again when shown, so a website added to the movement list later, or a copy on the source's own website
+        // however it was stored, is never linked.
+        $movementDomains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
+
+        return PublicCopy::problem((string) $this->public_url, $this->url, $movementDomains) === null ? (string) $this->public_url : null;
+    }
+
+    /** The website of the public copy as readers see it ("vanguardngr.com"), for the link text. */
+    public function publicCopyHost(): ?string
+    {
+        $host = $this->publicCopyUrl() !== null ? parse_url((string) $this->public_url, PHP_URL_HOST) : null;
+
+        return is_string($host) ? (string) preg_replace('/^www\./i', '', strtolower($host)) : null;
     }
 
     public function isVerified(): bool

@@ -203,10 +203,13 @@ class DisclosureAndSourcesTest extends TestCase
             $this->getJson('/api/v1/articles/'.$article->slug)->assertNotFound();
             $this->get(route('article', $article->slug))->assertStatus($state === 'archived' ? 410 : 404);
         }
-        // A story marked "do not index" stays out of every search-engine and feed listing.
-        foreach (['sitemap' => $sitemap, 'news sitemap' => $news, 'RSS' => $rss] as $where => $output) {
+        // A story marked "don't show in Google" stays out of every search-engine listing, but it is still a public story:
+        // the reader feed and Related Reporting keep it (owner, 2026-12-13: search visibility is not distribution).
+        foreach (['sitemap' => $sitemap, 'news sitemap' => $news, 'search feed' => $this->get('/feed-index.xml')->assertOk()->getContent()] as $where => $output) {
             $this->assertStringNotContainsString($noindex->slug, $output, 'noindex story leaked through the '.$where);
         }
+        $this->assertStringContainsString($noindex->slug, $rss, 'a noindex public story stays in the reader feed');
+        $this->assertStringContainsString($noindex->slug, $related, 'a noindex public story stays in Related Reporting');
 
         // Anonymous cache: once a public story is taken off the site, cached listings drop it at once.
         app(ArticleWorkflow::class)->update($editor, $public, array_merge(app(ArticleWorkflow::class)->currentInput($public), ['status' => ArticleStatus::Archived->value]), $public->revision);

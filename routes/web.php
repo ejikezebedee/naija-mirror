@@ -121,6 +121,7 @@ Route::get('/sitemap.xml', [FeedController::class, 'sitemapIndex'])->name('sitem
 Route::get('/sitemaps/{name}.xml', [FeedController::class, 'sitemap'])->where('name', '[a-z0-9-]+')->name('sitemap.shard');
 Route::get('/news-sitemap.xml', [FeedController::class, 'newsSitemap'])->name('sitemap.news');
 Route::get('/feed.xml', [FeedController::class, 'feed'])->name('feed');
+Route::get('/feed-index.xml', [FeedController::class, 'feedForSearch'])->name('feed.search');
 
 Route::middleware('throttle:public-forms')->group(function () {
     Route::post('/newsletter', [AudienceController::class, 'subscribe'])->name('newsletter.subscribe');

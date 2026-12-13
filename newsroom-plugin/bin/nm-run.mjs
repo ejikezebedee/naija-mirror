@@ -73,8 +73,10 @@ PACKAGE_KEYS.push('movement');
 PACKAGE_KEYS.push('also_in');
 // Movements desk (owner decisions of 2026-12-12): a source of type movement_statement names its `movement`; a claim
 // that rests on a movement's own statement names it in `attributed_to` (server PackageRules / EditorialGates G1, G3).
+// Traceable sources (owner, 2026-12-13): a movement_statement may carry an optional `public_url`, a copy of the same
+// words on another website that readers may follow; the server checks it and never refuses a story for it.
 const ITEM_KEYS = {
-  sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type', 'movement'],
+  sources: ['id', 'url', 'outlet', 'title', 'published_at', 'excerpt', 'type', 'movement', 'public_url'],
   claims: ['id', 'text', 'consequential', 'source_ids', 'attributed_to'],
   quotes: ['text', 'source_id', 'speaker'],
 };

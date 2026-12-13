@@ -284,8 +284,14 @@ class Article extends Model
         }
         sort($tagIds);
         $sources = $this->exists
-            ? ArticleSource::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'title', 'url', 'publisher', 'source_type'])
-                ->map(fn ($s) => [$s->id, $s->title, $s->url, $s->publisher, $s->source_type])->all()
+            ? ArticleSource::query()->where('article_id', $this->id)->orderBy('id')->get(['id', 'title', 'url', 'publisher', 'source_type', 'outlet', 'public_url'])
+                // The carrying outlet and the public copy are shown to readers too; added only when present, so the hash
+                // of a story without them is the one it had before these fields existed.
+                ->map(function (ArticleSource $s) {
+                    $shown = array_filter(['outlet' => $s->outlet, 'public_url' => $s->public_url], fn ($v) => filled($v));
+
+                    return [$s->id, $s->title, $s->url, $s->publisher, $s->source_type, ...($shown === [] ? [] : [$shown])];
+                })->all()
             : [];
         // Live updates written before publication go live with the article, so they are part of what is approved.
         $updates = $this->exists

@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  *
  * The payload has already passed the request's shape validation (PackageRules); these methods check its meaning.
  *
- * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null, movement?: string|null}
+ * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null, movement?: string|null, public_url?: string|null}
  * @phpstan-type Claim array{id: string, text: string, consequential: bool, source_ids: list<string>, attributed_to: string}
  * @phpstan-type Quote array{text: string, source_id: string, speaker: string}
  */
@@ -230,11 +230,7 @@ class EditorialGates
 
                 continue;
             }
-            $text = match (true) {
-                $page->contentType === 'text/plain' => $page->body,
-                in_array($page->contentType, SafeFetcher::FEED_TYPES, true) => TextChecks::feedText($page->body, $page->charset),
-                default => TextChecks::visibleText($page->body, $page->charset),
-            };
+            $text = self::pageText($page);
             // The title and outlet are shown to readers in the story's source list as the outlet's own words: they must
             // be the page's (its text, <title> or og: names), not text the desk wrote (review R2-40).
             $named = $text."\n".(in_array($page->contentType, SafeFetcher::HTML_TYPES, true) ? TextChecks::pageLabels($page->body, $page->charset) : '');
@@ -253,8 +249,71 @@ class EditorialGates
                 $reasons[] = 'source '.$id.': '.$state.': '.$why;
             }
         }
+        if ($reasons === []) {
+            $grounding += $this->publicCopyGrounding($p, $pages, $deadline);
+        }
 
         return GateResult::from($reasons, $grounding);
+    }
+
+    /**
+     * The optional public copies of a package's movement statements (PackageRules `sources.*.public_url`, owner
+     * 2026-12-13), checked like a source but never a reason to refuse the story. Grounding key "public_url:<source id>":
+     * found (the copy is on another, acceptable website and carries the statement's excerpt word for word), refused: <why>
+     * (PublicCopy::problem), unreachable, redirected_elsewhere, excerpt_not_found or deadline_exceeded. Only a copy found
+     * here is shown to readers (NewsroomPublisher). Checked after every source, with the time left of the package's
+     * deadline, so a copy never costs a source its own check.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<string, FetchedResource|FetchException>  $pages  pages already fetched for G1, by address
+     * @return array<string, string>
+     */
+    private function publicCopyGrounding(array $p, array &$pages, Carbon $deadline): array
+    {
+        $out = [];
+        $movementDomains = DeskSections::movementDomainsOf($p);
+        foreach ($this->sources($p) as $source) {
+            $copy = $source['public_url'] ?? null;
+            if (! is_string($copy) || $copy === '' || ! DeskSections::isMovementStatement($source)) {
+                continue;
+            }
+            $key = 'public_url:'.$source['id'];
+            if (($problem = PublicCopy::problem($copy, $source['url'], $movementDomains)) !== null) {
+                $out[$key] = 'refused: '.$problem;
+
+                continue;
+            }
+            $remaining = now()->diffInMilliseconds($deadline, false) / 1000;
+            if ($remaining <= 0 && ! isset($pages[$copy])) {
+                $out[$key] = 'deadline_exceeded';
+
+                continue;
+            }
+            $page = $pages[$copy] ??= $this->fetchOrFailure($copy, min((float) config('newsroom_api.gates.fetch_timeout_seconds'), max($remaining, 0.001)));
+            if ($page instanceof FetchException) {
+                $out[$key] = 'unreachable';
+
+                continue;
+            }
+            if (RegistrableDomain::ofUrl($page->url) !== RegistrableDomain::ofUrl($copy) || PublicCopy::problem($page->url, $source['url'], $movementDomains) !== null) {
+                $out[$key] = 'redirected_elsewhere';
+
+                continue;
+            }
+            $out[$key] = TextChecks::containsWords(self::pageText($page), $source['excerpt']) ? 'found' : 'excerpt_not_found';
+        }
+
+        return $out;
+    }
+
+    /** The text of a fetched page that G1 reads: plain text as it is, a feed's items, an HTML page's visible text. */
+    private static function pageText(FetchedResource $page): string
+    {
+        return match (true) {
+            $page->contentType === 'text/plain' => $page->body,
+            in_array($page->contentType, SafeFetcher::FEED_TYPES, true) => TextChecks::feedText($page->body, $page->charset),
+            default => TextChecks::visibleText($page->body, $page->charset),
+        };
     }
 
     /** A page for G1, or the failure to fetch it (kept, so the same address is not asked for again). */
@@ -1318,7 +1377,7 @@ class EditorialGates
      * in a movement story while the movements desk is on, so a movement website is accepted; $movementOpen: the package
      * is such a movement story (the refusal then says how to mark a statement).
      */
-    private function urlProblem(string $url, bool $movementStatement = false, bool $movementOpen = false): ?string
+    public static function urlProblem(string $url, bool $movementStatement = false, bool $movementOpen = false): ?string
     {
         $parts = parse_url($url);
         if ($parts === false || preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 || ! isset($parts['host'])) {

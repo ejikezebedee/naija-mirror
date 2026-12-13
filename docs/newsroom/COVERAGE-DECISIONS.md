@@ -55,7 +55,11 @@ reads this document before the switch is turned on stands.
 * **A movement's own statement can be a source** of a movement story, while the switch is on. The server opens it and
   checks the quoted words, title and outlet on it like any other source. Readers never get a link to it: the story's
   source list shows "Statement by IPOB (not linked)" and its date. Its address is kept on the server only and appears
-  nowhere in the page, the news feed, the structured data, the sitemaps or the public API.
+  nowhere in the page, the news feed, the structured data, the sitemaps or the public API. Since 2026-12-13 the line
+  also says where it was published ("on its own website", or "as carried by <outlet>" for an independent outlet's
+  reprint), gives the title and a one-line reason why it is not linked, and, when the newsroom or your staff give one
+  that checks out, a link to a public copy on another website (an official, court, UN or independent outlet's page with
+  the same words; never a movement's website). See `docs/editorial/SEARCH-VISIBILITY-AND-SOURCES.md`.
 * **The public page shows only news (MV-9)**: `/autonomist-movements` now shows the title, the published movement
   stories (newest first, in pages) and, once there are stories, a plain filter by country. The list of 116 movements
   with descriptions, the introduction, the "How we cover these movements" box and the Wikipedia credit are gone. With

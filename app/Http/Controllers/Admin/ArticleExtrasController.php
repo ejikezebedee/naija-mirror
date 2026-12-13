@@ -12,6 +12,8 @@ use App\Models\LiveUpdate;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Newsroom\DeskSections;
+use App\Services\Newsroom\PublicCopy;
+use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -54,7 +56,23 @@ class ArticleExtrasController
             'publisher' => ['nullable', 'string', 'max:160'],
             'source_type' => ['required', Rule::in(array_keys(ArticleSource::TYPES))],
             'accessed_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'published_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'outlet' => ['nullable', 'string', 'max:160'],
+            'public_url' => ['nullable', 'string', 'max:2048'],
         ]);
+        // A public copy is a link readers may follow beside a source shown unlinked (Services\Newsroom\PublicCopy): never a
+        // movement's website, never the source's own website.
+        if (filled($data['public_url'] ?? null)) {
+            $movementDomains = array_map('strtolower', array_map('strval', (array) config('autonomist_movements.movement_domains', [])));
+            foreach ($article->sourceRecords()->where('on_movement_site', true)->whereNotNull('url')->pluck('url') as $siblingUrl) {
+                if (($domain = RegistrableDomain::ofUrl((string) $siblingUrl)) !== null) {
+                    $movementDomains[] = strtolower($domain);
+                }
+            }
+            if (($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
+                throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
+            }
+        }
 
         // Round 2, finding 11: a movement statement a person adds is on the movement's own site only when its host is a
         // known movement website; otherwise it is a reprint and the outlet's other pages stay linked.

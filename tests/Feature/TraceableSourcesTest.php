@@ -1,0 +1,105 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Role;
+use App\Models\Article;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Owner instruction of 2026-12-13: a source readers see as "not linked" (a movement's own statement, or a page on a
+ * website a movement runs; MV-10: never linked, never its address) carries enough for a reader to trace it: who published
+ * it and where, its title and date, why it is not linked, and a checked public copy on another website when there is one.
+ */
+class TraceableSourcesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function story(): Article
+    {
+        return $this->published($this->staff(), $this->category('autonomist-movements'), ['slug' => 'ipob-statement-story', 'title' => 'IPOB says members were arrested']);
+    }
+
+    public function test_an_unlinked_source_shows_who_where_when_what_and_why_but_never_its_address(): void
+    {
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Statement on the Enugu arrests', 'url' => 'https://www.ipob.org/statements/enugu', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'published_on' => '2026-12-11', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Bulletin of 11 December', 'url' => 'https://radiobiafra.co/bulletin', 'publisher' => 'Radio Biafra',
+            'source_type' => 'media', 'position' => 2]);
+        $article->sourceRecords()->create(['title' => 'IPOB statement reprinted', 'url' => 'https://www.vanguardngr.com/ipob-statement', 'publisher' => 'IPOB',
+            'outlet' => 'Vanguard', 'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 3]);
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Statement by IPOB on its own website, published 11 Dec 2026: “Statement on the Enugu arrests” (not linked)', false)
+            ->assertSee('Radio Biafra (Media report), on a website run by a movement: “Bulletin of 11 December” (not linked)', false)
+            ->assertSee('Statement by IPOB, as carried by Vanguard: “IPOB statement reprinted” (not linked)', false)
+            ->assertSee('Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements.')
+            ->getContent();
+        foreach (['ipob.org', 'radiobiafra.co', 'vanguardngr.com/ipob-statement', 'Public copy'] as $needle) {
+            $this->assertStringNotContainsString($needle, $page);
+        }
+    }
+
+    public function test_a_public_copy_is_linked_only_when_it_is_on_an_acceptable_other_website(): void
+    {
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Statement on the Enugu arrests', 'url' => 'https://www.ipob.org/statements/enugu', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'public_url' => 'https://www.ohchr.org/en/statements/2026/12/enugu', 'position' => 1]);
+        // Stored some other way, these are never linked: a movement website, the statement's own website, plain http.
+        $article->sourceRecords()->create(['title' => 'Second statement', 'url' => 'https://www.ipob.org/s/2', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'public_url' => 'https://radiobiafra.co/copy', 'position' => 2]);
+        $article->sourceRecords()->create(['title' => 'Third statement', 'url' => 'https://www.ipob.org/s/3', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'public_url' => 'https://news.ipob.org/copy', 'position' => 3]);
+        $article->sourceRecords()->create(['title' => 'Fourth statement', 'url' => 'https://www.ipob.org/s/4', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'public_url' => 'http://www.ohchr.org/x', 'position' => 4]);
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Public copy: <a href="https://www.ohchr.org/en/statements/2026/12/enugu" rel="noopener">ohchr.org</a>', false)
+            ->getContent();
+        $this->assertSame(1, substr_count($page, 'Public copy:'));
+        foreach (['radiobiafra', 'ipob.org', 'http://www.ohchr.org'] as $needle) {
+            $this->assertStringNotContainsString($needle, $page);
+        }
+    }
+
+    public function test_staff_can_add_the_carrying_outlet_date_and_a_public_copy_but_never_a_movement_website(): void
+    {
+        $article = $this->story();
+        $owner = $this->staff(Role::Owner);
+        $base = ['title' => 'IPOB statement', 'url' => 'https://www.ipob.org/statements/x', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'];
+
+        foreach ([
+            'https://radiobiafra.co/copy' => 'the website radiobiafra.co is run by a separatist or autonomist movement and is never linked',
+            'https://www.ipob.org/other' => 'the website ipob.org is run by a separatist or autonomist movement and is never linked',
+            'http://www.ohchr.org/x' => 'only https addresses are accepted',
+        ] as $copy => $why) {
+            $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), $base + ['public_url' => $copy])
+                ->assertSessionHasErrors(['public_url' => 'This public copy cannot be linked: '.$why.'.']);
+        }
+        $this->assertSame(0, $article->sourceRecords()->count());
+
+        $this->signIn($owner)->post(route('admin.sources.store', $article), $base + ['public_url' => 'https://www.premiumtimesng.com/ipob-statement-text', 'published_on' => '2026-12-10'])
+            ->assertSessionHasNoErrors();
+        $record = $article->sourceRecords()->firstOrFail();
+        $this->assertSame('https://www.premiumtimesng.com/ipob-statement-text', $record->public_url);
+        $this->assertSame('2026-12-10', $record->published_on->toDateString());
+        $this->get($article->url())->assertOk()
+            ->assertSee('Statement by IPOB on its own website, published 10 Dec 2026', false)
+            ->assertSee('Public copy: <a href="https://www.premiumtimesng.com/ipob-statement-text" rel="noopener">premiumtimesng.com</a>', false);
+    }
+
+    public function test_the_public_copy_and_carrying_outlet_are_part_of_what_an_approval_covers(): void
+    {
+        $article = $this->story();
+        $source = $article->sourceRecords()->create(['title' => 'Statement', 'url' => 'https://www.ipob.org/s', 'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'position' => 1]);
+        $before = $article->currentContentHash();
+        $source->update(['public_url' => 'https://www.ohchr.org/x']);
+        $this->assertNotSame($before, $after = $article->currentContentHash());
+        $source->update(['outlet' => 'Vanguard']);
+        $this->assertNotSame($after, $article->currentContentHash());
+        $source->update(['public_url' => null, 'outlet' => null]);
+        $this->assertSame($before, $article->currentContentHash(), 'without them, the hash is the one it had before these fields existed');
+    }
+}

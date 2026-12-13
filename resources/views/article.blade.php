@@ -151,17 +151,16 @@
                 @if($groupTitle)<h3 class="source-group">{{ $groupTitle }}</h3>@endif
                 <ol class="sources">
                     @foreach($groupSources as $source)
-                        @if($source->isMovementStatement())
-                            {{-- A movement's own statement: plain text, never a link, and never its address (owner decision of 2026-12-12). --}}
-                            <li>
-                                Statement by {{ $source->publisher ?: 'a movement' }} (not linked)@if($source->published_on), {{ $source->published_on->format('j M Y') }}@endif: {{ $source->title }}
+                        @if($source->isShownUnlinked($article->sourceRecords))
+                            {{-- Shown as plain text, never a link and never its address: a movement's own statement or a page on a website
+                                 a movement runs (owner decisions of 2026-12-12, MV-10). Enough to trace it (owner, 2026-12-13): who
+                                 published it and where, the date, the title, why it is not linked and, when there is one, a checked
+                                 public copy on another website (ArticleSource::publicCopyUrl, Services\Newsroom\PublicCopy). --}}
+                            <li class="source-unlinked">
+                                {{ $source->unlinkedOrigin($article->sourceRecords) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
                                 @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
-                            </li>
-                        @elseif($source->isShownUnlinked($article->sourceRecords))
-                            {{-- On a website run by a movement: plain text, never a link (review round 1, finding 1). --}}
-                            <li>
-                                {{ $source->title }}@if($source->publisher) — {{ $source->publisher }}@endif (not linked)
-                                @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
+                                @if($source->publicCopyUrl())<span class="source-copy">Public copy: <a href="{{ $source->publicCopyUrl() }}" rel="noopener">{{ $source->publicCopyHost() }}</a></span>@endif
+                                <span class="source-note">Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements. The details above are given so you can find it yourself.</span>
                             </li>
                         @else
                         <li>

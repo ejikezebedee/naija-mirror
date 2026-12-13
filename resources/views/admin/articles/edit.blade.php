@@ -251,6 +251,8 @@
                 <li>
                     <strong>{{ $source->title }}</strong>@if($source->publisher) — {{ $source->publisher }}@endif
                     @if($source->url) · <a href="{{ $source->url }}" rel="noopener noreferrer">link</a>@endif
+                    @if($source->outlet) · carried by {{ $source->outlet }}@endif
+                    @if($source->public_url) · <a href="{{ $source->public_url }}" rel="noopener noreferrer">public copy</a>@endif
                     <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('Y-m-d') }}@endif)</span>
                     @if($source->isVerified())
                         <span class="pill pill-ok">Verified by {{ $source->verifier?->name ?? 'former staff' }}</span> <span class="muted">{{ $source->verification_note }}</span>
@@ -276,6 +278,10 @@
                 <label>Publisher or originator<input name="publisher" maxlength="160"></label>
                 <label>Type<select name="source_type">@foreach(\App\Models\ArticleSource::TYPES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
                 <label>Accessed on<input type="date" name="accessed_on" max="{{ now()->toDateString() }}"></label>
+                <label>Published on (optional)<input type="date" name="published_on" max="{{ now()->toDateString() }}"></label>
+                <p class="muted">For a movement's statement, which readers see without a link: the outlet that carried it (leave empty when it is the movement's own website), and a public copy on another website readers may follow (an official body, a court or UN document, or an independent outlet's page with the same words; never a movement's website).</p>
+                <label>Carried by (optional)<input name="outlet" maxlength="160"></label>
+                <label>Public copy (optional)<input name="public_url" type="url" maxlength="2048" placeholder="https://"></label>
                 <button>Add source</button>
             </form>
         @endcan
