@@ -10,6 +10,7 @@ use App\Models\Media;
 use App\Models\NewsroomPackage;
 use App\Models\NewsroomVerification;
 use App\Services\Content\ContentRenderer;
+use App\Services\Newsroom\Fetch\FetchedResource;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use App\Support\ArticleSlug;
@@ -193,19 +194,25 @@ class EditorialGates
         }
 
         $grounding = [];
+        // Each address is fetched once, however many source entries cite it (several excerpts of one page): asking a
+        // site for the same page again and again is what makes it answer 429 Too Many Requests.
+        /** @var array<string, FetchedResource|FetchException> $pages */
+        $pages = [];
         $deadline = now()->addSeconds((int) config('newsroom_api.gates.fetch_deadline_seconds'));
         foreach ($this->sources($p) as $source) {
             $id = $source['id'];
             $remaining = now()->diffInMilliseconds($deadline, false) / 1000;
-            if ($remaining <= 0) {
+            if ($remaining <= 0 && ! isset($pages[$source['url']])) {
                 $grounding[$id] = 'deadline_exceeded';
                 $reasons[] = 'source '.$id.': deadline_exceeded: the sources could not all be checked within '.config('newsroom_api.gates.fetch_deadline_seconds').' seconds';
 
                 continue;
             }
             try {
-                $page = $this->fetcher->get($source['url'], (int) config('newsroom_api.gates.reachability_max_bytes'), null, self::GROUNDING_TYPES,
-                    min((float) config('newsroom_api.gates.fetch_timeout_seconds'), $remaining));
+                $page = $pages[$source['url']] ??= $this->fetchOrFailure($source['url'], min((float) config('newsroom_api.gates.fetch_timeout_seconds'), $remaining));
+                if ($page instanceof FetchException) {
+                    throw $page;
+                }
             } catch (FetchException $e) {
                 $grounding[$id] = 'unreachable';
                 $reasons[] = 'source '.$id.' could not be reached: '.$e->getMessage();
@@ -250,6 +257,16 @@ class EditorialGates
         return GateResult::from($reasons, $grounding);
     }
 
+    /** A page for G1, or the failure to fetch it (kept, so the same address is not asked for again). */
+    private function fetchOrFailure(string $url, float $timeout): FetchedResource|FetchException
+    {
+        try {
+            return $this->fetcher->get($url, (int) config('newsroom_api.gates.reachability_max_bytes'), null, self::GROUNDING_TYPES, $timeout);
+        } catch (FetchException $e) {
+            return $e;
+        }
+    }
+
     /**
      * Whether a story in a single_source section, or a movement story (DeskSections::isSingleSourceStory), may rest on one
      * website (owner, 2026-12-13): the body carries the "could not independently confirm" line, every consequential claim
@@ -280,14 +297,17 @@ class EditorialGates
 
     /**
      * Whether a credited name is a named party (a group, official, outlet or organisation: "IPOB", "Imo Trumpeta",
-     * "Amnesty International", "Nigerian Army"), not a general label ("residents", "sources", "the committee",
-     * "Police"): it has a word that starts with a capital letter or a digit and is not one of the general words
-     * (review of 2026-12-13).
+     * "Amnesty International", "Nigerian Army", "تحالف السودان التأسيسي"), not a general label ("residents", "sources",
+     * "the committee", "Police", "مصادر محلية", "les habitants"): it has a word that is not one of the general words and
+     * starts with a capital letter, a digit or, in a script without capital letters (Arabic, Ethiopic, Hebrew, Chinese
+     * ...), any letter (review of 2026-12-13; movements desk fix of 2026-12-13: Arabic, Amharic and Tigrinya names have no
+     * capitals and were always refused). A word is compared in lower case without a French elided article ("l'armée") or
+     * the Arabic article ("الشرطة").
      */
     private static function isNamedParty(string $name): bool
     {
-        foreach (preg_split('/[^\p{L}\p{N}\'’-]+/u', TextChecks::clean($name), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
-            if (preg_match('/^[\p{Lu}\p{N}]/u', $word) === 1 && ! in_array(mb_strtolower($word), self::GENERIC_NAMES, true)) {
+        foreach (preg_split('/[^\p{L}\p{M}\p{N}\'’-]+/u', TextChecks::clean($name), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (preg_match('/^[\p{Lu}\p{Lt}\p{Lo}\p{N}]/u', $word) === 1 && ! in_array(self::genericForm($word), self::GENERIC_NAMES, true)) {
                 return true;
             }
         }
@@ -295,13 +315,40 @@ class EditorialGates
         return false;
     }
 
-    /** General words that never name a party on their own (isNamedParty()). */
+    /** A word as it is compared with GENERIC_NAMES: lower case, without "l'"/"d'" or the Arabic article "ال" (also "وال", "بال", "لل"). */
+    private static function genericForm(string $word): string
+    {
+        $word = mb_strtolower(str_replace('’', "'", $word));
+        $word = (string) preg_replace("/^(?:l|d|qu)'(?=\p{L})/u", '', $word);
+        $stripped = (string) preg_replace('/^(?:وال|بال|فال|كال|لل|ال)/u', '', $word);
+
+        return mb_strlen($stripped) >= 2 ? $stripped : $word;
+    }
+
+    /**
+     * General words that never name a party on their own (isNamedParty()), in English, French and Arabic (Arabic words
+     * without the article, genericForm()).
+     */
     private const GENERIC_NAMES = ['the', 'a', 'an', 'residents', 'resident', 'sources', 'source', 'witnesses', 'witness',
         'eyewitnesses', 'eyewitness', 'officials', 'official', 'police', 'army', 'military', 'troops', 'soldiers',
         'government', 'authorities', 'locals', 'villagers', 'youths', 'community', 'communities', 'committee', 'group',
         'groups', 'spokesman', 'spokesperson', 'spokeswoman', 'people', 'report', 'reports', 'media', 'observers',
         'activists', 'family', 'families', 'members', 'leaders', 'elders', 'security', 'agencies', 'agency', 'forces',
-        'some', 'many', 'several', 'others', 'unnamed', 'anonymous', 'insiders', 'local', 'state'];
+        'some', 'many', 'several', 'others', 'unnamed', 'anonymous', 'insiders', 'local', 'state',
+        // French.
+        'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'et', 'habitants', 'habitant', 'témoins', 'témoin', 'responsables',
+        'responsable', 'autorités', 'gouvernement', 'armée', 'militaires', 'soldats', 'sécurité', 'sécuritaires',
+        'locaux', 'locales', 'locale', 'villageois', 'jeunes', 'communauté', 'communautés', 'comité', 'groupe', 'groupes',
+        'porte-parole', 'gens', 'rapport', 'rapports', 'médias', 'observateurs', 'militants', 'activistes', 'famille',
+        'proches', 'membres', 'dirigeants', 'anciens', 'agence', 'agences', 'certains', 'plusieurs', 'autres', 'anonyme',
+        'anonymes', 'informées', 'bien', 'état', 'officiels', 'officiel', 'policiers', 'gendarmerie', 'gendarmes',
+        // Arabic.
+        'مصادر', 'مصدر', 'سكان', 'ساكن', 'أهالي', 'اهالي', 'مواطنون', 'مواطنين', 'شهود', 'شاهد', 'عيان', 'مسؤولون', 'مسؤولين',
+        'مسؤول', 'مسئولون', 'مسئول', 'شرطة', 'جيش', 'قوات', 'جنود', 'عسكريون', 'عسكري', 'عسكرية', 'أمن', 'أمني', 'أمنية',
+        'حكومة', 'حكومي', 'حكومية', 'سلطات', 'سلطة', 'محلي', 'محلية', 'محليون', 'ناشطون', 'ناشطين', 'نشطاء', 'لجنة', 'مجموعة',
+        'جماعة', 'متحدث', 'ناطق', 'تقارير', 'تقرير', 'إعلام', 'وسائل', 'مراقبون', 'عائلة', 'عائلات', 'أسر', 'أعضاء', 'قادة',
+        'شيوخ', 'وكالة', 'وكالات', 'بعض', 'عدة', 'آخرون', 'مجهول', 'مجهولة', 'مطلع', 'مطلعة', 'مطلعون', 'مقربة', 'مقربون',
+        'دولة', 'شباب', 'مجتمع', 'قرويون', 'منطقة', 'من', 'في', 'على', 'عن', 'و'];
 
     /**
      * F0: whether a movement story may rest on movement statements alone: it has a movement statement, the body carries
@@ -385,8 +432,12 @@ class EditorialGates
         return false;
     }
 
-    /** Words an outlet adds after the name in its address (outletNamed()), as letters without spaces. */
-    private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com';
+    /**
+     * Words an outlet or organisation adds after the name in its address (outletNamed(), isOwnWebsite()), as letters
+     * without spaces. "group", "international", "foundation" and "institute" (movements desk fix of 2026-12-13): "MENA
+     * Rights Group" is menarights.org and "Amnesty International" amnesty.org.
+     */
+    private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com|group|international|foundation|institute';
 
     /**
      * G2 dates: the event date is not in the future (5 minutes' clock tolerance) and, for kind "news", no older than
