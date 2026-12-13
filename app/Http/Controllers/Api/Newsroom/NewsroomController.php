@@ -177,6 +177,7 @@ class NewsroomController
             'gates' => $report['gates'],
             'reasons' => $reasons,
             'content_hash' => NewsroomPackage::hashPayload($payload),
+            'warnings' => PackageRules::warnings($input),
         ]);
     }
 
@@ -209,7 +210,7 @@ class NewsroomController
             NewsroomIdempotency::markStored($request);
         }
 
-        return response()->json(['package' => $this->packageJson($package)], $report['passed'] ? 201 : 422);
+        return response()->json(['package' => $this->packageJson($package), 'warnings' => PackageRules::warnings($input)], $report['passed'] ? 201 : 422);
     }
 
     /** POST /packages/{id}/verification: the independent verifier's result (gate G6), from a different token. */

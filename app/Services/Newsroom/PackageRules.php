@@ -24,6 +24,7 @@ final class PackageRules
      */
     public static function validate(array $input): array
     {
+        $input = self::withKnownCountries($input);
         $max = (int) config('newsroom_api.gates.max_sources');
         /** @var list<string> $keys */
         $keys = (array) config('newsroom_api.gates.neutrality_checklist');
@@ -108,5 +109,75 @@ final class PackageRules
         }
 
         return $data;
+    }
+
+    /**
+     * The places of a package that the site does not cover (not slugs of config/coverage.php, after the spelling is
+     * normalised: "Western Sahara" is "western-sahara"). validate() leaves them out instead of refusing the whole story
+     * (movements desk fix of 2026-12-13: "spain" and "germany" refused two movement stories); the API answers them as
+     * warnings.
+     *
+     * @param  array<string, mixed>  $input
+     * @return list<string>
+     */
+    public static function unknownCountries(array $input): array
+    {
+        $unknown = [];
+        if (isset($input['countries']) && is_array($input['countries'])) {
+            $known = (array) config('coverage.countries');
+            foreach ($input['countries'] as $country) {
+                if (is_string($country) && ! isset($known[self::countrySlug($country)])) {
+                    $unknown[] = mb_substr($country, 0, 80);
+                }
+            }
+        }
+
+        return $unknown;
+    }
+
+    /**
+     * The warnings to send back with a check or submission (unknownCountries()).
+     *
+     * @param  array<string, mixed>  $input
+     * @return list<string>
+     */
+    public static function warnings(array $input): array
+    {
+        return array_map(fn (string $country) => 'countries: "'.$country.'" is not a place the site covers (config/coverage.php), so it was left out; '
+            .'tag only the covered places the story is about', self::unknownCountries($input));
+    }
+
+    /**
+     * The input with each place written as its slug and the places the site does not cover left out (a list of strings
+     * only; anything else is left for validation to refuse). An empty list is left out, like no places.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function withKnownCountries(array $input): array
+    {
+        if (! isset($input['countries']) || ! is_array($input['countries']) || ! array_is_list($input['countries'])) {
+            return $input;
+        }
+        foreach ($input['countries'] as $country) {
+            if (! is_string($country)) {
+                return $input;
+            }
+        }
+        $known = (array) config('coverage.countries');
+        $kept = array_values(array_filter(array_map(self::countrySlug(...), $input['countries']), fn (string $slug) => isset($known[$slug])));
+        if ($kept === []) {
+            unset($input['countries']);
+        } else {
+            $input['countries'] = $kept;
+        }
+
+        return $input;
+    }
+
+    /** A place as a slug: lower case, spaces and underscores as hyphens ("Western Sahara" is "western-sahara"). */
+    private static function countrySlug(string $country): string
+    {
+        return trim((string) preg_replace('/[\s_]+/u', '-', mb_strtolower(trim($country))), '-');
     }
 }
