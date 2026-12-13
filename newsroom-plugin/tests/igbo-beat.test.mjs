@@ -51,6 +51,32 @@ test('the generated page is current and the discovery editor reads it daily', ()
   assert.match(editor, /<!-- igbo-desk: begin[\s\S]*igbo-beat\.md[\s\S]*72 hours[\s\S]*<!-- igbo-desk: end -->/);
 });
 
+test('owner requests of 2026-12-13: Google News for discovery, Igbo cultural activities, Eastern Nigeria local outlets', () => {
+  const gn = beat.google_news;
+  assert.ok(gn, 'google_news block');
+  assert.match(gn.feed, /^https:\/\/news\.google\.com\/rss\/search\?q=\{query\}/);
+  assert.match(gn.note, /never cite a news\.google\.com address/);
+  assert.match(gn.note, /outlet's own article page/);
+  for (const q of ['Igbo', 'Anambra', 'Enugu', 'Imo State', 'Abia State', 'Ebonyi', 'Igbo culture']) assert.ok(gn.queries.includes(q), q);
+  const page = renderIgboBeat(beat);
+  assert.match(page, /## Google News \(discovery only\)/);
+  assert.ok(page.includes('https://news.google.com/rss/search?q=Imo+State+when:3d&hl=en-NG&gl=NG&ceid=NG:en'), 'feed address with the query filled in');
+  assert.match(page, /The owner added on 2026-12-13: "go to google news too/);
+  const culture = beat.watch_topics.find((t) => t.topic === 'Igbo cultural activities');
+  assert.equal(culture.subsection, 'igbo-culture');
+  for (const s of ['Ofala festival', 'New Yam festival', 'Igbo Day', 'Ahiajoku lecture']) assert.ok(culture.searches.includes(s), s);
+  for (const name of ['Imo Trumpeta', 'The Trumpet', 'Anambra People', 'Anambra State Government', 'Enugu State Government', 'Imo State Government']) {
+    const o = beat.outlets.find((x) => x.name === name);
+    assert.ok(o, name);
+    assert.equal(new URL(o.url).protocol, 'https:', name);
+  }
+  assert.equal(beat.outlets.find((o) => o.name === 'Daily News Nigeria').url, 'https://dailynewsngr.com.ng');
+  assert.equal(new Set(beat.outlets.map((o) => o.url)).size, beat.outlets.length, 'no duplicate outlets');
+  const editor = fs.readFileSync(path.join(plugin, 'agents', 'discovery-editor.md'), 'utf8');
+  assert.match(editor, /Google News search feeds[\s\S]*never cite news\.google\.com/);
+  assert.match(editor, /Igbo cultural activities/);
+});
+
 test('the runner keeps a package\'s also_in for the server', () => {
   const shaped = serverShape({ headline: 'h', section: 'politics', also_in: ['igbo-politics'], stray: 1 });
   assert.deepEqual(shaped.also_in, ['igbo-politics']);

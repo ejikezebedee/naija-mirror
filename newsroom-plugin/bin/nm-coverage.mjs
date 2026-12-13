@@ -135,10 +135,18 @@ export function loadBeat(dir = REFERENCES) {
 export function renderIgboBeat(beat) {
   const lines = [HEADER('references/igbo-beat.json'), '# Igbo beat (daily)', '',
     `The owner asked on ${beat.requested}: "${cell(beat.owner_request)}"`, '',
+    ...(beat.owner_requests_later ?? []).flatMap((r) => [`The owner added on ${r.requested}: "${cell(r.request)}"`, '']),
     `Look at this beat **every day**, like Nigeria. Candidates are **news only**: an event within 48 hours and a lead published within the last ${beat.freshness_hours} hours, checked on the lead's own page. No evergreen essays about heritage or culture: a heritage story needs a news peg (a find, a ruling, an event, an announcement). Set \`section\` to \`${beat.section}\` or the sub-section below; a story filed in another section (for example politics) may add \`"also_in": ["<sub-section>"]\` (at most 2) to appear on the Igbo page too. Ordinary rules apply: two independent sources, excerpts from the pages, no opinion pieces in the Igbo section, and the neutrality checklist for \`igbo-politics\` and \`igbo-courts\`.`, '',
     '## Watch topics', '', '| Topic | In the owner\'s Google Alerts | Search for | Sub-section | Note |', '|---|---|---|---|---|'];
   for (const t of beat.watch_topics) {
     lines.push(`| ${cell(t.topic)} | ${t.alert ? 'yes' : 'no'} | ${t.searches.map((s) => `"${cell(s)}"`).join(', ')} | \`${t.subsection}\` | ${cell(t.note ?? '')} |`);
+  }
+  if (beat.google_news) {
+    const gn = beat.google_news;
+    const feed = (q) => gn.feed.replace('{query}', encodeURIComponent(q).replace(/%20/g, '+'));
+    lines.push('', '## Google News (discovery only)', '', cell(gn.note), '',
+      'Search feeds to fetch every day (also fetch the feed for a watch-topic search, replacing the query):', '',
+      ...gn.queries.map((q) => `- "${cell(q)}": ${feed(q)}`));
   }
   lines.push('', '## Sub-sections', '', ...Object.entries(beat.subsections).map(([slug, name]) => `- \`${slug}\`: ${name}`), '',
     '## Outlets to read first', '', 'Prefer these local and national outlets to international media. Tiers in `SKILL.md` still apply; an address must be opened and checked before it is cited.', '',
