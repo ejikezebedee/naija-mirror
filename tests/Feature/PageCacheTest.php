@@ -225,6 +225,20 @@ class PageCacheTest extends TestCase
         $this->get($story->url())->assertDontSee('A second comment to ban');
     }
 
+    public function test_a_ready_made_page_keeps_the_headers_the_page_set(): void
+    {
+        \Illuminate\Support\Facades\Route::middleware(['web', 'page-cache'])->get('/test-page-with-headers', fn () => response('<!doctype html><title>t</title>', 200, [
+            'Content-Type' => 'text/html; charset=UTF-8', 'Content-Language' => 'en-NG', 'Link' => '<https://example.test/a>; rel="canonical"',
+        ]));
+        $this->assertSame('miss', $this->state($this->get('/test-page-with-headers')));
+        $this->flushSession();
+        $hit = $this->get('/test-page-with-headers');
+        $this->assertSame('hit', $this->state($hit));
+        $hit->assertHeader('Content-Language', 'en-NG')->assertHeader('Link', '<https://example.test/a>; rel="canonical"');
+        $hit->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+        $this->assertStringNotContainsString('max-age', (string) $hit->headers->get('Cache-Control'), 'browsers still get the private default');
+    }
+
     public function test_a_release_with_a_new_asset_version_never_serves_old_pages(): void
     {
         $this->published($this->staff());

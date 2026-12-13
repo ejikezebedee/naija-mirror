@@ -126,7 +126,13 @@ class CacheAnonymousPages
         return $request->user() === null && empty($session->get('_flash.new')) && ! $session->has('errors');
     }
 
-    /** @return array{html: string, type: string, comments: list<int>, counts: ?int}|null */
+    /**
+     * Headers a page may set itself that are not kept with it: those of the reader (cookies), of the moment (Date) or
+     * worked out again when the copy is served. Every other header the page set (X-Robots-Tag, Link, ...) is kept.
+     */
+    private const NOT_KEPT = ['set-cookie', 'date', 'cache-control', 'content-length', 'x-page-cache'];
+
+    /** @return array{html: string, type: string, headers: array<string, list<string|null>>, comments: list<int>, counts: ?int}|null */
     private function template(Request $request, HtmlResponse $response): ?array
     {
         $html = (string) $response->getContent();
@@ -146,13 +152,15 @@ class CacheAnonymousPages
         return [
             'html' => $html,
             'type' => (string) $response->headers->get('Content-Type'),
+            'headers' => array_filter($response->headers->allPreserveCaseWithoutCookies(),
+                fn (string $name) => ! in_array(strtolower($name), self::NOT_KEPT, true), ARRAY_FILTER_USE_KEY),
             'comments' => array_values(array_unique($comments)),
             // A story page: each serving counts as a reading. HEAD requests build pages but are not counted.
             'counts' => is_int($counts) ? $counts : null,
         ];
     }
 
-    /** @param  array{html: string, type?: string, comments?: list<int>}  $entry */
+    /** @param  array{html: string, type?: string, headers?: array<string, list<string|null>>, comments?: list<int>}  $entry */
     private function serve(Request $request, array $entry): HtmlResponse
     {
         $html = str_replace(self::CSRF_HOLE, (string) $request->session()->token(), $entry['html']);
@@ -162,7 +170,12 @@ class CacheAnonymousPages
             $html = str_replace(sprintf(self::COMMENT_HOLE, $articleId), app(CommentGuard::class)->issueTokenForArticle((int) $articleId), $html);
         }
 
-        return new HtmlResponse($html, 200, ['Content-Type' => $entry['type'] ?? 'text/html; charset=UTF-8']);
+        $response = new HtmlResponse($html, 200, $entry['headers'] ?? []);
+        if (! $response->headers->has('Content-Type')) {
+            $response->headers->set('Content-Type', $entry['type'] ?? 'text/html; charset=UTF-8');
+        }
+
+        return $response;
     }
 
     private function mark(Response $response, string $state): Response

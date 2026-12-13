@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Services\ContentCache;
 use App\Support\Coverage;
+use App\Support\ListingPaginator;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -146,13 +147,9 @@ class CoverageController
         return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');
     }
 
-    /** Out-of-range pages are 404 rather than empty 200 pages. */
+    /** One address per page; invalid or out-of-range pages are 404 (App\Support\ListingPaginator). */
     private function paginate(Request $request, Builder $query): LengthAwarePaginator
     {
-        $page = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:100000']])['page'] ?? 1;
-        $paginator = $query->paginate(config('site.per_page'), ['*'], 'page', $page)->withQueryString();
-        abort_if($page > 1 && $page > $paginator->lastPage(), 404);
-
-        return $paginator;
+        return ListingPaginator::for($request, $query, (int) config('site.per_page'));
     }
 }

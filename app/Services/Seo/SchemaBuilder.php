@@ -82,17 +82,15 @@ class SchemaBuilder
             '@type' => $type,
             '@id' => $article->url().'#article',
             'mainEntityOfPage' => $article->url(),
-            'headline' => mb_substr($article->title, 0, 110),
+            // The whole headline, as the page's H1 shows it (Google no longer limits it to 110 characters; a cut one
+            // would no longer match the visible title).
+            'headline' => $article->title,
             'description' => $article->seo_description ?: $article->excerpt,
             'datePublished' => $published->toAtomString(),
             'dateModified' => $modified->toAtomString(),
             'inLanguage' => config('site.language'),
             'articleSection' => $article->category->name,
-            'author' => [[
-                '@type' => 'Person',
-                'name' => $article->author->name,
-                'url' => $article->author->publicUrl(),
-            ] + ($article->author->job_title ? ['jobTitle' => $article->author->job_title] : [])],
+            'author' => [$this->author($article->author)],
             'publisher' => ['@id' => url('/').'#publisher'],
             'isAccessibleForFree' => true,
         ];
@@ -162,19 +160,15 @@ class SchemaBuilder
             '@id' => $article->url().'#episode',
             'url' => $article->url(),
             'mainEntityOfPage' => $article->url(),
-            'name' => mb_substr($article->title, 0, 110),
-            'headline' => mb_substr($article->title, 0, 110),
+            'name' => $article->title,
+            'headline' => $article->title,
             'description' => $article->seo_description ?: $article->excerpt,
             'datePublished' => $published->toAtomString(),
             'dateModified' => $modified->toAtomString(),
             'inLanguage' => config('site.language'),
             'episodeNumber' => $article->episode_number,
             'timeRequired' => $audio->isoDuration(),
-            'author' => [[
-                '@type' => 'Person',
-                'name' => $article->author->name,
-                'url' => $article->author->publicUrl(),
-            ]],
+            'author' => [$this->author($article->author)],
             'publisher' => ['@id' => url('/').'#publisher'],
             'isAccessibleForFree' => true,
             'image' => $this->images($article) ?: null,
@@ -197,6 +191,22 @@ class SchemaBuilder
         ], fn ($value) => $value !== null);
 
         return ['@context' => 'https://schema.org', '@graph' => [$node, $this->breadcrumbs($article), $this->organization()]];
+    }
+
+    /**
+     * The byline as schema.org: its public profile (one desk, one profile: User::publicProfile). A newsroom desk is an
+     * Organization that is part of the publisher, never a Person; a journalist is a Person with their profile page.
+     *
+     * @return array<string, mixed>
+     */
+    public function author(\App\Models\User $user): array
+    {
+        $profile = $user->publicProfile();
+        if ($profile->is_system) {
+            return ['@type' => 'Organization', 'name' => $profile->name, 'url' => $profile->publicUrl(), 'parentOrganization' => ['@id' => url('/').'#publisher']];
+        }
+
+        return ['@type' => 'Person', 'name' => $profile->name, 'url' => $profile->publicUrl()] + ($profile->job_title ? ['jobTitle' => $profile->job_title] : []);
     }
 
     public function breadcrumbs(Article $article): array
@@ -224,6 +234,8 @@ class SchemaBuilder
                 ->values()->all();
         }
 
-        return $article->ownImageUrl() ? [$article->ownImageUrl()] : [];
+        // A legacy illustration is a generic drawing, not a picture of the story: it is not offered as the story's image
+        // (the site's branded share card is not either; it stays a link-preview fallback only, App\Support\ShareImage).
+        return [];
     }
 }

@@ -79,9 +79,11 @@ class PublicApiController
 
     public function authors(): JsonResponse
     {
-        return $this->json(app(\App\Services\ContentCache::class)->remember('api:authors', fn () => ['data' => User::query()
-            ->whereIn('id', Article::query()->visible()->distinct()->pluck('user_id'))->whereNotNull('slug')->orderBy('name')->get()
-            ->map(fn (User $u) => ['name' => $u->name, 'slug' => $u->slug, 'job_title' => $u->job_title, 'url' => route('author', $u->slug)])->values()->all()], 300, 900));
+        // One entry per public profile: an account merged into another profile (NewsroomByline) is listed as that profile.
+        return $this->json(app(\App\Services\ContentCache::class)->remember('api:authors:v2', fn () => ['data' => User::query()->with('profileUser')
+            ->whereIn('id', Article::query()->visible()->distinct()->pluck('user_id'))->whereNotNull('slug')->orderBy('id')->get()
+            ->map(fn (User $u) => $u->publicProfile())->unique('id')->sortBy('name')
+            ->map(fn (User $u) => ['name' => $u->name, 'slug' => $u->slug, 'job_title' => $u->job_title, 'url' => $u->publicUrl()])->values()->all()], 300, 900));
     }
 
     public function podcastEpisodes(Request $request): JsonResponse
@@ -166,7 +168,7 @@ class PublicApiController
             'kind' => $a->kind->value,
             'section' => ['name' => $a->category->name, 'slug' => $a->category->slug, 'url' => $a->category->url()],
             'topics' => $a->tags->map(fn (Tag $t) => ['name' => $t->name, 'slug' => $t->slug])->values(),
-            'author' => ['name' => $a->author->name, 'url' => $a->author->slug ? route('author', $a->author->slug) : null],
+            'author' => ['name' => $a->author->publicProfile()->name, 'url' => $a->author->publicProfile()->slug ? $a->author->publicUrl() : null],
             'image' => $a->ownImageUrl(),
             'published_at' => $a->publish_at?->toAtomString(),
             'updated_at' => $a->content_updated_at?->toAtomString(),

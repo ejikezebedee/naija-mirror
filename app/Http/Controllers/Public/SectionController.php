@@ -13,6 +13,7 @@ use App\Services\HomePage;
 use App\Services\Search\SearchIndex;
 use App\Services\Seo\SchemaBuilder;
 use App\Support\IgboSection;
+use App\Support\ListingPaginator;
 use App\Support\Navigation;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -62,7 +63,10 @@ class SectionController
     {
         $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)->firstOrFail();
         if ($category->isPolitics() || $category->isPoliticsTopic() || $category->url() !== route('section', $category->slug)) {
-            return redirect()->to($category->url(), 301);
+            // The page number goes along, so page N of the old address lands on page N of the section's own address.
+            $page = ListingPaginator::pageToForward($request);
+
+            return redirect()->to($category->url().($page !== null ? '?page='.$page : ''), 301);
         }
         $ids = $category->children->pluck('id')->push($category->id)->all();
         // Igbo News: the page also lists stories from other sections that carry its topic, and has a sub-section filter.
@@ -77,26 +81,33 @@ class SectionController
         // A topic that stands for a place the site follows has its country page (global coverage); the page number
         // goes along, so page N of the topic lands on page N of the country.
         if ($tag->url() !== route('tag', $tag->slug)) {
-            $page = filter_var($request->query('page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]);
+            $page = ListingPaginator::pageToForward($request);
 
-            return redirect()->to($tag->url().($page !== false ? '?page='.$page : ''), 301);
+            return redirect()->to($tag->url().($page !== null ? '?page='.$page : ''), 301);
         }
         $query = $this->articles()->whereHas('tags', fn ($q) => $q->whereKey($tag->id));
 
         return $this->listing($request, $query, $tag->name, null, $tag->description ?: 'Reporting on '.$tag->name.' from The Naija Mirror.', thinUnder: 3);
     }
 
-    public function author(Request $request, User $user): View
+    public function author(Request $request, User $user): View|\Illuminate\Http\RedirectResponse
     {
-        abort_unless($user->articles()->visible()->exists(), 404);
-        $articles = $this->paginate($request, $this->articles()->where('user_id', $user->id));
+        // An account merged into another profile (one newsroom desk, two accounts: NewsroomByline) forwards there in
+        // one permanent hop; the profile it forwards to lists the stories of both.
+        $profile = $user->publicProfile();
+        if (! $profile->is($user)) {
+            return redirect()->to($profile->publicUrl(), 301);
+        }
+        $ids = $user->bylineAccountIds();
+        abort_unless(Article::query()->visible()->whereIn('user_id', $ids)->exists(), 404);
+        $articles = $this->paginate($request, $this->articles()->whereIn('user_id', $ids));
 
         return view('author', ['author' => $user, 'articles' => $articles]);
     }
 
     public function search(Request $request): View
     {
-        $data = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']]);
+        $data = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
         $q = trim((string) ($data['q'] ?? ''));
 
         $query = $this->articles();
@@ -119,7 +130,7 @@ class SectionController
         }
 
         return view('listing', [
-            'articles' => $this->paginate($request, $query, allowEmptyFirstPage: true),
+            'articles' => $this->paginate($request, $query, allowEmptyFirstPage: true, keep: ['q']),
             'title' => $q === '' ? 'Search' : 'Search results for “'.$q.'”',
             'description' => 'Search The Naija Mirror.',
             'category' => null,
@@ -146,15 +157,14 @@ class SectionController
         ]);
     }
 
-    /** Out-of-range pages are 404 rather than empty 200 pages. */
-    private function paginate(Request $request, Builder $query, bool $allowEmptyFirstPage = true): LengthAwarePaginator
+    /**
+     * One address per page; invalid or out-of-range pages are 404 (App\Support\ListingPaginator).
+     *
+     * @param  list<string>  $keep  query parameters kept in page links and canonicals
+     */
+    private function paginate(Request $request, Builder $query, bool $allowEmptyFirstPage = true, array $keep = []): LengthAwarePaginator
     {
-        $page = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:100000']])['page'] ?? 1;
-        $paginator = $query->paginate(config('site.per_page'), ['*'], 'page', $page)->withQueryString();
-        abort_if($page > 1 && $page > $paginator->lastPage(), 404);
-        abort_if(! $allowEmptyFirstPage && $paginator->total() === 0, 404);
-
-        return $paginator;
+        return ListingPaginator::for($request, $query, (int) config('site.per_page'), $keep, $allowEmptyFirstPage);
     }
 
     private function articles(): Builder
