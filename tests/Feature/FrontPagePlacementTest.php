@@ -165,5 +165,26 @@ class FrontPagePlacementTest extends TestCase
             $this->assertMatchesRegularExpression('~srcset="[^"]*480w[^"]*800w~', $img);
             $this->assertMatchesRegularExpression('~width="\d+" height="\d+"~', $img);
         }
+        // A card is at most about 360 px wide: no file wider than 800 px is offered, even to a 3x phone screen.
+        $this->assertStringNotContainsString('1200w', $cards);
+        $this->assertStringNotContainsString('1600w', $cards);
+        $this->assertStringContainsString('1200w', $top, 'the lead picture keeps its wide files');
+    }
+
+    public function test_the_nigeria_row_asks_for_thumbnail_sized_files_on_phones(): void
+    {
+        $editor = $this->staff(Role::Owner);
+        config(['media.allow_unscanned' => true]);
+        $media = app(\App\Services\Media\MediaPublisher::class)->approve(app(\App\Services\Media\MediaIngestor::class)->ingest(
+            \Illuminate\Http\UploadedFile::fake()->image('photo.jpg', 1600, 1000), $editor, ['alt' => 'A photo', 'credit' => 'Test', 'license' => 'Test']
+        )->fresh(), $editor);
+        $igbo = $this->category('igbo');
+        foreach (range(1, 6) as $i) {
+            $this->published($editor, $igbo, ['title' => "Igbo $i", 'slug' => "igbo-thumb-$i", 'lead_media_id' => $media->id, 'publish_at' => now()->subHours(30 + $i)]);
+        }
+        $html = $this->get('/')->getContent();
+        $desk = $this->block($html, '<section class="news-block home-desk"[^>]*>');
+        $this->assertStringContainsString('sizes="'.e(\App\Support\ImageSizes::DESK).'"', $desk);
+        $this->assertStringNotContainsString('1200w', $desk);
     }
 }

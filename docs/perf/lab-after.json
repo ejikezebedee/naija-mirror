@@ -1,0 +1,282 @@
+{
+  "base": "http://127.0.0.1:8030",
+  "when": "2026-12-13T16:59:04.421Z",
+  "runs": 3,
+  "profile": "390x844 DPR3, CPU x4, 1.6Mbps/750kbps, 150ms RTT",
+  "pages": {
+    "/": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+      "cold": {
+        "requests": 14,
+        "kb": 389,
+        "lcpMs": 1804,
+        "cls": 0,
+        "ttfbMs": 337
+      },
+      "warm": {
+        "requests": 14,
+        "kb": 142,
+        "lcpMs": 656,
+        "cls": 0,
+        "ttfbMs": 356
+      },
+      "images": [
+        [
+          "/storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+          32263
+        ],
+        [
+          "/brand/logo.avif",
+          36226
+        ],
+        [
+          "/assets/city.svg",
+          1073
+        ],
+        [
+          "/assets/governance.svg",
+          924
+        ],
+        [
+          "/storage/media/f042d22f-7580-472f-9b5d-f93c0535e540/1200.avif",
+          31578
+        ],
+        [
+          "/storage/media/6e930247-feb8-4481-9526-791f8051fa45/1200.avif",
+          31995
+        ],
+        [
+          "/storage/media/c1d46f17-33b6-48f6-8475-afc622d2c117/1200.avif",
+          31527
+        ],
+        [
+          "/storage/media/01cda858-3507-4651-8861-19b41c53e480/1200.avif",
+          31957
+        ]
+      ]
+    },
+    "/news/lab-nigeria-2": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"Assembly ministry court in Nigeria: what\"",
+      "cold": {
+        "requests": 8,
+        "kb": 153,
+        "lcpMs": 1868,
+        "cls": 0,
+        "ttfbMs": 655
+      },
+      "warm": {
+        "requests": 8,
+        "kb": 32,
+        "lcpMs": 748,
+        "cls": 0,
+        "ttfbMs": 343
+      },
+      "images": [
+        [
+          "/storage/media/f042d22f-7580-472f-9b5d-f93c0535e540/1200.avif",
+          31578
+        ],
+        [
+          "/brand/logo.avif",
+          36226
+        ]
+      ]
+    },
+    "/news/lab-opinion-1": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"Ministry university council in Opinion: \"",
+      "cold": {
+        "requests": 8,
+        "kb": 121,
+        "lcpMs": 1276,
+        "cls": 0,
+        "ttfbMs": 327
+      },
+      "warm": {
+        "requests": 8,
+        "kb": 29,
+        "lcpMs": 856,
+        "cls": 0,
+        "ttfbMs": 471
+      },
+      "images": [
+        [
+          "/cards/opinion.svg",
+          2390
+        ],
+        [
+          "/brand/logo.avif",
+          36226
+        ]
+      ]
+    },
+    "/sections/world": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /assets/governance.svg",
+      "cold": {
+        "requests": 11,
+        "kb": 220,
+        "lcpMs": 1724,
+        "cls": 0,
+        "ttfbMs": 697
+      },
+      "warm": {
+        "requests": 11,
+        "kb": 31,
+        "lcpMs": 760,
+        "cls": 0,
+        "ttfbMs": 436
+      },
+      "images": [
+        [
+          "/assets/governance.svg",
+          924
+        ],
+        [
+          "/brand/logo.avif",
+          36226
+        ],
+        [
+          "/storage/media/75b7e672-916b-46d4-bdf7-f62dcd310246/1200.avif",
+          32953
+        ],
+        [
+          "/storage/media/8859c369-728f-4410-be79-d7d35df34cb5/1200.avif",
+          33505
+        ],
+        [
+          "/storage/media/13eff17a-65ee-4f95-9986-4a2dde6b7552/1200.avif",
+          34131
+        ]
+      ]
+    },
+    "/authors/ada-okafor": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+      "cold": {
+        "requests": 11,
+        "kb": 263,
+        "lcpMs": 2100,
+        "cls": 0,
+        "ttfbMs": 398
+      },
+      "warm": {
+        "requests": 11,
+        "kb": 46,
+        "lcpMs": 944,
+        "cls": 0,
+        "ttfbMs": 448
+      },
+      "images": [
+        [
+          "/brand/logo.avif",
+          36226
+        ],
+        [
+          "/storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+          32263
+        ],
+        [
+          "/storage/media/01cda858-3507-4651-8861-19b41c53e480/1200.avif",
+          31957
+        ],
+        [
+          "/storage/media/996b34bf-1069-4dd3-9abe-37384309c72f/1200.avif",
+          32624
+        ],
+        [
+          "/storage/media/6d0c6591-c604-4513-9206-f5c07644a88e/1200.avif",
+          33458
+        ]
+      ]
+    },
+    "/search?q=budget": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+      "cold": {
+        "requests": 11,
+        "kb": 255,
+        "lcpMs": 2180,
+        "cls": 0,
+        "ttfbMs": 469
+      },
+      "warm": {
+        "requests": 11,
+        "kb": 41,
+        "lcpMs": 1188,
+        "cls": 0,
+        "ttfbMs": 735
+      },
+      "images": [
+        [
+          "/brand/logo.avif",
+          36226
+        ],
+        [
+          "/storage/media/ca16438e-88b4-4c28-8eb0-ea126285eeef/1200.avif",
+          32263
+        ],
+        [
+          "/storage/media/f042d22f-7580-472f-9b5d-f93c0535e540/1200.avif",
+          31578
+        ],
+        [
+          "/storage/media/c1d46f17-33b6-48f6-8475-afc622d2c117/1200.avif",
+          31527
+        ],
+        [
+          "/storage/media/996b34bf-1069-4dd3-9abe-37384309c72f/1200.avif",
+          32624
+        ]
+      ]
+    },
+    "/podcast": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"The Naija Mirror Podcast\"",
+      "cold": {
+        "requests": 9,
+        "kb": 159,
+        "lcpMs": 1296,
+        "cls": 0,
+        "ttfbMs": 279
+      },
+      "warm": {
+        "requests": 9,
+        "kb": 14,
+        "lcpMs": 1160,
+        "cls": 0,
+        "ttfbMs": 740
+      },
+      "images": [
+        [
+          "/brand/podcast-artwork-600.jpg",
+          29218
+        ],
+        [
+          "/brand/logo.avif",
+          36226
+        ],
+        [
+          "/brand/logo-480.webp",
+          26854
+        ]
+      ]
+    }
+  }
+}

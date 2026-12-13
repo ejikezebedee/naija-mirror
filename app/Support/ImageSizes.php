@@ -13,6 +13,9 @@ final class ImageSizes
     /** A card in the four-column row (also the section and author grids). */
     public const CARD = '(min-width: 1001px) 300px, (min-width: 721px) 45vw, calc(100vw - 32px)';
 
+    /** A card in the front page's Nigeria & South East row: a 112 px thumbnail on phones (site.css). */
+    public const DESK = '(min-width: 1001px) 300px, (min-width: 721px) 45vw, 112px';
+
     /** The image of the first story beside a lead. */
     public const SIDE = '(min-width: 1001px) 320px, (min-width: 721px) 30vw, calc(100vw - 32px)';
 

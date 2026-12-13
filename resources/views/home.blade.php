@@ -32,7 +32,7 @@
                 <h2 class="block-label" id="home-desk-title"><a href="{{ route('country', 'nigeria') }}">Nigeria &amp; South East</a></h2>
                 <a class="block-more" href="{{ route('country', 'nigeria') }}">More Nigeria →</a>
             </div>
-            <div class="card-row">@foreach($homeDesk as $item)@include('partials.news-card')@endforeach</div>
+            <div class="card-row">@foreach($homeDesk as $item)@include('partials.news-card', ['cardSizes' => \App\Support\ImageSizes::DESK])@endforeach</div>
         </section>
     @endif
     @if($cards->isNotEmpty())
