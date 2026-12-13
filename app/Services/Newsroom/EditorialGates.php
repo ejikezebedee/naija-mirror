@@ -305,6 +305,29 @@ class EditorialGates
         return false;
     }
 
+    /**
+     * Whether a website is the named party's own (attributed claims, security review 2026-12-13): the name's letters
+     * (without a leading "the") are exactly the first label of the registrable domain, either of them with the words
+     * outlets add at the end (OUTLET_SUFFIXES) removed, at least 4 letters: "Imo Trumpeta" for imotrumpeta.com, "Premium
+     * Times" for premiumtimesng.com. A name that is only part of the address ("Imo" for imotrumpeta.com) is not.
+     */
+    private function isOwnWebsite(string $name, string $url): bool
+    {
+        $letters = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(TextChecks::clean($name)));
+        $letters = (string) preg_replace('/^the(?=[\p{L}\p{N}]{4})/u', '', $letters);
+        $label = mb_strtolower(explode('.', (string) RegistrableDomain::ofUrl($url))[0]);
+        $strip = fn (string $s): string => (string) preg_replace('/(?:'.self::OUTLET_SUFFIXES.')+$/u', '', $s);
+        foreach ([$letters, $strip($letters)] as $a) {
+            foreach ([$label, $strip($label)] as $b) {
+                if (mb_strlen($a) >= 4 && $a === $b) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /** Words an outlet adds after the name in its address (outletNamed()), as letters without spaces. */
     private const OUTLET_SUFFIXES = 'news|newspapers?|tv|television|radio|online|live|media|ng|ngr|nigeria|africa|daily|com';
 
@@ -492,7 +515,7 @@ class EditorialGates
             // name is in the page's address, outletNamed(): "Imo Trumpeta" on imotrumpeta.com; the outlet field alone is
             // the reporter's word, security review 2026-12-13) or when its excerpt, grounded word for word on the page by
             // G1, names that party: a claim is never credited to a name its source does not carry.
-            if ((MovementChecks::sameMovement($source['outlet'], $name) && $this->outletNamed($name, '', $source['url']))
+            if ((MovementChecks::sameMovement($source['outlet'], $name) && $this->isOwnWebsite($name, $source['url']))
                 || MovementChecks::namesMovement($source['excerpt'], $name)) {
                 $cites = true;
             }

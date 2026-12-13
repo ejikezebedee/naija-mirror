@@ -98,6 +98,15 @@ class SingleSourceTest extends TestCase
         $story['sources'] = $sources;
         $this->assertStringContainsString('no other source that is its own page or names it in its excerpt', self::reasons($this->check($story), 'G3'));
 
+        // A name that is only part of the address is not the website's own ("Premium" for premiumtimesng.com).
+        $story = $this->singleSourceStory('igbo');
+        $story['claims'][0]['attributed_to'] = 'Premium';
+        $story['claims'][0]['text'] = 'Premium said the CBN raised its benchmark rate to 27.5 per cent.';
+        $sources = $this->validPackage()['sources'];
+        $sources[0]['outlet'] = 'Premium';
+        $story['sources'] = $sources;
+        $this->assertStringContainsString('no other source that is its own page or names it in its excerpt', self::reasons($this->check($story), 'G3'));
+
         // Named in the excerpt (the outlet reports what the committee said): accepted.
         $story = $this->singleSourceStory('igbo');
         $story['claims'][0]['attributed_to'] = 'the monetary policy committee';
