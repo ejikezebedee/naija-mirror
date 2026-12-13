@@ -6,6 +6,7 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Setting;
+use App\Support\Coverage;
 use App\Support\IgboSection;
 use App\Support\Podcast;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +20,15 @@ use Illuminate\Support\Facades\DB;
  * in these blocks. The numbered list is "Most read" only when real human readership exists (article_views, bot
  * views subtracted); being a readership ranking, it may repeat a story shown above. Otherwise it is "Latest": the
  * newest stories not shown anywhere else on the page, so it never repeats one.
+ *
+ * Placement rules (audit brief of 2026-12-13, P1 item 8 and P2 item 11), written here and on the Front page screen:
+ *  1. Editors' choices come first: the lead, the pinned top stories and the "Nigeria & South East" picks.
+ *  2. Without a chosen lead: the featured story, else the newest Nigeria or South-East story of the last
+ *     HOME_DESK_LEAD_HOURS hours, else the newest story.
+ *  3. "Nigeria & South East" (HOME_DESK_SIZE stories, right under the lead): the editors' picks, then the newest
+ *     stories about Nigeria or the South-East (self::homeDesk). International coverage keeps its places below.
+ *  4. The stories beside the lead, when not pinned: newest first, but no two from the same section and not the lead's
+ *     section, so one busy desk cannot fill the top of the page. When there are not enough sections, the newest fill in.
  */
 class HomePage
 {
@@ -45,6 +55,15 @@ class HomePage
     /** Top stories an editor may pin in "Latest news" (the rest fills with the newest stories). */
     public const TOP_MAX = 5;
 
+    /** The "Nigeria & South East" row under the lead (rule 3). */
+    public const HOME_DESK_SIZE = 4;
+
+    /** How recent a Nigeria or South-East story must be to become the automatic lead (rule 2). */
+    public const HOME_DESK_LEAD_HOURS = 24;
+
+    /** Candidates looked at when spreading the side stories across sections (rule 4). */
+    private const SIDE_POOL = 40;
+
     /** @var list<int> */
     private array $shown = [];
 
@@ -58,17 +77,23 @@ class HomePage
         $curation = self::curation();
         $lead = ($curation['lead_id'] ? $this->articles()->whereKey($curation['lead_id'])->whereNotIn('id', $this->shown)->first() : null)
             ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)->first()
+            ?? self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', now()->subHours(self::HOME_DESK_LEAD_HOURS))->first()
             ?? $this->articles()->whereNotIn('id', $this->shown)->first();
         if ($lead) {
             $this->shown[] = $lead->id;
         }
-        $pinned = $curation['top_ids'] === [] ? collect() : $this->articles()->whereKey($curation['top_ids'])->whereNotIn('id', $this->shown)->get()
-            ->sortBy(fn (Article $a) => array_search($a->id, $curation['top_ids'], true))->values();
-        $this->take($pinned);
-        // The top stories: editors' picks first, then the newest. The view splits them into the side list, the card
-        // row and the headline row, in that order.
+        $pinned = $this->take($this->chosen($curation['top_ids']));
+        // Nigeria & South East (rule 3): taken before the automatic top stories, so the newest home stories sit in their
+        // own row and the top stories beside the lead stay open to every desk, international included.
+        $deskPicks = $this->take($this->chosen($curation['desk_ids'])->take(self::HOME_DESK_SIZE));
+        $homeDesk = $deskPicks->concat($this->take(self::homeDesk($this->articles())->whereNotIn('id', $this->shown)
+            ->limit(max(0, self::HOME_DESK_SIZE - $deskPicks->count()))->get()));
+        // The top stories: editors' picks first, then the side list spread across sections (rule 4), then the newest.
+        // The view splits them into the side list, the card row and the headline row, in that order.
         $topSize = self::TOP_SIDE + self::TOP_CARDS + self::TOP_HEADLINES;
-        $briefing = $pinned->concat($this->take($this->articles()->whereNotIn('id', $this->shown)->limit(max(0, $topSize - $pinned->count()))->get()));
+        $side = $this->take($this->spread(self::TOP_SIDE - min(self::TOP_SIDE, $pinned->count()), $lead, $pinned));
+        $briefing = $pinned->concat($side)->concat($this->take($this->articles()->whereNotIn('id', $this->shown)
+            ->limit(max(0, $topSize - $pinned->count() - $side->count()))->get()));
         $trending = $this->trending();
 
         $sections = [];
@@ -102,7 +127,69 @@ class HomePage
         // Podcast episodes get their own strip instead of crowding the news blocks above.
         $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
 
-        return compact('live', 'lead', 'briefing', 'trending', 'latest', 'sections', 'more', 'podcasts');
+        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'more', 'podcasts');
+    }
+
+    /**
+     * Stories about Nigeria or the South-East (rule 3): filed in the Igbo section or its sub-sections or in a section
+     * called Nigeria, or carrying the Nigeria country topic or one of the Igbo section's topics (South-East, Igbo
+     * diaspora ...). The same topics put these stories on the Nigeria and Igbo pages.
+     *
+     * @param  Builder<Article>  $query
+     * @return Builder<Article>
+     */
+    public static function homeDesk(Builder $query): Builder
+    {
+        $sections = Category::query()->whereIn('slug', [IgboSection::slug(), 'nigeria'])->pluck('id')->all();
+        $sections = array_merge($sections, Category::query()->whereIn('parent_id', $sections === [] ? [0] : $sections)->pluck('id')->all());
+        $topics = Coverage::countryTagIds('nigeria');
+
+        return $query->where(fn (Builder $q) => $q->whereIn('category_id', $sections === [] ? [0] : $sections)
+            ->orWhereHas('tags', fn (Builder $t) => $t->whereIn('tags.id', $topics === [] ? [0] : $topics)->orWhereIn('tags.slug', IgboSection::slugs())));
+    }
+
+    /**
+     * Stories an editor chose, in the editor's order; a choice that is no longer public (or already shown) is skipped.
+     *
+     * @param  list<int>  $ids
+     * @return Collection<int, Article>
+     */
+    private function chosen(array $ids): Collection
+    {
+        return $ids === [] ? collect() : $this->articles()->whereKey($ids)->whereNotIn('id', $this->shown)->get()
+            ->sortBy(fn (Article $a) => array_search($a->id, $ids, true))->values();
+    }
+
+    /**
+     * Up to $count of the newest stories, no two from the same top-level section and none from the lead's or a pinned
+     * story's section (rule 4); when the pool has too few sections, the newest of the rest fill the gap.
+     *
+     * @param  Collection<int, Article>  $pinned
+     * @return Collection<int, Article>
+     */
+    private function spread(int $count, ?Article $lead, Collection $pinned): Collection
+    {
+        if ($count <= 0) {
+            return collect();
+        }
+        $desk = fn (Article $a): int => (int) ($a->category?->parent_id ?? $a->category_id);
+        $used = $pinned->map($desk)->push($lead ? $desk($lead) : 0)->all();
+        $pool = $this->articles()->whereNotIn('id', $this->shown)->limit(self::SIDE_POOL)->get();
+        $picked = collect();
+        foreach ($pool as $story) {
+            if ($picked->count() < $count && ! in_array($desk($story), $used, true)) {
+                $picked->push($story);
+                $used[] = $desk($story);
+            }
+        }
+        foreach ($pool as $story) {
+            if ($picked->count() < $count && ! $picked->contains('id', $story->id)) {
+                $picked->push($story);
+            }
+        }
+
+        // Shown newest first, as before.
+        return $picked->sortByDesc(fn (Article $a) => [$a->publish_at?->getTimestamp(), $a->id])->values();
     }
 
     /** @return list<string> */
@@ -117,17 +204,19 @@ class HomePage
     /**
      * The editors' front-page choices (Publisher settings, audited with revisions).
      *
-     * @return array{lead_id: ?int, top_ids: list<int>, hidden_sections: list<string>}
+     * @return array{lead_id: ?int, top_ids: list<int>, desk_ids: list<int>, hidden_sections: list<string>}
      */
     public static function curation(): array
     {
         $lead = Setting::get('home.lead_id');
         $top = Setting::get('home.top_ids', []);
+        $desk = Setting::get('home.desk_ids', []);
         $hidden = Setting::get('home.hidden_sections', []);
 
         return [
             'lead_id' => is_numeric($lead) ? (int) $lead : null,
             'top_ids' => is_array($top) ? array_values(array_map('intval', $top)) : [],
+            'desk_ids' => is_array($desk) ? array_values(array_map('intval', $desk)) : [],
             'hidden_sections' => is_array($hidden) ? array_values(array_filter($hidden, 'is_string')) : [],
         ];
     }

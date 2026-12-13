@@ -59,9 +59,14 @@
 @if($articles->isEmpty())
     <div class="story-grid">
         <p>{{ $isSearch ? (request()->filled('q') ? 'No articles match your search.' : 'Enter at least two characters to search.') : ($emptyText ?? 'No published articles yet.') }}</p>
+        @if($isSearch && request()->filled('q'))<p class="muted page-links">Try a shorter or different word, or <a href="{{ route('sections') }}">browse every section</a>.</p>@endif
     </div>
 @elseif($isSearch)
-    <div class="story-grid">@foreach($articles as $item)@include('partials.card')@endforeach</div>
+    {{-- A heading between the page title (h1) and the result headlines (h3), so the outline has no gap. --}}
+    <section aria-labelledby="results-title">
+        <h2 class="sr" id="results-title">Results</h2>
+        <div class="story-grid">@foreach($articles as $item)@include('partials.card')@endforeach</div>
+    </section>
 @else
     @include('partials.story-listing')
 @endif

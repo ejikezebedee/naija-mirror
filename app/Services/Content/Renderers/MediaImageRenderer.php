@@ -57,7 +57,11 @@ final class MediaImageRenderer implements NodeRendererInterface
         return $text;
     }
 
-    public static function picture(Media $item, string $alt, string $sizes = '(min-width: 900px) 760px, 100vw', bool $lazy = true): HtmlElement
+    /**
+     * @param  bool  $priority  fetchpriority="high": only for the page's largest first-screen image (its LCP element),
+     *                          never together with $lazy
+     */
+    public static function picture(Media $item, string $alt, string $sizes = '(min-width: 900px) 760px, 100vw', bool $lazy = true, bool $priority = false): HtmlElement
     {
         $sources = [];
         foreach (['avif' => 'image/avif', 'webp' => 'image/webp'] as $format => $type) {
@@ -67,7 +71,7 @@ final class MediaImageRenderer implements NodeRendererInterface
             }
         }
 
-        $img = new HtmlElement('img', [
+        $attributes = [
             'src' => (string) $item->url(1200),
             'srcset' => $item->srcset('jpeg'),
             'sizes' => $sizes,
@@ -76,7 +80,11 @@ final class MediaImageRenderer implements NodeRendererInterface
             'alt' => $alt,
             'loading' => $lazy ? 'lazy' : 'eager',
             'decoding' => 'async',
-        ], '', true);
+        ];
+        if ($priority && ! $lazy) {
+            $attributes['fetchpriority'] = 'high';
+        }
+        $img = new HtmlElement('img', $attributes, '', true);
 
         return new HtmlElement('picture', [], array_merge($sources, [$img]));
     }

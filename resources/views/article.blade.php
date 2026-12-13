@@ -71,7 +71,7 @@
         {!! \App\Support\YouTube::placeholder($article->videoId(), $article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', '(min-width: 900px) 790px, 100vw', false) : null) !!}
     @elseif($article->leadMedia?->isPublic())
         <figure class="lead-figure">
-            {!! \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, (string) $article->leadMedia->alt, '(min-width: 900px) 790px, 100vw', false) !!}
+            {!! \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, (string) $article->leadMedia->alt, '(min-width: 900px) 790px, calc(100vw - 32px)', false, true) !!}
             @if($article->leadMedia->caption || $article->leadMedia->credit)
                 <figcaption>{{ $article->leadMedia->caption }} @if($article->leadMedia->credit)<span class="credit">{{ $article->leadMedia->credit }}</span>@endif</figcaption>
             @endif
