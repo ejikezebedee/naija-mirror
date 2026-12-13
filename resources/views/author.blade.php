@@ -2,7 +2,7 @@
 @php
     $desk = $author->isCollectiveByline();
     $pageNo = $articles->currentPage();
-    $deskText = $desk ? $author->name.' is the shared byline of The Naija Mirror’s automated newsroom desk. Stories published under this name are written with the help of AI from the sources listed on each story, under our editorial policy.' : null;
+    $deskText = $desk ? $author->name.' is the shared byline of The Naija Mirror’s newsroom desk, not an individual journalist. How we report, check and correct our stories is set out in our editorial policy.' : null;
     // A newsroom desk is an Organization (part of the publisher), never a Person: no individual stands behind the byline.
     $profileSchema = ['@context' => 'https://schema.org', '@type' => 'ProfilePage', 'url' => $articles->url($pageNo), 'mainEntity' => array_filter($desk
         ? ['@type' => 'Organization', 'name' => $author->name, 'description' => $author->bio ?: $deskText, 'url' => $author->publicUrl(), 'parentOrganization' => ['@id' => url('/').'#publisher']]
@@ -21,7 +21,7 @@
     @if($author->bio)<p class="preserve">{{ $author->bio }}</p>@endif
     @if($desk)
         @unless($author->bio)<p>{{ $deskText }}</p>@endunless
-        <p>Who runs The Naija Mirror, how we use AI, and how to report a mistake: <a href="{{ route('about') }}#masthead">masthead</a>, <a href="{{ route('policy') }}">editorial policy</a>, <a href="{{ route('corrections') }}">corrections</a>, <a href="{{ route('contact') }}">contact</a>.</p>
+        <p>Who runs The Naija Mirror and how to report a mistake: <a href="{{ route('about') }}#masthead">masthead</a>, <a href="{{ route('policy') }}">editorial policy</a>, <a href="{{ route('corrections') }}">corrections</a>, <a href="{{ route('contact') }}">contact</a>.</p>
     @endif
     @if($author->public_email || !empty($author->profile_links))
         <ul class="inline-list">

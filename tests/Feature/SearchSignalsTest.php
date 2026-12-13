@@ -59,7 +59,7 @@ class SearchSignalsTest extends TestCase
         $this->get('/authors/the-naija-mirror-newsroom-2?page=2')->assertStatus(301)->assertHeader('Location', $canonical);
         $page = $this->get('/authors/the-naija-mirror-newsroom')->assertOk()
             ->assertSee('Story from the old runs')->assertSee('Story from the desk')->assertDontSee('person-story')
-            ->assertSee('Our newsroom')->assertSee('written with the help of AI')
+            ->assertSee('Our newsroom')->assertSee('not an individual journalist')->assertDontSee('written with the help of AI')->assertDontSee('written by AI')
             ->assertSee('<link rel="canonical" href="'.$canonical.'">', false);
         $profile = $this->jsonLd($page)[0];
         $this->assertSame('https://schema.org', $profile['@context']);

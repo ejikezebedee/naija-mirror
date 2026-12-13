@@ -16,7 +16,7 @@
         @endif
         @foreach($masthead['desks'] as $desk)
             <dt>Newsroom desk</dt>
-            <dd><a href="{{ $desk->publicUrl() }}">{{ $desk->name }}</a>: the shared byline of our automated newsroom desk. Its stories are written with the help of AI from the sources listed on each story, and say so on the page. Our <a href="{{ route('policy') }}">editorial policy</a> explains how we use AI.</dd>
+            <dd><a href="{{ $desk->publicUrl() }}">{{ $desk->name }}</a>: the shared byline of our newsroom desk, not an individual journalist. Our <a href="{{ route('policy') }}">editorial policy</a> sets out how we report, check and correct our stories.</dd>
         @endforeach
         <dt>Corrections</dt>
         <dd>See our <a href="{{ route('corrections') }}">corrections and clarifications</a>, or <a href="{{ route('contact', ['category' => 'corrections']) }}">report an error</a>.@if(isset($masthead['contacts']['Corrections'])) Email <a href="mailto:{{ $masthead['contacts']['Corrections'] }}">{{ $masthead['contacts']['Corrections'] }}</a>.@endif</dd>
