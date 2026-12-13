@@ -92,7 +92,10 @@ final class TextChecks
     /** Month names that are also ordinary words ("20 may have died", "15 march participants"). */
     private const MONTH_HOMOGRAPHS = ['may', 'mar', 'march'];
 
-    /** The fixed AI disclosure sentence that closes every body (editorial-style skill), left out of the figure check. */
+    /**
+     * The fixed AI sentence that older bodies end with (the editorial-style skill wrote it until 2026-12-13). It is not
+     * required: the checks leave it out like a "Sources:" line, and readers never see it (withoutAiNote).
+     */
     private const DISCLOSURE = 'This report was prepared with AI assistance and checked against the sources listed.';
 
     /** HTML elements that start a new block (a paragraph break in renderedText()); every other tag is inline. */
@@ -660,6 +663,23 @@ final class TextChecks
     public static function wordCount(string $text): int
     {
         return count(self::words($text));
+    }
+
+    /**
+     * The body as readers see it: every line that is only the fixed AI sentence (DISCLOSURE; emphasis and punctuation do
+     * not matter) is left out. Owner decision of 2026-12-13: stories carry no "prepared with AI" wording for readers.
+     * Display and search only: the stored body and its revisions are not changed.
+     */
+    public static function withoutAiNote(string $text): string
+    {
+        $note = self::normalised(self::DISCLOSURE);
+        if (! str_contains(self::normalised($text), 'ai assistance')) {
+            return $text;
+        }
+        $lines = preg_split('/\r\n|\n|\r/', $text) ?: [$text];
+        $kept = array_filter($lines, fn (string $line) => self::normalised($line) !== $note);
+
+        return rtrim(implode("\n", $kept));
     }
 
     /** Lower-cased words joined by single spaces, punctuation dropped (for "is this text inside that one" checks). */

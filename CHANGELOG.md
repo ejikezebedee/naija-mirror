@@ -11,6 +11,14 @@
 - **Tests**: new `tests/Feature/SearchSignalsTest.php` (15 tests): desk merge, redirect in one hop, Organization markup, separate/merge again, the migration down and up, masthead; invalid page numbers on every list; one canonical per page with tracking parameters; section forwards keep the page; Igbo pages past the first; robots; every sitemap entry answers 200, is its own canonical, is indexable and the article shards equal the public indexable stories; news sitemap window, dates and limit; RSS; one repeatable NewsArticle/OpinionNewsArticle check (headline = H1, canonical, dates with time zone, author URL answers 200, publisher, crawlable images, breadcrumbs); one H1 on 15 public templates; unique titles and descriptions.
 - **Checked and not changed**: the Igbo section's page 2 is 404 because the section has 7 stories, fewer than one page (15); every Igbo story is on page 1, and a test shows page 2 appears and is linked once there are more. Podcast stays noindex and out of the sitemap while it has no episodes. Not deployed.
 
+## Not released: no AI wording for readers (branch `claude/remove-ai-reader-label`, owner decision of 2026-12-13)
+
+- **Readers** no longer see "This story was written by AI…" / "written with the help of AI" on story pages, nor the closing sentence "This report was prepared with AI assistance and checked against the sources listed." in story text, search results or the podcast feed. The sentence is left out when a story is shown; stored story text and revisions are not changed. "This story was later edited by our staff." still shows where it applies; every story keeps its "Spotted an error?" line.
+- **Newsroom**: the writing instructions (`newsroom-plugin` reporter agent and skills, including the G4/G7 self-checks and the E-E-A-T list) no longer ask for the sentence; the owner screen and `docs/newsroom/ARCHITECTURE.md` no longer say stories carry an AI notice. The checks never required it and still skip it in older stories. The newsroom server picks up the new instructions only when its plugin copy is updated (not done from this branch).
+- **Editorial policy**: one paragraph describing The Naija Mirror Newsroom (automated research from the cited sources, automatic checks against them, the byline, how to report an error). No claim of human reporting or human checking.
+- Unchanged: the internal AI flag, the system account, admin screens and audit log; the byline "The Naija Mirror Newsroom"; the single-source line "The Naija Mirror could not independently confirm …".
+- Tests: new `tests/Feature/Newsroom/NoAiReaderLabelTest.php` (story page, structured data, RSS feed, search document); three newsroom tests updated from "shows the AI notice" to "shows no AI wording". Not deployed.
+
 ## Not released: coverage hubs and accountability tracker (branch `claude/audit-p2-desks-1bc1de`, audit brief 2026-12-13 items 11–12)
 
 - **Readers**: three permanent hub pages:
