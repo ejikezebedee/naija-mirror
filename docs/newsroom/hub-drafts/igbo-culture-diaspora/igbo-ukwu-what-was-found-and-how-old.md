@@ -1,5 +1,6 @@
 ---
 {
+  "draft_id": "hub-igbo-ukwu-what-was-found-and-how-old",
   "hub": "igbo-culture-diaspora",
   "section": "igbo-heritage",
   "topics": ["igbo-heritage"],
@@ -28,7 +29,7 @@
   ]
 }
 ---
-Igbo-Ukwu is one of the best-known archaeological sites in West Africa. A 2022 review of the research calls it one of the most iconic, enigmatic and sumptuous sites ever documented in West Africa.
+A 2022 review of the research calls Igbo-Ukwu "one of the most iconic, enigmatic, and sumptuous sites ever documented in West Africa".
 
 This explainer is based on one source: a 2022 review by the archaeologist Susan Keech McIntosh of Rice University, published in the peer-reviewed journal *The African Archaeological Review*. It introduced a set of papers from a 2021 symposium, "Igbo-Ukwu at 50", held to mark 50 years since Thurstan Shaw published his excavations in 1970.
 

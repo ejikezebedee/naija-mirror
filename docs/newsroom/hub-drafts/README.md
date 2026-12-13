@@ -23,6 +23,7 @@ A markdown file that starts with a JSON block between two `---` lines, then the 
 ```
 ---
 {
+  "draft_id": "hub-how-voting-works-at-your-polling-unit",
   "hub": "nigeria-elections-explained",
   "section": "elections",
   "topics": [],
@@ -40,6 +41,8 @@ A markdown file that starts with a JSON block between two `---` lines, then the 
 Body in the newsroom's markdown. No tables (the site does not show them); use lists.
 ```
 
+- `draft_id` is the draft's permanent identity. Never change it, and never reuse it for another draft: the loader uses
+  it (with a hash of the file) to make sure a draft is loaded only once, wherever the file is when it is loaded.
 - `section` and `topics` are slugs that already exist on the site. They decide which hub the story appears on. All
   three sections used here come from migrations (Elections from `2026_12_13_001100_elections_section`).
 - `kind` is `explainer`, `analysis` or `news`.
@@ -74,9 +77,31 @@ newsroom form.
 
 The loader refuses (and writes nothing) when a draft is not approved, has any problem (unknown hub, section or topic,
 missing or bad source, a table, raw HTML, an unsafe link, placeholder text, AI wording, too short or too long), or was
-already loaded. "Already loaded" is decided by the draft's path (or tracker record id) and a hash of its content, kept in
-the audit log as event `hub_draft.loaded`, not by the title, so retitling a story in the newsroom does not allow a
-second copy.
+already loaded. "Already loaded" is decided by the draft's `draft_id` (or the tracker record's `id`) and a hash of its
+content, kept in the audit log as event `hub_draft.loaded`, not by the title or the file's location, so retitling a
+story in the newsroom, or copying the file somewhere else, does not allow a second copy. Two loads of the same draft at
+the same moment are serialised by a lock.
+
+## Loading on the live site
+
+The production image does not contain the `docs/` folder (`.dockerignore` leaves it out), so the commands above, and
+the default tracker file, work only in a development checkout. On the live server, copy the approved file into the app
+container, load it, and delete the copy. We chose this over shipping the drafts inside the image, so that unreviewed
+drafts never sit on the production server.
+
+1. Approve the draft in the repository (step 2 above) and use that approved file.
+2. Find the app container: `ssh kvm4 "docker ps --format '{{.Names}}' | grep '^app-'"` (shown below as `app-<id>`).
+3. Copy the file in: `scp <file>.md kvm4:/tmp/hub-draft.md`, then
+   `ssh kvm4 "docker cp /tmp/hub-draft.md app-<id>:/tmp/hub-draft.md"`.
+4. Check it: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import article /tmp/hub-draft.md --dry-run"`.
+5. Load it: `ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import article /tmp/hub-draft.md --author=<user id>"`.
+6. Delete both copies: `ssh kvm4 "docker exec -u root app-<id> rm /tmp/hub-draft.md && rm /tmp/hub-draft.md"`.
+
+For a tracker record, copy `tracker-candidates.json` the same way and add `--file=/tmp/tracker-candidates.json`:
+`ssh kvm4 "docker exec app-<id> php artisan hub-drafts:import tracker <record id> --file=/tmp/tracker-candidates.json --author=<user id>"`.
+
+Loading writes to the production database (an unpublished draft only), so it needs the owner's go-ahead like any other
+production change.
 
 ## What each hub has, and what is still missing for "substantial content"
 

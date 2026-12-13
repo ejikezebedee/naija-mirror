@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\EditorTrail;
 use App\Support\Hubs;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -36,9 +38,11 @@ use Illuminate\Support\Facades\Validator;
  * account: these are staff-reviewed explainers, and a system-account story would count as an automated story (marked
  * ai_generated, and open to the newsroom API's controls over its own stories).
  *
- * Each draft is loaded once. The guard is a stable key, not the title (which an editor may change after loading): the
- * draft's repository path (or tracker record id) and a SHA-256 hash of its content, written to the audit log as event
- * hub_draft.loaded and checked inside the same transaction before anything is written.
+ * Each draft is loaded once. The guard is the draft's own identity, not the title (which an editor may change after
+ * loading) and not where the file sits (production images do not contain docs/, so a draft is copied in to load it):
+ * the draft_id in its front matter (or the tracker record's id) and a SHA-256 hash of its content, written to the audit
+ * log as event hub_draft.loaded. It is checked inside the load's transaction, under a lock on the draft key so that
+ * two runs at once cannot both pass it.
  *
  * Draft file format: a markdown file that starts with a JSON object between two lines of three dashes, then the body
  * (the newsroom's markdown, without tables, which the renderer does not support). See docs/newsroom/hub-drafts/README.md.
@@ -54,6 +58,9 @@ class HubDraftImporter
 
     /** Audit event that records a load; its subject is the draft key, its context the content hash. */
     public const LOADED_EVENT = 'hub_draft.loaded';
+
+    /** A draft's stable identity (front matter draft_id). */
+    public const DRAFT_ID = '/^[a-z0-9][a-z0-9-]{2,99}$/';
 
     /** The newsroom form's limit for a story body (Admin\ArticleController). */
     public const BODY_MAX = 100000;
@@ -87,6 +94,9 @@ class HubDraftImporter
         }
         $body = trim($m[2]);
 
+        if (! is_string($meta['draft_id'] ?? null) || preg_match(self::DRAFT_ID, $meta['draft_id']) !== 1) {
+            $problems[] = 'draft_id is required: a stable id of lower-case letters, digits and hyphens (3 to 100 characters) that never changes.';
+        }
         $hub = is_string($meta['hub'] ?? null) ? Hubs::get($meta['hub']) : null;
         if ($hub === null) {
             $problems[] = 'Unknown hub "'.self::text($meta['hub'] ?? '').'" (see config/hubs.php).';
@@ -142,13 +152,13 @@ class HubDraftImporter
             throw new HubDraftException($problems);
         }
         $meta = $draft['meta'];
-        $key = 'article '.self::relative($path);
+        $key = 'article '.$meta['draft_id'];
         $hash = hash('sha256', str_replace("\r\n", "\n", (string) file_get_contents($path)));
 
         $category = Category::query()->where('slug', $meta['section'])->firstOrFail();
         $tagIds = Tag::query()->whereIn('slug', $meta['topics'] ?: [''])->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        return DB::transaction(function () use ($actor, $meta, $draft, $category, $tagIds, $path, $key, $hash) {
+        return $this->locked($key, fn () => DB::transaction(function () use ($actor, $meta, $draft, $category, $tagIds, $path, $key, $hash) {
             $this->refuseIfLoaded($key, $hash);
             $article = $this->workflow->create($actor, [
                 'category_id' => $category->id,
@@ -179,14 +189,14 @@ class HubDraftImporter
             $fresh = $article->fresh() ?? $article;
             $this->workflow->snapshot($actor, $fresh, 'source_added');
             $context = [
-                'file' => self::relative($path), 'hub' => $meta['hub'], 'approved_by' => self::text($meta['approved_by'] ?? ''),
+                'draft_id' => $meta['draft_id'], 'file' => self::relative($path), 'hub' => $meta['hub'], 'approved_by' => self::text($meta['approved_by'] ?? ''),
                 'approved_on' => self::text($meta['approved_on'] ?? ''),
             ] + self::operator();
             $this->audit->record('article.hub_draft_imported', $fresh, $context, $actor);
             $this->audit->record(self::LOADED_EVENT, $key, ['sha256' => $hash, 'article' => $fresh->id] + $context, $actor);
 
             return $fresh;
-        });
+        }));
     }
 
     /**
@@ -285,7 +295,7 @@ class HubDraftImporter
         $key = 'tracker '.$id;
         $hash = hash('sha256', (string) json_encode([$entry['fields'], $entry['sources'] ?? [], $entry['update'] ?? null]));
 
-        return DB::transaction(function () use ($entry, $actor, $id, $key, $hash, $file) {
+        return $this->locked($key, fn () => DB::transaction(function () use ($entry, $actor, $id, $key, $hash, $file) {
             $this->refuseIfLoaded($key, $hash);
             $project = new PublicProject;
             $project->fill($entry['fields']);
@@ -319,7 +329,7 @@ class HubDraftImporter
             $this->audit->record(self::LOADED_EVENT, $key, ['sha256' => $hash, 'project' => $project->id] + $context, $actor);
 
             return $project;
-        });
+        }));
     }
 
     /** True when an editor has signed the draft off: review_status "approved", a reviewer name and a review date. */
@@ -355,6 +365,30 @@ class HubDraftImporter
         }
     }
 
+    /**
+     * Run a load while holding a lock on its draft key, released only after the transaction has committed or rolled
+     * back, so a second run of the same draft waits for the first and then sees its audit record.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $load
+     * @return T
+     */
+    private function locked(string $key, callable $load): mixed
+    {
+        $lock = Cache::lock('hub-draft:'.hash('sha256', $key), 120);
+        try {
+            $lock->block(10);
+        } catch (LockTimeoutException) {
+            throw new HubDraftException(['Another load of this draft is running; nothing was loaded. Try again in a minute.']);
+        }
+        try {
+            return $load();
+        } finally {
+            $lock->release();
+        }
+    }
+
     /** Refuse a second load of the same draft: same key (path or record id), or the same content under another key. */
     private function refuseIfLoaded(string $key, string $hash): void
     {
@@ -384,10 +418,10 @@ class HubDraftImporter
         if (mb_strlen($body) > self::BODY_MAX) {
             $problems[] = 'The body is longer than the newsroom allows ('.self::BODY_MAX.' characters).';
         }
-        if (preg_match('/<!--|<\s*\/?\s*[a-z][a-z0-9-]*(\s[^>]*)?\/?\s*>/i', $body) === 1) {
+        if (preg_match('/<!--|<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i', $body) === 1) {
             $problems[] = 'The body contains raw HTML; the site shows it as literal text. Use markdown only.';
         }
-        if (preg_match('/\b(javascript|vbscript)\s*:|\]\(\s*<?\s*data\s*:/i', $body) === 1) {
+        if (preg_match('/\b(javascript|vbscript)\s*(:|&#0*58;?|&#x0*3a;?|&colon;)|\]\(\s*<?\s*data\s*:|^\s{0,3}\[[^\]]+\]:\s*<?\s*data\s*:|\]\([^)]*&#/im', $body) === 1) {
             $problems[] = 'The body contains an unsafe link (javascript:, vbscript: or data:). Links must be http or https.';
         }
         if (preg_match('/^\s*\|.*\|\s*$/m', $body) === 1) {

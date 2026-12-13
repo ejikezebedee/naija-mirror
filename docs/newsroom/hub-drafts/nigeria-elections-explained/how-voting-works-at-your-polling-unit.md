@@ -1,5 +1,6 @@
 ---
 {
+  "draft_id": "hub-how-voting-works-at-your-polling-unit",
   "hub": "nigeria-elections-explained",
   "section": "elections",
   "topics": [],
@@ -12,7 +13,7 @@
   "approved_on": null,
   "sources": [
     {
-      "title": "Voter Education & Guidelines: Step-by-Step Election Day Voting Procedure",
+      "title": "Voter Education & Guidelines: Step-by-Step Election Day Voting Procedure and Voter FAQs",
       "url": "https://inecnigeria.org/voters/education",
       "publisher": "Independent National Electoral Commission (INEC)",
       "type": "official",
@@ -54,14 +55,9 @@ Voting in Nigeria follows a standard set of steps at the polling unit. This guid
 
 ## Who can vote
 
-INEC's 2023 printed guide (see below) says that to vote you must be:
+The "Voter FAQs" section of INEC's voter education page says that any Nigerian citizen who is 18 or older, lives or works in Nigeria, and has completed the Continuous Voter Registration (with biometric enrolment at an INEC registration centre) is eligible to register and vote. The same section adds that only registered voters who physically hold a valid Permanent Voter Card (PVC), matching their records on the BVAS device, will be accredited.
 
-- a Nigerian aged 18 or over;
-- a registered voter;
-- holding a Permanent Voter Card (PVC);
-- present in person at the polling unit.
-
-The same 2023 guide says you vote at the polling unit where your name is on the register of voters. These two points are not on INEC's current voter education page.
+Its step-by-step guide tells you to go to your registered polling unit.
 
 ## What to bring
 

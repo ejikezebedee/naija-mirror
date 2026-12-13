@@ -1,5 +1,6 @@
 ---
 {
+  "draft_id": "hub-ogbunike-and-arochukwu-unesco-tentative-list",
   "hub": "igbo-culture-diaspora",
   "section": "igbo-heritage",
   "topics": ["igbo-heritage"],
@@ -69,7 +70,7 @@ Nigeria's submission describes:
 - a "hill of rags", where the condemned left their clothes, and a river that the text says was coloured red to make relatives believe the condemned had died;
 - an outlet called Iyi-Eke, from which, the text says, enslaved people were led to a beach and taken by boat to Calabar.
 
-The submission says the Aro people were able to "manipulate" the oracle so that it became the judicial machinery in every Igbo community, and that people judged guilty were sold as slaves or kept as "domestic property" of the oracle's priest. It says Arochukwu is the only one of Nigeria's slave-trade sites that combined that role with caves, and compares it with the Shimoni Caves in Kenya.
+The submission says the Aro people were able to "manipulate" the oracle so that it became the judicial machinery in every Igbo community, and that people judged guilty were sold as slaves or kept as "domestic property" of a priest. It says Arochukwu is the only one of Nigeria's slave-trade sites that combined that role with caves, and compares it with the Shimoni Caves in Kenya.
 
 ## Ogbunike Caves
 

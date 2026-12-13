@@ -1,5 +1,6 @@
 ---
 {
+  "draft_id": "hub-check-your-voter-card-before-2027",
   "hub": "nigeria-elections-explained",
   "section": "elections",
   "topics": [],

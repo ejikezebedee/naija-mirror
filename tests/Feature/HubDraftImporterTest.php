@@ -94,6 +94,7 @@ class HubDraftImporterTest extends TestCase
     {
         $files = File::glob(base_path(self::DRAFTS.'/*/*.md'));
         $hubs = [];
+        $ids = [];
         $this->assertGreaterThanOrEqual(6, count($files));
         foreach ($files as $file) {
             $read = app(HubDraftImporter::class)->readArticle($file);
@@ -107,7 +108,10 @@ class HubDraftImporterTest extends TestCase
                 $this->assertNotEmpty($source['accessed_on']);
             }
             $hubs[$read['meta']['hub']] = true;
+            $ids[] = $read['meta']['draft_id'];
         }
+        // Every draft has its own stable id.
+        $this->assertSame(count($files), count(array_unique($ids)));
         // Every hub has drafts.
         $this->assertEqualsCanonicalizing(array_keys(Hubs::all()), array_keys($hubs));
     }
@@ -210,11 +214,12 @@ class HubDraftImporterTest extends TestCase
         Article::query()->sole()->forceFill(['title' => 'A new headline chosen by the editor'])->saveQuietly();
         $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $path, '--author' => $editor])
             ->expectsOutputToContain('already loaded')->assertFailed();
-        // The draft file edited in place (new title in the file): still the same draft, refused by its path.
+        // The draft file edited (new title in the file): still the same draft_id, refused.
         $edited = $this->draftCopy(self::VOTING, array_merge($this->approved(), ['title' => 'Another title in the file']));
         $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $edited, '--author' => $editor])
             ->expectsOutputToContain('already loaded')->assertFailed();
-        // The same content moved to another file: refused by its content hash.
+        // The same draft copied elsewhere, as when it is copied into the production container: refused, because the
+        // key is the draft's own draft_id, not its location.
         $this->artisan('hub-drafts:import', ['kind' => 'article', 'target' => $moved, '--author' => $editor])
             ->expectsOutputToContain('already loaded')->assertFailed();
 
@@ -243,7 +248,12 @@ class HubDraftImporterTest extends TestCase
         $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[click](javascript:alert(1))\n"));
         $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[x](data:text/html;base64,AAAA)\n"));
         $this->assertStringContainsString('longer than the newsroom allows', $problems([], fn ($b) => $b.str_repeat(' word', 20001)));
-        // A markdown autolink is not HTML.
+        $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[click](javascript&#58;alert(1))\n"));
+        $this->assertStringContainsString('unsafe link', $problems([], fn ($b) => $b."\n[x]: data:text/html;base64,AAAA\n"));
+        $this->assertStringContainsString('draft_id is required', $problems(['draft_id' => null]));
+        $this->assertStringContainsString('draft_id is required', $problems(['draft_id' => 'Has Spaces']));
+        // Prose with angle brackets is not HTML, and neither is a markdown autolink.
+        $this->assertStringNotContainsString('raw HTML', $problems([], fn ($b) => $b."\nVoters aged < thirty and > fifty.\n"));
         $this->assertStringNotContainsString('raw HTML', $problems([], fn ($b) => $b."\nSee <https://inecnigeria.org/>.\n"));
         $this->assertStringContainsString('front matter', implode(' ', $importer->readArticle(base_path('README.md'))['problems']));
     }

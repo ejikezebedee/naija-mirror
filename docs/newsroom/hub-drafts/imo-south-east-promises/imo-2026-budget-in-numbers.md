@@ -1,5 +1,6 @@
 ---
 {
+  "draft_id": "hub-imo-2026-budget-in-numbers",
   "hub": "imo-south-east-promises",
   "section": "south-east",
   "topics": ["south-east"],

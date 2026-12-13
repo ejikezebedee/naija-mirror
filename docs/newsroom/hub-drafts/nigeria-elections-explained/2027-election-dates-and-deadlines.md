@@ -1,5 +1,6 @@
 ---
 {
+  "draft_id": "hub-2027-election-dates-and-deadlines",
   "hub": "nigeria-elections-explained",
   "section": "elections",
   "topics": [],
