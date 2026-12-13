@@ -24,6 +24,19 @@ return [
 
     // Send HSTS only once HTTPS has been verified end to end in the target environment.
     'hsts' => (bool) env('SITE_HSTS', false),
+    // Server-side cache of public pages for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages).
+    // OFF unless PAGE_CACHE=true (the owner switches it on separately, after its regression checks). The TTL (at most
+    // 60 s; larger values are clamped) bounds how long a scheduled story can take to appear (editorial and comment
+    // changes show at once). Bounded storage (App\Support\PageCache): a store of its own if PAGE_CACHE_STORE names one
+    // (default: the default cache store), copies over PAGE_CACHE_MAX_KB compressed are not kept, and each kind of page
+    // has its own budget of copies stored a minute (defaults: at most about 64 MB in all).
+    'page_cache' => (bool) env('PAGE_CACHE', false),
+    'page_cache_ttl' => (int) env('PAGE_CACHE_TTL', 60),
+    'page_cache_store' => env('PAGE_CACHE_STORE'),
+    'page_cache_max_kb' => (int) env('PAGE_CACHE_MAX_KB', 64),
+    'page_cache_max_stories_per_minute' => (int) env('PAGE_CACHE_MAX_STORIES_PER_MINUTE', 300),
+    'page_cache_max_listings_per_minute' => (int) env('PAGE_CACHE_MAX_LISTINGS_PER_MINUTE', 100),
+    'page_cache_max_front_per_minute' => (int) env('PAGE_CACHE_MAX_FRONT_PER_MINUTE', 100),
     'hsts_max_age' => (int) env('SITE_HSTS_MAX_AGE', 31536000),
 
     // Hosts SEO editors may redirect to (owners may redirect anywhere). Comma separated.
@@ -44,7 +57,7 @@ return [
     'display_timezone_label' => env('SITE_DISPLAY_TIMEZONE_LABEL', 'WAT'),
 
     // Cache-busting suffix for /assets files. Set to the release id on deploy.
-    'asset_version' => env('ASSET_VERSION', '2026.12.13-hubs-search-signals'),
+    'asset_version' => env('ASSET_VERSION', '2026.12.13-hubs-search-frontend'),
 
     // Sitemap shard size (Google's per-file limit is 50,000 URLs / 50MB uncompressed).
     'sitemap_shard_size' => (int) env('SITEMAP_SHARD_SIZE', 10000),

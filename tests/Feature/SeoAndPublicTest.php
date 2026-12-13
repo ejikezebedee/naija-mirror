@@ -12,6 +12,20 @@ class SeoAndPublicTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_only_sitemap_shards_the_index_lists_are_served_and_kept(): void
+    {
+        config(['site.indexable' => true]);
+        $this->published($this->staff(), null, ['slug' => 'mapped-story']);
+        $this->get('/sitemaps/pages.xml')->assertOk();
+        $this->get('/sitemaps/articles-0.xml')->assertOk()->assertSee('mapped-story');
+        $version = app(\App\Services\ContentCache::class)->version();
+        foreach (['made-up', 'articles-7', 'articles-00', 'pages-2'] as $name) {
+            $this->get("/sitemaps/$name.xml")->assertNotFound();
+            $this->assertFalse(\Illuminate\Support\Facades\Cache::has("public:$version:sitemap:$name"), "$name adds no cache entry");
+            $this->assertFalse(\Illuminate\Support\Facades\Cache::has("illuminate:cache:flexible:created:public:$version:sitemap:$name"), $name);
+        }
+    }
+
     public function test_security_headers_are_present_on_error_responses(): void
     {
         foreach (['/article/missing', '/news/missing', '/authors/nobody', '/definitely/not/here'] as $path) {
@@ -79,7 +93,8 @@ class SeoAndPublicTest extends TestCase
         $index = simplexml_load_string($this->get('/sitemap.xml')->getContent());
         $this->assertNotFalse($index);
         $this->get('/sitemaps/pages.xml')->assertOk()->assertSee(route('home'));
-        $this->get('/sitemaps/articles-99.xml')->assertOk();
+        // A shard the index does not list is a 404, so made-up names add no cache entries (it used to be an empty 200).
+        $this->get('/sitemaps/articles-99.xml')->assertNotFound();
         $this->get('/sitemaps/unknown.xml')->assertNotFound();
     }
 

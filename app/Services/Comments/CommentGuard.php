@@ -102,12 +102,40 @@ class CommentGuard
 
     // ------------------------------------------------------------------ signed form token
 
+    /**
+     * Tokens issued while building the current page, token => article id: the page cache (CacheAnonymousPages) cuts
+     * them out of a stored page and issues fresh ones for each reader.
+     *
+     * @var array<string, int>
+     */
+    private static array $issued = [];
+
     /** "<article>.<issued unix time>.<nonce>.<signature>"; also the proof-of-work challenge. */
     public function issueToken(Article $article): string
     {
-        $payload = $article->id.'.'.now()->getTimestamp().'.'.bin2hex(random_bytes(12));
+        $token = $this->issueTokenForArticle((int) $article->id);
+        self::$issued[$token] = (int) $article->id;
+
+        return $token;
+    }
+
+    /** The same token, for a story known only by its id (the page cache filling in a stored page). */
+    public function issueTokenForArticle(int $articleId): string
+    {
+        $payload = $articleId.'.'.now()->getTimestamp().'.'.bin2hex(random_bytes(12));
 
         return $payload.'.'.$this->sign($payload);
+    }
+
+    /** @return array<string, int> */
+    public static function issued(): array
+    {
+        return self::$issued;
+    }
+
+    public static function forgetIssued(): void
+    {
+        self::$issued = [];
     }
 
     public function verifyToken(?string $token, Article $article): string

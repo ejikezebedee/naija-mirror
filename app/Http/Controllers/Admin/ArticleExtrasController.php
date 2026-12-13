@@ -111,6 +111,7 @@ class ArticleExtrasController
         // Any change to the verdict invalidates an earlier sign-off.
         $check = FactCheck::query()->updateOrCreate(['article_id' => $article->id], $data + ['checked_by' => null, 'checked_at' => null]);
         $this->audit->record('article.fact_check_saved', $article, ['rating' => $check->rating->value]);
+        $this->bumpIfPublic($article);
 
         return back()->with('message', 'Fact-check verdict saved. It needs sign-off by a fact-checker or editor other than the author.');
     }
@@ -123,6 +124,7 @@ class ArticleExtrasController
 
         $check->update(['checked_by' => $request->user()->id, 'checked_at' => now()]);
         $this->audit->record('article.fact_check_signed_off', $article, ['rating' => $check->rating->value]);
+        $this->bumpIfPublic($article);
 
         return back()->with('message', 'Verdict signed off.');
     }

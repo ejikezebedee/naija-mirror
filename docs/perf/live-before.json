@@ -1,0 +1,258 @@
+{
+  "base": "https://thenaijamirror.com",
+  "when": "2026-12-13T15:57:42.317Z",
+  "runs": 3,
+  "profile": "390x844 DPR3, CPU x4, 1.6Mbps/750kbps, 150ms RTT",
+  "pages": {
+    "/": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/76bf314f-53a8-4f16-9815-baa3ee79412b/1200.avif",
+      "cold": {
+        "requests": 11,
+        "kb": 619,
+        "lcpMs": 2840,
+        "cls": 0,
+        "ttfbMs": 335
+      },
+      "warm": {
+        "requests": 11,
+        "kb": 22,
+        "lcpMs": 488,
+        "cls": 0,
+        "ttfbMs": 171
+      },
+      "images": [
+        [
+          "/brand/logo.webp",
+          60663
+        ],
+        [
+          "/storage/media/76bf314f-53a8-4f16-9815-baa3ee79412b/1200.avif",
+          111488
+        ],
+        [
+          "/storage/media/7568c9b5-26c0-4eba-a562-77a3f8cacde1/800.jpg",
+          131068
+        ],
+        [
+          "/storage/media/e43a2b7b-938d-491b-980f-4c354b79cc81/800.jpg",
+          142013
+        ],
+        [
+          "/storage/media/d201b172-e6f3-4762-9c16-1abf7a8078e4/800.jpg",
+          151921
+        ]
+      ]
+    },
+    "/news/nollywood-actor-francis-duru-buried-in-imo": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"Nollywood actor Francis Duru buried in I\"",
+      "cold": {
+        "requests": 9,
+        "kb": 85,
+        "lcpMs": 960,
+        "cls": 0,
+        "ttfbMs": 277
+      },
+      "warm": {
+        "requests": 9,
+        "kb": 9,
+        "lcpMs": 704,
+        "cls": 0,
+        "ttfbMs": 156
+      },
+      "images": [
+        [
+          "/cards/culture.svg",
+          1348
+        ],
+        [
+          "/brand/logo.webp",
+          60613
+        ]
+      ]
+    },
+    "/news/editorial-nrc-warri-itakpe-safety-certification": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "h1 \"Editorial: NRC must show the Warri-Itakp\"",
+      "cold": {
+        "requests": 9,
+        "kb": 85,
+        "lcpMs": 1052,
+        "cls": 0,
+        "ttfbMs": 358
+      },
+      "warm": {
+        "requests": 9,
+        "kb": 9,
+        "lcpMs": 560,
+        "cls": 0,
+        "ttfbMs": 191
+      },
+      "images": [
+        [
+          "/cards/opinion.svg",
+          1342
+        ],
+        [
+          "/brand/logo.webp",
+          60613
+        ]
+      ]
+    },
+    "/sections/world": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /cards/world.svg",
+      "cold": {
+        "requests": 10,
+        "kb": 232,
+        "lcpMs": 956,
+        "cls": 0,
+        "ttfbMs": 269
+      },
+      "warm": {
+        "requests": 10,
+        "kb": 7,
+        "lcpMs": 472,
+        "cls": 0,
+        "ttfbMs": 166
+      },
+      "images": [
+        [
+          "/cards/world.svg",
+          1344
+        ],
+        [
+          "/cards/asia.svg",
+          1526
+        ],
+        [
+          "/brand/logo.webp",
+          60608
+        ],
+        [
+          "/storage/media/d201b172-e6f3-4762-9c16-1abf7a8078e4/800.jpg",
+          151977
+        ]
+      ]
+    },
+    "/authors/the-naija-mirror-newsroom": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /storage/media/b051f3d7-ff1f-4ee6-aa14-f7239c333dbe/800.jpg",
+      "cold": {
+        "requests": 10,
+        "kb": 284,
+        "lcpMs": 2172,
+        "cls": 0,
+        "ttfbMs": 347
+      },
+      "warm": {
+        "requests": 10,
+        "kb": 8,
+        "lcpMs": 628,
+        "cls": 0,
+        "ttfbMs": 183
+      },
+      "images": [
+        [
+          "/brand/logo.webp",
+          60654
+        ],
+        [
+          "/storage/media/06d864c2-4488-43b9-ad81-b2516ca041b6/800.jpg",
+          47848
+        ],
+        [
+          "/storage/media/b051f3d7-ff1f-4ee6-aa14-f7239c333dbe/800.jpg",
+          76918
+        ],
+        [
+          "/storage/media/815137f6-bf26-4af4-865e-8972584e88d2/800.jpg",
+          82413
+        ]
+      ]
+    },
+    "/search?q=imo": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /cards/culture.svg",
+      "cold": {
+        "requests": 10,
+        "kb": 219,
+        "lcpMs": 1184,
+        "cls": 0,
+        "ttfbMs": 304
+      },
+      "warm": {
+        "requests": 10,
+        "kb": 5,
+        "lcpMs": 560,
+        "cls": 0,
+        "ttfbMs": 191
+      },
+      "images": [
+        [
+          "/brand/logo.webp",
+          60604
+        ],
+        [
+          "/cards/culture.svg",
+          1532
+        ],
+        [
+          "/storage/media/8098d2c8-6066-4709-bbf1-bf89720023ab/800.jpg",
+          43041
+        ],
+        [
+          "/storage/media/93db1007-54d8-4513-9b71-03113dd4d9c7/800.jpg",
+          99379
+        ]
+      ]
+    },
+    "/podcast": {
+      "status": 200,
+      "cacheControl": "no-cache, private",
+      "setCookie": false,
+      "lcpElement": "img /brand/logo.webp",
+      "cold": {
+        "requests": 9,
+        "kb": 132,
+        "lcpMs": 1272,
+        "cls": 0,
+        "ttfbMs": 294
+      },
+      "warm": {
+        "requests": 9,
+        "kb": 4,
+        "lcpMs": 440,
+        "cls": 0,
+        "ttfbMs": 172
+      },
+      "images": [
+        [
+          "/brand/podcast-artwork-600.jpg",
+          29077
+        ],
+        [
+          "/brand/logo.webp",
+          60604
+        ],
+        [
+          "/brand/logo-480.webp",
+          26774
+        ]
+      ]
+    }
+  }
+}

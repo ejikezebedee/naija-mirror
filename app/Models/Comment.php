@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\CommentText;
+use App\Support\PageCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -48,6 +49,25 @@ class Comment extends Model
         'reported' => 'Hidden after readers reported it',
         'manual' => 'Sent back to the queue by a moderator',
     ];
+
+    /**
+     * Story pages are kept ready-made for readers who are not signed in (App\Http\Middleware\CacheAnonymousPages). A
+     * change to what readers see (a published comment, any change of status, an edit, a deletion) drops that story's
+     * page alone, once the change commits; the rest of the site keeps its copies. Bulk updates that skip these events
+     * do it themselves (CommentModerationController::ban).
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (Comment $comment): void {
+            $visible = $comment->wasRecentlyCreated
+                ? $comment->status === self::APPROVED
+                : $comment->wasChanged(['status', 'body', 'display_name', 'parent_id']);
+            if ($visible) {
+                PageCache::forgetStories([(int) $comment->article_id]);
+            }
+        });
+        static::deleted(fn (Comment $comment) => PageCache::forgetStories([(int) $comment->article_id]));
+    }
 
     protected $fillable = [
         'article_id', 'parent_id', 'display_name', 'body', 'status', 'held_reason', 'report_count', 'fingerprint',

@@ -134,6 +134,10 @@ class AdServer
             ->get()->keyBy('campaign_id')->map(fn ($r) => ['impressions' => (int) $r->impressions, 'clicks' => (int) $r->clicks, 'today' => (int) $r->today])->all(), 30, 60);
 
         $needsFrequency = array_filter($candidates, fn (array $c) => $c['frequency_cap'] !== null);
+        if ($needsFrequency !== []) {
+            // This reader's own view count decides the advert: the page must not be kept for other readers.
+            $request->attributes->set(\App\Http\Middleware\CacheAnonymousPages::PERSONAL, true);
+        }
         $seen = $needsFrequency === [] ? [] : DB::table('ad_frequency')->where('day', now()->toDateString())->where('visitor', VisitorId::for($request))
             ->whereIn('campaign_id', array_column($needsFrequency, 'campaign_id'))->pluck('views', 'campaign_id')->map(fn ($v) => (int) $v)->all();
 

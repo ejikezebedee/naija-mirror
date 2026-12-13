@@ -47,8 +47,10 @@ class LaunchReadinessTest extends TestCase
         }
 
         $data = app(HomePage::class)->build();
-        // "Latest" (shown when there is no real readership) counts too: it never repeats a story from above.
-        $this->assertSame(['accountability-1', 'accountability-2', 'accountability-3'], $data['latest']->pluck('slug')->all());
+        // "Latest" (shown when there is no real readership) counts too: it never repeats a story from above. The newest
+        // Accountability story sits beside the lead (one story per section there, HomePage rule 4), the rest are Latest.
+        $this->assertSame('accountability-1', $data['briefing']->take(HomePage::TOP_SIDE)->pluck('slug')->last());
+        $this->assertSame(['accountability-2', 'accountability-3'], $data['latest']->pluck('slug')->all());
         $ids = collect([$data['lead']])->merge($data['briefing'])
             ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['latest'])->merge($data['more'])->pluck('id');
         $this->assertSame($ids->count(), $ids->unique()->count(), 'no article appears twice');

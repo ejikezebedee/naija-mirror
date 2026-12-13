@@ -57,26 +57,35 @@ final class MediaImageRenderer implements NodeRendererInterface
         return $text;
     }
 
-    public static function picture(Media $item, string $alt, string $sizes = '(min-width: 900px) 760px, 100vw', bool $lazy = true): HtmlElement
+    /**
+     * @param  bool  $priority  fetchpriority="high": only for the page's largest first-screen image (its LCP element),
+     *                          never together with $lazy
+     */
+    public static function picture(Media $item, string $alt, string $sizes = '(min-width: 900px) 760px, 100vw', bool $lazy = true, bool $priority = false, ?int $maxWidth = null): HtmlElement
     {
         $sources = [];
         foreach (['avif' => 'image/avif', 'webp' => 'image/webp'] as $format => $type) {
-            $srcset = $item->srcset($format);
+            $srcset = $item->srcset($format, $maxWidth);
             if ($srcset !== '') {
                 $sources[] = new HtmlElement('source', ['type' => $type, 'srcset' => $srcset, 'sizes' => $sizes], '', true);
             }
         }
 
-        $img = new HtmlElement('img', [
-            'src' => (string) $item->url(1200),
-            'srcset' => $item->srcset('jpeg'),
+        $width = min(1200, $maxWidth ?? 1200, $item->width);
+        $attributes = [
+            'src' => (string) $item->url($width),
+            'srcset' => $item->srcset('jpeg', $maxWidth),
             'sizes' => $sizes,
-            'width' => (string) min(1200, $item->width),
-            'height' => (string) $item->heightFor(min(1200, $item->width)),
+            'width' => (string) $width,
+            'height' => (string) $item->heightFor($width),
             'alt' => $alt,
             'loading' => $lazy ? 'lazy' : 'eager',
             'decoding' => 'async',
-        ], '', true);
+        ];
+        if ($priority && ! $lazy) {
+            $attributes['fetchpriority'] = 'high';
+        }
+        $img = new HtmlElement('img', $attributes, '', true);
 
         return new HtmlElement('picture', [], array_merge($sources, [$img]));
     }
