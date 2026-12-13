@@ -488,10 +488,12 @@ class EditorialGates
 
                 continue;
             }
-            // Any other source counts only when it is the named party's own page (its outlet is that name) or when its
-            // excerpt, grounded word for word on the page by G1, names that party: a claim is never credited to a name
-            // its source does not carry.
-            if (MovementChecks::sameMovement((string) ($source['outlet'] ?? ''), $name) || MovementChecks::namesMovement((string) ($source['excerpt'] ?? ''), $name)) {
+            // Any other source counts only when it is the named party's own website (its outlet is that name and the
+            // name is in the page's address, outletNamed(): "Imo Trumpeta" on imotrumpeta.com; the outlet field alone is
+            // the reporter's word, security review 2026-12-13) or when its excerpt, grounded word for word on the page by
+            // G1, names that party: a claim is never credited to a name its source does not carry.
+            if ((MovementChecks::sameMovement($source['outlet'], $name) && $this->outletNamed($name, '', $source['url']))
+                || MovementChecks::namesMovement($source['excerpt'], $name)) {
                 $cites = true;
             }
         }
