@@ -51,10 +51,12 @@ class ArticleSource extends Model
      * Whether readers must see this source as plain text, never as a link: a movement's own statement; a source marked
      * as on a movement's site (on_movement_site) or whose publisher names a watched movement (round 2, finding 1); a
      * source on a website run by a movement (config autonomist_movements.movement_domains), however it was added; or
-     * (review round 1, finding 1) a source on the same website as another source of the story marked as on a movement's
-     * site. Only true counts (round 2, finding 11): a statement a person added without that mark, or a record from
-     * before the column, is a reprint until shown otherwise, so an independent outlet's other pages stay linked. Its
-     * address stays on the server for audit and verification.
+     * (review round 1, finding 1) a source on the same website as another source of the story that is run by a movement
+     * by the one rule movementDomainsIn() applies (marked as on a movement's site, on a known movement website, or not a
+     * statement and published under a watched movement's name), the rule the public copy checks use too. Only true counts
+     * (round 2, finding 11): a statement a person added without that mark, or a record from before the column, is a
+     * reprint until shown otherwise, so an independent outlet's other pages stay linked. Its address stays on the server
+     * for audit and verification.
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources
      */
@@ -70,9 +72,8 @@ class ArticleSource extends Model
         if (DeskSections::isMovementHost($host)) {
             return true;
         }
-        foreach ($siblings as $sibling) {
-            if ($sibling->on_movement_site === true && $sibling->url
-                && ($domain = RegistrableDomain::ofUrl((string) $sibling->url)) !== null && RegistrableDomain::hostMatches(strtolower($host), $domain)) {
+        foreach (self::movementDomainsIn($siblings) as $domain) {
+            if (RegistrableDomain::hostMatches(strtolower($host), $domain)) {
                 return true;
             }
         }

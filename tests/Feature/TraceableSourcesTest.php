@@ -160,4 +160,34 @@ class TraceableSourcesTest extends TestCase
         $this->signIn($owner)->post(route('admin.sources.store', $article), $base + ['outlet' => 'Vanguard'])->assertSessionHasNoErrors();
         $this->get($article->url())->assertOk()->assertSee('Statement by IPOB, as carried by Vanguard: “IPOB statement reprinted” (not linked)', false);
     }
+
+    public function test_every_source_on_a_website_the_story_shows_to_be_a_movements_is_unlinked_whatever_its_publisher(): void
+    {
+        // Review of b03a881: a page published under a watched movement's name marks its website as the movement's; another
+        // page of that website with a neutral publisher is unlinked too, by the same rule the public copy checks use.
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/bulletin', 'publisher' => 'Radio Biafra', 'source_type' => 'media', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Other page', 'url' => 'https://biafra-voice.net/other', 'publisher' => 'Blog', 'source_type' => 'media', 'position' => 2]);
+        $article->sourceRecords()->create(['title' => 'Army statement', 'url' => 'https://www.premiumtimesng.com/army', 'publisher' => 'Premium Times', 'source_type' => 'media', 'position' => 3]);
+
+        $sources = $article->sourceRecords()->get();
+        $this->assertSame(['biafra-voice.net'], \App\Models\ArticleSource::movementDomainsIn($sources));
+        $this->assertTrue($sources[1]->isShownUnlinked($sources));
+        $this->assertFalse($sources[2]->isShownUnlinked($sources));
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Blog (Media report), on a website run by a movement: “Other page” (not linked)', false)
+            ->assertSee('<a href="https://www.premiumtimesng.com/army" rel="noopener">Army statement</a>', false)
+            ->getContent();
+        $this->assertStringNotContainsString('biafra-voice.net', $page);
+    }
+
+    public function test_a_public_copy_host_that_merely_contains_a_movement_domain_is_judged_by_its_own_domain(): void
+    {
+        // cabinda.org.ao is not cabinda.org: the host is checked by domain, and only the rest of the address is scanned.
+        config(['autonomist_movements.movement_domains' => [...(array) config('autonomist_movements.movement_domains'), 'cabinda.org']]);
+        $this->assertNull(\App\Services\Newsroom\PublicCopy::problem('https://www.cabinda.org.ao/x', 'https://www.ipob.org/s'));
+        $this->assertNotNull(\App\Services\Newsroom\PublicCopy::problem('https://news.cabinda.org/x', 'https://www.ipob.org/s'));
+        $this->assertNotNull(\App\Services\Newsroom\PublicCopy::problem('https://www.ohchr.org/x#cabinda.org', 'https://www.ipob.org/s'));
+    }
 }

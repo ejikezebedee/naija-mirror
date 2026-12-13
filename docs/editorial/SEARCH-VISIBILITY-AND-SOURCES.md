@@ -103,8 +103,13 @@ title and the date are enough to search for it.
   being shown at once.
 * **Never a way round the rule:** a public copy is refused when its website name uses look-alike or international letters
   (for example a full-width "ｉｐｏｂ.org", which a browser would open as ipob.org), when it is a link shortener or redirector
-  (bit.ly, ow.ly, t.co and others), when a movement's address appears anywhere in it ("?ref=ipob.org"), or when it is on a
-  website the story's own sources show to be a movement's (the same rule the page uses to decide what is not linked).
+  (bit.ly, ow.ly, t.co and others), when a movement's address appears in the rest of the address ("?ref=ipob.org"), or
+  when it is on a website the story's own sources show to be a movement's.
+* **One rule for "run by a movement".** A website counts as a movement's when it is on the known list, when one of the
+  story's sources is marked as on a movement's site, or when a source (other than a statement) is published under a
+  movement's name, such as "Radio Biafra". The same rule decides which of the story's sources are shown unlinked, which
+  public copies the editor form accepts and which the page shows: every page of such a website is unlinked, whatever
+  publisher name it carries.
 * **"Carried by"** typed by staff gets the same checks as an outlet name sent by the newsroom: plain text only, no web
   address, no movement's address, at most 10 words, and not the name of a movement.
 

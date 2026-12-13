@@ -50,8 +50,9 @@ final class PublicCopy
                 return 'the website '.$domain.' is run by a separatist or autonomist movement and is never linked';
             }
         }
-        // A movement's address anywhere else in the address (path, query, fragment), also when percent-encoded.
-        $carried = $url;
+        // A movement's address anywhere after the host (path, query, fragment), also when percent-encoded. The host itself
+        // was checked above by domain, so "cabinda.org.ao" is not read as naming "cabinda.org".
+        $carried = ($parts['path'] ?? '').' '.($parts['query'] ?? '').' '.($parts['fragment'] ?? '');
         for ($i = 0; $i < 3 && str_contains($carried, '%'); $i++) {
             $carried = rawurldecode($carried);
         }
