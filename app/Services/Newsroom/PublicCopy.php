@@ -50,9 +50,12 @@ final class PublicCopy
                 return 'the website '.$domain.' is run by a separatist or autonomist movement and is never linked';
             }
         }
-        // A movement's address anywhere after the host (path, query, fragment), also when percent-encoded. The host itself
-        // was checked above by domain, so "cabinda.org.ao" is not read as naming "cabinda.org".
-        $carried = ($parts['path'] ?? '').' '.($parts['query'] ?? '').' '.($parts['fragment'] ?? '');
+        // A movement's address in the subdomain part of the host ("ipob.org.example-mirror.com", read as ipob.org) or
+        // anywhere after the host (path, query, fragment), also when percent-encoded. The registrable domain itself was
+        // checked above by domain, so "www.cabinda.org.ao" is not read as naming "cabinda.org".
+        $registrable = RegistrableDomain::of($host);
+        $subdomains = $registrable !== null && str_ends_with($host, '.'.$registrable) ? substr($host, 0, -strlen('.'.$registrable)) : '';
+        $carried = $subdomains.' '.($parts['path'] ?? '').' '.($parts['query'] ?? '').' '.($parts['fragment'] ?? '');
         for ($i = 0; $i < 3 && str_contains($carried, '%'); $i++) {
             $carried = rawurldecode($carried);
         }

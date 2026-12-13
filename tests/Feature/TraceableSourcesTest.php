@@ -120,10 +120,11 @@ class TraceableSourcesTest extends TestCase
         }
         $this->assertNull(\App\Services\Newsroom\PublicCopy::problem('https://www.ohchr.org/en/statements/2026/12/enugu', 'https://www.ipob.org/s'));
 
-        // The page uses the rule isShownUnlinked() uses: a story's source whose publisher names a movement marks its website
-        // as the movement's, so a public copy there is never linked, however it was stored.
+        // The page uses the rule isShownUnlinked() uses: a story's source marked as on a movement's site (as the newsroom
+        // marks a page whose outlet names a movement) makes its website the movement's, so a public copy there is never linked.
         $article = $this->story();
-        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/bulletin', 'publisher' => 'Radio Biafra', 'source_type' => 'media', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/bulletin', 'publisher' => 'Radio Biafra', 'source_type' => 'media',
+            'on_movement_site' => true, 'position' => 1]);
         $article->sourceRecords()->create(['title' => 'Statement', 'url' => 'https://www.ipob.org/s', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
             'on_movement_site' => true, 'public_url' => 'https://biafra-voice.net/copy', 'position' => 2]);
         $article->sourceRecords()->create(['title' => 'Statement two', 'url' => 'https://www.ipob.org/s2', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
@@ -163,10 +164,12 @@ class TraceableSourcesTest extends TestCase
 
     public function test_every_source_on_a_website_the_story_shows_to_be_a_movements_is_unlinked_whatever_its_publisher(): void
     {
-        // Review of b03a881: a page published under a watched movement's name marks its website as the movement's; another
-        // page of that website with a neutral publisher is unlinked too, by the same rule the public copy checks use.
+        // Review of b03a881: a page marked as on a movement's site (the newsroom marks one whose outlet names a movement)
+        // makes its website the movement's; another page of that website with a neutral publisher is unlinked too, by the
+        // same rule the public copy checks use.
         $article = $this->story();
-        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/bulletin', 'publisher' => 'Radio Biafra', 'source_type' => 'media', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/bulletin', 'publisher' => 'Radio Biafra', 'source_type' => 'media',
+            'on_movement_site' => true, 'position' => 1]);
         $article->sourceRecords()->create(['title' => 'Other page', 'url' => 'https://biafra-voice.net/other', 'publisher' => 'Blog', 'source_type' => 'media', 'position' => 2]);
         $article->sourceRecords()->create(['title' => 'Army statement', 'url' => 'https://www.premiumtimesng.com/army', 'publisher' => 'Premium Times', 'source_type' => 'media', 'position' => 3]);
 
@@ -189,5 +192,36 @@ class TraceableSourcesTest extends TestCase
         $this->assertNull(\App\Services\Newsroom\PublicCopy::problem('https://www.cabinda.org.ao/x', 'https://www.ipob.org/s'));
         $this->assertNotNull(\App\Services\Newsroom\PublicCopy::problem('https://news.cabinda.org/x', 'https://www.ipob.org/s'));
         $this->assertNotNull(\App\Services\Newsroom\PublicCopy::problem('https://www.ohchr.org/x#cabinda.org', 'https://www.ipob.org/s'));
+        // A movement's address written as subdomains of another website is refused.
+        $this->assertStringStartsWith('the address names the website ipob.org',
+            (string) \App\Services\Newsroom\PublicCopy::problem('https://ipob.org.example-mirror.com/x', 'https://www.ipob.org/s'));
+        $this->assertStringStartsWith('the address names the website ipob.org',
+            (string) \App\Services\Newsroom\PublicCopy::problem('https://news.ipob.org.mirror-site.net/x', 'https://www.ipob.org/s'));
+    }
+
+    public function test_a_name_typed_by_staff_never_makes_an_outlet_or_a_shared_platform_the_movements(): void
+    {
+        // Review of d2cb901: an interview of a movement's leader on the BBC, with the person as "Publisher or originator".
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Kanu interview', 'url' => 'https://www.bbc.com/pidgin/kanu', 'publisher' => 'Nnamdi Kanu', 'source_type' => 'interview', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Army report', 'url' => 'https://www.bbc.com/news/army', 'publisher' => 'BBC', 'source_type' => 'media', 'position' => 2]);
+        // A movement's statement marked as on its site, on a shared platform: that never makes the platform the movement's.
+        $article->sourceRecords()->create(['title' => 'Video statement', 'url' => 'https://www.youtube.com/watch?v=abc', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
+            'on_movement_site' => true, 'position' => 3]);
+        $article->sourceRecords()->create(['title' => 'Army video', 'url' => 'https://www.youtube.com/watch?v=def', 'publisher' => 'Nigerian Army', 'source_type' => 'media', 'position' => 4]);
+
+        $sources = $article->sourceRecords()->get();
+        $this->assertSame([], \App\Models\ArticleSource::movementDomainsIn($sources));
+        $this->assertFalse($sources[1]->isShownUnlinked($sources));
+        $this->assertFalse($sources[3]->isShownUnlinked($sources));
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('<a href="https://www.bbc.com/news/army" rel="noopener">Army report</a>', false)
+            ->assertSee('<a href="https://www.youtube.com/watch?v=def" rel="noopener">Army video</a>', false)
+            // The interview stays unlinked (its originator names a movement), but nothing says the BBC is a movement's website.
+            ->assertSee('Nnamdi Kanu (Interview): “Kanu interview” (not linked)', false)
+            ->getContent();
+        $this->assertStringNotContainsString('on a website run by a movement', $page);
+        $this->assertStringNotContainsString('watch?v=abc', $page);
     }
 }

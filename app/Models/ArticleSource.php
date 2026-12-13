@@ -48,23 +48,40 @@ class ArticleSource extends Model
     }
 
     /**
+     * Shared platforms and publishing services: many unrelated people publish under one domain, so a movement's page there
+     * never makes the whole domain the movement's (movementDomainsIn()). A domain on the known movement list still counts.
+     */
+    public const SHARED_PLATFORMS = [
+        'facebook.com', 'fb.com', 'instagram.com', 'x.com', 'twitter.com', 'youtube.com', 'youtu.be', 'tiktok.com', 't.me', 'telegram.org',
+        'telegram.me', 'whatsapp.com', 'linkedin.com', 'threads.net', 'soundcloud.com', 'spotify.com', 'reddit.com', 'medium.com',
+        'substack.com', 'blogspot.com', 'blogger.com', 'wordpress.com', 'tumblr.com', 'wixsite.com', 'weebly.com', 'sites.google.com',
+        'google.com', 'scribd.com', 'issuu.com', 'archive.org', 'github.io', 'pages.dev', 'netlify.app', 'vercel.app',
+    ];
+
+    /**
      * Whether readers must see this source as plain text, never as a link: a movement's own statement; a source marked
      * as on a movement's site (on_movement_site) or whose publisher names a watched movement (round 2, finding 1); a
      * source on a website run by a movement (config autonomist_movements.movement_domains), however it was added; or
-     * (review round 1, finding 1) a source on the same website as another source of the story that is run by a movement
-     * by the one rule movementDomainsIn() applies (marked as on a movement's site, on a known movement website, or not a
-     * statement and published under a watched movement's name), the rule the public copy checks use too. Only true counts
-     * (round 2, finding 11): a statement a person added without that mark, or a record from before the column, is a
-     * reprint until shown otherwise, so an independent outlet's other pages stay linked. Its address stays on the server
-     * for audit and verification.
+     * (review round 1, finding 1) a source on a website another source of the story is marked as being on
+     * (movementDomainsIn(), the one rule the public copy checks use too). Only true counts (round 2, finding 11): a
+     * statement a person added without that mark, or a record from before the column, is a reprint until shown otherwise,
+     * so an independent outlet's other pages stay linked. Its address stays on the server for audit and verification.
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources
+     * @param  list<string>|null  $movementDomains  movementDomainsIn($siblings), when the caller has it (one computation per page)
      */
-    public function isShownUnlinked(iterable $siblings = []): bool
+    public function isShownUnlinked(iterable $siblings = [], ?array $movementDomains = null): bool
     {
         if ($this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []) {
             return true;
         }
+
+        return $this->onMovementWebsite($movementDomains ?? self::movementDomainsIn($siblings));
+    }
+
+    /** Whether the source's address is on a known movement website or on one of $movementDomains (movementDomainsIn()). */
+    private function onMovementWebsite(array $movementDomains): bool
+    {
         $host = $this->url ? parse_url((string) $this->url, PHP_URL_HOST) : null;
         if (! is_string($host)) {
             return false;
@@ -72,7 +89,7 @@ class ArticleSource extends Model
         if (DeskSections::isMovementHost($host)) {
             return true;
         }
-        foreach (self::movementDomainsIn($siblings) as $domain) {
+        foreach ($movementDomains as $domain) {
             if (RegistrableDomain::hostMatches(strtolower($host), $domain)) {
                 return true;
             }
@@ -84,12 +101,15 @@ class ArticleSource extends Model
     /**
      * What readers are told about a source they see unlinked, so that they can find it themselves (owner, 2026-12-13): who
      * published it and where, in plain words. A movement's statement keeps its attribution ("Statement by IPOB") and
-     * says whether it sits on the movement's own website or was carried by another outlet; another source on a website
-     * run by a movement names its publisher and type. The address is never part of it (MV-10: never its address).
+     * says whether it sits on the movement's own website or was carried by another outlet. Another source names its
+     * publisher and type, and says "on a website run by a movement" only when the website is one (known list, or marked
+     * by one of the story's sources), never because of a name alone (an interview of a movement's leader on the BBC is
+     * not on a movement's website). The address is never part of it (MV-10: never its address).
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources (isShownUnlinked())
+     * @param  list<string>|null  $movementDomains  movementDomainsIn($siblings), when the caller has it
      */
-    public function unlinkedOrigin(iterable $siblings = []): string
+    public function unlinkedOrigin(iterable $siblings = [], ?array $movementDomains = null): string
     {
         if ($this->isMovementStatement()) {
             $who = 'Statement by '.($this->publisher ?: 'a movement');
@@ -101,8 +121,11 @@ class ArticleSource extends Model
                 ? $who.', as carried by '.$this->outlet
                 : $who;
         }
+        $what = ($this->publisher ? $this->publisher.' ' : '').'('.(self::TYPES[$this->source_type] ?? 'Source').')';
+        $movementSite = $this->onMovementWebsite($movementDomains ?? self::movementDomainsIn($siblings))
+            || ($this->on_movement_site === true && ! self::onSharedPlatform((string) $this->url));
 
-        return ($this->publisher ? $this->publisher.' ' : '').'('.(self::TYPES[$this->source_type] ?? 'Source').'), on a website run by a movement';
+        return $movementSite ? $what.', on a website run by a movement' : $what;
     }
 
     /** Whether the source's own address is on a known movement website (config autonomist_movements.movement_domains). */
@@ -113,6 +136,22 @@ class ArticleSource extends Model
         return is_string($host) && DeskSections::isMovementHost($host);
     }
 
+    /** Whether an address is on a shared platform (SHARED_PLATFORMS). */
+    private static function onSharedPlatform(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (! is_string($host)) {
+            return false;
+        }
+        foreach (self::SHARED_PLATFORMS as $platform) {
+            if (RegistrableDomain::hostMatches(strtolower($host), $platform)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * The checked public copy readers may follow instead (an official, court, UN or independent outlet's page carrying the
      * same words; Services\Newsroom\PublicCopy), or null. Shown only beside a source readers see unlinked. Checked again
@@ -120,15 +159,16 @@ class ArticleSource extends Model
      * added to the movement list later, or a copy stored some other way, is never linked.
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources
+     * @param  list<string>|null  $movementDomains  movementDomainsIn() of the story's sources, when the caller has it
      */
-    public function publicCopyUrl(iterable $siblings = []): ?string
+    public function publicCopyUrl(iterable $siblings = [], ?array $movementDomains = null): ?string
     {
         if (blank($this->public_url)) {
             return null;
         }
+        $domains = array_values(array_unique([...($movementDomains ?? self::movementDomainsIn($siblings)), ...self::movementDomainsIn([$this])]));
 
-        return PublicCopy::problem((string) $this->public_url, $this->url, self::movementDomainsIn([$this, ...$siblings])) === null
-            ? (string) $this->public_url : null;
+        return PublicCopy::problem((string) $this->public_url, $this->url, $domains) === null ? (string) $this->public_url : null;
     }
 
     /** The website of an address as readers see it ("vanguardngr.com"), for the public copy's link text. */
@@ -138,10 +178,13 @@ class ArticleSource extends Model
     }
 
     /**
-     * The registrable domains of a story's sources that are run by a movement, by the rule isShownUnlinked() uses: a
-     * source marked as on a movement's site, on a known movement website, or (not a statement, whose publisher is the
-     * movement by design, even when an independent outlet carried it) whose publisher names a watched movement. The known
-     * list itself (config autonomist_movements.movement_domains) is added by PublicCopy::problem.
+     * The registrable domains of a story's sources that are run by a movement: those of sources marked as on a movement's
+     * site (on_movement_site: the newsroom sets it when the outlet, the website's own name, is or names the movement, and
+     * for a statement on a known movement website) or on a known movement website. A name typed by a person (the editor's
+     * "Publisher or originator", which may be the person interviewed) never makes a domain the movement's, and neither does
+     * any mark on a shared platform (SHARED_PLATFORMS). The one rule for isShownUnlinked(), the editor's public copy check
+     * and publicCopyUrl(). The known list itself (config autonomist_movements.movement_domains) is added by
+     * PublicCopy::problem and isShownUnlinked().
      *
      * @param  iterable<ArticleSource>  $sources
      * @return list<string>
@@ -150,9 +193,13 @@ class ArticleSource extends Model
     {
         $domains = [];
         foreach ($sources as $source) {
-            $runByMovement = $source->on_movement_site === true || $source->onMovementHost()
-                || (! $source->isMovementStatement() && DeskSections::watchedIn((string) $source->publisher) !== []);
-            if ($runByMovement && $source->url && ($domain = RegistrableDomain::ofUrl((string) $source->url)) !== null) {
+            if (! $source->url || ! ($source->on_movement_site === true || $source->onMovementHost())) {
+                continue;
+            }
+            if (! $source->onMovementHost() && self::onSharedPlatform((string) $source->url)) {
+                continue;
+            }
+            if (($domain = RegistrableDomain::ofUrl((string) $source->url)) !== null) {
                 $domains[] = strtolower($domain);
             }
         }

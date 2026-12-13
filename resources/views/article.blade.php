@@ -141,6 +141,7 @@
                      records, reports by other outlets (type media) and other sources are listed under their own headings when a
                      story has more than one kind; with one kind the list is shown as before, without a heading. --}}
                 @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
+                @php($movementDomains = \App\Models\ArticleSource::movementDomainsIn($article->sourceRecords))
                 @php($sourceGroups = collect([
                     ['Original statements and records', $readerSources->filter->isPrimary()->values()],
                     ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],
@@ -151,15 +152,15 @@
                 @if($groupTitle)<h3 class="source-group">{{ $groupTitle }}</h3>@endif
                 <ol class="sources">
                     @foreach($groupSources as $source)
-                        @if($source->isShownUnlinked($article->sourceRecords))
+                        @if($source->isShownUnlinked($article->sourceRecords, $movementDomains))
                             {{-- Shown as plain text, never a link and never its address: a movement's own statement or a page on a website
                                  a movement runs (owner decisions of 2026-12-12, MV-10). Enough to trace it (owner, 2026-12-13): who
                                  published it and where, the date, the title, why it is not linked and, when there is one, a checked
                                  public copy on another website (ArticleSource::publicCopyUrl, Services\Newsroom\PublicCopy). --}}
                             <li class="source-unlinked">
-                                {{ $source->unlinkedOrigin($article->sourceRecords) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
+                                {{ $source->unlinkedOrigin($article->sourceRecords, $movementDomains) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
                                 @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
-                                @php($publicCopy = $source->publicCopyUrl($article->sourceRecords))
+                                @php($publicCopy = $source->publicCopyUrl($article->sourceRecords, $movementDomains))
                                 @if($publicCopy)<span class="source-copy">Public copy: <a href="{{ $publicCopy }}" rel="noopener">{{ \App\Models\ArticleSource::shownHost($publicCopy) }}</a></span>@endif
                                 <span class="source-note">Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements. The details above are given so you can find it yourself.</span>
                             </li>

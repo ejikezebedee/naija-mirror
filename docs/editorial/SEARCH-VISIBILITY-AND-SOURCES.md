@@ -105,11 +105,17 @@ title and the date are enough to search for it.
   (for example a full-width "ｉｐｏｂ.org", which a browser would open as ipob.org), when it is a link shortener or redirector
   (bit.ly, ow.ly, t.co and others), when a movement's address appears in the rest of the address ("?ref=ipob.org"), or
   when it is on a website the story's own sources show to be a movement's.
-* **One rule for "run by a movement".** A website counts as a movement's when it is on the known list, when one of the
-  story's sources is marked as on a movement's site, or when a source (other than a statement) is published under a
-  movement's name, such as "Radio Biafra". The same rule decides which of the story's sources are shown unlinked, which
-  public copies the editor form accepts and which the page shows: every page of such a website is unlinked, whatever
-  publisher name it carries.
+* **One rule for "run by a movement".** A website counts as a movement's when it is on the known list, or when one of the
+  story's sources is marked as being on a movement's site (the newsroom marks a page whose outlet, the website's own
+  name, is or names the movement, such as "Radio Biafra"). A name a person types in the editor ("Publisher or
+  originator", which may be the person interviewed) never makes a website the movement's, so an interview of a movement's
+  leader on the BBC does not make the BBC a movement's website; and a mark on a shared platform (Facebook, YouTube, X,
+  Telegram, Blogspot and similar) never makes the whole platform the movement's. The same rule decides which of the
+  story's sources are shown unlinked, which public copies the editor form accepts and which the page shows: every page of
+  such a website is unlinked, whatever publisher name it carries. A source whose own publisher names a movement is still
+  shown unlinked itself, without saying it is on a movement's website.
+* A public copy is also refused when a movement's address is written as part of another website's name
+  ("ipob.org.example-mirror.com").
 * **"Carried by"** typed by staff gets the same checks as an outlet name sent by the newsroom: plain text only, no web
   address, no movement's address, at most 10 words, and not the name of a movement.
 
