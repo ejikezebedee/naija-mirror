@@ -200,6 +200,15 @@ class PageCacheTest extends TestCase
         $this->get($story->url())->assertSee('After the fix')->assertDontSee('Before the fix');
     }
 
+    public function test_a_release_with_a_new_asset_version_never_serves_old_pages(): void
+    {
+        $this->published($this->staff());
+        $this->get('/');
+        $this->assertSame('hit', $this->state($this->get('/')));
+        config(['site.asset_version' => 'next-release']);
+        $this->assertSame('miss', $this->state($this->get('/')));
+    }
+
     public function test_it_can_be_turned_off(): void
     {
         config(['site.page_cache' => false]);

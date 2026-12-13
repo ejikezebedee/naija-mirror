@@ -3,8 +3,8 @@
 /**
  * LOCAL LAB DATA ONLY: fills a development database with about 90 published stories and 24 approved photos so the
  * front page, sections, author pages and search look like a real edition when measured (tests/perf/README.md).
- * Never run against production. The photos are generated (coloured shapes plus grain), not real pictures; their
- * byte sizes are close to the live site's sampled lead JPEG (about 200 KB at 1200 px).
+ * Never run against production. The photos are generated (coloured shapes plus grain), not real pictures, and are
+ * lighter than real news photos (1200 px JPEG about 70 KB here, about 210 KB for a sampled live lead).
  *
  * Usage, from the repository root on a local SQLite database:  php tests/perf/lab-seed.php
  */

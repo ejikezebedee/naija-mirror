@@ -31,7 +31,8 @@ use Symfony\Component\HttpFoundation\Response;
  *  - no query string other than a page number (search, comment sorting, replies, signed previews, tracking tags ...);
  *  - the page came back 200, as HTML, without setting a cookie or asking not to be stored.
  * Publishing, editing, unpublishing and the front-page builder bump ContentCache's version, which is part of the key,
- * so an editorial change shows at once; everything else (new comments, scheduled stories) within the TTL.
+ * so an editorial change shows at once; everything else (new comments, scheduled stories) within the TTL. The asset
+ * version is in the key too, so a release with new templates or styles never serves pages built by the old one.
  * A story page served ready-made still counts as a reading (ArticleViewCounter), exactly as when it is built.
  * The X-Page-Cache response header says hit, miss (built and stored) or bypass.
  */
@@ -95,7 +96,7 @@ class CacheAnonymousPages
     {
         $page = $request->query('page');
 
-        return 'page:'.$this->content->version().':'.sha1($request->getSchemeAndHttpHost().'|'.$request->getPathInfo().'|'.($page ?? ''));
+        return 'page:'.$this->content->version().':'.sha1((string) config('site.asset_version').'|'.$request->getSchemeAndHttpHost().'|'.$request->getPathInfo().'|'.($page ?? ''));
     }
 
     private function storable(Request $request, Response $response): bool

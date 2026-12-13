@@ -172,7 +172,7 @@ class HomePage
         if ($count <= 0) {
             return collect();
         }
-        $desk = fn (Article $a): int => (int) ($a->category?->parent_id ?? $a->category_id);
+        $desk = fn (Article $a): int => (int) ($a->category->parent_id ?? $a->category_id);
         $used = $pinned->map($desk)->push($lead ? $desk($lead) : 0)->all();
         $pool = $this->articles()->whereNotIn('id', $this->shown)->limit(self::SIDE_POOL)->get();
         $picked = collect();
