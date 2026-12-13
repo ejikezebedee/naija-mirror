@@ -39,7 +39,7 @@
           {"name": "state", "in": "query", "schema": {"type": "string"}, "description": "Federal, FCT or a state name"},
           {"name": "page", "in": "query", "schema": {"type": "integer"}}
         ],
-        "responses": {"200": {"description": "A page of projects; amounts are whole naira, null when no official figure is published"}}
+        "responses": {"200": {"description": "A page of projects. Amounts are whole naira and are given only when the document that states them is recorded (amount_source_url); otherwise they are null.", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/PublicProject"}}}}}}}}
       }
     },
     "/promises": {"get": {"summary": "Verified promises and our assessment", "responses": {"200": {"description": "Promises"}}}},
@@ -53,6 +53,21 @@
   },
   "components": {
     "schemas": {
+      "PublicProject": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string"}, "slug": {"type": "string"}, "url": {"type": "string", "format": "uri"},
+          "sector": {"type": "string"}, "state": {"type": "string"}, "lga": {"type": ["string", "null"]},
+          "agency": {"type": ["string", "null"], "description": "Responsible office"}, "contractor": {"type": ["string", "null"]},
+          "status": {"type": "string", "enum": ["announced", "awarded", "ongoing", "stalled", "completed", "abandoned", "unknown"]},
+          "budget_ngn": {"type": ["integer", "null"], "description": "Null unless amount_source_url is set"},
+          "released_ngn": {"type": ["integer", "null"], "description": "Null unless amount_source_url is set"},
+          "spent_ngn": {"type": ["integer", "null"], "description": "Null unless amount_source_url is set"},
+          "amount_source_url": {"type": ["string", "null"], "format": "uri", "description": "The official document that states the amounts"},
+          "expected_completion_on": {"type": ["string", "null"], "format": "date"}, "completed_on": {"type": ["string", "null"], "format": "date"},
+          "official_url": {"type": ["string", "null"], "format": "uri"}, "verified_at": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
       "Article": {
         "type": "object",
         "properties": {

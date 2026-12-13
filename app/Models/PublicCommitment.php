@@ -49,9 +49,16 @@ class PublicCommitment extends Model
         return $this->belongsTo(PoliticalFigure::class);
     }
 
+    /** The linked official, only when that record is itself published and verified (an unchecked name is never shown). */
+    public function liveFigure(): ?PoliticalFigure
+    {
+        return $this->figure?->isLive() ? $this->figure : null;
+    }
+
+    /** Who made the promise: the linked official when verified, otherwise the name as entered, otherwise a dash. */
     public function who(): string
     {
-        return $this->figure->name ?? $this->made_by ?? '—';
+        return $this->liveFigure()->name ?? $this->made_by ?? '—';
     }
 
     public function statusLabel(): string

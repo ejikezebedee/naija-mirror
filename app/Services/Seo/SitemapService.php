@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Models\User;
 use App\Support\Coverage;
+use App\Support\Hubs;
 use App\Support\IgboSection;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
@@ -104,6 +105,14 @@ class SitemapService
                 if (Coverage::hasMovementFilter($country) && $this->countryStories($country)->whereIn('category_id', $sectionIds)->count() >= 3) {
                     yield ['loc' => route('movements.country', $country)];
                 }
+            }
+        }
+        // Coverage hubs (config/hubs.php): listed exactly when their page is indexable (Hubs::indexable, the rule the
+        // page's robots tag uses: three published stories or a verified record), dated by their latest indexable story.
+        foreach (array_keys(Hubs::all()) as $slug) {
+            if (Hubs::indexable((string) $slug)) {
+                $latest = Hubs::stories((string) $slug)->where('indexable', true)->max('publish_at');
+                yield array_filter(['loc' => Hubs::url((string) $slug), 'lastmod' => $latest ? date(DATE_ATOM, strtotime($latest.' UTC')) : null]);
             }
         }
         // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). Topics that
