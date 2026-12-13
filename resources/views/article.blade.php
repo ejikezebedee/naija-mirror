@@ -59,9 +59,10 @@
     @if($article->kind === \App\Enums\ArticleKind::Sponsored)
         <p class="notice notice-strong" role="note">@if($article->sponsor)Sponsored content, paid for by <strong>{{ $article->sponsor }}</strong>.@else Sponsored content.@endif Our journalists were not involved in producing it.</p>
     @endif
-    @if($article->ai_generated)
-        @php($aiSources = $article->sourceRecords->isNotEmpty() || $article->sources)
-        <p class="notice notice-strong" role="note">@if($article->passedNewsroomGates())This story was written by AI from the sources listed below and checked automatically.@else This story was written with the help of AI{{ $aiSources ? ', from the sources listed below' : '' }}.@endif @if($article->editedByStaff()) It was later edited by our staff.@endif Spotted an error? <a href="{{ route('complaints') }}">Tell us</a>.</p>
+    {{-- Owner decision of 2026-12-13: no "written by AI" wording for readers (the internal ai_generated flag stays). Every
+         story already ends with "Spotted an error?" and the complaints link, so only a later staff edit is noted here. --}}
+    @if($article->ai_generated && $article->editedByStaff())
+        <p class="notice" role="note">This story was later edited by our staff.</p>
     @endif
     @if($article->affiliate_links)
         <p class="notice" role="note">This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>

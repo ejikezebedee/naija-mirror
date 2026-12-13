@@ -1,6 +1,6 @@
 ---
 name: editorial-style
-description: The Naija Mirror house style — professional news writing, headlines, political neutrality and balance (including the 2027 Nigerian elections), opinion labelling, AI disclosure and corrections wording. Use when writing, editing, verifying or correcting stories.
+description: The Naija Mirror house style — professional news writing, headlines, political neutrality and balance (including the 2027 Nigerian elections), opinion labelling, the closing Sources line and corrections wording. Use when writing, editing, verifying or correcting stories.
 ---
 
 # Editorial style
@@ -26,10 +26,10 @@ description: The Naija Mirror house style — professional news writing, headlin
 ## Opinion
 * Kind `opinion`, headline begins "Editorial:" — the view of The Naija Mirror, argued from verified facts. Never invent or put opinions in the mouth of a real person.
 
-## Disclosure
-End every AI story body with:
+## Sources line
+End every story body with:
 "Sources: [Outlet](url), [Outlet](url)"
-"This report was prepared with AI assistance and checked against the sources listed."
+Do not add any sentence saying the report was prepared with AI (owner decision of 2026-12-13; the website no longer shows it to readers).
 The Sources line holds only the links, nothing else: the website skips it in its figure and copying checks only when it is made of links alone. Each link goes to the same address as that source in the package.
 
 ## Corrections
