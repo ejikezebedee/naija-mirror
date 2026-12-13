@@ -9,6 +9,7 @@ use App\Models\Video;
 use App\Services\ContentCache;
 use App\Services\Data\ChartRenderer;
 use App\Services\Media\VideoRenderer;
+use App\Services\Newsroom\TextChecks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use League\CommonMark\Environment\Environment;
@@ -32,18 +33,20 @@ class ContentRenderer
 {
     public function __construct(private readonly ContentCache $cache, private readonly ChartRenderer $charts, private readonly VideoRenderer $videos) {}
 
+    /** The article body for readers, without the old fixed AI sentence (TextChecks::withoutAiNote; stored text unchanged). */
     public function renderArticle(Article $article): string
     {
+        $body = TextChecks::withoutAiNote((string) $article->body);
         if ($article->body_format !== 'markdown') {
-            return collect($article->paragraphs())
+            return collect(preg_split('/\R\s*\R/u', trim($body), -1, PREG_SPLIT_NO_EMPTY) ?: [])
                 ->map(fn (string $p) => '<p>'.e($p).'</p>')
                 ->implode("\n");
         }
 
         $paid = $article->kind === \App\Enums\ArticleKind::Sponsored || $article->affiliate_links;
-        $key = 'article-html:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '').$this->cache->version();
+        $key = 'article-html:n1:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '').$this->cache->version();
 
-        return Cache::remember($key, now()->addHours(6), fn () => $this->render((string) $article->body, $paid));
+        return Cache::remember($key, now()->addHours(6), fn () => $this->render($body, $paid));
     }
 
     /** @param bool $paidLinks mark external links nofollow (sponsored content, affiliate links) */

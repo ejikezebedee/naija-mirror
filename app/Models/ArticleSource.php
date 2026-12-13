@@ -83,4 +83,54 @@ class ArticleSource extends Model
     {
         return $this->verified_at !== null;
     }
+
+    /** Source types that are the original statement, record or interview, not a report about it. */
+    public const PRIMARY_TYPES = ['official', 'document', 'data', 'interview', 'movement_statement'];
+
+    public function isPrimary(): bool
+    {
+        return in_array($this->source_type, self::PRIMARY_TYPES, true);
+    }
+
+    /**
+     * What makes two reference entries the same entry (audit brief 2026-12-13, P0 item 2): the same address, title,
+     * publisher and type, word for word after trimming spaces. Only the address's scheme and host are compared without
+     * regard to case (they are case-insensitive on the web); the path, query and "#fragment" must match exactly, so two
+     * pages of one PDF ("#page=3", "#page=7") or two differently titled entries stay distinct evidence and are all kept.
+     */
+    public static function entryKey(?string $url, ?string $title, ?string $publisher, ?string $type): string
+    {
+        return implode('|', [self::normalisedUrl($url), trim((string) $title), trim((string) $publisher), (string) $type]);
+    }
+
+    public static function normalisedUrl(?string $url): string
+    {
+        $url = trim((string) $url);
+        if (! preg_match('#^([a-z][a-z0-9+.-]*://)([^/?\#]*)(.*)$#i', $url, $m)) {
+            return $url;
+        }
+
+        return strtolower($m[1].$m[2]).$m[3];
+    }
+
+    /**
+     * The story's reference entries as readers see them: an entry repeated word for word (entryKey) is listed once, in
+     * the place it first appears; when one of the repeats was checked by our desk, that one is shown. Nothing is deleted:
+     * the records, their revisions and the automated checks stay as stored.
+     *
+     * @param  iterable<ArticleSource>  $sources
+     * @return \Illuminate\Support\Collection<int, ArticleSource>
+     */
+    public static function distinctForReaders(iterable $sources): \Illuminate\Support\Collection
+    {
+        $kept = [];
+        foreach ($sources as $source) {
+            $key = self::entryKey($source->url, $source->title, $source->publisher, $source->source_type);
+            if (! isset($kept[$key]) || (! $kept[$key]->isVerified() && $source->isVerified())) {
+                $kept[$key] = $source; // replacing a key keeps its first place in the list
+            }
+        }
+
+        return collect(array_values($kept));
+    }
 }

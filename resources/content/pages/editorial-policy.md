@@ -24,6 +24,8 @@ News reports, analysis, editorials, opinion and sponsored content must be clearl
 
 Technology may assist with research, transcription, translation, editing and analysis. Editorial responsibility remains with the publisher and its editorial personnel. Factual claims must be reviewed and verified; fabricated sources, quotations and evidence are prohibited. Materially manipulated or synthetic media must be identified where necessary to prevent deception. An AI tool is not an independent source of factual verification.
 
+Many of our news reports are produced by The Naija Mirror Newsroom, our automated newsroom: it researches each story from the sources cited in it and checks the story automatically against those sources before publication. These reports carry the byline "The Naija Mirror Newsroom". If you find an error in any report, please [tell us](/complaints).
+
 ## Copyright, attribution and visual integrity
 
 We respect intellectual property rights. Third-party text, photographs, video and other material require an appropriate legal basis for use. Sources and creators should be credited as appropriate. Plagiarism, deceptive editing and misrepresentation of images or footage are prohibited.

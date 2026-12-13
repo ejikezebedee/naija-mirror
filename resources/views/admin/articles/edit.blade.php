@@ -159,6 +159,13 @@
                 </select></label>
                 <label>Sponsor (required for Sponsored content; shown to readers)<input name="sponsor" maxlength="120" value="{{ old('sponsor', $article->sponsor) }}"></label>
                 <label class="check"><input type="checkbox" name="affiliate_links" value="1" @checked(old('affiliate_links', $article->affiliate_links))> Contains affiliate links (adds a disclosure and marks outgoing links nofollow)</label>
+                @unless($article->ai_generated)
+                    <label>Where the copy came from (agency or partner copy is labelled for readers)<select name="provenance">
+                        <option value="" @selected(old('provenance', $article->provenance) === null || old('provenance', $article->provenance) === '')>Not stated (no label)</option>
+                        @foreach(\App\Models\Article::PROVENANCES as $value => $label)<option value="{{ $value }}" @selected(old('provenance', $article->provenance) === $value)>{{ $label }}</option>@endforeach
+                    </select></label>
+                    <label>Agency or partner name (for agency or partner copy)<input name="provenance_source" maxlength="160" value="{{ old('provenance_source', $article->provenance_source) }}"></label>
+                @endunless
                 <label>Workflow status<select name="status">
                     @foreach($statuses as $s)<option value="{{ $s->value }}" @selected(old('status', $article->status?->value) === $s->value)>{{ $s->label() }}</option>@endforeach
                 </select></label>

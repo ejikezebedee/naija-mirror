@@ -4,6 +4,7 @@ namespace App\Services\Search;
 
 use App\Models\Article;
 use App\Services\Content\ContentRenderer;
+use App\Services\Newsroom\TextChecks;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -134,7 +135,7 @@ class SearchIndex
             'section' => (string) $article->category->name,
             'topics' => $article->tags->pluck('name')->values()->all(),
             'author' => (string) $article->author->name,
-            'body' => mb_substr($article->body_format === 'markdown' ? $this->renderer->plainText((string) $article->body) : (string) $article->body, 0, 20000),
+            'body' => mb_substr($article->body_format === 'markdown' ? $this->renderer->plainText(TextChecks::withoutAiNote((string) $article->body)) : TextChecks::withoutAiNote((string) $article->body), 0, 20000),
         ];
     }
 

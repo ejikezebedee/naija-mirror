@@ -56,12 +56,12 @@
         · {{ $article->isPodcast() && $article->audio ? $article->audio->durationLabel().' listen' : $article->readingMinutes().' min read' }}
     </div>
     <p class="kind-note">{{ $article->kindNote() }}</p>
-    @if($article->kind === \App\Enums\ArticleKind::Sponsored)
-        <p class="notice notice-strong" role="note">@if($article->sponsor)Sponsored content, paid for by <strong>{{ $article->sponsor }}</strong>.@else Sponsored content.@endif Our journalists were not involved in producing it.</p>
-    @endif
-    @if($article->ai_generated)
-        @php($aiSources = $article->sourceRecords->isNotEmpty() || $article->sources)
-        <p class="notice notice-strong" role="note">@if($article->passedNewsroomGates())This story was written by AI from the sources listed below and checked automatically.@else This story was written with the help of AI{{ $aiSources ? ', from the sources listed below' : '' }}.@endif @if($article->editedByStaff()) It was later edited by our staff.@endif Spotted an error? <a href="{{ route('complaints') }}">Tell us</a>.</p>
+    {{-- One label per story (App\Support\Disclosure): paid, agency or partner copy, or a later staff edit of a newsroom
+         story; none for staff reporting and opinion, whose byline and type note say it. No AI wording for readers (owner
+         decision of 2026-12-13); every story ends with "Spotted an error?" and the complaints link. --}}
+    @php($disclosure = \App\Support\Disclosure::for($article))
+    @if($disclosure->text)
+        <p class="notice{{ $disclosure->type === \App\Support\Disclosure::EDITED ? '' : ' notice-strong' }} disclosure disclosure-{{ $disclosure->type }}" role="note" data-disclosure="{{ $disclosure->type }}">{{ $disclosure->text }}</p>
     @endif
     @if($article->affiliate_links)
         <p class="notice" role="note">This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>
@@ -136,8 +136,20 @@
         <section class="source-box" aria-labelledby="sources-title">
             <h2 id="sources-title">Sources and references</h2>
             @if($article->sourceRecords->isNotEmpty())
+                {{-- An entry repeated word for word is listed once (ArticleSource::distinctForReaders). Original statements and
+                     records, reports by other outlets (type media) and other sources are listed under their own headings when a
+                     story has more than one kind; with one kind the list is shown as before, without a heading. --}}
+                @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
+                @php($sourceGroups = collect([
+                    ['Original statements and records', $readerSources->filter->isPrimary()->values()],
+                    ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],
+                    ['Other sources', $readerSources->filter(fn ($s) => ! $s->isPrimary() && $s->source_type !== 'media')->values()],
+                ])->filter(fn ($group) => $group[1]->isNotEmpty())->values())
+                @php($sourceGroups = $sourceGroups->count() > 1 ? $sourceGroups->all() : [[null, $readerSources]])
+                @foreach($sourceGroups as [$groupTitle, $groupSources])
+                @if($groupTitle)<h3 class="source-group">{{ $groupTitle }}</h3>@endif
                 <ol class="sources">
-                    @foreach($article->sourceRecords as $source)
+                    @foreach($groupSources as $source)
                         @if($source->isMovementStatement())
                             {{-- A movement's own statement: plain text, never a link, and never its address (owner decision of 2026-12-12). --}}
                             <li>
@@ -160,6 +172,7 @@
                         @endif
                     @endforeach
                 </ol>
+                @endforeach
             @endif
             @if($article->sources)<p class="preserve">{{ $article->sources }}</p>@endif
         </section>

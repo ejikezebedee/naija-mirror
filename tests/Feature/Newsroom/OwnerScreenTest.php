@@ -103,7 +103,8 @@ class OwnerScreenTest extends TestCase
     {
         $id = $this->verifiedPackage();
         $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
-        $this->get(route('article', $article->slug))->assertSee('written by AI')->assertDontSee('later edited by our staff');
+        // Owner decision of 2026-12-13: readers see no "written by AI" wording; the error-report line stays.
+        $this->get(route('article', $article->slug))->assertDontSee('written by AI')->assertSee('Spotted an error?')->assertDontSee('later edited by our staff');
 
         $human = $this->published($this->staff(), null, ['slug' => 'human-story']);
         $this->get(route('article', $human->slug))->assertOk()->assertDontSee('written by AI');
@@ -115,11 +116,11 @@ class OwnerScreenTest extends TestCase
         $input = $workflow->currentInput($article);
         $input['featured'] = true;
         $article = $workflow->update($editor, $article, $input, $article->revision);
-        $this->get(route('article', $article->slug))->assertSee('written by AI')->assertDontSee('later edited by our staff');
+        $this->get(route('article', $article->slug))->assertDontSee('written by AI')->assertDontSee('later edited by our staff');
 
         $input = $workflow->currentInput($article);
         $input['excerpt'] = $input['excerpt'].' Updated.';
         $workflow->update($editor, $article, $input, $article->revision);
-        $this->get(route('article', $article->slug))->assertSee('later edited by our staff');
+        $this->get(route('article', $article->slug))->assertSee('This story was later edited by our staff.');
     }
 }
