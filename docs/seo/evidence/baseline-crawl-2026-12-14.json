@@ -1,0 +1,619 @@
+{
+ "pages_fetched": 318,
+ "sitemap_urls": 310,
+ "links_checked": 400,
+ "unlisted_internal": 503,
+ "ttfb": {
+  "median": 0.194,
+  "p75": 0.224,
+  "max": 0.661
+ },
+ "html_bytes": {
+  "median": 32323.0,
+  "max": 165217
+ },
+ "schema_types": [
+  [
+   "ImageObject",
+   263
+  ],
+  [
+   "NewsMediaOrganization",
+   263
+  ],
+  [
+   "ContactPoint",
+   263
+  ],
+  [
+   "BreadcrumbList",
+   261
+  ],
+  [
+   "ListItem",
+   261
+  ],
+  [
+   "Organization",
+   256
+  ],
+  [
+   "NewsArticle",
+   256
+  ],
+  [
+   "Person",
+   7
+  ],
+  [
+   "OpinionNewsArticle",
+   4
+  ],
+  [
+   "WebSite",
+   2
+  ],
+  [
+   "ProfilePage",
+   2
+  ],
+  [
+   "AnalysisNewsArticle",
+   1
+  ]
+ ],
+ "findings": {
+  "article-image-under-1200": {
+   "count": 23,
+   "examples": [
+    [
+     "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally",
+     "800"
+    ],
+    [
+     "https://thenaijamirror.com/news/medvedev-says-russia-will-be-one-of-the-poles-of-the-future-world",
+     "800"
+    ],
+    [
+     "https://thenaijamirror.com/news/uefa-orders-marseille-to-play-celta-vigo-tie-behind-closed-doors",
+     "800"
+    ],
+    [
+     "https://thenaijamirror.com/news/leny-yoro-makes-france-debut-in-4-1-nations-league-win-over-belgium",
+     "800"
+    ],
+    [
+     "https://thenaijamirror.com/news/russia-says-it-took-velyka-rybytsia-in-sumy-region-ukraine-denies",
+     "800"
+    ],
+    [
+     "https://thenaijamirror.com/news/senate-confirms-six-inec-commissioners-weeks-before-2027-polls",
+     "800"
+    ]
+   ]
+  },
+  "article-schema-missing-image": {
+   "count": 74,
+   "examples": [
+    [
+     "https://thenaijamirror.com/news/chowdeck-raises-21-million-series-b-to-grow-chowstore",
+     ""
+    ],
+    [
+     "https://thenaijamirror.com/news/pete-edochie-family-disowns-fake-burial-poster-nollywood-mourns",
+     ""
+    ],
+    [
+     "https://thenaijamirror.com/news/guggenheim-abu-dhabi-reveals-collection-500-artists-before-opening",
+     ""
+    ],
+    [
+     "https://thenaijamirror.com/news/rasheedat-ajibade-foundation-offers-2027-waec-jamb-fee-support",
+     ""
+    ],
+    [
+     "https://thenaijamirror.com/news/appeal-court-removes-pantami-pdp-gombe-governorship-candidate",
+     ""
+    ],
+    [
+     "https://thenaijamirror.com/news/dangote-urges-reconsider-capital-gains-tax-refinery-ngx-listing",
+     ""
+    ]
+   ]
+  },
+  "duplicate-description": {
+   "count": 1,
+   "examples": [
+    [
+     "https://thenaijamirror.com/",
+     "2 pages: Independent reporting and informed perspectives on Nigeria, Africa and the world. | ['https://thenaijamirror.com/', 'https://thenaijamirror.com']"
+    ]
+   ]
+  },
+  "duplicate-title": {
+   "count": 1,
+   "examples": [
+    [
+     "https://thenaijamirror.com/",
+     "2 pages: The Naija Mirror \u00b7 Independent journalism. Informed perspectives. | ['https://thenaijamirror.com/', 'https://thenaijamirror.com']"
+    ]
+   ]
+  },
+  "external-link-possible-movement-domain": {
+   "count": 12,
+   "examples": [
+    [
+     "https://thenaijamirror.com/news/military-says-troops-destroyed-ipob-esn-camps-south-east",
+     "https://t.me/share/url?url=https%3A%2F%2Fthenaijamirror.com%2Fs%2F4i&text=Military%20says%20troops%20destroyed%20IPOB%2FESN%20camps%20and%20made%20arrests%20in%20South-East"
+    ],
+    [
+     "https://thenaijamirror.com/news/military-says-troops-destroyed-ipob-esn-camps-south-east",
+     "https://thewhistler.ng/appeal-court-affirms-ipob-as-terrorist-organisation/"
+    ],
+    [
+     "https://thenaijamirror.com/news/military-says-troops-destroyed-ipob-esn-camps-south-east",
+     "https://wa.me/?text=Military%20says%20troops%20destroyed%20IPOB%2FESN%20camps%20and%20made%20arrests%20in%20South-East%20https%3A%2F%2Fthenaijamirror.com%2Fs%2F4i"
+    ],
+    [
+     "https://thenaijamirror.com/news/military-says-troops-destroyed-ipob-esn-camps-south-east",
+     "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fthenaijamirror.com%2Fnews%2Fmilitary-says-troops-destroyed-ipob-esn-camps-south-east"
+    ],
+    [
+     "https://thenaijamirror.com/news/military-says-troops-destroyed-ipob-esn-camps-south-east",
+     "https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fthenaijamirror.com%2Fnews%2Fmilitary-says-troops-destroyed-ipob-esn-camps-south-east"
+    ],
+    [
+     "https://thenaijamirror.com/news/military-says-troops-destroyed-ipob-esn-camps-south-east",
+     "https://www.thisdaylive.com/2017/09/21/court-formally-proscribes-ipob-designates-it-terrorist-organisation/"
+    ]
+   ]
+  },
+  "indexable-page-without-structured-data": {
+   "count": 51,
+   "examples": [
+    [
+     "https://thenaijamirror.com/about",
+     "/about"
+    ],
+    [
+     "https://thenaijamirror.com/editorial-policy",
+     "/editorial-policy"
+    ],
+    [
+     "https://thenaijamirror.com/corrections",
+     "/corrections"
+    ],
+    [
+     "https://thenaijamirror.com/contact",
+     "/contact"
+    ],
+    [
+     "https://thenaijamirror.com/privacy",
+     "/privacy"
+    ],
+    [
+     "https://thenaijamirror.com/sections",
+     "/sections"
+    ]
+   ]
+  },
+  "indexable-without-max-image-preview-large": {
+   "count": 42,
+   "examples": [
+    [
+     "https://thenaijamirror.com/about",
+     "index,follow"
+    ],
+    [
+     "https://thenaijamirror.com/editorial-policy",
+     "index,follow"
+    ],
+    [
+     "https://thenaijamirror.com/privacy",
+     "index,follow"
+    ],
+    [
+     "https://thenaijamirror.com/politics",
+     "index,follow"
+    ],
+    [
+     "https://thenaijamirror.com/sections/business",
+     "index,follow"
+    ],
+    [
+     "https://thenaijamirror.com/sections/technology",
+     "index,follow"
+    ]
+   ]
+  },
+  "lead-image-no-srcset": {
+   "count": 74,
+   "examples": [
+    [
+     "https://thenaijamirror.com/news/chowdeck-raises-21-million-series-b-to-grow-chowstore",
+     "https://thenaijamirror.com/assets/innovation.svg"
+    ],
+    [
+     "https://thenaijamirror.com/news/pete-edochie-family-disowns-fake-burial-poster-nollywood-mourns",
+     "https://thenaijamirror.com/assets/city.svg"
+    ],
+    [
+     "https://thenaijamirror.com/news/guggenheim-abu-dhabi-reveals-collection-500-artists-before-opening",
+     "https://thenaijamirror.com/assets/city.svg"
+    ],
+    [
+     "https://thenaijamirror.com/news/rasheedat-ajibade-foundation-offers-2027-waec-jamb-fee-support",
+     "https://thenaijamirror.com/assets/education.svg"
+    ],
+    [
+     "https://thenaijamirror.com/news/appeal-court-removes-pantami-pdp-gombe-governorship-candidate",
+     "https://thenaijamirror.com/assets/governance.svg"
+    ],
+    [
+     "https://thenaijamirror.com/news/dangote-urges-reconsider-capital-gains-tax-refinery-ngx-listing",
+     "https://thenaijamirror.com/assets/city.svg"
+    ]
+   ]
+  }
+ },
+ "crawl": {
+  "started": "2026-12-14T12:17:06Z",
+  "finished": "2026-12-14T12:32:37Z",
+  "user_agent": "Mozilla/5.0 (compatible; NaijaMirror-SEO-baseline/1.0; read-only audit)",
+  "delay_seconds": 1.0,
+  "method": "GET only, no forms, no admin paths, 1 request per second"
+ },
+ "xml": {
+  "/robots.txt": {
+   "status": 200,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "text/plain; charset=UTF-8",
+   "redirects": []
+  },
+  "/sitemap.xml": {
+   "status": 200,
+   "well_formed": true,
+   "locs": 3,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/xml; charset=UTF-8",
+   "redirects": []
+  },
+  "/news-sitemap.xml": {
+   "status": 200,
+   "well_formed": true,
+   "locs": 152,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 152,
+   "news_oldest": "2026-12-12T12:32:45+00:00",
+   "content_type": "application/xml; charset=UTF-8",
+   "redirects": []
+  },
+  "/feed.xml": {
+   "status": 200,
+   "well_formed": true,
+   "locs": 0,
+   "items": 30,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/rss+xml; charset=UTF-8",
+   "redirects": []
+  },
+  "/feed-index.xml": {
+   "status": 200,
+   "well_formed": true,
+   "locs": 0,
+   "items": 30,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/rss+xml; charset=UTF-8",
+   "redirects": []
+  },
+  "/podcast/feed.xml": {
+   "status": 200,
+   "well_formed": true,
+   "locs": 0,
+   "items": 0,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/rss+xml; charset=UTF-8",
+   "redirects": []
+  },
+  "/rss.xml": {
+   "status": 200,
+   "well_formed": true,
+   "locs": 0,
+   "items": 30,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/rss+xml; charset=UTF-8",
+   "redirects": [
+    301
+   ]
+  },
+  "/ads.txt": {
+   "status": 404,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "text/html; charset=utf-8",
+   "redirects": []
+  },
+  "/llms.txt": {
+   "status": 404,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "text/html; charset=utf-8",
+   "redirects": []
+  },
+  "/favicon.ico": {
+   "status": 200,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "image/x-icon",
+   "redirects": []
+  },
+  "/manifest.json": {
+   "status": 404,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "text/html; charset=utf-8",
+   "redirects": []
+  },
+  "/site.webmanifest": {
+   "status": 200,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/octet-stream",
+   "redirects": []
+  },
+  "/.well-known/security.txt": {
+   "status": 404,
+   "well_formed": null,
+   "locs": 0,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "text/html; charset=utf-8",
+   "redirects": []
+  },
+  "https://thenaijamirror.com/sitemaps/pages.xml": {
+   "status": 200,
+   "well_formed": null,
+   "locs": 47,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/xml; charset=UTF-8",
+   "redirects": []
+  },
+  "https://thenaijamirror.com/sitemaps/politics.xml": {
+   "status": 200,
+   "well_formed": null,
+   "locs": 2,
+   "items": null,
+   "image_locs": 0,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/xml; charset=UTF-8",
+   "redirects": []
+  },
+  "https://thenaijamirror.com/sitemaps/articles-0.xml": {
+   "status": 200,
+   "well_formed": null,
+   "locs": 261,
+   "items": null,
+   "image_locs": 187,
+   "news_entries": 0,
+   "news_oldest": null,
+   "content_type": "application/xml; charset=UTF-8",
+   "redirects": []
+  }
+ },
+ "edge": {
+  "http_root": {
+   "url": "https://thenaijamirror.com/",
+   "status": 200,
+   "redirects": [
+    [
+     301,
+     "https://thenaijamirror.com/"
+    ]
+   ],
+   "canonical": [
+    "https://thenaijamirror.com"
+   ],
+   "robots": "index,follow,max-image-preview:large"
+  },
+  "www_root": {
+   "url": "https://thenaijamirror.com/",
+   "status": 200,
+   "redirects": [
+    [
+     301,
+     "https://thenaijamirror.com/"
+    ]
+   ],
+   "canonical": [
+    "https://thenaijamirror.com"
+   ],
+   "robots": "index,follow,max-image-preview:large"
+  },
+  "http_www_article": {
+   "url": "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally",
+   "status": 200,
+   "redirects": [
+    [
+     301,
+     "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+    ]
+   ],
+   "canonical": [
+    "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+   ],
+   "robots": "index,follow,max-image-preview:large,max-snippet:-1"
+  },
+  "missing_article": {
+   "url": "https://thenaijamirror.com/news/this-story-does-not-exist-seo-audit",
+   "status": 404,
+   "redirects": [],
+   "canonical": [],
+   "robots": "noindex,nofollow"
+  },
+  "missing_page": {
+   "url": "https://thenaijamirror.com/no-such-page-seo-audit",
+   "status": 404,
+   "redirects": [],
+   "canonical": [],
+   "robots": "noindex,nofollow"
+  },
+  "article_trailing_slash": {
+   "url": "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally/",
+   "status": 200,
+   "redirects": [],
+   "canonical": [
+    "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+   ],
+   "robots": "index,follow,max-image-preview:large,max-snippet:-1"
+  },
+  "article_utm": {
+   "url": "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally?utm_source=audit&utm_medium=test",
+   "status": 200,
+   "redirects": [],
+   "canonical": [
+    "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+   ],
+   "robots": "index,follow,max-image-preview:large,max-snippet:-1"
+  },
+  "article_uppercase": {
+   "url": "https://thenaijamirror.com/NEWS/apcs-campaign-strategies-may-be-unintentionally",
+   "status": 404,
+   "redirects": [],
+   "canonical": [],
+   "robots": "noindex,nofollow"
+  },
+  "legacy_article_path": {
+   "url": "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally",
+   "status": 200,
+   "redirects": [
+    [
+     301,
+     "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+    ]
+   ],
+   "canonical": [
+    "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+   ],
+   "robots": "index,follow,max-image-preview:large,max-snippet:-1"
+  },
+  "home_page2": {
+   "url": "https://thenaijamirror.com/?page=2",
+   "status": 200,
+   "redirects": [],
+   "canonical": [
+    "https://thenaijamirror.com"
+   ],
+   "robots": "index,follow,max-image-preview:large"
+  },
+  "index_php": {
+   "url": "https://thenaijamirror.com/",
+   "status": 200,
+   "redirects": [
+    [
+     301,
+     "/"
+    ]
+   ],
+   "canonical": [
+    "https://thenaijamirror.com"
+   ],
+   "robots": "index,follow,max-image-preview:large"
+  },
+  "index_php_article": {
+   "url": "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally",
+   "status": 200,
+   "redirects": [
+    [
+     301,
+     "/news/apcs-campaign-strategies-may-be-unintentionally"
+    ]
+   ],
+   "canonical": [
+    "https://thenaijamirror.com/news/apcs-campaign-strategies-may-be-unintentionally"
+   ],
+   "robots": "index,follow,max-image-preview:large,max-snippet:-1"
+  },
+  "search_empty": {
+   "url": "https://thenaijamirror.com/search",
+   "status": 200,
+   "redirects": [],
+   "canonical": [
+    "https://thenaijamirror.com/search"
+   ],
+   "robots": "noindex,follow"
+  },
+  "staging_root": {
+   "url": "https://staging.thenaijamirror.com/",
+   "status": 401,
+   "redirects": [],
+   "canonical": null,
+   "robots": null
+  },
+  "staging_robots": {
+   "url": "https://staging.thenaijamirror.com/robots.txt",
+   "status": 401,
+   "redirects": [],
+   "canonical": null,
+   "robots": null
+  },
+  "section_page2": {
+   "url": "https://thenaijamirror.com/politics?page=2",
+   "status": 200,
+   "redirects": [],
+   "canonical": [
+    "https://thenaijamirror.com/politics?page=2"
+   ],
+   "robots": "index,follow"
+  },
+  "section_page999": {
+   "url": "https://thenaijamirror.com/politics?page=999",
+   "status": 404,
+   "redirects": [],
+   "canonical": [],
+   "robots": "noindex,nofollow"
+  }
+ }
+}

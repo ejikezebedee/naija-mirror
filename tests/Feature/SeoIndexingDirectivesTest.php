@@ -104,4 +104,46 @@ class SeoIndexingDirectivesTest extends TestCase
         config(['site.indexable' => true]);
         $this->assertStringNotContainsString('feed', $this->get('/robots.txt')->getContent());
     }
+
+    /** The test client trims trailing slashes, so the raw request goes through the HTTP kernel. */
+    private function raw(string $method, string $uri): \Symfony\Component\HttpFoundation\Response
+    {
+        return $this->app->make(\Illuminate\Contracts\Http\Kernel::class)->handle(\Illuminate\Http\Request::create($uri, $method));
+    }
+
+    public function test_an_address_with_a_trailing_slash_forwards_to_the_plain_one(): void
+    {
+        config(['site.indexable' => true]);
+        $story = $this->published($this->staff(), $this->category('business'), ['slug' => 'one-address']);
+
+        $cases = [
+            '/news/one-address/' => '/news/one-address',
+            '/news/one-address/?utm_source=x&b=2' => '/news/one-address?utm_source=x&b=2',
+            '/sections/business//' => '/sections/business',
+            // Never an open redirect: leading slashes collapse to one (Symfony refuses backslashes before routing).
+            '//evil.example/' => '/evil.example',
+            '///evil.example//' => '/evil.example',
+        ];
+        foreach ($cases as $from => $to) {
+            $response = $this->raw('GET', 'http://localhost'.$from);
+            $this->assertSame(301, $response->getStatusCode(), $from);
+            $this->assertSame($to, $response->headers->get('Location'), $from);
+        }
+        $this->assertSame(301, $this->raw('HEAD', 'http://localhost/news/one-address/')->getStatusCode());
+        $this->assertSame(200, $this->raw('GET', 'http://localhost/')->getStatusCode());
+        $this->get($story->url())->assertOk();
+        // A form posted to such an address is never turned into a GET.
+        $this->assertNotSame(301, $this->raw('POST', 'http://localhost/newsletter/')->getStatusCode());
+    }
+
+    public function test_empty_reference_and_data_pages_are_not_indexed_or_listed(): void
+    {
+        config(['site.indexable' => true]);
+        foreach (['/accountability', '/accountability/projects', '/accountability/promises', '/accountability/budgets', '/accountability/evidence', '/data', '/politics/data', '/politics/data/legislation'] as $url) {
+            $this->assertSame('noindex,follow', $this->robotsOf($this->get($url)->assertOk()->getContent()), $url);
+        }
+        $locs = array_column(iterator_to_array(\App\Support\PoliticsSitemap::urls(), false), 'loc');
+        $this->assertNotContains(route('politics.data'), $locs);
+        $this->assertNotContains(route('politics.data.legislation'), $locs);
+    }
 }

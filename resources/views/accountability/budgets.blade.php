@@ -2,6 +2,7 @@
 @section('title', 'Budget tracker | Accountability | '.config('app.name'))
 @section('description', 'Approved budget allocations compared with documented releases and spending, from official budget documents.')
 @section('canonical', route('accountability.budgets', array_filter($filters)))
+@section('robots', \App\Support\Robots::for($lines->isNotEmpty()))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 @php($A = \App\Support\Accountability::class)

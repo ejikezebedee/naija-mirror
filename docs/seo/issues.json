@@ -1,0 +1,423 @@
+{
+ "schema": "naija-mirror-seo-issues/1",
+ "generated": "2026-12-14",
+ "source": "docs/seo/BASELINE-AUDIT.md",
+ "severity_scale": [
+  "critical",
+  "high",
+  "medium",
+  "low",
+  "info"
+ ],
+ "statuses": [
+  "open",
+  "open-editorial",
+  "planned",
+  "fixed-in-pr",
+  "released",
+  "wont-fix",
+  "deferred",
+  "blocked-owner-input",
+  "blocked-owner-decision"
+ ],
+ "issues": [
+  {
+   "id": "SEO-001",
+   "title": "Indexable listing and policy pages do not allow large image previews",
+   "urls": [
+    "/about",
+    "/editorial-policy",
+    "/privacy",
+    "/politics",
+    "/sections/<section>",
+    "/topics/<topic>",
+    "/countries/<country>",
+    "/authors/<profile>"
+   ],
+   "severity": "medium",
+   "phase": [
+    2,
+    6
+   ],
+   "root_cause": "Each template wrote its own robots string; listing, static, privacy, podcast and movements templates used plain 'index,follow' while stories and hubs used 'index,follow,max-image-preview:large'.",
+   "impact": "Google may show only a small thumbnail for these pages in Search and Discover.",
+   "fix": "One robots value for every indexable page (App\\Support\\Robots::INDEX).",
+   "status": "fixed-in-pr",
+   "pr": "seo-indexing-directives",
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json findings.indexable-without-max-image-preview-large (42 pages)",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-002",
+   "title": "Empty reference pages are indexable and two are in the sitemap",
+   "urls": [
+    "/accountability",
+    "/accountability/promises",
+    "/accountability/budgets",
+    "/accountability/evidence",
+    "/data",
+    "/politics/data",
+    "/politics/data/legislation"
+   ],
+   "severity": "medium",
+   "phase": [
+    2,
+    8
+   ],
+   "root_cause": "These pages had no noindex rule for the empty state (only /accountability/projects had one); PoliticsSitemap always listed /politics/data and /politics/data/legislation.",
+   "impact": "Thin pages ('0 projects tracked', 'No datasets have been published yet', 'No legislation matches') offered to Google; the programme forbids indexable empty pages.",
+   "fix": "noindex,follow while empty; listed in the sitemap only once a verified record exists.",
+   "status": "fixed-in-pr",
+   "pr": "seo-indexing-directives",
+   "evidence": "Live page text fetched 2026-12-14; docs/seo/evidence/baseline-crawl-2026-12-14.json",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-003",
+   "title": "An address with a trailing slash answers 200 (duplicate address)",
+   "urls": [
+    "/news/<slug>/"
+   ],
+   "severity": "low",
+   "phase": [
+    2
+   ],
+   "root_cause": "Laravel's router ignores a trailing slash; the image's nginx has no rewrite (Apache's .htaccess rule is not used).",
+   "impact": "Two addresses per page; the canonical tag already names the plain one, so the risk is small.",
+   "fix": "301 to the address without the trailing slash (App\\Http\\Middleware\\RedirectTrailingSlash).",
+   "status": "fixed-in-pr",
+   "pr": "seo-indexing-directives",
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json edge.article_trailing_slash",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-004",
+   "title": "No section-specific RSS feeds",
+   "urls": [
+    "/sections/<section>/feed.xml"
+   ],
+   "severity": "low",
+   "phase": [
+    2
+   ],
+   "root_cause": "Only the site feed, the search feed and the podcast feed existed.",
+   "impact": "Feed readers and aggregators cannot follow a single section.",
+   "fix": "/sections/<slug>/feed.xml with rel=alternate on the section page.",
+   "status": "fixed-in-pr",
+   "pr": "seo-indexing-directives",
+   "evidence": "routes/web.php before the change",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-005",
+   "title": "28% of crawled stories have no photograph (no image in Article structured data)",
+   "urls": [
+    "74 of 261 /news/ pages"
+   ],
+   "severity": "medium",
+   "phase": [
+    6,
+    5
+   ],
+   "root_cause": "The newsroom publishes a story when no licensed photo was found or the independent check refused it; the page then shows a section illustration, which is correctly not offered as the story's image.",
+   "impact": "These stories are not eligible for large image cards in Discover and Top stories.",
+   "fix": "Editor and newsroom warning (recommendation, never a blocker), cover backfill by editors; never invent or misattribute an image.",
+   "status": "open-editorial",
+   "pr": null,
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json findings.article-schema-missing-image",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-006",
+   "title": "Lead photos narrower than 1200 px",
+   "urls": [
+    "23 of 187 /news/ pages with a photo"
+   ],
+   "severity": "medium",
+   "phase": [
+    6
+   ],
+   "root_cause": "The original photo is narrower than 1200 px; the media pipeline correctly never upscales (derivatives 480/800/1200/1600 up to the original width).",
+   "impact": "Google Discover asks for images at least 1200 px wide for large cards.",
+   "fix": "Warn in the editor; newsroom prefers originals of at least 1200 px when it has a choice.",
+   "status": "open-editorial",
+   "pr": null,
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json findings.article-image-under-1200",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-007",
+   "title": "Indexable pages without structured data",
+   "urls": [
+    "/about",
+    "/editorial-policy",
+    "/corrections",
+    "/contact",
+    "/sections/<section>",
+    "/topics/<topic>",
+    "/countries/<country>",
+    "/politics",
+    "/podcast"
+   ],
+   "severity": "low",
+   "phase": [
+    3
+   ],
+   "root_cause": "Only the home page, stories, author pages and hubs emit JSON-LD.",
+   "impact": "No BreadcrumbList or CollectionPage for listings, no AboutPage/ContactPage for publisher pages, no PodcastSeries for the podcast hub.",
+   "fix": "Centralised builders in SchemaBuilder for those page types.",
+   "status": "planned",
+   "pr": "seo-structured-data",
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json findings.indexable-page-without-structured-data (51 pages)",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-008",
+   "title": "sameAs values are not checked against movement websites (MV-10 guard)",
+   "urls": [
+    "Organization.sameAs (publisher.same_as setting)",
+    "Person.sameAs (author profile links)"
+   ],
+   "severity": "low",
+   "phase": [
+    3
+   ],
+   "root_cause": "Both lists are copied as typed. No movement address is emitted today (0 pages carry sameAs).",
+   "impact": "A future typed value could put a movement's website into structured data, which MV-10 forbids.",
+   "fix": "Filter every structured-data URL through the known movement list and the websites marked by staff.",
+   "status": "planned",
+   "pr": "seo-structured-data",
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json (sameAs present on 0 pages)",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-009",
+   "title": "Internal search is blocked in robots.txt, so its noindex is never seen",
+   "urls": [
+    "/search"
+   ],
+   "severity": "info",
+   "phase": [
+    2
+   ],
+   "root_cause": "robots.txt has 'Disallow: /search' and the page also says noindex,follow.",
+   "impact": "Google cannot read a noindex on a blocked URL; a linked search URL could be listed without a snippet. Blocking crawl of internal search results is nevertheless Google's own advice for infinite URL spaces.",
+   "fix": "No change (deliberate).",
+   "status": "wont-fix",
+   "pr": null,
+   "evidence": "https://thenaijamirror.com/robots.txt; Google robots meta documentation",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-010",
+   "title": "/site.webmanifest is served as application/octet-stream",
+   "urls": [
+    "/site.webmanifest"
+   ],
+   "severity": "low",
+   "phase": [
+    11
+   ],
+   "root_cause": "nginx in the base image has no MIME type for .webmanifest.",
+   "impact": "Minor: some browsers expect application/manifest+json. No search impact.",
+   "fix": "Add the type for that one location in deploy/nginx and check on staging.",
+   "status": "open",
+   "pr": null,
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json xml./site.webmanifest",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-011",
+   "title": "Home page answers ?page=N with the home page",
+   "urls": [
+    "/?page=2"
+   ],
+   "severity": "info",
+   "phase": [
+    2
+   ],
+   "root_cause": "The home page does not paginate and ignores the parameter.",
+   "impact": "None in practice: the canonical tag names the home page.",
+   "fix": "No change needed.",
+   "status": "wont-fix",
+   "pr": null,
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json edge.home_page2",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-012",
+   "title": "No deterministic SEO automation (seo:* commands, JSON and Markdown reports)",
+   "urls": [],
+   "severity": "medium",
+   "phase": [
+    13
+   ],
+   "root_cause": "Only the on-demand admin audit page (SeoAuditor) exists.",
+   "impact": "Checks are not repeatable, scheduled, comparable over time or usable in CI.",
+   "fix": "seo:* Artisan commands with locks, limits, JSON/Markdown reports and history.",
+   "status": "planned",
+   "pr": "seo-automation",
+   "evidence": "app/Console/Commands, routes/console.php",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-013",
+   "title": "SEO admin is a single page without history, filters or export",
+   "urls": [
+    "/admin/seo"
+   ],
+   "severity": "medium",
+   "phase": [
+    4
+   ],
+   "root_cause": "SeoController renders SeoAuditor once per request.",
+   "impact": "No audit history, no trend, no export.",
+   "fix": "SEO centre built on the stored reports of SEO-012.",
+   "status": "planned",
+   "pr": "seo-admin-centre",
+   "evidence": "app/Http/Controllers/Admin/SeoController.php",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-014",
+   "title": "Editor has no search-result preview or per-story SEO warnings",
+   "urls": [
+    "/admin/articles/<id>/edit"
+   ],
+   "severity": "low",
+   "phase": [
+    5
+   ],
+   "root_cause": "SEO title and description fields only show a character counter.",
+   "impact": "Editors cannot see how a story will look in results or what to fix.",
+   "fix": "Live preview and warnings that separate recommendations from blockers; never holds an automatic newsroom story (owner decision 2026-12-13).",
+   "status": "planned",
+   "pr": "seo-editor-warnings",
+   "evidence": "resources/views/admin/articles/edit.blade.php",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-015",
+   "title": "No separate social headline and social description fields",
+   "urls": [],
+   "severity": "low",
+   "phase": [
+    5
+   ],
+   "root_cause": "Link previews use the SEO title/description or the headline.",
+   "impact": "Small: social text cannot differ from search text.",
+   "fix": "Two optional fields, added to the approval hash only when set (as for podcast fields).",
+   "status": "deferred",
+   "pr": null,
+   "evidence": "app/Models/Article.php CONTENT_FIELDS",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-016",
+   "title": "Search Console sync lacks queries, devices, countries, sitemap status and PageSpeed",
+   "urls": [
+    "/admin/analytics"
+   ],
+   "severity": "medium",
+   "phase": [
+    12
+   ],
+   "root_cause": "SyncGoogleData stores date x page only; no PageSpeed or Chrome UX Report client.",
+   "impact": "No query or segment analysis; no field Core Web Vitals.",
+   "fix": "Extra dimensions and a PageSpeed/CrUX client with encrypted key; activation is an owner action.",
+   "status": "planned",
+   "pr": "seo-google-integration",
+   "evidence": "app/Jobs/SyncGoogleData.php",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-017",
+   "title": "Publisher identity details missing or incomplete",
+   "urls": [
+    "/about"
+   ],
+   "severity": "high",
+   "phase": [
+    7
+   ],
+   "root_cause": "Business input: ownership and funding, editorial board, named staff and bios, postal contact address have not been supplied by the owner.",
+   "impact": "Google News and readers look for transparent publisher information; it cannot be invented.",
+   "fix": "Owner supplies the facts; pages are already in place.",
+   "status": "blocked-owner-input",
+   "pr": null,
+   "evidence": "Organization legalName is set ('Zebedee E. Korie'); docs/HANDOVER.md section 5 open items",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-018",
+   "title": "Strict-Transport-Security not sent",
+   "urls": [
+    "all"
+   ],
+   "severity": "low",
+   "phase": [
+    14
+   ],
+   "root_cause": "SITE_HSTS is off until the owner approves.",
+   "impact": "Security hardening, not a ranking issue.",
+   "fix": "Owner decision.",
+   "status": "blocked-owner-decision",
+   "pr": null,
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json (headers of /)",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-019",
+   "title": "No security.txt",
+   "urls": [
+    "/.well-known/security.txt"
+   ],
+   "severity": "info",
+   "phase": [
+    14
+   ],
+   "root_cause": "Not created.",
+   "impact": "Security contact for researchers; no search impact.",
+   "fix": "Needs the owner's choice of security contact.",
+   "status": "blocked-owner-input",
+   "pr": null,
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json xml./.well-known/security.txt 404",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-020",
+   "title": "Story images offered in one aspect ratio",
+   "urls": [
+    "/news/<slug>"
+   ],
+   "severity": "low",
+   "phase": [
+    3,
+    6
+   ],
+   "root_cause": "Derivatives keep the original's ratio; Google recommends 16x9, 4x3 and 1x1 copies.",
+   "impact": "Small: Google crops when needed.",
+   "fix": "Cropped derivatives would need a focal point (ADR deferred: 'Image focal-point cropping').",
+   "status": "deferred",
+   "pr": null,
+   "evidence": "app/Services/Media/MediaIngestor.php",
+   "verified": "2026-12-14"
+  },
+  {
+   "id": "SEO-021",
+   "title": "Internal link check covered 400 of 503 linked pages not in the sitemap",
+   "urls": [],
+   "severity": "info",
+   "phase": [
+    1
+   ],
+   "root_cause": "Crawl cap.",
+   "impact": "The rest are covered by seo:check-links.",
+   "fix": "seo:check-links without the cap.",
+   "status": "planned",
+   "pr": "seo-automation",
+   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json links_checked 400, unlisted_internal 503",
+   "verified": "2026-12-14"
+  }
+ ]
+}

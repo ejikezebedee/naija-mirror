@@ -2,6 +2,7 @@
 @section('title', 'Government Accountability Centre | '.config('app.name'))
 @section('description', 'Public projects, budgets and promises tracked against official records, with every source shown.')
 @section('canonical', route('accountability'))
+@section('robots', \App\Support\Robots::for($counts['projects'] + $counts['promises'] + $counts['budgets'] > 0 || $reports->isNotEmpty()))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 <article class="pol-page acc-page">

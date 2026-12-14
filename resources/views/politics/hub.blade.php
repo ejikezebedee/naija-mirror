@@ -2,6 +2,7 @@
 @section('title', 'Political database | '.config('app.name'))
 @section('description', 'Parties, people, legislation and elections, each tied to an official source and checked by our newsroom before it is published.')
 @section('canonical', route('politics.data'))
+@section('robots', \App\Support\Robots::for(array_sum($counts) > 0))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 <article class="pol-page">
