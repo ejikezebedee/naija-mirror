@@ -39,16 +39,25 @@
     var descOut = box.querySelector('[data-serp-description]');
     var suffix = box.getAttribute('data-suffix') || '';
     var base = box.getAttribute('data-base') || '';
+    // The same limits the server's search checks use (ArticleSeoInspector, ArticleSlug), so preview and advice agree.
+    var number = function (name, fallback) { var n = parseInt(box.getAttribute(name), 10); return n > 0 ? n : fallback; };
+    var titleMax = number('data-title-max', 65);
+    var descriptionMax = number('data-description-max', 170);
+    var slugMax = number('data-slug-max', 80);
+    // Counts characters as the server does (code points), and never cuts an emoji or other character in half.
     var clip = function (text, max) {
       text = (text || '').replace(/\s+/g, ' ').trim();
-      return text.length > max ? text.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : text;
+      var chars = Array.from(text);
+      return chars.length > max ? chars.slice(0, max - 1).join('').replace(/\s+\S*$/, '') + '…' : text;
     };
-    var value = function (name) { var f = field(name); return f ? f.value : ''; };
+    // A field holding only spaces counts as empty, so the preview falls back as the server does.
+    var value = function (name) { var f = field(name); return f ? f.value.trim() : ''; };
     var update = function () {
-      titleOut.textContent = clip(value('seo_title') || value('title') || 'Headline', 60) + suffix;
-      var slug = value('slug').toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/[\s-]+/g, '-').replace(/^-|-$/g, '');
+      // The whole result title (headline and site name) is what may be cut short.
+      titleOut.textContent = clip((value('seo_title') || value('title') || 'Headline') + suffix, titleMax);
+      var slug = value('slug').toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/[\s-]+/g, '-').replace(/^-|-$/g, '').slice(0, slugMax).replace(/-+$/, '');
       urlOut.textContent = base + (slug || box.getAttribute('data-current-slug') || '…');
-      descOut.textContent = clip(value('seo_description') || value('excerpt') || 'Add a standfirst or meta description.', 160);
+      descOut.textContent = clip(value('seo_description') || value('excerpt') || 'Add a standfirst or meta description.', descriptionMax);
     };
     ['seo_title', 'title', 'slug', 'seo_description', 'excerpt'].forEach(function (name) {
       var f = field(name);

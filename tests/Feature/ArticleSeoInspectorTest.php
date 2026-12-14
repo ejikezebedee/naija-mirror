@@ -43,7 +43,7 @@ class ArticleSeoInspectorTest extends TestCase
     {
         $author = $this->staff(Role::Editor);
         $article = $this->published($author, $this->category('seo-desk'), [
-            'title' => 'Tribunal hears petition on governorship result in Ondo',
+            'title' => 'Tribunal hears Ondo governorship petition',
             'excerpt' => 'Lawyers for the petitioner asked the tribunal to order a recount in four local government areas, citing missing result sheets.',
             'sources' => 'Tribunal hearing notice, 14 December 2026',
             'word_count' => 640,
@@ -87,19 +87,83 @@ class ArticleSeoInspectorTest extends TestCase
         $this->assertContains('No topic tags (tags power topic pages and related links).', $notes);
 
         $this->assertSame(['error' => 'Must fix', 'warn' => 'Recommendation', 'info' => 'Note'], ArticleSeoInspector::LABELS);
+        $this->assertSame('Fine', ArticleSeoInspector::label('ok'));
+    }
+
+    public function test_title_advice_measures_the_whole_result_title_and_the_preview_uses_the_same_limit(): void
+    {
+        $author = $this->staff(Role::Editor);
+        $suffix = ' | '.config('app.name');
+        $this->assertSame($suffix, ArticleSeoInspector::titleSuffix());
+        $budget = ArticleSeoInspector::TITLE_MAX - mb_strlen($suffix);
+        $this->assertSame($budget, ArticleSeoInspector::titleBudget());
+
+        // Short enough on its own (under 60), too long once the site name is added: advice, worded as a possibility.
+        $long = $this->published($author, $this->category('seo-desk'), ['title' => str_pad('Governors meet over revenue sharing', $budget + 1, ' x')]);
+        $titleAdvice = array_values(array_filter($this->messages($long, 'warn'), fn ($m) => str_starts_with($m, 'The title in search results')));
+        $this->assertCount(1, $titleAdvice);
+        $this->assertStringContainsString('may be cut short (Google cuts titles to fit the screen width)', $titleAdvice[0]);
+        $this->assertStringContainsString('up to about '.$budget.' characters', $titleAdvice[0]);
+
+        // Exactly at the budget: no advice. A shorter SEO title fixes a long headline; one of only spaces does not count.
+        $fits = $this->published($author, $this->category('seo-desk'), ['title' => str_repeat('a', $budget)]);
+        $this->assertSame([], array_filter($this->messages($fits, 'warn'), fn ($m) => str_starts_with($m, 'The title in search results')));
+        $long->forceFill(['seo_title' => 'Governors meet on revenue'])->save();
+        $this->assertSame([], array_filter($this->messages($long, 'warn'), fn ($m) => str_starts_with($m, 'The title in search results')));
+        $long->forceFill(['seo_title' => '   '])->save();
+        $this->assertSame(trim($long->title), ArticleSeoInspector::searchTitle($long->fresh()));
+
+        // The editor's preview gets the same numbers from the server.
+        $this->signIn($author)->get(route('admin.edit', $long))->assertOk()
+            ->assertSee('data-title-max="'.ArticleSeoInspector::TITLE_MAX.'"', false)
+            ->assertSee('data-description-max="'.ArticleSeoInspector::DESCRIPTION_MAX.'"', false)
+            ->assertSee('data-slug-max="'.\App\Support\ArticleSlug::MAX_LENGTH.'"', false)
+            ->assertSee('data-suffix="'.e($suffix).'"', false)
+            ->assertSee('data-count="'.$budget.'"', false)
+            ->assertSee(ArticleSeoInspector::HOUSE_GUIDELINES_NOTE);
+    }
+
+    public function test_duplicates_are_found_the_same_way_in_the_editor_and_on_the_seo_page(): void
+    {
+        $author = $this->staff(Role::Editor);
+        $desk = $this->category('seo-desk');
+        $first = $this->published($author, $desk, ['title' => 'Assembly passes the water budget', 'sources' => 'Order paper']);
+        $second = $this->published($author, $desk, ['title' => '  assembly passes   the WATER budget ', 'sources' => 'Order paper']);
+        // Accented letters stay distinct in both places.
+        $accented = $this->published($author, $desk, ['title' => 'Ọ̀yọ́ assembly sits on Monday', 'sources' => 'Order paper']);
+        $plain = $this->published($author, $desk, ['title' => 'Oyo assembly sits on Monday', 'sources' => 'Order paper']);
+        $taken = 'Another public story has the same title. Give this one its own SEO title.';
+
+        foreach ([$first, $second] as $story) {
+            $this->assertContains($taken, $this->messages($story, 'error'));
+        }
+        foreach ([$accented, $plain] as $story) {
+            $this->assertNotContains($taken, $this->messages($story, 'error'));
+        }
+
+        $rows = collect(app(\App\Services\Seo\SeoAuditor::class)->run()['articles'])->keyBy(fn ($row) => $row['article']->id);
+        $flagged = fn (Article $a) => in_array(['error', $taken], $rows[$a->id]['issues'] ?? [], true);
+        $this->assertTrue($flagged($first));
+        $this->assertTrue($flagged($second));
+        $this->assertFalse($flagged($accented));
+        $this->assertFalse($flagged($plain));
     }
 
     public function test_clickbait_headlines_get_a_recommendation_but_acronyms_do_not(): void
     {
         $author = $this->staff(Role::Editor);
-        $bait = $this->published($author, $this->category('seo-desk'), ['title' => "You won't believe WHAT THE MINISTER SAID!"]);
+        $bait = $this->published($author, $this->category('seo-desk'), ['title' => "You won't believe WHAT THE MINISTER REVEALED ABOUT BUDGETS!"]);
         $advice = $this->messages($bait, 'warn');
         $this->assertContains('Headline uses an exclamation mark; news headlines read as more trustworthy without one.', $advice);
         $this->assertContains('Headline has several words in capitals.', $advice);
         $this->assertContains('Headline uses "you won\'t believe", which reads as clickbait. Say what happened instead.', $advice);
 
-        $plain = $this->published($author, $this->category('seo-desk'), ['title' => 'INEC and APC dispute Kano figures']);
-        $this->assertSame([], array_filter($this->messages($plain, 'warn'), fn ($m) => str_starts_with($m, 'Headline')));
+        foreach (['INEC and APC dispute Kano figures', 'IPOB ESN DSS clash in Owerri', 'Court hears NNPC CEO APC case', 'This is why fuel prices rose in December'] as $title) {
+            $plain = $this->published($author, $this->category('seo-desk'), ['title' => $title]);
+            $this->assertSame([], array_filter($this->messages($plain, 'warn'), fn ($m) => str_starts_with($m, 'Headline')), $title);
+        }
+        $shouting = $this->published($author, $this->category('seo-desk'), ['title' => 'Minister REVEALS SHOCKING BUDGET DETAILS today']);
+        $this->assertContains('Headline has several words in capitals.', $this->messages($shouting, 'warn'));
     }
 
     public function test_checks_never_change_the_story(): void

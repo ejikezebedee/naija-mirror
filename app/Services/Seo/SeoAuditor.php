@@ -26,15 +26,15 @@ class SeoAuditor
             ->withCount(['sourceRecords'])
             ->latest('publish_at')->limit(self::LIMIT)->get();
 
-        $titleCounts = $articles->countBy(fn (Article $a) => mb_strtolower(ArticleSeoInspector::searchTitle($a)));
-        $descriptionCounts = $articles->countBy(fn (Article $a) => mb_strtolower(ArticleSeoInspector::searchDescription($a)));
+        // Duplicates are counted across all public stories, as in the editor, not only the newest LIMIT listed here.
+        ['titles' => $titleCounts, 'descriptions' => $descriptionCounts] = ArticleSeoInspector::duplicateCounts();
         $linkedSlugs = $this->internallyLinkedSlugs($articles);
         $visibleSlugs = $articles->pluck('slug')->flip()->all();
 
         $findings = $articles->map(function (Article $article) use ($titleCounts, $descriptionCounts, $linkedSlugs, $visibleSlugs) {
             $issues = $this->inspector->inspect($article, [
-                'titleTaken' => ($titleCounts[mb_strtolower(ArticleSeoInspector::searchTitle($article))] ?? 0) > 1,
-                'descriptionTaken' => ($descriptionCounts[mb_strtolower(ArticleSeoInspector::searchDescription($article))] ?? 0) > 1,
+                'titleTaken' => ($titleCounts[ArticleSeoInspector::duplicateKey(ArticleSeoInspector::searchTitle($article))] ?? 0) > 1,
+                'descriptionTaken' => ($descriptionCounts[ArticleSeoInspector::duplicateKey(ArticleSeoInspector::searchDescription($article))] ?? 0) > 1,
                 'visibleSlugs' => $visibleSlugs,
             ]);
             if (! isset($linkedSlugs[$article->slug])) {
