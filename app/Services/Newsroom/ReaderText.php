@@ -133,6 +133,10 @@ final class ReaderText
      * platform shares is added (platformForms(): YouTube, X and Twitter, Facebook, Telegram, Instagram, TikTok). Nothing
      * for the root itself: the website may be named.
      *
+     * Every form is in lower case, the ids in a path or query too. Some ids are case-sensitive (YouTube's "watch?v=AbC1"
+     * and "watch?v=abc1" are two videos), so two such pages count as one: an accepted over-block (fifth review of PR 64),
+     * because it only ever unlinks more, and text is compared without regard to case anyway (MovementChecks::namedAddress).
+     *
      * @return list<string>
      */
     public static function pagesOf(string $url): array
@@ -161,19 +165,22 @@ final class ReaderText
         $path = rtrim(self::collapsePath($path), '/');
         $query = (string) ($parts['query'] ?? '');
         $picks = self::pageParameter($query);
-        if ($path === '') {
-            $tails = $picks === null ? [] : ['/?'.$picks, '?'.$picks];
-        } elseif ($picks !== null && self::genericPath($path)) {
-            $tails = [$path.'?'.$picks, $path.'/?'.$picks]; // "watch/live?v=1" and "watch/live/?v=1" are one page
-        } elseif ($picks === null && self::genericWords($path) && self::sharedHost((string) $parts['host'])) {
-            // On a shared platform, a kind of page with nothing that picks one ("facebook.com/watch/?ref=saved") is no one's
-            // page: naming it, or linking it, never names the source (third review of PR 64, F4). On any other website
-            // ("channelstv.com/live/") it is that website's page and keeps its path (fourth review).
-            $tails = [];
-        } else {
-            $tails = [$path];
-        }
         $hosts = self::hostForms((string) $parts['host']);
+        $tails = [];
+        foreach (self::canonicalPaths(self::canonicalHost((string) $parts['host']), $path) as $form) {
+            if ($form === '') {
+                array_push($tails, ...($picks === null ? [] : ['/?'.$picks, '?'.$picks]));
+            } elseif ($picks !== null && self::genericPath($form)) {
+                array_push($tails, $form.'?'.$picks, $form.'/?'.$picks); // "watch/live?v=1" and "watch/live/?v=1" are one page
+            } elseif ($picks === null && self::genericWords($form) && self::sharedHost((string) $parts['host'])) {
+                // On a shared platform, a kind of page with nothing that picks one ("facebook.com/watch/?ref=saved") is no
+                // one's page: naming it, or linking it, never names the source (third review of PR 64, F4). On any other
+                // website ("channelstv.com/live/") it is that website's page and keeps its path (fourth review).
+                continue;
+            } else {
+                $tails[] = $form;
+            }
+        }
         $pages = [];
         foreach ($hosts as $host) {
             foreach ($tails as $tail) {
@@ -298,6 +305,23 @@ final class ReaderText
         $hosts = [$base, $normal, $raw, self::aliased($base)];
 
         return array_values(array_unique(array_filter($hosts, fn ($h) => $h !== '')));
+    }
+
+    /**
+     * A path as written and, where a website writes one page under two paths, in its one form too (fifth review of
+     * PR 64: Telegram's preview "t.me/s/ipobchannel" is the channel "t.me/ipobchannel"), so that the pages kept unlinked
+     * are written the way canonicalText() writes text.
+     *
+     * @return list<string>
+     */
+    private static function canonicalPaths(string $canonicalHost, string $path): array
+    {
+        $paths = [$path];
+        if ((RegistrableDomain::of($canonicalHost) ?? $canonicalHost) === 't.me' && preg_match('#^/s(/[^/].*)$#i', $path, $m) === 1) {
+            $paths[] = $m[1];
+        }
+
+        return $paths;
     }
 
     /** A host by its one name: without "www." or a mobile label, under its main name (fb.com as facebook.com). */

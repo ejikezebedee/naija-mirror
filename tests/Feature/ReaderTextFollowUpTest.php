@@ -793,4 +793,41 @@ class ReaderTextFollowUpTest extends TestCase
         $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See facebook.com/channelstv/posts/2.'])
             ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked (facebook.com/ipob/posts/2). Leave the address out.']);
     }
+
+    /** @return array<string, array{0: string, 1: list<string>, 2: string}> */
+    public static function unlinkedAccountsUnderAnotherName(): array
+    {
+        return [
+            'telegram preview' => ['https://t.me/s/ipobchannel', ['t.me/ipobchannel', 't.me/ipobchannel/55', 'telegram.me/ipobchannel', 't.me/s/ipobchannel/55'], 't.me/ipobchannelx'],
+            'x.com account' => ['https://x.com/ipobusa', ['twitter.com/ipobusa', 'twitter.com/ipobusa/status/555', 'mobile.twitter.com/ipobusa'], 'twitter.com/ipobnews'],
+            'fb.com page' => ['https://fb.com/ipob', ['facebook.com/ipob', 'facebook.com/ipob/posts/999', 'm.facebook.com/ipob'], 'facebook.com/ipobnews'],
+            'instagr.am account' => ['https://instagr.am/ipob', ['instagram.com/ipob', 'instagram.com/ipob/p/Xyz'], 'instagram.com/ipobnews'],
+            'mobile twitter account' => ['https://mobile.twitter.com/ipobusa', ['x.com/ipobusa/status/555', 'twitter.com/ipobusa'], 'x.com/ipobnews'],
+        ];
+    }
+
+    /** @param  list<string>  $spellings */
+    #[DataProvider('unlinkedAccountsUnderAnotherName')]
+    public function test_an_unlinked_source_written_under_another_name_is_found_under_its_main_name(string $unlinked, array $spellings, string $other): void
+    {
+        // Fifth review (independent): the unlinked source's own address was not written in its one form, so an unlinked
+        // "t.me/s/ipobchannel" missed "t.me/ipobchannel/55" on every surface.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting($unlinked, 'other-name-'.md5($unlinked));
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        foreach ($spellings as $written) {
+            $url = 'https://'.$written;
+            $this->assertNotNull($reader->named('See '.$written.' now.'), $written);
+            $this->assertFalse($reader->mayLink($url), $written);
+            $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($url, 'Me'), $written);
+            $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem('https://punchng.com/columns/me', $written), $written);
+            $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Report', 'url' => $url, 'publisher' => 'Daily Report', 'source_type' => 'media'])
+                ->assertSessionHasErrors('url');
+            $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement', 'publisher' => 'IPOB',
+                'source_type' => 'movement_statement', 'public_url' => $url])->assertSessionHasErrors('public_url');
+        }
+        $this->assertNull($reader->named('See '.$other.' now.'));
+        $this->assertTrue($reader->mayLink('https://'.$other));
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://'.$other, 'Me'));
+    }
 }

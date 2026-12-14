@@ -178,7 +178,9 @@ title and the date are enough to search for it.
   its name, the newsroom's check): defanged, full-width and spaced dots and backslashes are read (`ReaderText::deobfuscate`,
   sharing `MovementChecks::readableText`), every host by its one name (`canonicalText`), and the address is looked up by
   every written form of its page and every page it is under (`pageIn`, `pageOfUrl`, `withPrefixes`): a post under an
-  unlinked account is that account's. "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
+  unlinked account is that account's. The address kept unlinked is written the same way ("t.me/s/ipobchannel" is also
+  "t.me/ipobchannel"). Accepted over-block: page forms are compared in lower case, so two YouTube videos whose ids
+  differ only in case count as one page (it only ever unlinks more). "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
   stop before a capital) is not.
 * **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
   and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
