@@ -28,8 +28,8 @@ return new class extends Migration
             $table->decimal('ctr', 8, 6);
             $table->decimal('position', 8, 3);
             $table->timestamp('fetched_at');
+            // The unique index starts with date, so it also serves lookups and deletes by date.
             $table->unique(['date', 'row_hash']);
-            $table->index('date');
         });
 
         Schema::create('search_console_sitemaps', function (Blueprint $table) {

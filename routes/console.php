@@ -165,8 +165,19 @@ Artisan::command('analytics:prune', function () {
     \App\Services\Analytics\Tracker::prune();
     $this->info('Deleted expired visitor salts, daily marks and old "on the site now" rows.');
 
+    // Imported Search Console figures are kept as long as Search Console keeps its own (16 months by default).
+    $months = (int) config('services.google.retention_months', 16);
+    if ($months > 0) {
+        $before = now()->subMonthsNoOverflow($months)->toDateString();
+        $deleted = 0;
+        foreach (['search_console_daily', 'search_console_queries'] as $table) {
+            $deleted += \Illuminate\Support\Facades\DB::table($table)->where('date', '<', $before)->delete();
+        }
+        $deleted > 0 && $this->info("Deleted {$deleted} Search Console rows from before {$before}.");
+    }
+
     return 0;
-})->purpose('Delete the short-lived data reader analytics needs for one day');
+})->purpose('Delete the short-lived data reader analytics needs for one day, and Search Console rows past their retention');
 
 Artisan::command('analytics:geoip-update', function () {
     try {

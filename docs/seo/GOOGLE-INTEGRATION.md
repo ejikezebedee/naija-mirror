@@ -22,7 +22,10 @@ The site's own Search Console property `sc-domain:thenaijamirror.com` is already
 
 1. In Google Cloud Console (console.cloud.google.com), with the Google account that owns the Search Console property, create a project, for example "Naija Mirror reporting". The free tier is enough. Do not add billing.
 2. In APIs & Services, enable the **Google Search Console API**. For GA4, also enable the **Google Analytics Data API**.
-3. Under OAuth consent screen, choose **External** and add yourself as a test user. You do not need to publish the app.
+3. Under OAuth consent screen (Google Auth Platform), choose the audience:
+   - If the account is a Google Workspace account, choose **Internal**. Nothing else is needed.
+   - Otherwise choose **External**, add yourself as a test user, and then set the publishing status to **In production** (Audience → Publish app). Do not leave it in **Testing**: a Testing app that asks for these scopes gets sign-ins that expire after 7 days, so the daily sync would stop every week and need a new Connect. You do not need Google's verification for an app only you use. Google shows an "unverified app" warning on the consent screen; as the owner, choose Advanced → continue.
+   (Google's own rule on 7-day refresh tokens for apps in Testing: developers.google.com/identity/protocols/oauth2#expiration.)
 4. Under Credentials, create an **OAuth client ID** of type **Web application**. As the authorised redirect URI, add exactly what Admin → Integrations shows, normally `https://thenaijamirror.com/admin/integrations/google/callback`.
 5. Put these into the server's environment in Coolify. They are secrets, so never send them in chat or by email.
    - `GOOGLE_CLIENT_ID`
@@ -31,7 +34,7 @@ The site's own Search Console property `sc-domain:thenaijamirror.com` is already
    - for GA4 only: `GOOGLE_GA4_PROPERTY_ID` (the numeric property id)
    Then redeploy, so the settings take effect.
 6. Sign in to the newsroom as owner and open **Admin → Integrations**. Press **Connect Google** and accept Google's read-only consent screen.
-7. Press **Sync Search Console**, **Sync search queries** and **Sync sitemap status** once. After that, the daily run keeps them current. The first import goes back `GOOGLE_BACKFILL_DAYS` days (default 90; Search Console keeps 16 months).
+7. Press **Sync Search Console**, **Sync search queries** and **Sync sitemap status** once. After that, the daily run keeps them current. The first import goes back `GOOGLE_BACKFILL_DAYS` days (default 90; Search Console keeps 16 months). Imported Search Console rows older than `GOOGLE_DATA_RETENTION_MONTHS` (default 16, the same as Search Console; 0 keeps them for ever) are deleted by `analytics:prune`.
 
 To stop: **Disconnect and revoke** on the same page. This revokes Google's token. Imported figures are kept.
 
@@ -46,6 +49,7 @@ Before connecting GA4, check that the privacy notice describes it and that GA4 l
    - It is not written to the audit log.
    - It is sent to Google in a request header, not in an address.
 4. Optional: on the server, run `php artisan seo:pagespeed` for a first reading now, instead of waiting for Monday.
+5. The same panel shows the time of the last reading and, if Google refused one (wrong key, API not enabled, quota used up), the reason. Only the HTTP status and Google's one-word error code are kept, never the key.
 
 Only this site's own `https://thenaijamirror.com` pages can be measured; any other address is refused before anything is sent. By default the weekly reading measures three pages: the home page, the newest story and the busiest section. It is rate-limited to 6 requests a minute.
 

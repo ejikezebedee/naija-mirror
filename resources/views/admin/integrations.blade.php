@@ -32,6 +32,7 @@
     <p>Measures how fast this site's own pages load, with real-visitor (field) and simulated (lab) numbers. Off until an API key is saved. Only this site's pages are ever sent to Google; no visitor data is.</p>
     <dl class="snapshot">
         <dt>API key</dt><dd>@if(filled($pagespeed->credentials['api_key'] ?? null)) Saved (encrypted) {{ $pagespeed->connected_at?->format('Y-m-d H:i') }} UTC. It is never shown again. @else Not saved @endif</dd>
+        <dt>Last reading</dt><dd>{{ $pagespeed->last_synced_at?->format('Y-m-d H:i') ?? 'never' }}@if($pagespeed->last_synced_at) UTC @endif @if($pagespeed->last_error)<span class="error">Last error: {{ \Illuminate\Support\Str::limit($pagespeed->last_error, 200) }}</span>@endif</dd>
     </dl>
     <form method="post" action="{{ route('admin.integrations.pagespeed.save') }}" class="inline-form">@csrf
         <label>New API key<input name="api_key" type="password" autocomplete="off" spellcheck="false" maxlength="100" required></label>

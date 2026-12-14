@@ -116,6 +116,55 @@ class GoogleSeoDataTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_refused_pagespeed_reading_shows_its_error_on_the_integrations_page(): void
+    {
+        config(['app.url' => 'https://example.org']);
+        PageSpeedClient::integration()->fill(['status' => 'connected', 'credentials' => ['api_key' => self::KEY]])->save();
+        Http::fake(['www.googleapis.com/pagespeedonline/*' => Http::sequence()
+            ->push(['error' => ['code' => 403, 'status' => 'PERMISSION_DENIED', 'message' => 'Requests from this key '.self::KEY.' are blocked.']], 403)
+            ->push(['lighthouseResult' => ['categories' => ['performance' => ['score' => 0.9]]]])]);
+
+        $this->artisan('seo:pagespeed', ['--url' => ['https://example.org/']])->assertExitCode(1);
+
+        $row = PageSpeedClient::integration();
+        $this->assertSame('error', $row->status);
+        $this->assertStringContainsString('HTTP 403, PERMISSION_DENIED', (string) $row->last_error);
+        // Google's own text (which can repeat the key) is never kept.
+        $this->assertStringNotContainsString(self::KEY, (string) $row->last_error);
+        $this->assertStringNotContainsString('blocked', (string) $row->last_error);
+        $this->assertSame(0, DB::table('pagespeed_results')->count());
+
+        $owner = $this->staff(Role::Owner);
+        $this->signIn($owner)->get(route('admin.integrations'))->assertOk()->assertSee('Last error: PageSpeed Insights API error (HTTP 403, PERMISSION_DENIED)', false)->assertDontSee(self::KEY);
+
+        // The next good reading clears it.
+        $this->artisan('seo:pagespeed', ['--url' => ['https://example.org/']])->assertExitCode(0);
+        $row = PageSpeedClient::integration()->fresh();
+        $this->assertSame('connected', $row->status);
+        $this->assertNull($row->last_error);
+        $this->assertNotNull($row->last_synced_at);
+    }
+
+    public function test_search_console_rows_older_than_the_retention_are_pruned(): void
+    {
+        $row = fn (string $date, string $hash) => ['date' => $date, 'row_hash' => $hash, 'query' => 'q', 'device' => 'MOBILE', 'country' => 'nga', 'clicks' => 1, 'impressions' => 2, 'ctr' => 0.5, 'position' => 3, 'fetched_at' => now()];
+        $daily = fn (string $date, string $hash) => ['date' => $date, 'page_hash' => $hash, 'page' => 'https://example.org/', 'clicks' => 1, 'impressions' => 2, 'ctr' => 0.5, 'position' => 3, 'fetched_at' => now()];
+        $old = now()->subMonths(17)->toDateString();
+        $kept = now()->subMonths(15)->toDateString();
+        DB::table('search_console_queries')->insert([$row($old, str_repeat('a', 40)), $row($kept, str_repeat('b', 40))]);
+        DB::table('search_console_daily')->insert([$daily($old, str_repeat('a', 40)), $daily($kept, str_repeat('b', 40))]);
+
+        $this->artisan('analytics:prune')->assertExitCode(0);
+        $this->assertSame([$kept], DB::table('search_console_queries')->pluck('date')->map(fn ($d) => substr((string) $d, 0, 10))->all());
+        $this->assertSame([$kept], DB::table('search_console_daily')->pluck('date')->map(fn ($d) => substr((string) $d, 0, 10))->all());
+
+        // 0 keeps everything.
+        config(['services.google.retention_months' => 0]);
+        DB::table('search_console_queries')->insert($row($old, str_repeat('c', 40)));
+        $this->artisan('analytics:prune')->assertExitCode(0);
+        $this->assertSame(2, DB::table('search_console_queries')->count());
+    }
+
     public function test_the_owner_saves_the_key_encrypted_and_it_is_never_shown_or_audited(): void
     {
         $owner = $this->staff(Role::Owner);

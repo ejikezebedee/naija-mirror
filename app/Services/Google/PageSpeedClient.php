@@ -3,6 +3,7 @@
 namespace App\Services\Google;
 
 use App\Models\Integration;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
@@ -54,13 +55,18 @@ class PageSpeedClient
         }
         RateLimiter::hit('pagespeed-api', 60);
 
-        $response = Http::timeout(90)->connectTimeout(10)->acceptJson()
-            ->withHeaders(['X-Goog-Api-Key' => $key])
-            ->get(self::ENDPOINT, ['url' => $url, 'strategy' => $strategy, 'category' => 'performance']);
+        try {
+            $response = Http::timeout(90)->connectTimeout(10)->acceptJson()
+                ->withHeaders(['X-Goog-Api-Key' => $key])
+                ->get(self::ENDPOINT, ['url' => $url, 'strategy' => $strategy, 'category' => 'performance']);
+        } catch (ConnectionException) {
+            $this->failed('PageSpeed Insights could not be reached (no answer within the time limit).');
+        }
         if (! $response->successful()) {
-            throw new RuntimeException('PageSpeed Insights API error (HTTP '.$response->status().').');
+            $this->failed(self::explain($response->status(), (string) ($response->json('error.status') ?? '')));
         }
         $data = $response->json();
+        self::integration()->fill(['status' => 'connected', 'last_synced_at' => now(), 'last_error' => null])->save();
 
         $page = $data['loadingExperience'] ?? [];
         $scope = 'none';
@@ -97,6 +103,30 @@ class PageSpeedClient
         DB::table('pagespeed_results')->insert($row);
 
         return $row;
+    }
+
+    /**
+     * Record a failed reading on the Integrations page (status "error" and the reason), as the Google sync does, then stop.
+     * Only the HTTP status and Google's one-word error code are kept: never the key, the address or Google's own text.
+     */
+    private function failed(string $message): never
+    {
+        self::integration()->fill(['status' => 'error', 'last_error' => $message])->save();
+
+        throw new RuntimeException($message);
+    }
+
+    private static function explain(int $status, string $code): string
+    {
+        $code = preg_match('/^[A-Z_]{1,40}$/', $code) === 1 ? ', '.$code : '';
+        $reason = match ($status) {
+            400 => 'Google refused the request; the saved key may be wrong.',
+            401, 403 => 'Google refused the key: check that the PageSpeed Insights API is enabled and the key may use it.',
+            429 => 'Google\'s quota for the key is used up for now; the next run tries again.',
+            default => 'Google answered with an error; the next run tries again.',
+        };
+
+        return 'PageSpeed Insights API error (HTTP '.$status.$code.'). '.$reason;
     }
 
     /** Only this website's own https pages, on the APP_URL host, with no credentials or port tricks. */
