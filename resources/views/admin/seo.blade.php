@@ -25,7 +25,7 @@
         @forelse($articles as $row)
             <tr>
                 <td><a href="{{ route('admin.edit', $row['article']) }}">{{ $row['article']->title }}</a><br><small>{{ $row['article']->publish_at?->format('Y-m-d') }}</small></td>
-                <td><ul class="checks">@foreach($row['issues'] as [$level, $message])<li class="check-{{ $level }}"><strong>{{ ucfirst($level) }}</strong> · {{ $message }}</li>@endforeach</ul></td>
+                <td><ul class="checks">@foreach($row['issues'] as [$level, $message])<li class="check-{{ $level }}"><strong>{{ \App\Services\Seo\ArticleSeoInspector::LABELS[$level] ?? ucfirst($level) }}</strong> · {{ $message }}</li>@endforeach</ul></td>
             </tr>
         @empty
             <tr><td colspan="2">No findings.</td></tr>

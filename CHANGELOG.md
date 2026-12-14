@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: SEO programme, search preview and search checks in the editor (branch `claude/seo-editor-panel`, 2026-12-14)
+
+- **Search preview.** The editor's "Search appearance" panel now shows how the story may look in a Google result (address, title, description) and updates as staff type the headline, SEO title, standfirst, description or web address. Google sometimes writes its own text; the panel says so.
+- **Search checks for each story.** Below it, the saved version's checks are listed as **Must fix** (something broken or misleading: a duplicate title, no sources, a link to a story that is not public, a body image that will not show), **Recommendation** (title or description length, short story, no or small lead photo, photo without alt text, credit or licence, exclamation marks, shouted words or clickbait phrases in the headline) or **Note** (kept out of Google, no topic tags). They are advice only: nothing here holds, delays or changes a story, and the automatic newsroom publishes exactly as before (owner decision of 2026-12-13).
+- **One set of rules.** The SEO page (`/admin/seo`) uses the same checks and labels, so a story shows the same advice in both places. New: the photo credit/licence, alt text and headline checks.
+- **Tests:** `tests/Feature/ArticleSeoInspectorTest.php` (6).
+- **Rollback:** revert the merge commit. No database change.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.
