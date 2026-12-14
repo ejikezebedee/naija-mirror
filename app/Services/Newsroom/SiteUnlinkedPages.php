@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
  * link, which belongs to no one story, is checked against (ProfileLinks; MV-10).
  *
  * Reviews of PR 64:
- * - Every source of every story is read, and a source counts by ArticleSource::unlinkedOnItsOwn() itself, the rule the
- *   story page uses; nothing is picked out first with a looser search (fourth review, C1).
+ * - Every source of every story is read, and each story's pages come from ArticleSource::shownUnlinkedPagesIn() itself,
+ *   the rule the story page uses; nothing is picked out first with a looser search (fourth review, C1). That includes a
+ *   source unlinked only because it is under another (a report at an unlinked account's post: sixth review).
  * - Kept in the cache under one fixed key, with the state it was worked out from: the sources' number, last id and last
  *   change, a count of saved or deleted sources (changed()), the movement list and RULES_VERSION (C2, C4). Each story is
  *   kept with a fingerprint of its sources, so after a change only the stories that changed are worked out again (C3).
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 final class SiteUnlinkedPages
 {
     /** Raise when pagesOf(), platformForms() or the ArticleSource rules change, so a set from older code is never used. */
-    public const RULES_VERSION = 5;
+    public const RULES_VERSION = 6;
 
     private const KEY = 'mv10:site-unlinked';
 
@@ -185,13 +186,7 @@ final class SiteUnlinkedPages
         foreach (array_chunk($changed, 200) as $chunk) {
             foreach (ArticleSource::query()->whereIn('article_id', $chunk)->orderBy('id')->get()->groupBy(fn (ArticleSource $source) => (string) $source->article_id) as $articleId => $story) {
                 $domains = ArticleSource::movementDomainsIn($story);
-                $urls = [];
-                foreach ($story as $source) {
-                    if (filled($source->url) && $source->unlinkedOnItsOwn($domains)) {
-                        $urls[] = (string) $source->url;
-                    }
-                }
-                $stories[$articleId] = [$fingerprints[$articleId] ?? '', $domains, ReaderText::pageSetOf($urls)];
+                $stories[$articleId] = [$fingerprints[$articleId] ?? '', $domains, ArticleSource::shownUnlinkedPagesIn($story, $domains)];
             }
         }
 

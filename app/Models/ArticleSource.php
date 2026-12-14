@@ -101,8 +101,8 @@ class ArticleSource extends Model
         }
         // A link to a page another source of the story keeps unlinked (a media report given the address of the movement's
         // post at https://m.facebook.com/ipob/posts/2, say) would undo that: it is shown unlinked too, with the neutral note
-        // (follow-up review of PR 62, item 4). The same page in any of its written forms (ReaderText::pagesOf).
-        // This source is not unlinked on its own, so none of those pages is its own.
+        // (follow-up review of PR 62, item 4). The same page in any of its written forms (ReaderText::pagesOf), and pages
+        // under a source unlinked that way too (sixth review of PR 64): shownUnlinkedPagesIn().
         return filled($this->url) && self::onUnlinkedPage((string) $this->url, $siblings, $movementDomains);
     }
 
@@ -137,34 +137,61 @@ class ArticleSource extends Model
      */
     public static function unlinkedPageOf(string $url, iterable $siblings, array $movementDomains): ?string
     {
-        return ReaderText::pageOfUrl($url, self::unlinkedPagesIn($siblings, $movementDomains));
+        return ReaderText::pageOfUrl($url, self::shownUnlinkedPagesIn($siblings, $movementDomains));
     }
 
     /**
-     * The pages (every written form) of the sources shown unlinked on their own. Worked out once per list of sources: a
-     * page asks for each source (follow-up review of PR 62, R2: a story with 60 sources took six seconds). A list that is
-     * an object (a story's collection) keeps its answer while its sources are unchanged.
+     * The pages (every written form, each with the first written form of its source's page) of every source of a story
+     * that readers see unlinked: the one set the story page, text and links (ReaderText::forSources), a linked source, a
+     * public copy and the site list for profile links (SiteUnlinkedPages) all use.
+     *
+     * Worked out as a fixed point (sixth review of PR 64): the sources unlinked on their own, then every source whose
+     * address is, or is under, one of their pages, then every source on one of those sources' pages, until none is added.
+     * A media report at "twitter.com/ipobusa/status/1", under the unlinked account "twitter.com/ipobusa", is unlinked, so
+     * its other spellings ("x.com/i/status/1", which names no account) are kept unlinked too.
+     *
+     * Worked out once per list of sources: a page asks for each source (follow-up review of PR 62, R2: a story with 60
+     * sources took six seconds). A list that is an object (a story's collection) keeps its answer while its sources are
+     * unchanged.
      *
      * @param  iterable<ArticleSource>  $siblings
-     * @param  list<string>  $movementDomains
+     * @param  list<string>  $movementDomains  movementDomainsIn($siblings)
      * @return array<string, string>
      */
-    private static function unlinkedPagesIn(iterable $siblings, array $movementDomains): array
+    public static function shownUnlinkedPagesIn(iterable $siblings, array $movementDomains): array
     {
         $fingerprint = implode('|', $movementDomains);
+        $list = [];
         foreach ($siblings as $sibling) {
+            $list[] = $sibling;
             $fingerprint .= "\n".spl_object_id($sibling).' '.$sibling->url.' '.var_export($sibling->on_movement_site, true).' '.$sibling->source_type.' '.$sibling->publisher;
         }
         if (is_object($siblings) && ($known = (self::$unlinkedPages ??= new \WeakMap)[$siblings] ?? null) !== null && $known[0] === $fingerprint) {
             return $known[1];
         }
+        $waiting = [];
         $urls = [];
-        foreach ($siblings as $sibling) {
-            if (filled($sibling->url) && $sibling->unlinkedOnItsOwn($movementDomains)) {
+        foreach ($list as $sibling) {
+            if (! filled($sibling->url)) {
+                continue;
+            }
+            if ($sibling->unlinkedOnItsOwn($movementDomains)) {
                 $urls[] = (string) $sibling->url;
+            } else {
+                $waiting[] = (string) $sibling->url;
             }
         }
         $pages = ReaderText::pageSetOf($urls);
+        do {
+            $added = [];
+            foreach ($waiting as $i => $url) {
+                if (ReaderText::pageOfUrl($url, $pages) !== null) {
+                    $added[] = $url;
+                    unset($waiting[$i]);
+                }
+            }
+            $pages += ReaderText::pageSetOf($added);
+        } while ($added !== []);
         if (is_object($siblings)) {
             self::$unlinkedPages[$siblings] = [$fingerprint, $pages];
         }

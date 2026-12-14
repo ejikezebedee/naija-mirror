@@ -60,13 +60,8 @@ final class ReaderText
         $original = $sources instanceof \Illuminate\Support\Collection ? $sources : collect(is_array($sources) ? $sources : iterator_to_array($sources, false));
         $sources = $original->all();
         $domains = ArticleSource::movementDomainsIn($sources);
-        $labels = [];
-        foreach ($sources as $source) {
-            if (! $source->url || ! $source->isShownUnlinked($original, $domains)) {
-                continue;
-            }
-            $labels += self::pageSetOf([(string) $source->url]);
-        }
+        // Every source readers see unlinked, by the one rule the story page and the site list use (sixth review of PR 64).
+        $labels = ArticleSource::shownUnlinkedPagesIn($original, $domains);
 
         return new self(ArticleSource::readerAddresses($domains), array_keys($labels), $labels);
     }

@@ -180,7 +180,10 @@ title and the date are enough to search for it.
   every written form of its page and every page it is under (`pageIn`, `pageOfUrl`, `withPrefixes`): a post under an
   unlinked account is that account's. The address kept unlinked is written the same way ("t.me/s/ipobchannel" is also
   "t.me/ipobchannel"). Accepted over-block: page forms are compared in lower case, so two YouTube videos whose ids
-  differ only in case count as one page (it only ever unlinks more). "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
+  differ only in case count as one page (it only ever unlinks more). Which pages are kept unlinked is one set for a
+  story (`ArticleSource::shownUnlinkedPagesIn`), used by the story page, text and links, new sources, public copies and
+  the site list: the sources unlinked for what they are, then every source at or under one of their pages, and so on
+  until none is added (a report at an unlinked account's post keeps that post's other spellings unlinked). "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
   stop before a capital) is not.
 * **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
   and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
@@ -265,4 +268,4 @@ title and the date are enough to search for it.
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (37).
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (39).

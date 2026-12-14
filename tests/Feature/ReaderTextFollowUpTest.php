@@ -830,4 +830,47 @@ class ReaderTextFollowUpTest extends TestCase
         $this->assertTrue($reader->mayLink('https://'.$other));
         $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://'.$other, 'Me'));
     }
+
+    public function test_a_source_unlinked_because_it_is_under_an_unlinked_account_keeps_its_other_spellings_unlinked(): void
+    {
+        // Sixth review (independent): a report at a post of an unlinked account is shown unlinked, but only sources unlinked
+        // on their own were kept, so the post's other spelling "x.com/i/status/ID" (which names no account) stayed linkable.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://twitter.com/ipobusa', 'descendant-source');
+        $tweet = $article->sourceRecords()->create(['title' => 'Post', 'url' => 'https://twitter.com/ipobusa/status/1730000000000000001', 'publisher' => 'Daily Report',
+            'source_type' => 'media', 'position' => 2]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $tweet->id)->isShownUnlinked($sources));
+        $alias = 'https://x.com/i/status/1730000000000000001';
+
+        // A third source at the other spelling is shown unlinked, as text and links already were.
+        $third = $article->sourceRecords()->create(['title' => 'Copy', 'url' => $alias, 'publisher' => 'Other Daily', 'source_type' => 'media', 'position' => 3]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $third->id)->isShownUnlinked($sources));
+        $this->assertFalse(ReaderText::forSources($sources)->mayLink($alias));
+        $page = $this->page($article);
+        $this->assertStringNotContainsString('x.com/i/status', $page);
+        $third->delete();
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Copy', 'url' => $alias, 'publisher' => 'Other Daily', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement-2', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'public_url' => $alias])->assertSessionHasErrors('public_url');
+
+        // A profile link and its name, checked against the site list.
+        $this->assertArrayHasKey('twitter.com/i/status/1730000000000000001', \App\Services\Newsroom\SiteUnlinkedPages::get()['pages']);
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($alias, 'Me'));
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem('https://punchng.com/columns/me', 'x.com/i/status/1730000000000000001'));
+        $writer = $this->staff(Role::Author);
+        $writer->forceFill(['profile_links' => [['label' => 'Columns', 'url' => 'https://punchng.com/columns/me'], ['label' => 'Post', 'url' => $alias]]])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'descendant-source-writer']);
+        app(ContentCache::class)->bump();
+        $author = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+        $this->assertStringContainsString('href="https://punchng.com/columns/me"', $author);
+        $this->assertStringNotContainsString('1730000000000000001', $author);
+        $this->signIn($writer)->put(route('admin.account.update'), ['name' => $writer->name, 'links' => [['label' => 'Post', 'url' => $alias]]])->assertSessionHasErrors('links.0.url');
+
+        // An independent post with another number stays linkable.
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://x.com/i/status/1730000000000000002', 'Me'));
+        $this->assertTrue(ReaderText::forSources($article->sourceRecords()->get())->mayLink('https://x.com/i/status/1730000000000000002'));
+    }
 }
