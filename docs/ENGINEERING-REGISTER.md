@@ -1,0 +1,56 @@
+# Engineering task register
+
+This is the running list of the work done and the work still open on The Naija Mirror. It is kept up to date with every release.
+- Every entry says what changed, the evidence for it (commit, CI run, release log) and what still blocks it.
+- Status words: **live** (released to production and checked), **merged** (on `main`, not released), **in review** (PR open), **in progress** (being built), **blocked** (waiting on something named).
+- The owner's brief behind this register: "Enterprise Engineering Takeover, Global Expansion, SEO and Commercial Growth" (2026-12-14). Its acceptance criteria are at the bottom.
+
+## Live site
+
+| | |
+|---|---|
+| Live image | `sha-6d91e181f455` (PR #73), released 2026-12-14 22:01Z |
+| Rollback | `ssh kvm4 /root/bin/naija-mirror-deploy production sha-ff125949a93c` (PR #62), then `sha-21ec2d8ce9f9` |
+| Backup before release | `/var/log/naija-mirror-backup.log`: `2026-12-14T22:00:02Z production ok tables=93 db=1.5M uploads=1022M` |
+| Server newsroom | runner rebuilt from `6d91e18` on 2026-12-14 22:02Z; previous image tagged `naija-mirror-newsroom-runner:previous` (roll back: `docs/newsroom/SERVER-RUNNER.md`, "Roll back an update") |
+
+## Done
+
+| Date | Work | Evidence | Status |
+|---|---|---|---|
+| 2026-12-14 | PR #73 (ChatGPT's work): about and editorial-policy pages stay out of the sitemap while their text is empty, matching their noindex; sitemap pieces capped at 50,000 addresses; discovery desk told to look harder for under-reported local and regional news without weakening sourcing rules | commits `ae274e2`, `deaafcb`, `6af0b42`; merge `6d91e18`. CI: run `49396491288` (PHP 8.3/8.4 on SQLite and MariaDB), Playwright with axe, plugin and runner tests, runner image build: all 13 green on `6af0b42`. Main checks `49399099190` green; image `49401242107` green. Reviews: Claude review of the diff and a GPT-6-Astra review (PASS, no findings) | **live** |
+| 2026-12-14 | Staging checked before production: home, about, editorial policy, contact, corrections, sitemaps, news sitemap and feed answer 200, no errors in the log. Production checked after release: same pages answer 200; the sitemap's pages part lists about, editorial policy, corrections and contact; a news-sitemap story opens | release log above | **live** |
+| 2026-12-14 | PR #62 (noindex rules, traceable unlinked sources) | `sha-ff125949a93c` | **live** |
+| 2026-12-14 | PRs #59, #61, #50, #63 | `sha-21ec2d8ce9f9` | **live** |
+
+## Open
+
+| ID | Work | Where | Status / blocker |
+|---|---|---|---|
+| ENG-01 | MV-10 follow-up: a movement's page or website must never show as a link or readable address under any spelling (fact-check claim link, live updates, Facebook and X mobile and alias forms, linked copies, author pages) | PR #64 | **in review**: round 5 being fixed (a Telegram channel saved as `t.me/s/...`; capital letters in video IDs) |
+| ENG-02 | SEO programme: indexing rules, schema, editorial tooling, site checks, Search Console detail, SEO centre, states hubs, docs | PRs #65 to #72 | **in review**: review findings being fixed; needs one owner approval before going live |
+| ENG-03 | Global newsroom: regions and subjects (Eurasia, Caribbean, Pacific, Indigenous, science, business, accountability, Igbo diaspora), more local and regional sources; no empty hubs | session "Global newsroom expansion" | **in progress** |
+| ENG-04 | AI newsroom that can use more than one AI provider (Claude Code stays the default; OpenAI-compatible and Codex providers off by default), plus checks on the safety and cost controls | session "Provider-independent AI newsroom adapter" | **in progress**. The owner must choose any provider or spending |
+| ENG-05 | Advertising: audit of the existing ad manager, then an advertiser portal (accounts, campaigns, approval, budgets, counting, reports, invoices, sponsored labels); payment providers prepared but off | session "Advertising audit and self-service advertiser portal" | **in progress**. The owner must decide the payment provider, prices and advertiser terms |
+| ENG-06 | Security audit of everything, with fixes for every confirmed critical or high finding | session "Enterprise security audit" | **in progress** |
+| ENG-07 | Front page refresh and the new editorial sections (Beyond the Headlines, Global Watch, The Unreported World, Africa Unfiltered, Global Investigations, Power & Accountability, Heritage & Identity, Science & Innovation) | not started | **blocked** until PRs #65 to #72 merge, because they change the same templates. A section opens only once it has real stories, so it is never an empty indexed page |
+| ENG-08 | Google Discover eligibility, automatic internal links, image SEO, and the SEO dashboard working from real data | SEO session, as a follow-up to #65 to #72 | **in progress** |
+| ENG-09 | Restore drill repeated after this round of releases | — | open |
+| ENG-10 | Search Console: point the feed at `/feed-index.xml` instead of `/feed.xml` | owner | **owner action** |
+| ENG-11 | Legal and publisher identity, staff list, social accounts, security contact, HSTS, Google connection | owner | **owner input needed** |
+
+## Acceptance criteria (owner brief, 2026-12-14)
+
+| Criterion | State |
+|---|---|
+| No unresolved critical security problems | audit under way (ENG-06) |
+| All required automated tests pass | yes for `main` at `6d91e18` (CI above) |
+| No broken story addresses | checked on each release; old `/article/...` links forward |
+| No loss of stories, users or media | backups before every release; the restore drill passed earlier (ENG-09 repeats it) |
+| Valid structured data | ENG-02 |
+| Correct Google News sitemap | live at `/news-sitemap.xml`; further checks in ENG-02 and ENG-08 |
+| Reliable AI publishing | server newsroom running on its timetable; last main run 2026-12-14: 17 published |
+| Working advertising administration | ENG-05 |
+| Backup and restore checked | nightly backups; ENG-09 |
+| Accessible on phone and desktop | Playwright with axe on every PR; ENG-07 |
+| Written production rollback | above, and `docs/HANDOVER.md` |
