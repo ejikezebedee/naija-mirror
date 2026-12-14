@@ -53,7 +53,10 @@ class CoverageController
         ]);
     }
 
-    /** One of Nigeria's 36 states or the FCT (config/nigeria.php): its public stories; noindex while thin. */
+    /**
+     * One of Nigeria's 36 states or the FCT (config/nigeria.php): its public stories. Noindex until it has three
+     * indexable stories, the same count the sitemap uses, so the page is indexable exactly when it is listed there.
+     */
     public function nigerianState(Request $request, string $state): View
     {
         abort_unless(NigerianStates::isState($state), 404);
@@ -66,25 +69,29 @@ class CoverageController
             'title' => $title,
             'description' => 'Reporting from '.$title.', Nigeria, by The Naija Mirror.',
             'note' => null,
+            // "Nigeria" goes to the Nigeria page; the list of states has its own link below the description.
             'kicker' => 'Nigeria',
-            'kickerUrl' => route('nigeria.states'),
+            'kickerUrl' => route('country', 'nigeria'),
             'category' => null,
-            'noindex' => $articles->total() < NigerianStates::THIN_UNDER,
+            'noindex' => NigerianStates::indexableCount($state, $ids) < NigerianStates::THIN_UNDER,
             'isSearch' => false,
             'placement' => null,
+            'statesUrl' => route('nigeria.states'),
         ]);
     }
 
-    /** All 36 states and the FCT with their number of public stories; indexable once one state page is. */
+    /**
+     * All 36 states and the FCT with their number of public stories; indexable once one state page is (three indexable
+     * stories, as the sitemap counts them). Three queries whatever the number of states (NigerianStates::countsByState).
+     */
     public function nigerianStates(): View
     {
+        $byState = NigerianStates::tagIdsByState();
+        $public = NigerianStates::visibleCounts($byState);
+        $indexable = max(NigerianStates::indexableCounts($byState) ?: [0]) >= NigerianStates::THIN_UNDER;
         $states = [];
-        $indexable = false;
-        foreach (NigerianStates::all() as $slug => $name) {
-            $ids = NigerianStates::tagIds($slug);
-            $count = $ids === [] ? 0 : Article::query()->visible()->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids))->count();
-            $indexable = $indexable || $count >= NigerianStates::THIN_UNDER;
-            $states[] = ['slug' => $slug, 'name' => NigerianStates::title($slug), 'count' => $count, 'url' => route('nigeria.state', $slug)];
+        foreach (array_keys(NigerianStates::all()) as $slug) {
+            $states[] = ['slug' => $slug, 'name' => NigerianStates::title($slug), 'count' => $public[$slug] ?? 0, 'url' => route('nigeria.state', $slug)];
         }
 
         return view('coverage.nigerian-states', ['states' => $states, 'noindex' => ! $indexable]);

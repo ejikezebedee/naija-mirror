@@ -120,15 +120,14 @@ class SitemapService
         // stand for a place the site follows are listed once, as its country page, counted across its topics. Topics
         // that cross-list on Igbo News are their section's page, which is listed with the sections above.
         $countries = [];
-        $states = [];
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
             $country = Coverage::countryOfTag($tag);
-            $state = $country === null && IgboSection::sectionOfTag($tag) === null ? NigerianStates::stateOfTag($tag) : null;
+            $igbo = IgboSection::sectionOfTag($tag) !== null;
+            // A topic that stands for a Nigerian state is listed only as its state page, below.
+            $state = $country === null && ! $igbo ? NigerianStates::stateOfTag($tag) : null;
             if ($country !== null) {
                 $countries[$country] = true;
-            } elseif ($state !== null) {
-                $states[$state] = true;
-            } elseif ($tag->articles_count >= 3 && IgboSection::sectionOfTag($tag) === null) {
+            } elseif ($state === null && ! $igbo && $tag->articles_count >= 3) {
                 yield ['loc' => $tag->url()];
             }
         }
@@ -138,11 +137,10 @@ class SitemapService
             }
         }
         // Nigeria's states and the FCT (config/nigeria.php): a state page is listed once it has three indexable stories,
-        // and the list of states once one state page is.
+        // and the list of states once one state page is (the rule their robots tags use). One grouped count for all states.
         $listedStates = 0;
-        foreach (array_keys($states) as $state) {
-            $ids = NigerianStates::tagIds($state);
-            if (Article::query()->indexable()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $ids === [] ? [0] : $ids))->count() >= NigerianStates::THIN_UNDER) {
+        foreach (NigerianStates::indexableCounts() as $state => $count) {
+            if ($count >= NigerianStates::THIN_UNDER) {
                 $listedStates++;
                 yield ['loc' => route('nigeria.state', $state)];
             }
