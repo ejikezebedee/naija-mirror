@@ -142,7 +142,7 @@
                      story has more than one kind; with one kind the list is shown as before, without a heading. --}}
                 @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
                 @php($movementDomains = \App\Models\ArticleSource::movementDomainsIn($article->sourceRecords))
-                @php($namedHosts = \App\Models\ArticleSource::movementNamedHostsIn($article->sourceRecords))
+                @php($namedHosts = \App\Models\ArticleSource::claimHostsIn($article->sourceRecords))
                 @php($sourceGroups = collect([
                     ['Original statements and records', $readerSources->filter->isPrimary()->values()],
                     ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],

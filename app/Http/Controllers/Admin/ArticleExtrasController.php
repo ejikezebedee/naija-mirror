@@ -68,8 +68,16 @@ class ArticleExtrasController
         // A public copy is a link readers may follow beside a source shown unlinked (Services\Newsroom\PublicCopy): never a
         // movement's website, never the source's own website. Movement websites by the same rule the page uses
         // (ArticleSource::movementDomainsIn, over the story's sources and this new one).
-        $candidate = new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])) + ['on_movement_site' => $onMovementSite, 'movement_mark_by' => $markBy]);
+        $candidate = (new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])) + ['on_movement_site' => $onMovementSite]))
+            ->forceFill(['movement_mark_by' => $markBy]);
         $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$article->sourceRecords()->get()]);
+        // The title and publisher are shown to readers as plain text: never a movement's address (as the outlet below).
+        $addresses = [...array_map('strval', (array) config('autonomist_movements.movement_domains', [])), ...$movementDomains];
+        foreach (['title' => 'The title', 'publisher' => '"Publisher or originator"'] as $field => $label) {
+            if (filled($data[$field] ?? null) && ($named = MovementChecks::namedAddress((string) $data[$field], $addresses)) !== null) {
+                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names the address of a movement\'s website ('.$named.'). Leave the address out.']);
+            }
+        }
         if (filled($data['public_url'] ?? null) && ($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
             throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
         }
@@ -88,7 +96,8 @@ class ArticleExtrasController
             }
         }
 
-        $source = $article->sourceRecords()->create($data + ['position' => (int) $article->sourceRecords()->max('position') + 1, 'on_movement_site' => $onMovementSite, 'movement_mark_by' => $markBy]);
+        $source = $article->sourceRecords()->make($data + ['position' => (int) $article->sourceRecords()->max('position') + 1, 'on_movement_site' => $onMovementSite]);
+        $source->forceFill(['movement_mark_by' => $markBy])->save();
         $this->workflow->snapshot($request->user(), $article->fresh(), 'source_added');
         $this->audit->record('article.source_added', $article, ['source' => $source->id]);
         $this->bumpIfPublic($article);
@@ -97,17 +106,17 @@ class ArticleExtrasController
     }
 
     /**
-     * Whether a source a person adds is on a movement's own website (reviews of 7639314 and 23ca2da, MV-10: such a
-     * website is never linked, nor any page of its exact host, nor a "public copy" on it), and who set the mark:
-     * - by rule (mark by null, never removable): a movement statement whose host is a known movement website (config;
-     *   otherwise it is a reprint and the outlet's other pages stay linked, round 2 finding 11), and a media report or
-     *   "other" source whose publisher names a watched movement ("Radio Biafra"): for those the publisher is the website's
-     *   own name, as the newsroom's outlet is (DeskSections::outletNamesMovement). Interviews, official records,
-     *   documents and datasets are not marked by a name, because there the publisher may be the person interviewed or
-     *   quoted;
-     * - never on a known independent outlet's website (IndependentOutlets, review of 8e29deb): a media report on the BBC
-     *   whose publisher is "Nnamdi Kanu" is shown unlinked itself, but the BBC is not marked; the box is refused there;
-     * - by staff ("staff", removable before approval): the "This source is on a movement's own website" box.
+     * Whether a source a person adds is on a movement's own website (MV-10: such a website is never linked, nor any page
+     * of it, nor a "public copy" on it), and who set the mark. Final review of 3dbdfbe: nothing is guessed from a typed
+     * name. Staff answer instead:
+     * - the known movement list (config): a statement there, or a source there that staff say is on it, is a rule mark
+     *   (mark by null, never removable);
+     * - staff answer "Yes" (on_movement_site=1) to "Is this website run by the movement?": a staff mark (removable before
+     *   approval), refused on a known independent outlet's website (IndependentOutlets);
+     * - a media or "other" source whose publisher names a watched movement, on a website that is not on the known list,
+     *   a shared host or an independent outlet (ArticleSource::needsMovementSiteAnswer): the save is refused until staff
+     *   answer Yes or No. "No" (on_movement_site=0) marks nothing; the source itself is still shown unlinked;
+     * - a movement statement elsewhere is a reprint (false: the outlet's other pages stay linked, round 2 finding 11).
      * Null (not known) otherwise, which counts as not marked.
      *
      * @param  array<string, mixed>  $data
@@ -118,41 +127,37 @@ class ArticleExtrasController
         $url = isset($data['url']) ? (string) $data['url'] : null;
         $host = $url !== null ? parse_url($url, PHP_URL_HOST) : null;
         $onKnownHost = is_string($host) && DeskSections::isMovementHost($host);
-        $ticked = filter_var($data['on_movement_site'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        if ($onKnownHost && ($ticked || $data['source_type'] === 'movement_statement')) {
+        $answered = array_key_exists('on_movement_site', $data) && $data['on_movement_site'] !== null && $data['on_movement_site'] !== '';
+        $yes = $answered && filter_var($data['on_movement_site'], FILTER_VALIDATE_BOOLEAN);
+        $statement = $data['source_type'] === 'movement_statement';
+        if ($onKnownHost && ($yes || $statement)) {
             return [true, null];
         }
-        if ($url !== null && IndependentOutlets::of($url) !== null) {
-            if ($ticked) {
-                self::refuseMarkOnIndependentOutlet($url);
-            }
+        if ($yes) {
+            self::refuseMarkOnIndependentOutlet($url);
 
-            return [$data['source_type'] === 'movement_statement' ? false : null, null];
-        }
-        if (ArticleSource::namedByPublisher((string) $data['source_type'], (string) ($data['publisher'] ?? ''))) {
-            return [true, null];
-        }
-        if ($ticked) {
             return [true, 'staff'];
         }
+        if (! $answered && ArticleSource::needsMovementSiteAnswer((string) $data['source_type'], isset($data['publisher']) ? (string) $data['publisher'] : null, $url)) {
+            throw ValidationException::withMessages(['on_movement_site' => 'The publisher names a movement. Say whether this website is run by the movement: "Yes", or "No, it is an independent or official website". We do not guess from the name.']);
+        }
 
-        return [$data['source_type'] === 'movement_statement' ? false : null, null];
+        return [$statement ? false : null, null];
     }
 
     /** A staff mark is refused on a known independent outlet's website: readers would be told it is run by a movement. */
     private static function refuseMarkOnIndependentOutlet(?string $url): void
     {
         if ($url !== null && ($outlet = IndependentOutlets::of($url)) !== null) {
-            throw ValidationException::withMessages(['on_movement_site' => $outlet.' is a known independent news outlet, not a movement\'s own website. Leave the box empty; for a movement\'s statement it carried, use "Carried by".']);
+            throw ValidationException::withMessages(['on_movement_site' => $outlet.' is a known independent news outlet, not a movement\'s own website. Answer "No"; for a movement\'s statement it carried, use "Carried by".']);
         }
     }
 
     /**
-     * Staff set or clear the mark "on a movement's own website" on a source (reviews of 7639314 and 23ca2da). Setting it
-     * is allowed at any time, because it only takes links away (refused on a known independent outlet's website). Staff
-     * may clear only a mark staff added: a mark that follows from a rule (ArticleSource::markedByRule(): the newsroom's
-     * outlet or a media report's publisher names a movement, a statement on a known movement website, the known list)
-     * can never be removed. A staff mark cannot be cleared once the story is approved or public either, because the mark
+     * Staff set or clear the mark "on a movement's own website" on a source (reviews of 7639314, 23ca2da and 3dbdfbe).
+     * Setting it is allowed at any time, because it only takes links away (refused on a known independent outlet's
+     * website). Staff may clear only a mark staff added: a mark that follows from a rule (ArticleSource::markedByRule():
+     * the newsroom's outlet mark, the known list) can never be removed. A staff mark cannot be cleared once the story is approved or public either, because the mark
      * is not part of the content hash (approvals given before this change stay valid); add a correction instead.
      */
     public function markSourceMovementSite(Request $request, ArticleSource $source): RedirectResponse
@@ -166,10 +171,10 @@ class ArticleExtrasController
                 return back()->with('message', 'This source is already marked as on a movement\'s own website.');
             }
             self::refuseMarkOnIndependentOutlet($source->url);
-            $source->update(['on_movement_site' => true, 'movement_mark_by' => 'staff']);
+            $source->forceFill(['on_movement_site' => true, 'movement_mark_by' => 'staff'])->save();
         } else {
             if ($source->markedByRule()) {
-                throw ValidationException::withMessages(['on_movement_site' => 'This mark follows from the rules (the publisher or outlet names a movement, or the website is on the list of movement websites) and cannot be removed.']);
+                throw ValidationException::withMessages(['on_movement_site' => 'This mark follows from the rules (the newsroom found that the outlet names a movement, or the website is on the list of movement websites) and cannot be removed.']);
             }
             if ($source->on_movement_site !== true) {
                 return back()->with('message', 'This source is not marked.');
@@ -177,7 +182,7 @@ class ArticleExtrasController
             if ($article->isVisible() || $this->workflow->validApprovalFor($article, $article->currentContentHash()) !== null) {
                 throw ValidationException::withMessages(['on_movement_site' => 'This mark cannot be removed once the story is approved or public. Add a correction instead.']);
             }
-            $source->update(['on_movement_site' => null, 'movement_mark_by' => null]);
+            $source->forceFill(['on_movement_site' => null, 'movement_mark_by' => null])->save();
         }
         $this->workflow->snapshot($request->user(), $article->fresh(), $mark ? 'source_marked_movement_site' : 'source_unmarked_movement_site');
         $this->audit->record($mark ? 'article.source_marked_movement_site' : 'article.source_unmarked_movement_site', $article, ['source' => $source->id]);

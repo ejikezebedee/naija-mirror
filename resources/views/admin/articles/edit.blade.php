@@ -287,8 +287,12 @@
                 <label>Type<select name="source_type">@foreach(\App\Models\ArticleSource::TYPES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
                 <label>Accessed on<input type="date" name="accessed_on" max="{{ now()->toDateString() }}"></label>
                 <label>Published on (optional)<input type="date" name="published_on" max="{{ now()->toDateString() }}"></label>
-                <label><input type="checkbox" name="on_movement_site" value="1"> This source is on a movement's own website</label>
-                <p class="muted">Tick it when the page is on a website run by a separatist or autonomist movement (for example its radio or news site). That website is then never linked: not this page, not any other page of it, and no public copy on it. A media report whose publisher names a movement ("Radio Biafra") is marked by itself, and that mark cannot be removed. The box is refused on a known independent news outlet's website.</p>
+                <fieldset>
+                    <legend>Is this website run by a separatist or autonomist movement?</legend>
+                    <label><input type="radio" name="on_movement_site" value="1"> Yes, it is the movement's own website</label>
+                    <label><input type="radio" name="on_movement_site" value="0"> No, it is an independent or official website</label>
+                </fieldset>
+                <p class="muted">Answer "Yes" for a website a movement runs (its radio, news or blog site): that website is then never linked, not this page, not any other page of it, and no public copy on it. You must answer when the publisher names a movement (for example "Radio Biafra"); we never guess from a name. A page that only names a movement, such as an official statement about it, is "No". "Yes" is refused on a known independent news outlet's website. Leave it empty for any other source.</p>
                 <p class="muted">For a movement's statement, which readers see without a link: the outlet that carried it (leave empty when it is the movement's own website), and a public copy on another website readers may follow (an official body, a court or UN document, or an independent outlet's page with the same words; never a movement's website).</p>
                 <label>Carried by (optional)<input name="outlet" maxlength="160"></label>
                 <label>Public copy (optional)<input name="public_url" type="url" maxlength="2048" placeholder="https://"></label>

@@ -99,19 +99,24 @@ title and the date are enough to search for it.
   note.
 * **From your staff:** the "Add a source" form in the editor has three new optional fields: *Published on*, *Carried by*
   and *Public copy*. The form refuses a public copy on a movement's website or on the source's own website.
-* **Marking a movement's website from the editor.** The "Add a source" form has a box, "This source is on a movement's
-  own website". Tick it for a page on a website a movement runs (its radio, news or blog site). The box is refused on the
-  website of a known independent news outlet (the BBC, Reuters, Premium Times, Vanguard and every confirmed outlet in the
-  newsroom's outlet list), so a slip never tells readers such an outlet is run by a movement.
-* **Marks that follow from the rules can never be removed.** The form marks a source by itself in two cases: a movement
-  statement on a website on the known list, and a *media report* or *other* source whose publisher names a movement
-  ("Radio Biafra"), because for those the publisher is the website's own name. The newsroom marks a source whose outlet
-  names a movement. Interviews, documents, official records and datasets are not marked by a name, because there the
-  publisher may be the person interviewed or quoted. A name never marks a known independent outlet's website: a BBC page
-  with "Nnamdi Kanu" as publisher is shown unlinked itself, but the BBC is not marked and its other pages stay links.
-  The source list shows "On a movement's own website: never linked", with "(by rule)" or "(marked by staff)". Staff can
-  mark any other source there. They can remove only a mark staff added, and only before the story is approved or
-  public; a mark that follows from the rules stays. Every change is recorded in the audit log and the story's history.
+* **The editor asks; it never guesses from a name.** The "Add a source" form asks "Is this website run by a
+  separatist or autonomist movement?" with two answers: "Yes, it is the movement's own website" and "No, it is an
+  independent or official website". When the publisher of a media report or "other" source names a movement (for example
+  "Radio Biafra"), the source cannot be saved until staff answer, unless the website is already on the known list, is a
+  shared website (YouTube, Facebook and similar) or is a known independent news outlet. "Yes" marks the website: it is
+  then never linked, not this page, not any other page of it, and no public copy on it, and readers are told it is run
+  by a movement. "No" marks nothing: the source itself is still shown without a link, because its publisher names a
+  movement, but other pages of that website stay links and readers are not told anything about who runs it. "Yes" is
+  refused on a known independent news outlet's website (the BBC, Reuters, Premium Times, Vanguard and every confirmed
+  outlet in the newsroom's outlet list). A page that only talks about a movement, such as a ministry, army or UN
+  statement about it, is "No".
+* **Which marks can be removed.** Marks that follow from the rules can never be removed: a website on the known list,
+  and the newsroom's mark (the newsroom marks a source when its outlet, the website's own name, names a movement). A
+  staff "Yes" can be removed only before the story is approved or public; after that, add a correction. The source list
+  shows "On a movement's own website: never linked", with "(by rule)" or "(marked by staff)". Every change is recorded
+  in the audit log and the story's history.
+* **No addresses in titles or names.** The title and "Publisher or originator" typed by staff are refused when they
+  contain a movement's address (for example "Seen on ipob.org"), as "Carried by" already was.
 * **Checked again when shown:** if a website is later added to the list of movement websites, any public copy on it stops
   being shown at once.
 * **Never a way round the rule:** a public copy is refused when its website name uses look-alike or international letters
@@ -119,21 +124,19 @@ title and the date are enough to search for it.
   (bit.ly, ow.ly, t.co and others), when a movement's address appears in the rest of the address ("?ref=ipob.org"), or
   when it is on a website the story's own sources show to be a movement's.
 * **One rule for "run by a movement".** A website counts as a movement's when it is on the known list, or when one of
-  the story's sources is marked as being on it (by rule or by staff). Either way the whole website is kept unlinked,
-  with every part of it: "Radio Biafra" on www.biafra-voice.net also keeps news.biafra-voice.net and m.biafra-voice.net
-  unlinked, and one on radio.biafra-free.net keeps biafra-free.net unlinked. On a platform where each site has its own
-  name, only that site counts: radiobiafra.medium.com or biafranews.substack.com, never Medium or Substack (Blogspot's
-  country addresses, such as radiobiafra.blogspot.com.ng, count as the same site). On a website everyone shares
-  (Facebook, YouTube, X, Telegram, Apple Podcasts, Vimeo, Mixlr, Zeno.fm, Rumble, Dailymotion, Patreon, Linktree and
-  similar) or a known independent outlet, a mark covers nothing. A name a person types for an interview or a document
-  never makes a website the movement's. The same rule decides which of the story's sources are shown unlinked, which
-  public copies the editor form accepts and which the page shows: every page of such a website is unlinked, whatever
-  publisher name it carries.
-* **What readers are told.** "on a website run by a movement" appears only when that is known: the website is on the
-  known list, or it is the exact website name of a source named for a movement (its outlet or, for a media report or
-  other source, its publisher names one). Other parts of that website, and pages unlinked only because staff marked
-  their website, get the plain "(not linked)" with no claim. Unlinking more is safe; telling readers something false is
-  not. A source whose own publisher names a movement is shown unlinked itself.
+  the story's sources is marked as being on it (by the newsroom or by a staff "Yes"). Either way the whole website is kept
+  unlinked, with every part of it: a mark on www.biafra-voice.net also keeps news.biafra-voice.net and
+  m.biafra-voice.net unlinked, and one on radio.biafra-free.net keeps biafra-free.net unlinked. On a platform where each
+  site has its own name, only that site counts: radiobiafra.medium.com or biafranews.substack.com, never Medium or
+  Substack (Blogspot's country addresses, such as radiobiafra.blogspot.com.ng, count as the same site). On a website
+  everyone shares (Facebook, YouTube, X, Telegram, Apple Podcasts, Vimeo, Mixlr, Zeno.fm, Rumble, Dailymotion, Patreon,
+  Linktree and similar) or a known independent outlet, a mark covers nothing. A name typed in the editor never makes a
+  website the movement's. The same rule decides which of the story's sources are shown unlinked, which public copies
+  the editor form accepts and which the page shows.
+* **What readers are told.** "on a website run by a movement" appears only for a website on the known list, a website
+  the newsroom marked, or one staff answered "Yes" for (the exact website name of that source). Other parts of that
+  website, and a source unlinked only because its publisher names a movement, get the plain "(not linked)" with no
+  claim. Unlinking more is safe; telling readers something false is not.
 * A public copy is also refused when a movement's address is written anywhere in another website's name
   ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"). One exception keeps real websites usable: a name
   that is a movement's address plus one country ending, such as Angola's cabinda.org.ao next to cabinda.org, is a
@@ -163,8 +166,9 @@ title and the date are enough to search for it.
   site under `PLATFORM_ROOTS`; nothing on `WHOLE_HOST_PLATFORMS` or `IndependentOutlets`). Where readers are told it is
   a movement's: `ArticleSource::claimHostOf` (exact host). Host comparison: `RegistrableDomain::normalHost`. Who set a mark: `article_sources.movement_mark_by` ("staff", or null for a rule mark;
   migration `2026_12_14_000100_article_sources_movement_mark_by`, rollback drops the column). Rule marks:
-  `ArticleSource::markedByRule`; wording: `ArticleSource::movementNamedHostsIn`; outlets a staff mark is refused on:
-  `App\Services\Newsroom\IndependentOutlets`.
+  `ArticleSource::markedByRule`; when the form asks: `ArticleSource::needsMovementSiteAnswer`; wording:
+  `ArticleSource::claimHostsIn`; outlets a staff mark is refused on: `App\Services\Newsroom\IndependentOutlets`.
+  `movement_mark_by` is not mass assignable; the controller sets it with `forceFill`.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, two new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, and updated expectations in `SearchSignalsTest`,
   `DisclosureAndSourcesTest` and `MovementsDeskTest`.
