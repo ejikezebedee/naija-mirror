@@ -233,8 +233,12 @@ TEXT;
         $this->assertSame('IPOB', $record->publisher);
 
         // ... but readers get plain text: no link, no address, anywhere public.
-        $page = $this->get($article->url())->assertOk()->assertSee('Statement by IPOB (not linked)')
+        // Traceable (owner, 2026-12-13): who published it and where, its date and title, and why it is not linked.
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Statement by IPOB on its own website, published '.now()->subHours(5)->format('j M Y').': “Statement on the Enugu arrests” (not linked)', false)
+            ->assertSee('Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements.')
             ->assertSee('<a href="https://www.premiumtimesng.com/news/army-enugu-operation.html"', false);
+        $this->assertNull($record->outlet, 'the name of the movement\'s own website is not recorded as a carrying outlet');
         foreach (['ipob.org', 'ipob.org/statements'] as $needle) {
             $this->assertStringNotContainsString($needle, $page->getContent());
             $this->assertStringNotContainsString($needle, $this->get(route('feed'))->getContent());
@@ -461,7 +465,8 @@ TEXT;
         $articleId = (int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id');
         $article = Article::query()->findOrFail($articleId);
         $this->assertFalse($article->sourceRecords()->where('source_type', 'movement_statement')->firstOrFail()->on_movement_site);
-        $page = $this->get($article->url())->assertOk()->assertSee('Statement by IPOB (not linked)')
+        // A statement republished by an independent outlet names that outlet, so readers can find it there.
+        $page = $this->get($article->url())->assertOk()->assertSee('Statement by IPOB, as carried by Vanguard, published')
             ->assertSee('<a href="https://www.vanguardngr.com/2026/12/army-enugu/"', false);
         $this->assertStringNotContainsString('ipob-statement-enugu', $page->getContent());
 
@@ -794,5 +799,162 @@ TEXT;
         $this->get($article->url())->assertOk()->assertSee('<a href="https://www.vanguardngr.com/2026/12/army-enugu/"', false);
         $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'Vanguard (vanguardngr.com) also reported the operation on Monday.'], $this->publishSecret)
             ->assertCreated();
+    }
+
+    // Traceable unlinked sources (owner, 2026-12-13) -------------------------------------------------------------------
+
+    private const COPY_URL = 'https://www.vanguardngr.com/2026/12/ipob-statement-full-text/';
+
+    public function test_a_statement_with_a_checked_public_copy_links_to_that_copy_and_never_to_the_movement(): void
+    {
+        $this->switchOn();
+        $package = $this->movementPackage();
+        $package['sources'][0]['public_url'] = self::COPY_URL;
+        $answer = $this->check($package);
+        $this->assertTrue($answer['ok'], implode(' | ', $answer['reasons']));
+        // SIMULATION: the faked page carries the statement's excerpt, so the copy is found.
+        $this->assertSame('found', $answer['gates']['G1']['grounding']['public_url:S1']);
+        $this->assertSame([], $answer['warnings']);
+
+        $id = $this->verifiedPackage($package);
+        $article = Article::query()->findOrFail((int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $record = $article->sourceRecords()->where('source_type', 'movement_statement')->firstOrFail();
+        $this->assertSame(self::COPY_URL, $record->public_url);
+        $this->assertSame(self::STATEMENT_URL, $record->url, 'the statement\'s own address stays on the server');
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Statement by IPOB on its own website, published')
+            ->assertSee('Public copy: <a href="'.self::COPY_URL.'" rel="noopener">vanguardngr.com</a>', false)
+            ->getContent();
+        $this->assertStringNotContainsString('ipob.org', $page);
+    }
+
+    public function test_a_public_copy_is_optional_never_refuses_a_story_and_is_shown_only_when_it_checks_out(): void
+    {
+        $this->switchOn();
+        $this->dns['www.thecable.ng'] = ['10.0.0.8']; // SIMULATION: a host that resolves to a private address cannot be fetched.
+        $cases = [
+            'https://radiobiafra.co/statement-copy' => 'refused: the website radiobiafra.co is run by a separatist or autonomist movement',
+            'https://www.ipob.org/statements/enugu-arrests-copy' => 'refused: the website ipob.org is run by a separatist or autonomist movement and is never linked',
+            'http://www.vanguardngr.com/2026/12/copy/' => 'refused: only https addresses are accepted',
+            'https://web.archive.org/web/2026/https://www.ipob.org/x' => 'refused: the address names the website ipob.org',
+            'https://web.archive.org/web/2026/https://www.premiumtimesng.com/x' => 'refused: the website archive.org serves copies',
+            'https://bit.ly/ipob-copy' => 'refused: the website bit.ly is a link shortener or redirector',
+            'https://www.thecable.ng/ipob-statement/' => 'unreachable',
+        ];
+        foreach ($cases as $copy => $expected) {
+            $package = $this->movementPackage();
+            $package['sources'][0]['public_url'] = $copy;
+            $answer = $this->check($package);
+            $this->assertTrue($answer['ok'], $copy.': '.implode(' | ', $answer['reasons']));
+            $this->assertStringStartsWith($expected, $answer['gates']['G1']['grounding']['public_url:S1'], $copy);
+        }
+
+        // Left out, with a warning, when it is not a statement's or not an address; the story still passes.
+        $package = $this->movementPackage();
+        $package['sources'][1]['public_url'] = self::COPY_URL;
+        $package['sources'][0]['public_url'] = ['not', 'an', 'address'];
+        $answer = $this->check($package);
+        $this->assertTrue($answer['ok'], implode(' | ', $answer['reasons']));
+        $this->assertArrayNotHasKey('public_url:S1', $answer['gates']['G1']['grounding']);
+        $this->assertArrayNotHasKey('public_url:S2', $answer['gates']['G1']['grounding']);
+        $this->assertCount(2, $answer['warnings']);
+        $this->assertStringContainsString('sources.1.public_url: left out (only a source of type "movement_statement" has a public copy', implode(' | ', $answer['warnings']));
+        // A package without one is stored exactly as before (no public_url key, so the same content hash).
+        $this->assertSame($this->check($this->movementPackage())['content_hash'], $this->check(array_replace($this->movementPackage(), ['sources' => array_map(
+            fn ($s) => $s + ['public_url' => null], $this->movementPackage()['sources'])]))['content_hash']);
+
+        // A copy that did not check out is not stored and not shown.
+        $package = $this->movementPackage();
+        $package['sources'][0]['public_url'] = 'https://radiobiafra.co/statement-copy';
+        $id = $this->verifiedPackage($package);
+        $article = Article::query()->findOrFail((int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $this->assertNull($article->sourceRecords()->where('source_type', 'movement_statement')->firstOrFail()->public_url);
+        $this->get($article->url())->assertOk()->assertDontSee('radiobiafra', false)->assertDontSee('Public copy');
+    }
+
+    public function test_an_outlet_name_mark_from_the_newsroom_never_tells_readers_who_runs_the_website(): void
+    {
+        // Final review of f0f844a, blocker: statements with outlet "IPOB" on a ministry, the army, the UN, Vanguard and
+        // Facebook pass G1 and publish; the newsroom marks each (its outlet names a movement). Readers must never be told
+        // these websites are the movement's own: the mark only keeps them unlinked, and on Vanguard and Facebook (an
+        // independent outlet and a shared website) it covers nothing beyond the statement itself.
+        $this->switchOn();
+        $hosts = ['https://fmino.gov.ng/news/ipob-enugu', 'https://army.mil.ng/press/ipob-enugu', 'https://www.ohchr.org/en/statements/ipob-enugu',
+            'https://www.vanguardngr.com/2026/12/ipob-enugu-statement/', 'https://www.facebook.com/ipob/posts/1'];
+        $package = $this->movementPackage();
+        $package['sources'][0] = $this->statementSource(['url' => $hosts[0]]);
+        foreach (array_slice($hosts, 1) as $i => $url) {
+            $package['sources'][] = $this->statementSource(['id' => 'S'.($i + 4), 'url' => $url]);
+        }
+        $id = $this->verifiedPackage($package);
+        $article = Article::query()->findOrFail((int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $statements = $article->sourceRecords()->where('source_type', 'movement_statement')->get();
+        $this->assertCount(5, $statements);
+        foreach ($statements as $statement) {
+            $this->assertTrue($statement->on_movement_site, (string) $statement->url);
+            $this->assertNull($statement->movement_mark_by);
+            $this->assertSame('Statement by IPOB', $statement->unlinkedOrigin($statements));
+        }
+        $sources = $article->sourceRecords()->get();
+        $this->assertSame([], \App\Models\ArticleSource::claimHostsIn($sources));
+        // Unlinking the ministry, army and UN pages is the safe direction; Vanguard and Facebook are not counted at all.
+        $this->assertSame(['fmino.gov.ng', 'army.mil.ng', 'ohchr.org'], \App\Models\ArticleSource::movementDomainsIn($sources));
+
+        app(\App\Services\ContentCache::class)->bump();
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('<a href="https://www.premiumtimesng.com/news/army-enugu-operation.html"', false)
+            ->getContent();
+        $this->assertStringNotContainsString('on its own website', $page);
+        $this->assertStringNotContainsString('on a website run by a movement', $page);
+        foreach (['fmino.gov.ng', 'army.mil.ng', 'ohchr.org/en/statements/ipob', 'ipob-enugu-statement', 'facebook.com/ipob'] as $address) {
+            $this->assertStringNotContainsString($address, $page);
+        }
+
+        // Final review of 49161a7, finding 4: a correction note is checked against the same websites the page keeps
+        // unlinked, so naming Vanguard or Facebook is fine; the ministry page stays unlinked, so naming it is refused.
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'Vanguard (vanguardngr.com) also carried the statement on Monday.'], $this->publishSecret)
+            ->assertCreated();
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was also shared on facebook.com on Monday.'], $this->publishSecret)
+            ->assertCreated();
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was also posted on fmino.gov.ng on Monday.'], $this->publishSecret)
+            ->assertStatus(422)->assertJsonValidationErrors('note');
+
+        // Round 8 of PR 62, item 1: the host may be named, never the page of a statement readers see unlinked, with or
+        // without the scheme or "www.".
+        foreach (['The statement is at facebook.com/ipob/posts/1 for readers.' => 'facebook.com/ipob/posts/1',
+            'See https://www.facebook.com/ipob/posts/1 for the text.' => 'facebook.com/ipob/posts/1',
+            'Reprinted at vanguardngr.com/2026/12/ipob-enugu-statement today.' => 'vanguardngr.com/2026/12/ipob-enugu-statement',
+            'Reprinted at https://www.vanguardngr.com/2026/12/ipob-enugu-statement/ today.' => 'vanguardngr.com/2026/12/ipob-enugu-statement'] as $note => $page) {
+            $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => $note], $this->publishSecret)
+                ->assertStatus(422)->assertJsonValidationErrors(['note' => 'The note names the address of a source of this story that readers see unlinked ('.$page.')']);
+        }
+        $this->assertSame(2, $article->corrections()->count());
+        // A note saved before this check is cut where it is shown.
+        \App\Models\Correction::query()->create(['article_id' => $article->id, 'user_id' => $this->staff(Role::Owner)->id, 'type' => 'clarification',
+            'note' => 'See https://www.facebook.com/ipob/posts/1 for the text.', 'published_at' => now()]);
+        app(\App\Services\ContentCache::class)->bump();
+        $page = $this->get($article->url())->assertOk()->assertSee('See [address not shown] for the text.', false)->getContent();
+        $this->assertStringNotContainsString('facebook.com/ipob', $page);
+    }
+
+    public function test_a_newsroom_correction_accepted_before_a_later_mark_never_shows_the_address(): void
+    {
+        // Round 8 of PR 62, item 2: the note was checked when it was posted, before the website was a movement's.
+        $this->switchOn();
+        $id = $this->verifiedPackage($this->movementPackage());
+        $article = Article::query()->findOrFail((int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was first posted on biafra-voice.net on Monday.'], $this->publishSecret)
+            ->assertCreated();
+        $this->signIn($this->staff(Role::Owner))->post(route('admin.sources.store', $article), ['title' => 'Statement on the arrests', 'publisher' => 'IPOB',
+            'url' => 'https://biafra-voice.net/statements/7', 'source_type' => 'movement_statement', 'on_movement_site' => '1'])->assertSessionHasNoErrors();
+        app(\App\Services\ContentCache::class)->bump();
+        foreach ([$article->url(), route('corrections')] as $url) {
+            $page = $this->get($url)->assertOk()->assertSee('The statement was first posted on [address not shown] on Monday.', false)->getContent();
+            $this->assertStringNotContainsString('biafra-voice', $page, $url);
+        }
+        // And a new note naming it is now refused.
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'It was also posted on news.biafra-voice.net later.'], $this->publishSecret)
+            ->assertStatus(422)->assertJsonValidationErrors('note');
     }
 }

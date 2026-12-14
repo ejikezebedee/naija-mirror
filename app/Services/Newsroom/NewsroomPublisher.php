@@ -80,7 +80,10 @@ class NewsroomPublisher
             $cover = ($p['image_media_id'] ?? null) !== null
                 ? Media::query()->whereKey((int) $p['image_media_id'])->where('status', Media::APPROVED)->value('id') : null;
 
-            DB::transaction(function () use ($package, $token, $desk, $status, $p, $category, $cover, $gateReport) {
+            // What G1 found at submission, by source id (and "public_url:<id>" for a statement's public copy).
+            $submissionGrounding = (array) ($gateReport['submission']['gates']['G1']['grounding'] ?? []);
+
+            DB::transaction(function () use ($package, $token, $desk, $status, $p, $category, $cover, $gateReport, $submissionGrounding) {
                 // Topics: the places the story is about, and the Igbo pages that also list it (`also_in`).
                 $tagIds = array_values(array_unique([...(CountryTags::forPackage($p)['tag_ids'] ?? []), ...IgboSection::tagIdsForPackage($p)]));
                 $article = $this->workflow->create($desk, ($tagIds !== [] ? ['tag_ids' => $tagIds] : []) + [
@@ -112,16 +115,23 @@ class NewsroomPublisher
                     $position++;
                     // A movement's own statement keeps its address on the server (audit, verification) but is shown to
                     // readers as "Statement by <movement> (not linked)" (ArticleSource::isMovementStatement).
+                    // Traceable unlinked sources (owner, 2026-12-13): a statement carried by an independent outlet names that
+                    // outlet (never the movement's own website's name), and a public copy is kept only when G1 found it
+                    // carries the statement's words (EditorialGates::publicCopyGrounding).
+                    $onMovementSite = $statement && DeskSections::statementOnMovementSite($source);
+                    $copyFound = ($submissionGrounding['public_url:'.$source['id']] ?? null) === 'found';
                     ArticleSource::query()->create([
                         'article_id' => $article->id,
                         'title' => Str::limit((string) $source['title'], 250, ''),
                         'url' => (string) $source['url'],
+                        'public_url' => $statement && $copyFound && is_string($source['public_url'] ?? null) ? (string) $source['public_url'] : null,
                         'publisher' => Str::limit((string) ($statement ? ($source['movement'] ?? $source['outlet']) : $source['outlet']), 155, ''),
+                        'outlet' => $statement && ! $onMovementSite ? Str::limit((string) $source['outlet'], 155, '') : null,
                         'source_type' => $source['type'] ?? 'media',
                         'accessed_on' => now()->toDateString(),
                         'published_on' => self::day($source['published_at'] ?? null),
                         // Round 2, finding 1: a source whose outlet names a movement is on the movement's site too.
-                        'on_movement_site' => $statement ? DeskSections::statementOnMovementSite($source) : (DeskSections::outletNamesMovement($source) ? true : null),
+                        'on_movement_site' => $statement ? $onMovementSite : (DeskSections::outletNamesMovement($source) ? true : null),
                         'position' => $position,
                     ]);
                 }

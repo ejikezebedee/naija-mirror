@@ -19,7 +19,8 @@
                 <strong>{{ $correction->label() }}</strong> ·
                 <time datetime="{{ $correction->published_at->toAtomString() }}">{{ $correction->published_at->setTimezone(config('site.display_timezone'))->format('j F Y') }}</time> ·
                 <a href="{{ $correction->article->url() }}">{{ $correction->article->title }}</a>
-                <p class="preserve">{{ $correction->note }}</p>
+                {{-- Never a movement website's address or the page of a source shown unlinked (Services\Newsroom\ReaderText). --}}
+                <p class="preserve">{{ \App\Services\Newsroom\ReaderText::forSources($correction->article->sourceRecords)->note($correction->note) }}</p>
             </li>
         @empty
             <li class="muted">No corrections have been published.</li>

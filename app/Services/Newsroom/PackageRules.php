@@ -37,7 +37,7 @@ final class PackageRules
             'event_date' => ['required', 'string', 'max:40'],
             'slug' => ['nullable', 'string', 'max:120'],
             'sources' => ['required', 'array', 'list', 'min:1', 'max:'.$max],
-            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,type,movement'],
+            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,type,movement,public_url'],
             'sources.*.id' => ['required', 'string', self::ID],
             'sources.*.url' => ['required', 'string', 'max:2048'],
             'sources.*.outlet' => ['required', 'string', 'max:160'],
@@ -47,6 +47,11 @@ final class PackageRules
             'sources.*.type' => ['nullable', Rule::in(array_keys(ArticleSource::TYPES))],
             // Movements desk (owner decision of 2026-12-12): the movement whose own statement a movement_statement source is.
             'sources.*.movement' => ['nullable', 'string', 'max:160'],
+            // Optional (owner, 2026-12-13): a public copy of a movement's statement on another website (an official body,
+            // a court or UN page, an independent outlet's report with the same words). Never required; a copy that is not
+            // a movement_statement's, or not a string, is left out with a warning instead of refusing the story. G1 checks
+            // it without refusing either (EditorialGates::publicCopyGrounding); only a copy found to carry the excerpt is shown.
+            'sources.*.public_url' => ['nullable'],
             'claims' => ['required', 'array', 'list', 'min:1', 'max:'.(int) config('newsroom_api.gates.max_claims')],
             'claims.*' => ['array:id,text,consequential,source_ids,attributed_to'],
             'claims.*.id' => ['required', 'string', self::ID],
@@ -90,6 +95,10 @@ final class PackageRules
         foreach ($data['sources'] as $i => $source) {
             if (array_key_exists('movement', $source) && blank($source['movement'])) {
                 unset($data['sources'][$i]['movement']);
+            }
+            // Kept only when usable, so a package without it keeps the content hash it had before this field existed.
+            if (array_key_exists('public_url', $source) && self::publicCopyLeftOut($source) !== null) {
+                unset($data['sources'][$i]['public_url']);
             }
         }
         $data['image_media_id'] = isset($data['image_media_id']) ? (int) $data['image_media_id'] : null;
@@ -143,8 +152,34 @@ final class PackageRules
      */
     public static function warnings(array $input): array
     {
-        return array_map(fn (string $country) => 'countries: "'.$country.'" is not a place the site covers (config/coverage.php), so it was left out; '
+        $warnings = array_map(fn (string $country) => 'countries: "'.$country.'" is not a place the site covers (config/coverage.php), so it was left out; '
             .'tag only the covered places the story is about', self::unknownCountries($input));
+        foreach (is_array($input['sources'] ?? null) ? $input['sources'] : [] as $i => $source) {
+            if (is_array($source) && ($why = self::publicCopyLeftOut($source)) !== null && ! blank($source['public_url'] ?? null)) {
+                $warnings[] = 'sources.'.$i.'.public_url: left out ('.$why.'); the story is not affected';
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Why a source's optional public copy is left out of the package, or null when it is kept (then G1 checks it). Only a
+     * movement's own statement has one: it is the only source readers see unlinked; every other source is linked itself.
+     *
+     * @param  array<string, mixed>  $source
+     */
+    private static function publicCopyLeftOut(array $source): ?string
+    {
+        $copy = $source['public_url'] ?? null;
+        if (blank($copy)) {
+            return 'empty';
+        }
+        if (! is_string($copy) || mb_strlen($copy) > 2048) {
+            return 'it must be an https address of at most 2,048 characters';
+        }
+
+        return DeskSections::isMovementStatement($source) ? null : 'only a source of type "movement_statement" has a public copy; this source is linked itself';
     }
 
     /**

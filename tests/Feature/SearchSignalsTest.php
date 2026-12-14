@@ -422,19 +422,19 @@ class SearchSignalsTest extends TestCase
         }
     }
 
-    public function test_rss_lists_public_indexable_stories_at_their_canonical_address(): void
+    public function test_rss_lists_public_stories_at_their_canonical_address(): void
     {
         config(['site.indexable' => true]);
         $editor = $this->staff();
-        $this->published($editor, null, ['slug' => 'in-the-feed', 'title' => 'In the feed']);
+        $this->published($editor, null, ['slug' => 'in-the-feed', 'title' => 'In the feed', 'publish_at' => now()->subMinutes(2)]);
         $this->published($editor, null, ['slug' => 'noindex-feed', 'indexable' => false]);
         $this->article($editor, null, ['slug' => 'draft-feed']);
 
-        $rss = $this->get('/feed.xml')->assertOk()->assertHeader('Content-Type', 'application/rss+xml; charset=UTF-8')->getContent();
-        $xml = simplexml_load_string($rss);
-        $this->assertNotFalse($xml);
-        $links = array_map(fn ($item) => (string) $item->link, iterator_to_array($xml->channel->item, false));
-        $this->assertSame([url('/news/in-the-feed')], $links);
+        $links = fn (string $path) => array_map(fn ($item) => (string) $item->link,
+            iterator_to_array(simplexml_load_string($this->get($path)->assertOk()->assertHeader('Content-Type', 'application/rss+xml; charset=UTF-8')->getContent())->channel->item, false));
+        // The reader feed keeps a story marked "don't show in Google"; the feed for search engines does not.
+        $this->assertSame([url('/news/noindex-feed'), url('/news/in-the-feed')], $links('/feed.xml'));
+        $this->assertSame([url('/news/in-the-feed')], $links('/feed-index.xml'));
         $this->get('/rss.xml')->assertStatus(301)->assertRedirect(url('/feed.xml'));
     }
 

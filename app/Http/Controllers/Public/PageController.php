@@ -100,7 +100,7 @@ class PageController
         return view('pages.corrections', [
             'policy' => ($text = Setting::get('page.corrections_policy')) ? $this->renderer->render($text) : null,
             'updated' => Setting::lastChange('page.corrections_policy')?->updated_at,
-            'corrections' => Correction::query()->with('article')
+            'corrections' => Correction::query()->with('article.sourceRecords')
                 ->whereHas('article', fn ($q) => $q->visible())
                 ->latest('published_at')->paginate(30),
         ]);

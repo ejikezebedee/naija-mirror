@@ -55,8 +55,14 @@ readers at risk.
   that outlet's other reports stay ordinary sources and may be linked.
 * **Never link it.** No link to the statement or to any movement website in the body, and do not write its address
   as text either: the site refuses both. Leave the statement out of the closing `Sources:` line, which lists only
-  links to the independent sources; the site shows the statement to readers as "Statement by <movement> (not linked)"
-  with its date. Never cite social-media posts, broadcasts, streams or donation pages of a movement.
+  links to the independent sources; the site shows the statement to readers as plain text they can trace: "Statement by
+  <movement> on its own website" (or "..., as carried by <outlet>" when an independent outlet republished it), its date,
+  its title, the words "(not linked)" and why it is not linked. Never cite social-media posts, broadcasts, streams or donation pages of a movement.
+* **Optional public copy (owner, 2026-12-13).** When the same words are also published on a page readers may follow (an
+  official body, a court or UN document, an independent outlet's report quoting the statement), add it to the statement
+  source as `"public_url": "https://..."`. It is never required and never refuses a story: the site opens it and shows it
+  as "Public copy: <website>" only when the statement's excerpt is on it word for word and it is neither a movement's
+  website nor the statement's own website; anything else is left out. Never give a movement's website as `public_url`.
 * A movement's statement never counts as an independent website.
 
 ## Attribution and corroboration

@@ -28,7 +28,7 @@ picture,picture img{display:block;width:100%;height:auto}
 .live-update{border-left:3px solid var(--accent);padding:2px 0 2px 18px;margin:20px 0}
 .live-time{font:bold 12px var(--sans);color:var(--accent);margin:0}
 .live-update h3{font:700 22px var(--serif);margin:4px 0}
-.sources{padding-left:20px}.sources li{margin:8px 0}
+.sources{padding-left:20px}.sources li{margin:8px 0}.source-copy,.source-note{display:block}.source-note{color:var(--muted);font-size:12px}
 .verified{display:inline-block;margin-left:6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--ok);border:1px solid currentColor;padding:0 5px}
 .timeline{list-style:none;padding:0}.timeline li{border-left:2px solid var(--line);padding:2px 0 10px 14px;margin-left:4px}
 .wrap-narrow{max-width:790px;margin:30px auto}

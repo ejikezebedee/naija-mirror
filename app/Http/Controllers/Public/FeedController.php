@@ -74,14 +74,42 @@ class FeedController
         return $this->xml('sitemaps.news', ['articles' => $articles]);
     }
 
+    /**
+     * The reader feed (/feed.xml): the 30 newest public stories, for feed readers and other distribution. Search
+     * visibility is a separate matter (owner, 2026-12-13): a story marked "don't show in Google" (indexable false) is
+     * still an ordinary public story and stays in this feed. Only public stories are listed (Article::visible(): never
+     * a draft, a story in review, a scheduled story before its time, an embargoed or an archived one). This feed is not
+     * a sitemap: robots.txt lists only the sitemaps; a feed for search engines is feedForSearch().
+     */
     public function feed(): Response
     {
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss', fn () => Article::query()->indexable()->with(['category', 'author'])
-                ->orderByDesc('publish_at')->limit(30)->get(), 120, 600)
+            ? $this->cache->remember('rss:v2', fn () => Article::query()->visible()->with(['category', 'author'])
+                ->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 
-        $response = $this->xml('feed', ['articles' => $articles], 'application/rss+xml; charset=UTF-8');
+        return $this->rss($articles, route('feed'));
+    }
+
+    /**
+     * The feed for search engines (/feed-index.xml): the same as the reader feed but only stories that may be shown in
+     * Google (Article::indexable()), so it can be submitted to Search Console as a sitemap without listing a story marked
+     * "don't show in Google".
+     */
+    public function feedForSearch(): Response
+    {
+        $articles = config('site.indexable')
+            ? $this->cache->remember('rss-index', fn () => Article::query()->indexable()->with(['category', 'author'])
+                ->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
+            : collect();
+
+        return $this->rss($articles, route('feed.search'));
+    }
+
+    /** @param \Illuminate\Support\Collection<int, Article> $articles */
+    private function rss(\Illuminate\Support\Collection $articles, string $self): Response
+    {
+        $response = $this->xml('feed', ['articles' => $articles, 'self' => $self], 'application/rss+xml; charset=UTF-8');
         // Conditional requests: the ETag is a hash of the feed itself, so it changes whenever an item
         // is added, edited or REMOVED (a date-based Last-Modified would not notice removals).
         $response->setEtag(md5((string) $response->getContent()));

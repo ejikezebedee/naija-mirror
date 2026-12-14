@@ -1,5 +1,8 @@
 @extends('layouts.admin')
 @php($isPodcast = old('kind', $article->kind?->value) === 'podcast')
+{{-- The "Add a source" form below sends _source_form: when it is refused, its typed values come back to it, never to the
+     article's own fields (final review of f0f844a: a source title must never fill the Headline). --}}
+@php($sourceOld = old('_source_form') === '1')
 @section('title', $article->exists ? 'Edit: '.$article->title : ($isPodcast ? 'New podcast episode' : 'New article'))
 @section('content')
 <div class="admin-heading">
@@ -63,7 +66,7 @@
     <div class="editor-grid">
         <div class="panel">
             <h2>{{ $isPodcast ? 'Episode' : 'Article content' }}</h2>
-            <label>{{ $isPodcast ? 'Episode title' : 'Headline' }}<input name="title" required maxlength="200" value="{{ old('title', $article->title) }}" data-count="200"></label>
+            <label>{{ $isPodcast ? 'Episode title' : 'Headline' }}<input name="title" required maxlength="200" value="{{ $sourceOld ? $article->title : old('title', $article->title) }}" data-count="200"></label>
             <label>{{ $isPodcast ? 'Short summary (shown in podcast apps and on the site)' : 'Standfirst / summary' }}<textarea name="excerpt" required maxlength="500" rows="3" data-count="500">{{ old('excerpt', $article->excerpt) }}</textarea></label>
             <fieldset class="podcast-fields" id="podcast" data-podcast-fields @unless($isPodcast) hidden @endunless>
                 <legend>Episode audio</legend>
@@ -251,7 +254,17 @@
                 <li>
                     <strong>{{ $source->title }}</strong>@if($source->publisher) — {{ $source->publisher }}@endif
                     @if($source->url) · <a href="{{ $source->url }}" rel="noopener noreferrer">link</a>@endif
+                    @if($source->outlet) · carried by {{ $source->outlet }}@endif
+                    @if($source->public_url) · <a href="{{ $source->public_url }}" rel="noopener noreferrer">public copy</a>@endif
                     <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('Y-m-d') }}@endif)</span>
+                    @if($source->isMarkedMovementSite())<span class="pill">On a movement's own website: never linked{{ $source->markedByRule() ? ' (by rule)' : ($source->isStaffMarked() ? ' (marked by staff)' : ' (older or newsroom mark, removable)') }}</span>@endif
+                    @can('manageSources', $article)
+                        @if(! $source->isMarkedMovementSite())
+                            <form method="post" action="{{ route('admin.sources.movement-site', $source) }}" class="inline">@csrf @method('PATCH')<input type="hidden" name="on_movement_site" value="1"><button class="link-button">Mark as on a movement's own website</button></form>
+                        @elseif(! $source->markedByRule() && ! $article->isVisible() && $approval === null)
+                            <form method="post" action="{{ route('admin.sources.movement-site', $source) }}" class="inline">@csrf @method('PATCH')<input type="hidden" name="on_movement_site" value="0"><button class="link-button">Remove the movement-website mark</button></form>
+                        @endif
+                    @endcan
                     @if($source->isVerified())
                         <span class="pill pill-ok">Verified by {{ $source->verifier?->name ?? 'former staff' }}</span> <span class="muted">{{ $source->verification_note }}</span>
                     @else
@@ -270,12 +283,26 @@
         @can('manageSources', $article)
             <form method="post" action="{{ route('admin.sources.store', $article) }}" class="subform">
                 @csrf
-                <h3>Add a source</h3>
-                <label>Title or description<input name="title" required maxlength="255"></label>
-                <label>URL (optional)<input name="url" type="url" maxlength="2048"></label>
-                <label>Publisher or originator<input name="publisher" maxlength="160"></label>
-                <label>Type<select name="source_type">@foreach(\App\Models\ArticleSource::TYPES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
-                <label>Accessed on<input type="date" name="accessed_on" max="{{ now()->toDateString() }}"></label>
+                <input type="hidden" name="_source_form" value="1">
+                <h3 id="add-source">Add a source</h3>
+                @if($sourceOld && $errors->any())
+                    <div class="error"><p>The source was not added. What you typed is still below:</p><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+                @endif
+                <label>Title or description<input name="title" required maxlength="255" value="{{ $sourceOld ? old('title') : '' }}"></label>
+                <label>URL (optional)<input name="url" type="url" maxlength="2048" value="{{ $sourceOld ? old('url') : '' }}"></label>
+                <label>Publisher or originator<input name="publisher" maxlength="160" value="{{ $sourceOld ? old('publisher') : '' }}"></label>
+                <label>Type<select name="source_type">@foreach(\App\Models\ArticleSource::TYPES as $value => $label)<option value="{{ $value }}" @selected($sourceOld && old('source_type') === $value)>{{ $label }}</option>@endforeach</select></label>
+                <label>Accessed on<input type="date" name="accessed_on" max="{{ now()->toDateString() }}" value="{{ $sourceOld ? old('accessed_on') : '' }}"></label>
+                <label>Published on (optional)<input type="date" name="published_on" max="{{ now()->toDateString() }}" value="{{ $sourceOld ? old('published_on') : '' }}"></label>
+                <fieldset>
+                    <legend>Is this website run by a separatist or autonomist movement?</legend>
+                    <label><input type="radio" name="on_movement_site" value="1" @checked($sourceOld && old('on_movement_site') === '1')> Yes, it is the movement's own website</label>
+                    <label><input type="radio" name="on_movement_site" value="0" @checked($sourceOld && old('on_movement_site') === '0')> No, it is an independent or official website</label>
+                </fieldset>
+                <p class="muted">You must answer for a movement's statement, and for any source whose publisher names a movement (for example "Radio Biafra"), unless the website is already on our list of movement websites, is a shared website such as YouTube or Facebook, or is a known independent news outlet. We never guess from a name. Answer "Yes" for a website a movement runs (its radio, news or blog site): that website is then never linked, not this page, not any other page of it, and no public copy on it, and readers are told it is run by a movement. Answer "No" for an independent or official website, including an official statement about a movement: only this source is shown without a link. "Yes" is refused on a known independent news outlet's website. Leave it empty for any other source.</p>
+                <p class="muted">For a movement's statement, which readers see without a link: the outlet that carried it (leave empty when it is the movement's own website), and a public copy on another website readers may follow (an official body, a court or UN document, or an independent outlet's page with the same words; never a movement's website).</p>
+                <label>Carried by (optional)<input name="outlet" maxlength="160" value="{{ $sourceOld ? old('outlet') : '' }}"></label>
+                <label>Public copy (optional)<input name="public_url" type="url" maxlength="2048" placeholder="https://" value="{{ $sourceOld ? old('public_url') : '' }}"></label>
                 <button>Add source</button>
             </form>
         @endcan

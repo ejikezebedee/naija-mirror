@@ -46,6 +46,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/articles/{article}/corrections', [Admin\ArticleExtrasController::class, 'storeCorrection'])->name('corrections.store');
     Route::post('/articles/{article}/sources', [Admin\ArticleExtrasController::class, 'storeSource'])->name('sources.store');
     Route::post('/sources/{source}/verify', [Admin\ArticleExtrasController::class, 'verifySource'])->name('sources.verify');
+    Route::patch('/sources/{source}/movement-site', [Admin\ArticleExtrasController::class, 'markSourceMovementSite'])->name('sources.movement-site');
     Route::delete('/sources/{source}', [Admin\ArticleExtrasController::class, 'destroySource'])->name('sources.destroy');
     Route::put('/articles/{article}/fact-check', [Admin\ArticleExtrasController::class, 'saveFactCheck'])->name('factcheck.save');
     Route::post('/articles/{article}/fact-check/sign-off', [Admin\ArticleExtrasController::class, 'signOffFactCheck'])->name('factcheck.signoff');

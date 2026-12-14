@@ -5,7 +5,7 @@
 <link>{{ route('home') }}</link>
 <description>{{ config('site.feed_description') }}</description>
 <language>{{ config('site.language') }}</language>
-<atom:link href="{{ route('feed') }}" rel="self" type="application/rss+xml"/>
+<atom:link href="{{ $self ?? route('feed') }}" rel="self" type="application/rss+xml"/>
 @if($articles->isNotEmpty())<lastBuildDate>{{ $articles->max(fn ($a) => $a->content_updated_at ?? $a->publish_at)->toRssString() }}</lastBuildDate>@endif
 @foreach($articles as $article)
 <item>

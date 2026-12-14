@@ -42,11 +42,12 @@ const verdict = (d, id) => write(d, 'verify', path.join(id, `ver-${id}.json`), {
 test('the runner keeps a statement source\'s movement and a claim\'s attribution, and still drops unknown keys', () => {
   const shaped = serverShape({
     headline: 'h', movement: true,
-    sources: [{ id: 's1', url: 'https://ipob.org/x', type: 'movement_statement', movement: 'IPOB', extra: 1 }],
+    sources: [{ id: 's1', url: 'https://ipob.org/x', type: 'movement_statement', movement: 'IPOB', public_url: 'https://www.vanguardngr.com/x', extra: 1 }],
     claims: [{ id: 'k1', text: 'IPOB said ...', source_ids: ['s1'], attributed_to: 'IPOB', extra: 2 }],
   });
   assert.equal(shaped.sources[0].movement, 'IPOB');
   assert.equal(shaped.sources[0].type, 'movement_statement');
+  assert.equal(shaped.sources[0].public_url, 'https://www.vanguardngr.com/x');
   assert.equal(shaped.claims[0].attributed_to, 'IPOB');
   assert.equal(shaped.sources[0].extra, undefined);
   assert.equal(shaped.claims[0].extra, undefined);
