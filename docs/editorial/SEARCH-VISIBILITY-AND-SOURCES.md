@@ -104,33 +104,36 @@ title and the date are enough to search for it.
   website of a known independent news outlet (the BBC, Reuters, Premium Times, Vanguard and every confirmed outlet in the
   newsroom's outlet list), so a slip never tells readers such an outlet is run by a movement.
 * **Marks that follow from the rules can never be removed.** The form marks a source by itself in two cases: a movement
-  statement on a website on the known list, and a *media report* whose publisher names a movement ("Radio Biafra"),
-  because for a media report the publisher is the website's own name. The newsroom marks a source whose outlet names a
-  movement. Other types (an interview, a document, an official record) are not marked by a name, because there the
-  publisher may be the person interviewed or quoted. The source list shows "On a movement's own website: never linked",
-  with "(by rule)" or "(marked by staff)". Staff can mark any other source there. They can remove only a mark staff
-  added, and only before the story is approved or public; a mark that follows from the rules stays. Every change is
-  recorded in the audit log and the story's history.
+  statement on a website on the known list, and a *media report* or *other* source whose publisher names a movement
+  ("Radio Biafra"), because for those the publisher is the website's own name. The newsroom marks a source whose outlet
+  names a movement. Interviews, documents, official records and datasets are not marked by a name, because there the
+  publisher may be the person interviewed or quoted. A name never marks a known independent outlet's website: a BBC page
+  with "Nnamdi Kanu" as publisher is shown unlinked itself, but the BBC is not marked and its other pages stay links.
+  The source list shows "On a movement's own website: never linked", with "(by rule)" or "(marked by staff)". Staff can
+  mark any other source there. They can remove only a mark staff added, and only before the story is approved or
+  public; a mark that follows from the rules stays. Every change is recorded in the audit log and the story's history.
 * **Checked again when shown:** if a website is later added to the list of movement websites, any public copy on it stops
   being shown at once.
 * **Never a way round the rule:** a public copy is refused when its website name uses look-alike or international letters
   (for example a full-width "ｉｐｏｂ.org", which a browser would open as ipob.org), when it is a link shortener or redirector
   (bit.ly, ow.ly, t.co and others), when a movement's address appears in the rest of the address ("?ref=ipob.org"), or
   when it is on a website the story's own sources show to be a movement's.
-* **One rule for "run by a movement".** A website counts as a movement's when it is on the known list (that website and
-  every part of it), or when one of the story's sources is marked as being on it (by rule or by staff). A mark covers
-  only the exact website name of that page, without "www.": "Radio Biafra" on biafra-voice.net covers biafra-voice.net;
-  on radiobiafra.medium.com or biafranews.substack.com it covers only that one site, never Medium or Substack. On a
-  website everyone shares (Facebook, YouTube, X, Telegram, Apple Podcasts, Vimeo, Mixlr, Zeno.fm, Rumble, Dailymotion,
-  Patreon, Linktree and similar) a mark covers nothing. A name a person types for an interview or another type never
-  makes a website the movement's, so an interview of a movement's leader on the BBC does not make the BBC a movement's
-  website. The same rule decides which of the story's sources are shown unlinked, which public copies the editor form
-  accepts and which the page shows: every page of such a website is unlinked, whatever publisher name it carries.
+* **One rule for "run by a movement".** A website counts as a movement's when it is on the known list, or when one of
+  the story's sources is marked as being on it (by rule or by staff). Either way the whole website is kept unlinked,
+  with every part of it: "Radio Biafra" on www.biafra-voice.net also keeps news.biafra-voice.net and m.biafra-voice.net
+  unlinked, and one on radio.biafra-free.net keeps biafra-free.net unlinked. On a platform where each site has its own
+  name, only that site counts: radiobiafra.medium.com or biafranews.substack.com, never Medium or Substack (Blogspot's
+  country addresses, such as radiobiafra.blogspot.com.ng, count as the same site). On a website everyone shares
+  (Facebook, YouTube, X, Telegram, Apple Podcasts, Vimeo, Mixlr, Zeno.fm, Rumble, Dailymotion, Patreon, Linktree and
+  similar) or a known independent outlet, a mark covers nothing. A name a person types for an interview or a document
+  never makes a website the movement's. The same rule decides which of the story's sources are shown unlinked, which
+  public copies the editor form accepts and which the page shows: every page of such a website is unlinked, whatever
+  publisher name it carries.
 * **What readers are told.** "on a website run by a movement" appears only when that is known: the website is on the
-  known list, or it is the website of a source named for a movement (its outlet or, for a media report, its publisher
-  names one). A page that is unlinked only because staff marked its website gets the plain "(not linked)" with no claim.
-  Unlinking more is safe; telling readers something false is not. A source whose own publisher names a movement is shown
-  unlinked itself.
+  known list, or it is the exact website name of a source named for a movement (its outlet or, for a media report or
+  other source, its publisher names one). Other parts of that website, and pages unlinked only because staff marked
+  their website, get the plain "(not linked)" with no claim. Unlinking more is safe; telling readers something false is
+  not. A source whose own publisher names a movement is shown unlinked itself.
 * A public copy is also refused when a movement's address is written anywhere in another website's name
   ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"). One exception keeps real websites usable: a name
   that is a movement's address plus one country ending, such as Angola's cabinda.org.ao next to cabinda.org, is a
@@ -156,8 +159,9 @@ title and the date are enough to search for it.
   the hash, so existing approvals stay valid; instead the admin action `ArticleExtrasController::markSourceMovementSite`
   (route `admin.sources.movement-site`, `PATCH /admin/sources/{source}/movement-site`, policy `manageSources`) refuses to
   clear it once the story is approved or public. The form's own marking: `ArticleExtrasController::movementSiteMark`.
-  Which website a mark covers: `ArticleSource::movementSiteOf` (the exact host; `WHOLE_HOST_PLATFORMS` and
-  `PLATFORM_ROOTS` give none). Who set a mark: `article_sources.movement_mark_by` ("staff", or null for a rule mark;
+  Which website a mark keeps unlinked: `ArticleSource::movementSiteOf` (the registrable domain and its subdomains; one
+  site under `PLATFORM_ROOTS`; nothing on `WHOLE_HOST_PLATFORMS` or `IndependentOutlets`). Where readers are told it is
+  a movement's: `ArticleSource::claimHostOf` (exact host). Host comparison: `RegistrableDomain::normalHost`. Who set a mark: `article_sources.movement_mark_by` ("staff", or null for a rule mark;
   migration `2026_12_14_000100_article_sources_movement_mark_by`, rollback drops the column). Rule marks:
   `ArticleSource::markedByRule`; wording: `ArticleSource::movementNamedHostsIn`; outlets a staff mark is refused on:
   `App\Services\Newsroom\IndependentOutlets`.

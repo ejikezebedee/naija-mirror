@@ -45,8 +45,9 @@ final class PublicCopy
             ...array_map(fn ($d) => strtolower(trim((string) $d)), (array) config('autonomist_movements.movement_domains', [])),
             ...array_map(fn ($d) => strtolower(trim((string) $d)), $movementDomains),
         ])));
+        $normal = RegistrableDomain::normalHost($host);
         foreach ($domains as $domain) {
-            if (RegistrableDomain::hostMatches($host, $domain)) {
+            if (RegistrableDomain::hostMatches($host, $domain) || RegistrableDomain::hostMatches($normal, $domain)) {
                 return 'the website '.$domain.' is run by a separatist or autonomist movement and is never linked';
             }
         }

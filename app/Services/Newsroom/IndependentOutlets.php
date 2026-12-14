@@ -18,7 +18,7 @@ final class IndependentOutlets
         'thisdaylive.com', 'businessday.ng', 'leadership.ng', 'tribuneonlineng.com', 'sunnewsonline.com', 'arise.tv',
     ];
 
-    /** @var list<string>|null */
+    /** @var array<string, true>|null registrable domains as keys */
     private static ?array $registry = null;
 
     /** The registrable domain of $url when it is a known independent outlet's website, or null. */
@@ -30,10 +30,10 @@ final class IndependentOutlets
         }
         $domain = strtolower($domain);
 
-        return in_array($domain, self::MAJOR, true) || in_array($domain, self::registry(), true) ? $domain : null;
+        return in_array($domain, self::MAJOR, true) || isset(self::registry()[$domain]) ? $domain : null;
     }
 
-    /** @return list<string> */
+    /** @return array<string, true> */
     private static function registry(): array
     {
         if (self::$registry !== null) {
@@ -46,11 +46,11 @@ final class IndependentOutlets
             foreach ((array) (is_array($place) ? ($place['outlets'] ?? []) : []) as $outlet) {
                 if (is_array($outlet) && ($outlet['status'] ?? null) === 'confirmed' && is_string($outlet['url'] ?? null)
                     && ($domain = RegistrableDomain::ofUrl($outlet['url'])) !== null) {
-                    $domains[] = strtolower($domain);
+                    $domains[strtolower($domain)] = true;
                 }
             }
         }
 
-        return self::$registry = array_values(array_unique($domains));
+        return self::$registry = $domains;
     }
 }

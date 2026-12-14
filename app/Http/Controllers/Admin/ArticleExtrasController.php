@@ -100,12 +100,14 @@ class ArticleExtrasController
      * Whether a source a person adds is on a movement's own website (reviews of 7639314 and 23ca2da, MV-10: such a
      * website is never linked, nor any page of its exact host, nor a "public copy" on it), and who set the mark:
      * - by rule (mark by null, never removable): a movement statement whose host is a known movement website (config;
-     *   otherwise it is a reprint and the outlet's other pages stay linked, round 2 finding 11), and a media report whose
-     *   publisher names a watched movement ("Radio Biafra"): for a media report the publisher is the website's own name,
-     *   as the newsroom's outlet is (DeskSections::outletNamesMovement). Other types are not marked by a name, because
-     *   there the publisher may be the person interviewed or quoted (an interview of Nnamdi Kanu on the BBC);
-     * - by staff ("staff", removable before approval): the "This source is on a movement's own website" box, refused on
-     *   a known independent outlet's website (IndependentOutlets).
+     *   otherwise it is a reprint and the outlet's other pages stay linked, round 2 finding 11), and a media report or
+     *   "other" source whose publisher names a watched movement ("Radio Biafra"): for those the publisher is the website's
+     *   own name, as the newsroom's outlet is (DeskSections::outletNamesMovement). Interviews, official records,
+     *   documents and datasets are not marked by a name, because there the publisher may be the person interviewed or
+     *   quoted;
+     * - never on a known independent outlet's website (IndependentOutlets, review of 8e29deb): a media report on the BBC
+     *   whose publisher is "Nnamdi Kanu" is shown unlinked itself, but the BBC is not marked; the box is refused there;
+     * - by staff ("staff", removable before approval): the "This source is on a movement's own website" box.
      * Null (not known) otherwise, which counts as not marked.
      *
      * @param  array<string, mixed>  $data
@@ -113,16 +115,25 @@ class ArticleExtrasController
      */
     private static function movementSiteMark(array $data): array
     {
-        $host = isset($data['url']) ? parse_url((string) $data['url'], PHP_URL_HOST) : null;
+        $url = isset($data['url']) ? (string) $data['url'] : null;
+        $host = $url !== null ? parse_url($url, PHP_URL_HOST) : null;
         $onKnownHost = is_string($host) && DeskSections::isMovementHost($host);
-        if (($data['source_type'] === 'movement_statement' && $onKnownHost)
-            || ($data['source_type'] === 'media' && DeskSections::watchedIn((string) ($data['publisher'] ?? '')) !== [])) {
+        $ticked = filter_var($data['on_movement_site'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($onKnownHost && ($ticked || $data['source_type'] === 'movement_statement')) {
             return [true, null];
         }
-        if (filter_var($data['on_movement_site'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-            self::refuseMarkOnIndependentOutlet(isset($data['url']) ? (string) $data['url'] : null);
+        if ($url !== null && IndependentOutlets::of($url) !== null) {
+            if ($ticked) {
+                self::refuseMarkOnIndependentOutlet($url);
+            }
 
-            return [true, $onKnownHost ? null : 'staff'];
+            return [$data['source_type'] === 'movement_statement' ? false : null, null];
+        }
+        if (ArticleSource::namedByPublisher((string) $data['source_type'], (string) ($data['publisher'] ?? ''))) {
+            return [true, null];
+        }
+        if ($ticked) {
+            return [true, 'staff'];
         }
 
         return [$data['source_type'] === 'movement_statement' ? false : null, null];

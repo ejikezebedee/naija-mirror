@@ -44,6 +44,17 @@ final class RegistrableDomain
         return is_string($host) ? self::of($host) : null;
     }
 
+    /**
+     * A host as compared for movement websites: lower case, without a trailing dot or a leading "www.", and with
+     * Blogspot's country addresses read as blogspot.com (radiobiafra.blogspot.com.ng is radiobiafra.blogspot.com).
+     */
+    public static function normalHost(string $host): string
+    {
+        $host = (string) preg_replace('/^www\./', '', rtrim(strtolower(trim($host)), '.'));
+
+        return (string) preg_replace('/\.blogspot\.(?:com?\.)?[a-z]{2}$/', '.blogspot.com', $host);
+    }
+
     /** True when $host is $domain or a subdomain of it. */
     public static function hostMatches(string $host, string $domain): bool
     {

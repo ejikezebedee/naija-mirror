@@ -431,4 +431,98 @@ class TraceableSourcesTest extends TestCase
         $this->assertStringNotContainsString('on a website run by a movement', $page);
         $this->assertStringNotContainsString('watch?v=abc', $page);
     }
+
+    public function test_a_movement_name_on_an_independent_outlet_never_marks_the_outlet(): void
+    {
+        // Review of 8e29deb, blocker: a BBC page with "Nnamdi Kanu" as publisher is unlinked itself, but the BBC is not a
+        // movement's website: no mark, no claim, and its other pages stay links. The box is refused there too.
+        $article = $this->story();
+        $owner = $this->staff(Role::Owner);
+        foreach ([
+            ['title' => 'Kanu', 'url' => 'https://www.bbc.com/pidgin/kanu', 'publisher' => 'Nnamdi Kanu', 'source_type' => 'media'],
+            ['title' => 'BBC army', 'url' => 'https://www.bbc.com/news/army', 'publisher' => 'BBC', 'source_type' => 'media'],
+            ['title' => 'Ekpa', 'url' => 'https://www.vanguardngr.com/ekpa', 'publisher' => 'Simon Ekpa', 'source_type' => 'other'],
+            ['title' => 'Vanguard army', 'url' => 'https://www.vanguardngr.com/army', 'publisher' => 'Vanguard', 'source_type' => 'media'],
+        ] as $source) {
+            $this->signIn($owner)->post(route('admin.sources.store', $article), $source)->assertSessionHasNoErrors();
+        }
+        $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), ['title' => 'Ekpa two', 'url' => 'https://www.vanguardngr.com/ekpa2',
+            'publisher' => 'Simon Ekpa', 'source_type' => 'media', 'on_movement_site' => '1'])->assertSessionHasErrors('on_movement_site');
+        $sources = $article->sourceRecords()->get();
+        $this->assertCount(4, $sources);
+        $this->assertNull($sources[0]->on_movement_site);
+        $this->assertNull($sources[2]->on_movement_site);
+        $this->assertFalse($sources[0]->markedByRule());
+        $this->assertSame([], \App\Models\ArticleSource::movementDomainsIn($sources));
+        $this->assertSame([], \App\Models\ArticleSource::movementNamedHostsIn($sources));
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Nnamdi Kanu (Media report): “Kanu” (not linked)', false)
+            ->assertSee('Simon Ekpa (Other): “Ekpa” (not linked)', false)
+            ->assertSee('<a href="https://www.bbc.com/news/army" rel="noopener">BBC army</a>', false)
+            ->assertSee('<a href="https://www.vanguardngr.com/army" rel="noopener">Vanguard army</a>', false)
+            ->getContent();
+        $this->assertStringNotContainsString('on a website run by a movement', $page);
+        $this->assertStringNotContainsString('pidgin/kanu', $page);
+    }
+
+    public function test_a_mark_unlinks_the_whole_website_but_claims_only_its_own_host(): void
+    {
+        // Review of 8e29deb: "Radio Biafra" at www.biafra-voice.net keeps news. and m.biafra-voice.net unlinked too, and
+        // one at radio.biafra-free.net keeps biafra-free.net unlinked. Only the marked host itself is said to be run by
+        // a movement; the other parts are unlinked without that claim.
+        $article = $this->story();
+        $owner = $this->staff(Role::Owner);
+        foreach ([
+            ['title' => 'Bulletin', 'url' => 'https://www.biafra-voice.net/a', 'publisher' => 'Radio Biafra', 'source_type' => 'media'],
+            ['title' => 'Same host', 'url' => 'https://biafra-voice.net/c', 'publisher' => 'Writer', 'source_type' => 'other'],
+            ['title' => 'News part', 'url' => 'https://news.biafra-voice.net/d', 'publisher' => 'Writer', 'source_type' => 'other'],
+            ['title' => 'Mobile part', 'url' => 'https://m.biafra-voice.net/e', 'publisher' => 'Writer', 'source_type' => 'other'],
+            ['title' => 'Free radio', 'url' => 'https://radio.biafra-free.net/a', 'publisher' => 'Radio Biafra', 'source_type' => 'media'],
+            ['title' => 'Parent site', 'url' => 'https://biafra-free.net/b', 'publisher' => 'Writer', 'source_type' => 'other'],
+            ['title' => 'Army', 'url' => 'https://www.premiumtimesng.com/army', 'publisher' => 'Premium Times', 'source_type' => 'media'],
+        ] as $source) {
+            $this->signIn($owner)->post(route('admin.sources.store', $article), $source)->assertSessionHasNoErrors();
+        }
+        $sources = $article->sourceRecords()->get();
+        $this->assertSame(['biafra-voice.net', 'biafra-free.net'], \App\Models\ArticleSource::movementDomainsIn($sources));
+        // The editor's public copy check agrees with the page.
+        $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://www.ipob.org/statements/q',
+            'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'public_url' => 'https://news.biafra-voice.net/copy'])->assertSessionHasErrors('public_url');
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Writer (Other), on a website run by a movement: “Same host” (not linked)', false)
+            ->assertSee('Writer (Other): “News part” (not linked)', false)
+            ->assertSee('Writer (Other): “Mobile part” (not linked)', false)
+            ->assertSee('Writer (Other): “Parent site” (not linked)', false)
+            ->assertSee('<a href="https://www.premiumtimesng.com/army" rel="noopener">Army</a>', false)
+            ->getContent();
+        $this->assertStringNotContainsString('biafra-voice.net', $page);
+        $this->assertStringNotContainsString('biafra-free.net', $page);
+    }
+
+    public function test_blogspot_country_addresses_are_the_same_site_and_an_other_type_source_is_named_by_its_publisher(): void
+    {
+        $article = $this->story();
+        $owner = $this->staff(Role::Owner);
+        foreach ([
+            // Review of 8e29deb, finding 4: a source of type "other" named for a movement marks its website too.
+            ['title' => 'Radio blog', 'url' => 'https://radiobiafra.blogspot.com/2026/12/a.html', 'publisher' => 'Radio Biafra', 'source_type' => 'other'],
+            ['title' => 'Country copy', 'url' => 'https://radiobiafra.blogspot.com.ng/2026/12/b.html', 'publisher' => 'Writer', 'source_type' => 'other'],
+            ['title' => 'UK copy', 'url' => 'https://radiobiafra.blogspot.co.uk/2026/12/c.html', 'publisher' => 'Writer', 'source_type' => 'other'],
+            ['title' => 'Another blog', 'url' => 'https://otherwriter.blogspot.com/x.html', 'publisher' => 'Analyst', 'source_type' => 'media'],
+        ] as $source) {
+            $this->signIn($owner)->post(route('admin.sources.store', $article), $source)->assertSessionHasNoErrors();
+        }
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources[0]->on_movement_site);
+        $this->assertTrue($sources[0]->markedByRule());
+        $this->assertSame(['radiobiafra.blogspot.com'], \App\Models\ArticleSource::movementDomainsIn($sources));
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Writer (Other), on a website run by a movement: “Country copy” (not linked)', false)
+            ->assertSee('Writer (Other), on a website run by a movement: “UK copy” (not linked)', false)
+            ->assertSee('<a href="https://otherwriter.blogspot.com/x.html" rel="noopener">Another blog</a>', false)
+            ->getContent();
+        $this->assertStringNotContainsString('radiobiafra.blogspot', $page);
+    }
 }

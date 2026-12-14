@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Newsroom\DeskSections;
+use App\Services\Newsroom\IndependentOutlets;
 use App\Services\Newsroom\PublicCopy;
 use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Database\Eloquent\Model;
@@ -93,8 +94,8 @@ class ArticleSource extends Model
     }
 
     /**
-     * Whether the source's address is on a known movement website (or a subdomain of one) or is exactly one of the hosts
-     * in $movementDomains (movementDomainsIn(): a mark covers its exact host only).
+     * Whether the source's address is on a known movement website or on one of $movementDomains (movementDomainsIn()),
+     * each with its subdomains: unlinking more is safe (review of 8e29deb).
      */
     private function onMovementWebsite(array $movementDomains): bool
     {
@@ -102,8 +103,16 @@ class ArticleSource extends Model
         if ($host === null) {
             return false;
         }
+        if (DeskSections::isMovementHost($host)) {
+            return true;
+        }
+        foreach ($movementDomains as $domain) {
+            if (RegistrableDomain::hostMatches($host, $domain)) {
+                return true;
+            }
+        }
 
-        return DeskSections::isMovementHost($host) || in_array($host, $movementDomains, true);
+        return false;
     }
 
     /**
@@ -147,7 +156,10 @@ class ArticleSource extends Model
         return is_string($host) && DeskSections::isMovementHost($host);
     }
 
-    /** The host of an address as compared for marks: lower case, without a trailing dot or a leading "www.". */
+    /**
+     * The host of an address as compared for marks: lower case, without a trailing dot or a leading "www.", and with
+     * Blogspot's country addresses read as blogspot.com (radiobiafra.blogspot.com.ng is radiobiafra.blogspot.com).
+     */
     public static function exactHost(?string $url): ?string
     {
         $host = $url ? parse_url($url, PHP_URL_HOST) : null;
@@ -155,28 +167,63 @@ class ArticleSource extends Model
             return null;
         }
 
-        return (string) preg_replace('/^www\./', '', rtrim(strtolower($host), '.'));
+        return RegistrableDomain::normalHost($host);
     }
 
     /**
-     * The website a mark "on a movement's own website" makes the movement's, for a source at $url (review of 23ca2da):
-     * its exact host (biafra-voice.net, radiobiafra.medium.com, biafranews.substack.com), never its parent domain; null
-     * on a shared host (WHOLE_HOST_PLATFORMS and their subdomains) or a platform's own root (PLATFORM_ROOTS), where many
-     * unrelated people publish. Only the known movement list (config) covers a whole domain and its subdomains.
+     * Whether a mark on $host can say nothing about who runs it: a shared host (WHOLE_HOST_PLATFORMS and their
+     * subdomains), a platform's own root (PLATFORM_ROOTS), or a known independent outlet (IndependentOutlets, review of
+     * 8e29deb: a page of the BBC naming a movement's leader never makes the BBC a movement's website).
+     */
+    private static function neverMovementRun(string $host): bool
+    {
+        if (in_array($host, self::PLATFORM_ROOTS, true) || IndependentOutlets::of('https://'.$host.'/') !== null) {
+            return true;
+        }
+        foreach (self::WHOLE_HOST_PLATFORMS as $platform) {
+            if (RegistrableDomain::hostMatches($host, $platform)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The website a mark "on a movement's own website" keeps unlinked, for a source at $url (review of 8e29deb): its
+     * registrable domain with every subdomain (www.biafra-voice.net covers news.biafra-voice.net; radio.biafra-free.net
+     * covers biafra-free.net), but on a per-site platform only that site (radiobiafra.medium.com, biafranews.substack.com),
+     * and nothing on a shared host, a platform root or a known independent outlet (neverMovementRun()). Unlinking more is
+     * safe; what readers are told is narrower (claimHostOf()).
      */
     public static function movementSiteOf(string $url): ?string
     {
         $host = self::exactHost($url);
-        if ($host === null || in_array($host, self::PLATFORM_ROOTS, true)) {
+        if ($host === null || self::neverMovementRun($host)) {
             return null;
         }
-        foreach (self::WHOLE_HOST_PLATFORMS as $platform) {
-            if (RegistrableDomain::hostMatches($host, $platform)) {
-                return null;
-            }
+        $domain = RegistrableDomain::of($host);
+        if ($domain === null) {
+            return $host;
+        }
+        if (in_array($domain, self::PLATFORM_ROOTS, true)) {
+            $labels = explode('.', substr($host, 0, -strlen('.'.$domain)));
+
+            return end($labels).'.'.$domain;
         }
 
-        return $host;
+        return $domain;
+    }
+
+    /**
+     * The exact host on which readers may be told "on a website run by a movement", for a source named for a movement
+     * (review of 23ca2da): never on a shared host, a platform root or a known independent outlet.
+     */
+    public static function claimHostOf(string $url): ?string
+    {
+        $host = self::exactHost($url);
+
+        return $host === null || self::neverMovementRun($host) ? null : $host;
     }
 
     /**
@@ -184,11 +231,26 @@ class ArticleSource extends Model
      * 23ca2da): the newsroom marked it (its outlet, the website's own name, names a movement, or a statement sits on a
      * known movement website: any mark not set by staff); or it is a media report whose publisher (for a media report,
      * the website's own name) names a watched movement ("Radio Biafra"), recomputed rather than read from the column.
+     * Review of 8e29deb: also a source of type "other" (a website, blog or radio page) named so, and never on a known
+     * independent outlet's website, where a name is the person reported on, not the website's owner.
      */
     public function isMovementNamed(): bool
     {
+        if ($this->url && IndependentOutlets::of((string) $this->url) !== null) {
+            return false;
+        }
+
         return ($this->on_movement_site === true && $this->movement_mark_by !== 'staff')
-            || ($this->source_type === 'media' && DeskSections::watchedIn((string) $this->publisher) !== []);
+            || self::namedByPublisher((string) $this->source_type, (string) $this->publisher);
+    }
+
+    /** Types whose publisher is the website's own name, so that a movement's name there marks the website (review of 8e29deb). */
+    public const NAMED_BY_PUBLISHER_TYPES = ['media', 'other'];
+
+    /** Whether a source of $type with $publisher is named for a movement by its publisher (NAMED_BY_PUBLISHER_TYPES). */
+    public static function namedByPublisher(string $type, string $publisher): bool
+    {
+        return in_array($type, self::NAMED_BY_PUBLISHER_TYPES, true) && DeskSections::watchedIn($publisher) !== [];
     }
 
     /**
@@ -217,7 +279,7 @@ class ArticleSource extends Model
     {
         $hosts = [];
         foreach ($sources as $source) {
-            if ($source->url && $source->isMovementNamed() && ($host = self::movementSiteOf((string) $source->url)) !== null) {
+            if ($source->url && $source->isMovementNamed() && ($host = self::claimHostOf((string) $source->url)) !== null) {
                 $hosts[] = $host;
             }
         }
@@ -251,13 +313,14 @@ class ArticleSource extends Model
     }
 
     /**
-     * The websites of a story's sources that are run by a movement: the registrable domain of a source on a known
-     * movement website, and the exact host (movementSiteOf(), review of 23ca2da) of a source marked as on a movement's
-     * site (isMarkedMovementSite(): the newsroom's mark, a staff mark, or a media report whose publisher names a movement).
-     * A name a person types for another type (the editor's "Publisher or originator" of an interview, which may be the
-     * person interviewed) never makes a website the movement's, and a mark on a shared host gives nothing. The one rule
-     * for isShownUnlinked(), the editor's public copy check and publicCopyUrl(). The known list itself (config autonomist_movements.movement_domains) is added by
-     * PublicCopy::problem and isShownUnlinked().
+     * The websites of a story's sources that are run by a movement, each covering its subdomains: the registrable domain
+     * of a source on a known movement website, and the website (movementSiteOf(), review of 8e29deb: its registrable
+     * domain, one site on a per-site platform, nothing on a shared host or a known independent outlet) of a source marked
+     * as on a movement's site (isMarkedMovementSite(): the newsroom's mark, a staff mark, or a media or "other" source
+     * whose publisher names a movement). A name a person types for an interview, an official record, a document or a
+     * dataset (which may be the person interviewed or quoted) never makes a website the movement's. The one rule for
+     * isShownUnlinked(), the editor's public copy check and publicCopyUrl(). The known list itself (config
+     * autonomist_movements.movement_domains) is added by PublicCopy::problem and isShownUnlinked().
      *
      * @param  iterable<ArticleSource>  $sources
      * @return list<string>
