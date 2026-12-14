@@ -6,9 +6,12 @@ use App\Models\Article;
 use App\Models\AuditLog;
 use App\Models\Correction;
 use App\Models\Setting;
+use App\Services\AuditLogger;
 use App\Services\Newsroom\NewsroomDesk;
+use App\Services\NewsroomNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Mockery;
 use Tests\TestCase;
 
 /**
@@ -101,6 +104,23 @@ class DeskSwitchCorrectionsTest extends TestCase
 
         $this->api('POST', '/stories/'.$article->id.'/corrections', $body, $this->publishSecret, 'fix-busy')->assertCreated();
         $this->assertSame(1, Correction::query()->count());
+    }
+
+    /**
+     * PR 79 review (Codex): a correction that waited for the lock while a retraction paused the desk, or while the owner
+     * switched it off, must see the new stop once it holds the lock. The race is simulated: the desk answers "open" to the
+     * check before the lock and "paused" to the recheck inside it.
+     */
+    public function test_a_correction_waiting_for_the_lock_respects_a_pause_set_meanwhile(): void
+    {
+        $article = $this->publishedStory();
+        $desk = Mockery::mock(NewsroomDesk::class, [app(AuditLogger::class), app(NewsroomNotifier::class)])->makePartial();
+        $desk->shouldReceive('storyChangeBlock')->andReturn(null, ['code' => 'desk_paused', 'message' => 'The automated newsroom is paused: test', 'retry_after' => null]);
+        $this->app->instance(NewsroomDesk::class, $desk);
+
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->publishSecret)
+            ->assertStatus(423)->assertJsonPath('error.code', 'desk_paused');
+        $this->assertSame(0, Correction::query()->count());
     }
 
     /** A retraction whose note cannot be filed (another correction holds the lock) still takes the story down and pauses the desk. */

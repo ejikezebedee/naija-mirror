@@ -406,7 +406,10 @@ class NewsroomController
         $publishedAt = now();
         try {
             $correction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($data, $article, $request, $publishedAt) {
-                $block = $this->desk->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
+                // PR 79 review: checked again once the lock is held, so a pause set by a retraction filed while this
+                // request waited (or the owner switching the desk off meanwhile) stops it too.
+                $block = $this->desk->storyChangeBlock()
+                    ?? $this->desk->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
 
                 return $block ?? Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
             });
