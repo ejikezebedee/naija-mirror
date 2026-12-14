@@ -454,6 +454,72 @@ class AdvertiserPortalTest extends TestCase
         $this->assertSame(['declined', 'withdrawn'], [$first->fresh()->status, $second->fresh()->status]);
     }
 
+    /**
+     * Simulates a competing transition that commits after the request was read but before it was written: the first
+     * time the request is loaded, the row is moved to $status behind the loaded model's back.
+     */
+    private function racedBy(SponsoredRequest $request, string $status): void
+    {
+        $done = false;
+        SponsoredRequest::retrieved(function (SponsoredRequest $loaded) use ($request, $status, &$done) {
+            if (! $done && $loaded->id === $request->id) {
+                $done = true;
+                DB::table('sponsored_requests')->where('id', $request->id)->update(['status' => $status]);
+            }
+        });
+    }
+
+    public function test_a_withdrawal_never_overwrites_a_draft_an_editor_committed_meanwhile(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $request = SponsoredRequest::create(['advertiser_id' => $advertiser->id, 'title' => 'Race', 'body' => str_repeat('a ', 120), 'submitted_by' => $member->id]);
+        $this->racedBy($request, 'drafted');
+
+        $this->signIn($member)->post("/advertiser/sponsored/{$request->id}/withdraw")->assertSessionHasErrors('request');
+        $this->assertSame('drafted', $request->fresh()->status);
+    }
+
+    public function test_a_decline_never_overwrites_a_withdrawal_or_draft_committed_meanwhile(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $commercial = $this->staff(Role::CommercialManager);
+        foreach (['withdrawn', 'drafted'] as $competing) {
+            $request = SponsoredRequest::create(['advertiser_id' => $advertiser->id, 'title' => 'Race '.$competing, 'body' => str_repeat('a ', 120), 'submitted_by' => $member->id]);
+            $this->racedBy($request, $competing);
+
+            $this->signIn($commercial)->post("/admin/ads/sponsored/{$request->id}/decline", ['reason' => 'Not for us'])->assertSessionHasErrors('request');
+            $this->assertSame([$competing, null], [$request->fresh()->status, $request->fresh()->decline_reason]);
+        }
+    }
+
+    public function test_drafting_never_takes_up_a_request_withdrawn_meanwhile(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $request = SponsoredRequest::create(['advertiser_id' => $advertiser->id, 'title' => 'Race', 'body' => str_repeat('a ', 120), 'submitted_by' => $member->id]);
+        $this->racedBy($request, 'withdrawn');
+
+        $this->signIn($this->staff(Role::Editor))->post("/admin/ads/sponsored/{$request->id}/draft", ['category_id' => $this->category('business')->id])
+            ->assertSessionHasErrors('request');
+        $this->assertSame(['withdrawn', 0], [$request->fresh()->status, Article::query()->count()]);
+    }
+
+    public function test_revenue_months_keep_their_own_name_on_the_31st(): void
+    {
+        $this->travelTo(now('UTC')->setDate(2026, 12, 31)->setTime(12, 0));
+        $advertiser = $this->advertiser();
+        $invoice = AdInvoice::create(['number' => 'NM-2026-0010', 'advertiser_id' => $advertiser->id, 'description' => 'November', 'amount_kobo' => 1234500]);
+        $invoice->forceFill(['status' => 'paid', 'issued_on' => '2026-11-15', 'paid_on' => '2026-11-20', 'payment_reference' => 'BANK-2'])->save();
+
+        $html = $this->signIn($this->staff(Role::FinanceManager))->get('/admin/ads/revenue')->assertOk()->getContent();
+        foreach (['January 2026', 'February 2026', 'June 2026', 'November 2026', 'December 2026'] as $month) {
+            $this->assertSame(1, substr_count($html, '<td>'.$month.'</td>'), $month.' is listed once');
+        }
+        $this->assertMatchesRegularExpression('#<td>November 2026</td><td>[^<]*</td><td>₦12,345\.00</td>#u', $html, 'November\'s invoice sits under November');
+    }
+
     // ------------------------------------------------------------------ providers stay off
 
     public function test_payment_providers_and_ad_networks_are_prepared_but_switched_off(): void

@@ -80,7 +80,13 @@ class SponsoredRequestController
             throw ValidationException::withMessages(['request' => 'This request has already been dealt with.']);
         }
         $reason = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why, so the advertiser knows.'])['reason'];
-        $sponsored->forceFill(['status' => 'declined', 'decline_reason' => $reason, 'decided_by' => $request->user()->id, 'decided_at' => now()])->save();
+        // Conditional update: the advertiser may withdraw, or an editor draft it, between the read and this write.
+        $changed = SponsoredRequest::query()->whereKey($sponsored->id)->where('status', 'submitted')
+            ->update(['status' => 'declined', 'decline_reason' => $reason, 'decided_by' => $request->user()->id, 'decided_at' => now()]);
+        if ($changed !== 1) {
+            throw ValidationException::withMessages(['request' => 'This request has already been dealt with.']);
+        }
+        $sponsored->refresh();
         $this->audit->record('ads.sponsored_declined', $sponsored, [], $request->user());
 
         return back()->with('message', 'Request declined. The advertiser sees your reason.');

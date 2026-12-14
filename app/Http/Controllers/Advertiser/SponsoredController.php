@@ -61,10 +61,12 @@ class SponsoredController
     {
         $advertiser = $this->advertiser($request);
         $item = SponsoredRequest::query()->whereKey($sponsored)->where('advertiser_id', $advertiser->id)->firstOrFail();
-        if ($item->status !== 'submitted') {
+        // Conditional update: an editor may draft or decline it between the read and this write; only one wins.
+        $changed = SponsoredRequest::query()->whereKey($item->id)->where('status', 'submitted')->update(['status' => 'withdrawn']);
+        if ($changed !== 1) {
             throw ValidationException::withMessages(['request' => 'Only a request the editors have not taken up can be withdrawn. Contact the advertising team.']);
         }
-        $item->forceFill(['status' => 'withdrawn'])->save();
+        $item->refresh();
         $this->audit->record('ads.sponsored_withdrawn', $item, [], $request->user());
 
         return back()->with('message', 'Request withdrawn.');

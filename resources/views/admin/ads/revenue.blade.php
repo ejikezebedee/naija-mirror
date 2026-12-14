@@ -18,7 +18,7 @@
     </div>
     <div class="table-scroll"><table>
         <thead><tr><th scope="col">Month</th><th scope="col">Delivered</th><th scope="col">Invoiced</th><th scope="col">Paid</th></tr></thead>
-        <tbody>@foreach(array_reverse($report['months'], true) as $month => $row)<tr><td>{{ \Illuminate\Support\Carbon::createFromFormat('Y-m', $month)->format('F Y') }}</td><td>{{ $money($row['delivered']) }}</td><td>{{ $money($row['invoiced']) }}</td><td>{{ $money($row['paid']) }}</td></tr>@endforeach</tbody>
+        <tbody>@foreach(array_reverse($report['months'], true) as $month => $row)<tr><td>{{ \Illuminate\Support\Carbon::createFromFormat('!Y-m', $month, 'UTC')->format('F Y') }}</td><td>{{ $money($row['delivered']) }}</td><td>{{ $money($row['invoiced']) }}</td><td>{{ $money($row['paid']) }}</td></tr>@endforeach</tbody>
     </table></div>
 </section>
 
