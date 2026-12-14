@@ -952,6 +952,8 @@ export async function corrections({ d, api }) {
     e.filed = Boolean(r.ok);
     e.done = r.ok || (r.status >= 400 && r.status < 500);
     e.outcome = r.ok ? 'filed' : `refused: ${errorOf(r)}`;
+    // The story was taken down, but the site could not add the retraction note (and paused the desk instead).
+    if (r.ok && r?.body?.retraction_filed === false) e.outcome = 'taken down, but the site did not add the retraction note; the desk is paused';
     saveState(d, state);
     out.push([f, `${c.action} on story ${c.id}: ${e.outcome}`]);
   }

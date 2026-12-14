@@ -493,6 +493,9 @@ class NewsroomController
                 // limit was reached by a parallel request since the check above, or another correction held the lock.
                 $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'], $desk);
                 $retractionNotFiled = true;
+                // Fail closed: a retraction stops the desk until the owner resumes it whether or not its note was filed
+                // (a filed note pauses it through the Correction model hook).
+                $this->desk->pause('retraction requested on AI story #'.$article->id.' (note not filed: '.($retraction['code'] ?? 'busy').')');
             }
         }
         $this->cache->bump();

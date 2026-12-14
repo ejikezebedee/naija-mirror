@@ -229,6 +229,16 @@ test('NM-SEC-01: a switched-off or paused desk, or the server\'s daily limit, le
   assert.equal(s.corrections['corr-45.json'].outcome, 'filed');
 });
 
+test('NM-SEC-01: a retraction whose note the site could not add is logged as such', async () => {
+  const t = setup();
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'corrections', 'corr-45.json', { action: 'retraction', note: 'This report is retracted: the figures were wrong.', sources: ['https://a.example/x'] });
+  for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 200, ok: true, body: { article: { status: 'archived' }, desk_paused: true, retraction_filed: false } });
+  await run.corrections({ d: t.d, api: t.api });
+  assert.match(run.loadState(t.d).corrections['corr-45.json'].outcome, /did not add the retraction note; the desk is paused/);
+});
+
 test('R2-51: a candidates.json that is not an array does not stop the day', async () => {
   const t = setup();
   await run.preflight({ d: t.d, api: t.api, now: NOW });

@@ -103,6 +103,20 @@ class DeskSwitchCorrectionsTest extends TestCase
         $this->assertSame(1, Correction::query()->count());
     }
 
+    /** A retraction whose note cannot be filed (another correction holds the lock) still takes the story down and pauses the desk. */
+    public function test_a_retraction_whose_note_is_not_filed_still_pauses_the_desk(): void
+    {
+        $article = $this->publishedStory();
+        $held = Cache::lock('newsroom-corrections', 30);
+        $this->assertTrue($held->get());
+        $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'The figures were wrong; story retracted.', 'retraction' => true], $this->publishSecret)
+            ->assertOk()->assertJsonPath('article.status', 'archived')->assertJsonPath('retraction_filed', false)->assertJsonPath('desk_paused', true);
+        $held->release();
+        $this->assertSame(0, Correction::query()->count());
+        $this->assertStringContainsString('#'.$article->id, (string) app(NewsroomDesk::class)->pausedReason());
+        $this->assertTrue(AuditLog::query()->where('event', 'newsroom.retraction_not_filed')->exists());
+    }
+
     public function test_the_server_enforces_one_retraction_a_day_by_either_route(): void
     {
         $article = $this->publishedStory();
