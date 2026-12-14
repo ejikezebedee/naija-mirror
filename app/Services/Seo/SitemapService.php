@@ -4,9 +4,11 @@ namespace App\Services\Seo;
 
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\Media;
 use App\Models\Tag;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Content\ContentRenderer;
 use App\Support\Coverage;
 use App\Support\Hubs;
 use App\Support\IgboSection;
@@ -44,7 +46,7 @@ class SitemapService
         // Portable integer division (SQLite lacks FLOOR; MySQL '/' returns decimals): subtract the remainder first.
         $shardExpr = '((id - 1) - ((id - 1) % '.$size.')) / '.$size;
         $rows = Article::query()->indexable()
-            ->selectRaw($shardExpr.' AS shard, MAX(COALESCE(content_updated_at, publish_at)) AS lastmod')
+            ->selectRaw($shardExpr.' AS shard, MAX('.Article::MODIFIED_AT_SQL.') AS lastmod')
             ->groupBy(DB::raw($shardExpr))
             ->orderBy('shard')
             ->get();
@@ -172,18 +174,58 @@ class SitemapService
             ->whereBetween('id', [$shard * $size + 1, ($shard + 1) * $size])
             ->orderBy('id');
 
-        foreach ($query->lazyById(500) as $article) {
-            $entry = ['loc' => $article->url(), 'lastmod' => ($article->content_updated_at ?? $article->publish_at)?->toAtomString()];
-            if ($article->leadMedia?->isPublic()) {
-                $entry['images'] = [['loc' => (string) $article->leadMedia->url(1600)]];
+        // Read 500 stories at a time, with one query for the approved photos their bodies show.
+        foreach ($query->lazyById(500)->chunk(500) as $chunk) {
+            $bodyMedia = $this->bodyMedia($chunk);
+            foreach ($chunk as $article) {
+                // lastmod: the last change, never before first publication (Article::modifiedAt).
+                $entry = ['loc' => $article->url(), 'lastmod' => $article->modifiedAt()?->toAtomString()];
+                $images = [];
+                if ($article->leadMedia?->isPublic()) {
+                    $images[] = (string) $article->leadMedia->url(1600);
+                }
+                // Photos placed in the story's text (markdown "![alt](media:ID)"), the ones the page shows: approved,
+                // with files. Each address once; Google reads at most 1,000 images per page.
+                foreach ($article->body_format === 'markdown' ? ContentRenderer::referencedMediaIds((string) $article->body) : [] as $id) {
+                    if (isset($bodyMedia[$id])) {
+                        $images[] = (string) $bodyMedia[$id]->url(1600);
+                    }
+                }
+                $images = array_slice(array_values(array_unique($images)), 0, 1000);
+                if ($images !== []) {
+                    $entry['images'] = array_map(fn (string $loc) => ['loc' => $loc], $images);
+                }
+                yield $entry;
             }
-            yield $entry;
         }
+    }
+
+    /**
+     * The public photos the given stories place in their text, by id: approved media with files (Media::isPublic), the
+     * same ones ContentRenderer shows. Uploaded to this site's own storage, so an address is never an outside website.
+     *
+     * @param  iterable<Article>  $articles
+     * @return array<int, Media>
+     */
+    private function bodyMedia(iterable $articles): array
+    {
+        $ids = [];
+        foreach ($articles as $article) {
+            if ($article->body_format === 'markdown') {
+                array_push($ids, ...ContentRenderer::referencedMediaIds((string) $article->body));
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        return Media::query()->whereIn('id', array_values(array_unique($ids)))->where('status', Media::APPROVED)->get()
+            ->filter(fn (Media $media) => $media->isPublic())->keyBy('id')->all();
     }
 
     private function latestModification($query): ?string
     {
-        $value = $query->max(DB::raw('COALESCE(content_updated_at, publish_at)'));
+        $value = $query->max(DB::raw(Article::MODIFIED_AT_SQL));
 
         return $value ? date(DATE_ATOM, strtotime($value.' UTC')) : null;
     }

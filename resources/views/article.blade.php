@@ -10,7 +10,7 @@
 @php($shareImage = \App\Support\ShareImage::forArticle($article))
 @section('social')
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
-    @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
+    @if($modified = $article->modifiedAt())<meta property="article:modified_time" content="{{ $modified->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
     @if($article->author)<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
     @foreach($article->tags as $tag)<meta property="article:tag" content="{{ $tag->name }}">@endforeach
