@@ -2,7 +2,7 @@
 
 Date: 2026-12-14. Scope: PRs 65 to 71.
 
-- **Method:** each PR was reviewed by its author, with tests for each control. PRs 68 and 69 also had an independent **static** review by a separate reviewer agent, which read the diffs and ran nothing.
+- **Method:** each PR was reviewed by its author, with tests for each control, and then by the coordinating session's independent AI review workflow, a **static** review that read the diffs. Its findings were fixed in follow-up commits on the same branches, each with a test. There are no GitHub review approvals.
 - **Not done:** penetration test, dynamic scan, or review by a person. Another AI model's review is not independent human verification.
 
 ## 1. Outbound requests and SSRF
@@ -60,6 +60,15 @@ Other controls:
 | Low | Refused API key flashed into the session (69) | Validator without flash |
 | Low | Long search words truncated before hashing (69) | Full words hashed |
 | Low | Device and country cells not formula-safe (69) | `csvSafe` |
+| Medium | A control character in an address could be carried into a redirect (65) | Refused with 400 in both redirect middlewares |
+| Medium | Two 301 hops for `/index.php/x/` and for an old address with a trailing slash (65) | One hop, after the trusted-host check |
+| Medium | Checked pages counted as redirect hits; missing uploaded files not found (68) | Hits skipped during checks; files looked up on disk |
+| Medium | A queued "Run checks now" could be killed at 60 s, leaving the lock held for an hour (70) | Own job with a 280 s limit; lock freed on failure, 30-minute expiry; atomic rate limit |
+| Medium | Stories kept out of Google named in a listing's story list (66) | Left out, positions without gaps |
+| Medium | The movement-site list read on every page view (66) | Cached per content version, indexed column |
+| Medium | A PageSpeed refusal was silent; OAuth app in Testing would expire weekly (69) | Error shown on Integrations (Google's text never stored); setup steps corrected |
+| Medium | State pages open to Google with fewer than three indexable stories (71) | Same count as the sitemap |
+| Low | Title advice and search preview disagreed; acronyms flagged as shouting (67) | One shared limit; acronyms ignored |
 
 ## 6. Not covered
 

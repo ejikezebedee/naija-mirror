@@ -1,196 +1,196 @@
 {
-  "schema": "naija-mirror-seo-progress/1",
-  "generated": "2026-12-14",
-  "note": "Implementation progress for the SEO programme. 'in_pr' means reviewed and CI-tested in that pull request, not merged or deployed. Issue details: docs/seo/issues.json (PR 65).",
-  "verdict": "CONDITIONALLY READY",
-  "deployed": false,
-  "pull_requests": [
-    {
-      "number": 65,
-      "branch": "claude/seo-indexing-directives",
-      "head": "efeac4a29977a4b088874bac90937346df894755",
-      "issues": [
-        "SEO-001",
-        "SEO-002",
-        "SEO-003",
-        "SEO-004"
-      ],
-      "phases": [
-        1,
-        2,
-        6
-      ],
-      "ci": "green",
-      "merged": false
-    },
-    {
-      "number": 66,
-      "branch": "claude/seo-structured-data",
-      "head": "fb168de7b82d1092facccbae214634a1c097d2ab",
-      "issues": [
-        "SEO-007",
-        "SEO-008"
-      ],
-      "phases": [
-        3
-      ],
-      "ci": "green",
-      "merged": false
-    },
-    {
-      "number": 67,
-      "branch": "claude/seo-editor-panel",
-      "head": "2d69a8fbe4a9829f7b72f9f12133441503ac1142",
-      "issues": [
-        "SEO-014"
-      ],
-      "phases": [
-        5,
-        6
-      ],
-      "ci": "green",
-      "merged": false
-    },
-    {
-      "number": 68,
-      "branch": "claude/seo-automation",
-      "head": "d7e8bbe0847bfb66cdc9e2ebcd84baa23e9dd00c",
-      "issues": [
-        "SEO-012",
-        "SEO-021"
-      ],
-      "phases": [
-        4,
-        10,
-        13
-      ],
-      "ci": "green",
-      "merged": false
-    },
-    {
-      "number": 69,
-      "branch": "claude/seo-google-data",
-      "head": "6ebf1971127d293284cac249cdfa5f0fa32cbd72",
-      "issues": [
-        "SEO-016"
-      ],
-      "phases": [
-        11,
-        12
-      ],
-      "ci": "green",
-      "merged": false
-    },
-    {
-      "number": 70,
-      "branch": "claude/seo-centre",
-      "head": "dfe1f9f0467440208b95b345dfb47572b12f2871",
-      "issues": [
-        "SEO-013"
-      ],
-      "phases": [
-        4
-      ],
-      "ci": "green",
-      "merged": false
-    },
-    {
-      "number": 71,
-      "branch": "claude/seo-nigerian-states",
-      "head": "6781c061e937fbbcfad58648381bab35da8e27d5",
-      "issues": [],
-      "phases": [
-        8
-      ],
-      "ci": "green",
-      "merged": false
-    }
-  ],
-  "issues": {
-    "SEO-001": {
-      "status": "in_pr",
-      "pr": 65
-    },
-    "SEO-002": {
-      "status": "in_pr",
-      "pr": 65
-    },
-    "SEO-003": {
-      "status": "in_pr",
-      "pr": 65
-    },
-    "SEO-004": {
-      "status": "in_pr",
-      "pr": 65
-    },
-    "SEO-005": {
-      "status": "open: editorial (photos missing)"
-    },
-    "SEO-006": {
-      "status": "open: editorial (photos under 1200 px)"
-    },
-    "SEO-007": {
-      "status": "in_pr",
-      "pr": 66
-    },
-    "SEO-008": {
-      "status": "in_pr",
-      "pr": 66
-    },
-    "SEO-009": {
-      "status": "won't fix (deliberate)"
-    },
-    "SEO-010": {
-      "status": "open: nginx MIME, needs server change via staging"
-    },
-    "SEO-011": {
-      "status": "won't fix (deliberate)"
-    },
-    "SEO-012": {
-      "status": "in_pr",
-      "pr": 68
-    },
-    "SEO-013": {
-      "status": "in_pr",
-      "pr": 70
-    },
-    "SEO-014": {
-      "status": "in_pr",
-      "pr": 67
-    },
-    "SEO-015": {
-      "status": "deferred"
-    },
-    "SEO-016": {
-      "status": "in_pr",
-      "pr": 69
-    },
-    "SEO-017": {
-      "status": "blocked: owner input"
-    },
-    "SEO-018": {
-      "status": "blocked: owner decision"
-    },
-    "SEO-019": {
-      "status": "blocked: owner input"
-    },
-    "SEO-020": {
-      "status": "deferred"
-    },
-    "SEO-021": {
-      "status": "in_pr",
-      "pr": 68
-    }
+ "schema": "naija-mirror-seo-progress/1",
+ "generated": "2026-12-14",
+ "note": "Implementation progress for the SEO programme. 'in_pr' means reviewed and CI-tested in that pull request, not merged or deployed. Issue details: docs/seo/issues.json (PR 65).",
+ "verdict": "CONDITIONALLY READY",
+ "deployed": false,
+ "pull_requests": [
+  {
+   "number": 65,
+   "branch": "claude/seo-indexing-directives",
+   "head": "1ea883b821aba5224b8c3f2e99d4e32af8c93f31",
+   "issues": [
+    "SEO-001",
+    "SEO-002",
+    "SEO-003",
+    "SEO-004"
+   ],
+   "phases": [
+    1,
+    2,
+    6
+   ],
+   "ci": "green",
+   "merged": false
   },
-  "owner_inputs": [
-    "ownership, funding and legal publisher identity (SEO-017)",
-    "editorial board and real staff bios",
-    "official social profiles for Organization sameAs",
-    "security contact for security.txt (SEO-019)",
-    "HSTS decision (SEO-018)",
-    "connect Google Search Console (and optionally GA4)",
-    "save a PageSpeed Insights API key",
-    "submit sitemaps in Search Console; check /feed.xml is not submitted as a sitemap",
-    "AI-crawler policy in robots.txt, only if wanted"
-  ]
+  {
+   "number": 66,
+   "branch": "claude/seo-structured-data",
+   "head": "e9589be6f5602a1ed0ccec139aad1475ad67954d",
+   "issues": [
+    "SEO-007",
+    "SEO-008"
+   ],
+   "phases": [
+    3
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 67,
+   "branch": "claude/seo-editor-panel",
+   "head": "7ff7855b9d043971b4fb5bb86a1a9a3ac1a20fbe",
+   "issues": [
+    "SEO-014"
+   ],
+   "phases": [
+    5,
+    6
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 68,
+   "branch": "claude/seo-automation",
+   "head": "c9de61f28f01685595a069a31c62ffcbd3c16676",
+   "issues": [
+    "SEO-012",
+    "SEO-021"
+   ],
+   "phases": [
+    4,
+    10,
+    13
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 69,
+   "branch": "claude/seo-google-data",
+   "head": "63cc51c7b5c9be1e2682ab5737ff0f7de09d67aa",
+   "issues": [
+    "SEO-016"
+   ],
+   "phases": [
+    11,
+    12
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 70,
+   "branch": "claude/seo-centre",
+   "head": "730c27df76ef7e53402eae67c8c772471b35083a",
+   "issues": [
+    "SEO-013"
+   ],
+   "phases": [
+    4
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 71,
+   "branch": "claude/seo-nigerian-states",
+   "head": "36068cabedb88576fc2771ee3fa4f153540cd395",
+   "issues": [],
+   "phases": [
+    8
+   ],
+   "ci": "green",
+   "merged": false
+  }
+ ],
+ "issues": {
+  "SEO-001": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-002": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-003": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-004": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-005": {
+   "status": "open: editorial (photos missing)"
+  },
+  "SEO-006": {
+   "status": "open: editorial (photos under 1200 px)"
+  },
+  "SEO-007": {
+   "status": "in_pr",
+   "pr": 66
+  },
+  "SEO-008": {
+   "status": "in_pr",
+   "pr": 66
+  },
+  "SEO-009": {
+   "status": "won't fix (deliberate)"
+  },
+  "SEO-010": {
+   "status": "open: nginx MIME, needs server change via staging"
+  },
+  "SEO-011": {
+   "status": "won't fix (deliberate)"
+  },
+  "SEO-012": {
+   "status": "in_pr",
+   "pr": 68
+  },
+  "SEO-013": {
+   "status": "in_pr",
+   "pr": 70
+  },
+  "SEO-014": {
+   "status": "in_pr",
+   "pr": 67
+  },
+  "SEO-015": {
+   "status": "deferred"
+  },
+  "SEO-016": {
+   "status": "in_pr",
+   "pr": 69
+  },
+  "SEO-017": {
+   "status": "blocked: owner input"
+  },
+  "SEO-018": {
+   "status": "blocked: owner decision"
+  },
+  "SEO-019": {
+   "status": "blocked: owner input"
+  },
+  "SEO-020": {
+   "status": "deferred"
+  },
+  "SEO-021": {
+   "status": "in_pr",
+   "pr": 68
+  }
+ },
+ "owner_inputs": [
+  "ownership, funding and legal publisher identity (SEO-017)",
+  "editorial board and real staff bios",
+  "official social profiles for Organization sameAs",
+  "security contact for security.txt (SEO-019)",
+  "HSTS decision (SEO-018)",
+  "connect Google Search Console (and optionally GA4)",
+  "save a PageSpeed Insights API key",
+  "submit sitemaps in Search Console; check /feed.xml is not submitted as a sitemap",
+  "AI-crawler policy in robots.txt, only if wanted"
+ ]
 }

@@ -2,7 +2,7 @@
 
 Status per phase of the owner's programme, on 2026-12-14.
 
-**Done (PR n)** means the change is in that reviewed pull request, not yet merged or deployed. Owner decisions that override the programme are kept: publishing stays automatic, there is no per-story AI label, MV-10 stays, and no people are invented.
+**Done (PR n)** means the change is in that pull request (author self-review plus the coordinating session's independent AI review, findings fixed), not yet merged or deployed. Owner decisions that override the programme are kept: publishing stays automatic, there is no per-story AI label, MV-10 stays, and no people are invented.
 
 | Phase | Scope | Status |
 |---|---|---|
