@@ -336,8 +336,7 @@ test('AP-6: the stage stops at its budget and at its turn limit', async () => {
   await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 1500, usd: null } }), /share of the token or money cap after 1800 tokens/);
   const priced = scripted(Array.from({ length: 50 }, loop));
   await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: priced, budget: { tokens: null, usd: 0.001 }, prices: { input: 1, output: 1 } }), /cap/);
-  const r = await runStage({ command: 'research', args: DATE, plugin, roots, model: scripted(Array.from({ length: 50 }, loop)), maxTurns: 3 });
-  assert.match(r.text, /stopped after 3 turns/);
+  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: scripted(Array.from({ length: 50 }, loop)), maxTurns: 3 }), /stopped after 3 turns without a final report/);
 });
 
 test('AP-6: helpers: secret detection, glob patterns, page text, front matter, conversation trimming', () => {
@@ -682,4 +681,48 @@ test('AP-19: a request whose use is unknown (provider error, or a retried reques
   assert.ok(r.problems.some((p) => /token cap is reached/.test(p)), r.problems.join('\n'));
   const log = fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8');
   assert.match(log, /usage of stage research: 3000 tokens \(the stage's counts were incomplete, so its whole share of the caps was counted\)/);
+});
+
+// Review of PR 77 (GPT-6-Astra, forwarded 2026-12-15)
+
+test('AP-20: a stage that runs out of turns with work still pending fails (error_max_turns, exit 1); an agent that runs out tells its stage', async () => {
+  const roots = stageRoots();
+  const busy = () => ({ calls: [call('TodoWrite', { todos: [] })] });
+  const printed = [];
+  const code = await agentMain(['research', DATE], { NM_DESK: roots.desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: roots.write, NM_PROVIDER: 'openai-compatible', NM_PROVIDER_MAX_TURNS: '2' }, { model: scripted(Array.from({ length: 10 }, busy)), print: (t) => printed.push(t) });
+  const out = JSON.parse(printed.join(''));
+  assert.equal(code, 1);
+  assert.equal(out.subtype, 'error_max_turns');
+  assert.equal(out.is_error, true);
+  assert.match(out.result, /stopped after 2 turns without a final report/);
+  assert.equal(usageFromOutput(printed.join('')).reported, true, 'its counts are complete: every turn answered');
+  // An agent (depth 1) that runs out: the stage is told the agent's work is unfinished, and goes on.
+  const turns = [{ calls: [call('Agent', { subagent_type: 'reporter', prompt: 'report' })] }, busy(), busy(), { text: 'stage finished' }];
+  const model = scripted(turns);
+  const r = await runStage({ command: 'research', args: DATE, plugin, roots, model, maxTurns: 2 });
+  assert.equal(r.text, 'stage finished');
+  assert.match(lastToolResults(model)[0], /agent reporter stopped after 2 turns without a final report: its work is unfinished/i);
+});
+
+test('AP-21: token counts must be whole and not negative; a server that sends anything else is estimated, never subtracted', async () => {
+  const reply = (usage) => async () => ({ status: 200, ok: true, text: async () => JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'x' } }], usage }) });
+  const turn = (usage) => openAiCompatible({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', fetchFn: reply(usage), retryWaitsMs: [] }).turn({ messages: [], tools: [] });
+  assert.deepEqual((await turn({ prompt_tokens: 100, completion_tokens: 20 })).usage, { input: 100, output: 20 });
+  assert.deepEqual((await turn({ prompt_tokens: 100, completion_tokens: 0 })).usage, { input: 100, output: 0 });
+  for (const bad of [{ prompt_tokens: 100, completion_tokens: -200 }, { prompt_tokens: 100 }, { prompt_tokens: 100, completion_tokens: 'lots' }, { prompt_tokens: 100.5, completion_tokens: 2 }, { prompt_tokens: -5, completion_tokens: 2 }, { prompt_tokens: 100, completion_tokens: 1e300 }]) {
+    assert.equal((await turn(bad)).usage, null, JSON.stringify(bad));
+  }
+  // Codex: a negative count is not taken either.
+  const fakeRun = (events) => async (cmd, argv) => {
+    const outFile = argv[argv.indexOf('-o') + 1];
+    fs.writeFileSync(outFile, JSON.stringify({ final: true, text: 'done', tool_calls: [] }));
+    return { code: 0, out: events.map((e) => JSON.stringify(e)).join('\n'), err: '' };
+  };
+  const neg = await codexModel({ run: fakeRun([{ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: -200 } }]) }).turn({ messages: [{ role: 'user', content: 'x' }], tools: [] });
+  assert.equal(neg.usage, null);
+  // The loop also refuses a model's counts that are not whole and non-negative, and estimates the turn instead.
+  const roots = stageRoots();
+  const r = await runStage({ command: 'research', args: DATE, plugin, roots, model: { turn: async () => ({ text: 'x'.repeat(400), toolCalls: [], usage: { input: 100, output: -200 } }) } });
+  assert.equal(r.usage.estimated, true);
+  assert.ok(r.usage.tokens >= 100 && r.usage.output >= 0, JSON.stringify(r.usage));
 });

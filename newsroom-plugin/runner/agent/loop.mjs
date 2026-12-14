@@ -8,7 +8,7 @@
 // runner gives each stage what is left of the run's and the day's caps (runner/providers/usage.mjs remaining()).
 import { loadCommand, loadAgent, listAgents, listSkills, PLUGIN_NAME } from './plugin-files.mjs';
 import { SCHEMAS, TOOL_NAMES, gate, readTool, writeTool, editTool, globTool, grepTool, webFetchTool, skillTool } from './tools.mjs';
-import { ModelError } from './models.mjs';
+import { ModelError, validUsage } from './models.mjs';
 
 // The tools a stage itself may use: run-settings.json's allow list, without the shell (never) and MultiEdit (Edit
 // covers it), and without WebSearch (no search service is set up for these providers; discovery uses the outlet
@@ -54,6 +54,11 @@ export function estimateUsage(messages, r) {
   return { input: Math.ceil(sent / 4), output: Math.ceil(back / 4) };
 }
 
+// A stage or agent that used all its turns while still calling tools: its work is unfinished, so this is not a final
+// report (review of PR 77). A stage fails (stage-agent: error_max_turns, as Claude Code names it); an agent's stage is
+// told and goes on.
+export class TurnLimitReached extends Error {}
+
 export async function runStage({ command, args, plugin, roots, model, maxTurns = 80, budget = { tokens: null, usd: null }, prices = null, secrets = [], fetchOpts = {}, log = () => {}, onUsage = () => {} }) {
   // incomplete: a request's use is unknown (a provider error after the request was sent, or a retried request that got
   // no answer); the runner then charges the stage its whole share of the caps (newsroom-run.mjs countUsage).
@@ -80,7 +85,7 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
         throw e;
       }
       if (r.lostAttempts > 0) usage.incomplete = true;
-      if (r.usage) charge(r.usage); else { usage.estimated = true; charge(estimateUsage(messages, r)); }
+      if (validUsage(r.usage)) charge(r.usage); else { usage.estimated = true; charge(estimateUsage(messages, r)); }
       const calls = r.toolCalls ?? [];
       messages.push(r.raw ?? { role: 'assistant', content: r.text ?? '', ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}) });
       if (calls.length === 0) return r.text ?? '';
@@ -91,7 +96,7 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
       }
       trim(messages, (fetchOpts.maxChars ?? 40000) * 6);
     }
-    return `[stopped after ${maxTurns} turns without a final report]`;
+    throw new TurnLimitReached(`stopped after ${maxTurns} turns without a final report`);
   }
 
   async function runTool(c, { allowed, depth }) {
@@ -117,13 +122,17 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
           const skills = a.skills.map((n) => listSkills(plugin).find((s) => `${PLUGIN_NAME}:${s.name}` === n || s.name === n)).filter(Boolean);
           // An agent gets only the tools its own file names (and never Agent), as in Claude Code.
           const own = a.tools.filter((t) => STAGE_TOOLS.includes(t) && t !== 'Agent');
-          const text = await agentLoop({ system: systemPrompt({ roots, plugin, agent: a, skills }), task: String(input.prompt ?? ''), allowed: own, depth: depth + 1 });
+          let text;
+          try { text = await agentLoop({ system: systemPrompt({ roots, plugin, agent: a, skills }), task: String(input.prompt ?? ''), allowed: own, depth: depth + 1 }); } catch (e) {
+            if (e instanceof TurnLimitReached) return `Agent ${a.name} ${e.message}: its work is unfinished; do not use it as a finished report.`;
+            throw e;
+          }
           return `Report of agent ${a.name}:\n${text}`;
         }
         default: return `the tool ${name} is not available`;
       }
     } catch (e) {
-      if (e instanceof ModelError || e instanceof BudgetReached) throw e;
+      if (e instanceof ModelError || e instanceof BudgetReached || e instanceof TurnLimitReached) throw e;
       return `the tool failed: ${String(e.message).slice(0, 300)}`;
     }
   }

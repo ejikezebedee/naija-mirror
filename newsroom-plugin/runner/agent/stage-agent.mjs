@@ -14,7 +14,7 @@
 // An error's text is the runner's own wording, never the model's (review R2-24): "Failed to authenticate ..." for a
 // refused key, "usage limit reached ..." for a quota, so the runner raises the same alerts as for Claude.
 import { rootsFromEnv } from '../../hooks/guard-rules.mjs';
-import { runStage, BudgetReached } from './loop.mjs';
+import { runStage, BudgetReached, TurnLimitReached } from './loop.mjs';
 import { openAiCompatible, codexModel, ModelError } from './models.mjs';
 import { KEY_ENV } from '../providers/config.mjs';
 
@@ -62,6 +62,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { mo
     return result('success', false, r.text, { num_turns: Object.values(r.tools).reduce((a, b) => a + b, 0), tools: r.tools, ...shape() });
   } catch (e) {
     if (e instanceof BudgetReached) return result('error_budget', true, `stage stopped: ${e.message}`, shape());
+    if (e instanceof TurnLimitReached) return result('error_max_turns', true, `stage ${e.message}`, shape());
     if (e instanceof ModelError) return result(e.kind === 'sign-in' ? 'error_sign_in' : e.kind === 'limit' ? 'error_limit' : 'error_provider', true, e.message, shape());
     return result('error_during_execution', true, `stage-agent error: ${String(e?.message).slice(0, 300)}`, shape());
   }

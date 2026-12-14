@@ -17,6 +17,13 @@ export class ModelError extends Error {
 const toOpenAiTools = (tools) => tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A token count the caps may use: a whole number, not negative, below a sane ceiling. Anything else (missing, negative,
+// fractional, text, huge) makes the whole turn's counts unusable, so the loop estimates the turn instead: a server can
+// never lower the counted use (review of PR 77).
+const MAX_COUNT = 1e9;
+export const validCount = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < MAX_COUNT;
+export const validUsage = (u) => !!u && validCount(u.input) && validCount(u.output);
+
 // Any server that speaks the /chat/completions format with tool calls (OpenAI, Ollama, LM Studio, vLLM and others).
 export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 600000, fetchFn = globalThis.fetch, retryWaitsMs = [5000, 20000, 60000] }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/chat/completions`;
@@ -53,13 +60,13 @@ export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 60000
         // A server that gives no token counts returns usage null; the loop then estimates them (agent/loop.mjs), so a
         // cap is never fed zeros (security review of 2026-12-14).
         const u = data.usage ?? {};
-        const counted = Number.isFinite(Number(u.prompt_tokens)) && Number(u.prompt_tokens) > 0;
+        const counted = validCount(u.prompt_tokens) && u.prompt_tokens > 0 && validCount(u.completion_tokens);
         return {
           text: typeof msg.content === 'string' ? msg.content : '',
           toolCalls,
           raw: msg,
           lostAttempts,
-          usage: counted ? { input: Number(u.prompt_tokens) || 0, output: Number(u.completion_tokens) || 0 } : null,
+          usage: counted ? { input: u.prompt_tokens, output: u.completion_tokens } : null,
         };
       }
     },
@@ -143,7 +150,8 @@ export function codexModel({ model = null, codexCmd = ['codex'], env = {}, timeo
         let answer;
         try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { throw new ModelError('provider', 'Codex did not give a JSON answer'); }
         const done = events.filter((e) => e.type === 'turn.completed' && e.usage).map((e) => e.usage);
-        const usage = done.length ? done.reduce((a, u) => ({ input: a.input + (Number(u.input_tokens) || 0), output: a.output + (Number(u.output_tokens) || 0) }), { input: 0, output: 0 }) : null;
+        const usage = done.length && done.every((u) => validCount(u.input_tokens) && validCount(u.output_tokens))
+          ? done.reduce((a, u) => ({ input: a.input + u.input_tokens, output: a.output + u.output_tokens }), { input: 0, output: 0 }) : null;
         const toolCalls = answer.final ? [] : (answer.tool_calls ?? []).map((c, i) => {
           let input = {};
           try { input = JSON.parse(c.input_json || '{}'); } catch { input = { __unreadable: String(c.input_json).slice(0, 200) }; }
