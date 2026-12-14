@@ -329,6 +329,7 @@ on makes it likelier that your plan's usage limit is reached.
 | `newsroom-plugin/runner/linux/newsroom-run.mjs` | the run, step for step as `newsroom.ps1`; also the self-test |
 | `newsroom-plugin/runner/linux/scheduler.mjs` | the clock and the `newsroom-ctl` commands |
 | `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and usage-limit problems (as `stage-output.ps1`) |
+| `newsroom-plugin/runner/providers/`, `newsroom-plugin/runner/agent/` | the AI provider adapter (Claude by default; other providers off) and the caps on use: see `docs/newsroom/AI-PROVIDERS.md` |
 | `newsroom-plugin/runner/linux/desk-lock.mjs` | one run per desk at a time |
 | `newsroom-plugin/runner/linux/stage-folder.mjs` | opens an AI step's folder before the step and takes it back after it |
 | `deploy/newsroom-runner/Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml` | the box |
