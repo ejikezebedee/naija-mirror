@@ -1,5 +1,14 @@
 # Changelog
 
+## Not released: SEO programme, Search Console detail and PageSpeed readings, built but off (branch `claude/seo-google-data`, 2026-12-14)
+
+- **Search words, devices and countries.** Once the owner connects Google, the daily import also brings Search Console figures by search words, device and country, and the status Google reports for each submitted sitemap. They appear on Admin → Analytics (section 3b), with a CSV export. The page explains that Google leaves out rare searches.
+- **Page speed readings.** A new **Google PageSpeed Insights** box on Admin → Integrations (owner only) takes an API key, stored encrypted and never shown again or written to the audit log. Once a key is saved, `seo:pagespeed` measures the home page, the newest story and the busiest section every Monday. Real-visitor (field) and simulated (lab) numbers are shown apart. Only this site's own https pages can be sent; any other address is refused, and requests are limited to 6 a minute.
+- **Nothing is switched on.** No Google connection, key or paid service is activated. The exact owner steps are in `docs/seo/GOOGLE-INTEGRATION.md`.
+- **Data:** additive migration `2026_12_14_000300_search_console_detail_and_pagespeed` (three new tables). Rollback drops them; nothing existing changes.
+- **Tests:** `tests/Feature/GoogleSeoDataTest.php` (8). Google is simulated with `Http::fake`; this is not evidence of a live connection.
+- **Rollback:** an older image simply ignores the three new tables, so reverting the merge commit is enough. To also remove the tables, first run `php artisan migrate:rollback --step=1` on this release.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.
