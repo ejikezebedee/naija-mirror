@@ -4,6 +4,7 @@
 @section('description', $title.': the latest news from The Naija Mirror.')
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : $canonical)
 @section('robots', config('site.indexable') && ! $noindex ? 'index,follow' : 'noindex,follow')
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->collectionPage($articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : $canonical, $title, $title.': the latest news from The Naija Mirror.', array_values(array_filter([['name' => 'Home', 'item' => route('home')], $canonical !== route('movements') ? ['name' => 'Autonomist Movements', 'item' => route('movements')] : null, ['name' => $title, 'item' => $canonical]])), $articles->items())])@endsection
 @push('head')
     @if($articles->previousPageUrl())<link rel="prev" href="{{ $articles->previousPageUrl() }}">@endif
     @if($articles->nextPageUrl())<link rel="next" href="{{ $articles->nextPageUrl() }}">@endif

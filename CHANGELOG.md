@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: SEO programme, structured data on every page type (branch `claude/seo-structured-data`, 2026-12-14)
+
+- **Why**: SEO programme Phase 3; baseline issues SEO-007 (51 indexable pages had no structured data) and SEO-008 (MV-10 guard for `sameAs`). Specification: `docs/seo/STRUCTURED-DATA-SPECIFICATION.md`.
+- **What search engines now read**: section, sub-section, Politics, topic and country pages, the Autonomist Movements pages and "All sections" are a `CollectionPage` with their breadcrumb trail (Home, parent section or region, the page) and the list of stories on that page (addresses only). About is an `AboutPage`, Contact a `ContactPage`, the editorial policy, privacy notice and corrections pages a `WebPage` (with the "last updated" date they show). The podcast page describes the `PodcastSeries` its episodes already point to, with the feed podcast apps read. All built in one place (`SchemaBuilder::collectionPage`, `webPage`, `podcastSeries`, `breadcrumbList`) and written by one partial (`partials/json-ld`). Nothing invented: no ratings, reviews, credentials or dates the page does not show. Search results get none.
+- **MV-10 in structured data**: every typed address that goes into structured data passes a new guard (`App\Services\Seo\MovementUrlGuard`): the publisher's `sameAs`, a journalist's profile links and a fact check's claim address. An address on a movement's website (the known list, or any part of a website a story's source marks as a movement's), one carrying such an address in its path or query (`?ref=ipob.org`), or anything that is not http(s) is left out. No movement address is emitted on the live site today (checked on 318 pages); this keeps it so.
+- **Tests**: new `tests/Feature/StructuredDataPagesTest.php` (5).
+- **Rollback**: revert the pull request's merge commit. No migration, no setting.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.

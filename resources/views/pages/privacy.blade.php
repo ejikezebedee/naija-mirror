@@ -3,6 +3,7 @@
 @section('description', $summary)
 @section('canonical', route('privacy'))
 @section('robots', config('site.indexable') && $html ? 'index,follow' : 'noindex,follow')
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->webPage('WebPage', route('privacy'), $title, $summary, [['name' => 'Home', 'item' => route('home')], ['name' => $title, 'item' => route('privacy')]], $updated ?? null)])@endsection
 @section('content')
 <article class="article-page">
     <h1>{{ $title }}</h1>

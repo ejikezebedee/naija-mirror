@@ -15,6 +15,14 @@ use App\Support\Podcast;
  */
 class SchemaBuilder
 {
+    private ?MovementUrlGuard $guard = null;
+
+    /** MV-10: every address put into structured data from typed values passes this guard (MovementUrlGuard). */
+    private function guard(): MovementUrlGuard
+    {
+        return $this->guard ??= app(MovementUrlGuard::class);
+    }
+
     public function organization(): array
     {
         $org = [
@@ -33,7 +41,7 @@ class SchemaBuilder
             // The official logo shipped with the site (public/brand, generated from resources/brand).
             $org['logo'] = ['@type' => 'ImageObject', 'url' => asset('brand/logo.png'), 'width' => 960, 'height' => 276];
         }
-        $sameAs = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) Setting::get('publisher.same_as', '')) ?: []), fn ($u) => filter_var($u, FILTER_VALIDATE_URL)));
+        $sameAs = $this->guard()->filter(preg_split('/\R/', (string) Setting::get('publisher.same_as', '')) ?: []);
         if ($sameAs !== []) {
             $org['sameAs'] = $sameAs;
         }
@@ -136,7 +144,7 @@ class SchemaBuilder
                     '@type' => 'Claim',
                     'author' => ['@type' => 'Thing', 'name' => $check->claimant],
                     'datePublished' => $check->claim_date?->toDateString(),
-                    'appearance' => $check->claim_url ? ['@type' => 'CreativeWork', 'url' => $check->claim_url] : null,
+                    'appearance' => $check->claim_url && $this->guard()->allows($check->claim_url) ? ['@type' => 'CreativeWork', 'url' => $check->claim_url] : null,
                 ]),
             ]);
         }
@@ -219,10 +227,109 @@ class SchemaBuilder
         $items[] = ['name' => $category->name, 'item' => $category->url()];
         $items[] = ['name' => $article->title, 'item' => $article->url()];
 
+        return $this->breadcrumbList($items);
+    }
+
+    /**
+     * @param  list<array{name: string, item: string}>  $items  from the home page to the page itself, as the page's
+     *                                                          visible breadcrumb shows them
+     */
+    public function breadcrumbList(array $items): array
+    {
         return [
             '@type' => 'BreadcrumbList',
             'itemListElement' => array_map(fn ($item, $i) => ['@type' => 'ListItem', 'position' => $i + 1] + $item, $items, array_keys($items)),
         ];
+    }
+
+    /**
+     * A page about the publisher or for readers (About, editorial policy, privacy, corrections, contact): WebPage or
+     * one of its kinds (AboutPage, ContactPage), part of the website, published by the publisher. dateModified only when
+     * the page shows when its text was last changed.
+     *
+     * @param  list<array{name: string, item: string}>  $crumbs
+     */
+    public function webPage(string $type, string $url, string $name, ?string $description, array $crumbs = [], ?\DateTimeInterface $modified = null): array
+    {
+        $page = array_filter([
+            '@type' => $type,
+            '@id' => $url.'#webpage',
+            'url' => $url,
+            'name' => $name,
+            'description' => $description ?: null,
+            'inLanguage' => config('site.language'),
+            'dateModified' => $modified?->format(DATE_ATOM),
+            'isPartOf' => $this->websiteReference(),
+            'publisher' => ['@id' => url('/').'#publisher'],
+        ], fn ($value) => $value !== null);
+        if ($crumbs !== []) {
+            $page['breadcrumb'] = $this->breadcrumbList($crumbs);
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => [$page, $this->organization()]];
+    }
+
+    /**
+     * A listing (section, topic, country, politics, all sections): CollectionPage whose main entity is the list of the
+     * stories this page shows, in order, by their address only (nothing about a story that the story's own page does
+     * not say).
+     *
+     * @param  list<array{name: string, item: string}>  $crumbs
+     * @param  iterable<int, Article>  $articles
+     */
+    public function collectionPage(string $url, string $name, ?string $description, array $crumbs, iterable $articles = []): array
+    {
+        $page = $this->webPage('CollectionPage', $url, $name, $description, $crumbs)['@graph'][0];
+        $items = [];
+        foreach ($articles as $article) {
+            $items[] = ['@type' => 'ListItem', 'position' => count($items) + 1, 'url' => $article->url()];
+        }
+        if ($items !== []) {
+            $page['mainEntity'] = ['@type' => 'ItemList', 'itemListElement' => $items, 'numberOfItems' => count($items)];
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => [$page, $this->organization()]];
+    }
+
+    /**
+     * The podcast hub: the PodcastSeries (the same @id the episodes' partOfSeries names) on a CollectionPage, with the
+     * feed podcast apps read.
+     */
+    public function podcastSeries(string $description): array
+    {
+        $graph = $this->webPage('CollectionPage', route('podcast'), Podcast::title(), $description, [
+            ['name' => 'Home', 'item' => route('home')], ['name' => Podcast::title(), 'item' => route('podcast')],
+        ])['@graph'];
+        $graph[0]['mainEntity'] = ['@id' => route('podcast').'#series'];
+        array_splice($graph, 1, 0, [[
+            '@type' => 'PodcastSeries',
+            '@id' => route('podcast').'#series',
+            'name' => Podcast::title(),
+            'description' => $description,
+            'url' => route('podcast'),
+            'webFeed' => route('podcast.feed'),
+            'inLanguage' => config('site.language'),
+            'publisher' => ['@id' => url('/').'#publisher'],
+        ]]);
+
+        return ['@context' => 'https://schema.org', '@graph' => $graph];
+    }
+
+    /**
+     * A person's or a desk's profile links that may appear as sameAs (MV-10 guard).
+     *
+     * @param  iterable<mixed>  $urls
+     * @return list<string>
+     */
+    public function sameAs(iterable $urls): array
+    {
+        return $this->guard()->filter($urls);
+    }
+
+    /** @return array<string, string> */
+    private function websiteReference(): array
+    {
+        return ['@type' => 'WebSite', '@id' => url('/').'#website', 'url' => url('/'), 'name' => (string) config('app.name')];
     }
 
     /** Multiple aspect ratios are recommended; we provide the largest derivatives available. */
