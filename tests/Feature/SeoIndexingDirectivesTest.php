@@ -105,10 +105,15 @@ class SeoIndexingDirectivesTest extends TestCase
         $this->assertStringNotContainsString('feed', $this->get('/robots.txt')->getContent());
     }
 
-    /** The test client trims trailing slashes, so the raw request goes through the HTTP kernel. */
+    /**
+     * The test client trims trailing slashes, so the raw request goes through the HTTP kernel. The script variables are
+     * the ones PHP-FPM sends behind nginx, so "/index.php/..." is seen with its "/index.php" base URL as in production.
+     */
     private function raw(string $method, string $uri): \Symfony\Component\HttpFoundation\Response
     {
-        return $this->app->make(\Illuminate\Contracts\Http\Kernel::class)->handle(\Illuminate\Http\Request::create($uri, $method));
+        $server = ['SCRIPT_FILENAME' => public_path('index.php'), 'SCRIPT_NAME' => '/index.php', 'PHP_SELF' => '/index.php'];
+
+        return $this->app->make(\Illuminate\Contracts\Http\Kernel::class)->handle(\Illuminate\Http\Request::create($uri, $method, [], [], [], $server));
     }
 
     public function test_an_address_with_a_trailing_slash_forwards_to_the_plain_one(): void
@@ -134,6 +139,77 @@ class SeoIndexingDirectivesTest extends TestCase
         $this->get($story->url())->assertOk();
         // A form posted to such an address is never turned into a GET.
         $this->assertNotSame(301, $this->raw('POST', 'http://localhost/newsletter/')->getStatusCode());
+    }
+
+    public function test_an_index_php_address_with_a_trailing_slash_is_one_hop(): void
+    {
+        config(['site.indexable' => true]);
+        $this->published($this->staff(), $this->category('business'), ['slug' => 'one-hop']);
+
+        $cases = [
+            '/index.php/news/one-hop/' => '/news/one-hop',
+            '/index.php/news/one-hop//?x=1' => '/news/one-hop?x=1',
+            '/index.php/' => '/',
+            '/index.php//' => '/',
+        ];
+        foreach ($cases as $from => $to) {
+            $response = $this->raw('GET', 'http://localhost'.$from);
+            $this->assertSame(301, $response->getStatusCode(), $from);
+            $this->assertSame($to, $response->headers->get('Location'), $from);
+            // The target is final: following it gives the page, not another redirect.
+            $this->assertNotSame(301, $this->raw('GET', 'http://localhost'.$to)->getStatusCode(), $to);
+        }
+    }
+
+    public function test_an_old_address_with_a_trailing_slash_reaches_its_redirect_target_in_one_hop(): void
+    {
+        config(['site.indexable' => true]);
+        $story = $this->published($this->staff(), $this->category('business'), ['slug' => 'new-home']);
+        $moved = \App\Models\Redirect::query()->create(['source_path' => '/old-home', 'target' => '/news/new-home', 'status_code' => 301]);
+        \App\Models\Redirect::query()->create(['source_path' => '/gone-page', 'target' => null, 'status_code' => 410]);
+
+        foreach (['/old-home/', '/OLD-HOME//', '/old-home/?utm_source=x'] as $from) {
+            $response = $this->raw('GET', 'http://localhost'.$from);
+            $this->assertSame(301, $response->getStatusCode(), $from);
+            $this->assertSame(url('/news/new-home'), $response->headers->get('Location'), $from);
+        }
+        $this->assertSame(3, $moved->fresh()->hits);
+        $this->assertSame(410, $this->raw('GET', 'http://localhost/gone-page/')->getStatusCode());
+
+        // A table entry never hides a live page: its slash address still goes to the page itself.
+        \App\Models\Redirect::query()->create(['source_path' => '/news/new-home', 'target' => '/news/elsewhere', 'status_code' => 301]);
+        $response = $this->raw('GET', 'http://localhost/news/new-home/');
+        $this->assertSame(301, $response->getStatusCode());
+        $this->assertSame('/news/new-home', $response->headers->get('Location'));
+        $this->get($story->url())->assertOk();
+    }
+
+    public function test_a_path_with_a_raw_control_character_is_refused_not_redirected(): void
+    {
+        // A raw TAB cannot go through Request::create, but a web server can pass one in REQUEST_URI. Browsers drop it
+        // from a Location, so "/\t/evil.example" would turn into the protocol-relative "//evil.example".
+        foreach (["/\t/evil.example/", "/\n/evil.example/", "/\x7f/evil.example/"] as $uri) {
+            $request = new \Illuminate\Http\Request(server: ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $uri]);
+            $response = (new \App\Http\Middleware\RedirectTrailingSlash)->handle($request, fn () => response('passed on'));
+            $this->assertSame(400, $response->getStatusCode(), json_encode($uri));
+            $this->assertNull($response->headers->get('Location'));
+        }
+
+        $request = new \Illuminate\Http\Request(server: [
+            'REQUEST_METHOD' => 'GET',
+            'REQUEST_URI' => "/index.php/\t/evil.example/x",
+            'SCRIPT_FILENAME' => public_path('index.php'),
+            'SCRIPT_NAME' => '/index.php',
+            'PHP_SELF' => '/index.php',
+        ]);
+        $response = (new \App\Http\Middleware\RedirectFrontControllerPaths)->handle($request, fn () => response('passed on'));
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertNull($response->headers->get('Location'));
+
+        // A percent-encoded TAB stays encoded in the Location, which browsers do not strip: still one safe local path.
+        $response = $this->raw('GET', 'http://localhost/%09/evil.example/');
+        $this->assertSame(301, $response->getStatusCode());
+        $this->assertSame('/%09/evil.example', $response->headers->get('Location'));
     }
 
     public function test_empty_reference_and_data_pages_are_not_indexed_or_listed(): void

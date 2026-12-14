@@ -20,7 +20,7 @@ address.
 | What | How | Kind of evidence |
 |---|---|---|
 | Existing code | Read `app/Services/Seo/*` (SchemaBuilder, SitemapService, SeoAuditor, RedirectValidator), `FeedController`, `App\Support\{Hubs,PoliticsSitemap,ListingPaginator,ShareImage}`, every public template's robots/canonical, `docs/editorial/*`, `docs/ARCHITECTURE.md` ADR-11/12 | targeted source inspection |
-| Live crawl | `tools/seo/baseline-crawl.py`: GET only, **one request per second**, generic user agent, no forms, no admin. robots.txt, sitemap index and all 3 shards, news sitemap, 3 feeds, 13 infrastructure files, **318 pages** (every sitemap URL plus 14 fixed pages), 17 edge cases, and **400 of 503** further internal links found on those pages. 2026-12-14 12:17 to 12:32 UTC | runtime observation |
+| Live crawl | `tools/seo/baseline-crawl.py`: GET only, **one request per second**, generic user agent, no forms, no admin. robots.txt, sitemap index and all 3 shards, news sitemap, 3 feeds, 13 infrastructure files, **318 pages** (every sitemap URL plus 14 fixed pages), 17 edge cases, and **400 of 503** further internal links found on those pages. 2026-12-14 12:17 to 12:32 UTC. It does not obey robots.txt: `/search` and `/search?q=nigeria`, both disallowed there, were fetched once each to see their noindex. The committed evidence file is the analysed summary; the raw responses (headers, page text) were not kept | runtime observation |
 | Analysis | `tools/seo/baseline-analyze.py` on the crawl: status, redirects, canonical, robots, titles, descriptions, H1, lang, Open Graph, JSON-LD validity and types, Article properties, image width, visible dates, image alt/dimensions, duplicate titles/descriptions, links to movement websites | static analysis of crawl output |
 | Lab speed | `tests/perf/lab.js` (Playwright, 390x844 phone, CPU 4x slower, 1.6 Mbit/s, 150 ms RTT, median of 3) against 5 live pages | lab measurement (**not field data**) |
 | Google rules | Google Search Central pages read on 2026-12-14 (list in section 6) | documentation |
@@ -39,17 +39,17 @@ the podcast (no episode is published yet).
 | Sitemap index | 3 shards (pages 47 URLs, politics 2, articles-0 261 with 187 image entries); all well-formed; every listed URL answered 200 with a self-referencing canonical and no noindex | crawl findings: none of `non-200`, `sitemap-lists-noindex`, `sitemap-url-not-canonical` |
 | News sitemap | 152 entries, oldest 2026-12-12 12:32 UTC (inside Google's 2-day window), below the 1,000 cap, all required `news:` tags | crawl `xml./news-sitemap.xml` |
 | Feeds | `/feed.xml` and `/feed-index.xml` 30 items each, well-formed, conditional requests (ETag); `/rss.xml` is a 301 to `/feed.xml`; byline in feeds is the public desk name | crawl |
-| Redirects | http and www → https in **one** 301; `/article/<slug>` → `/news/<slug>` in one 301; `/index.php/...` → one 301 | crawl `edge` |
+| Redirects | http and www → https in **one** 301; `/article/<slug>` → `/news/<slug>` in one 301; `/index.php/...` → one 301 (with a trailing slash too, since this PR) | crawl `edge.index_php*`; `SeoIndexingDirectivesTest` |
 | Status codes | Missing story and missing page: real **404** with `noindex`; page 999 of a listing: 404 | crawl `edge` |
 | Canonicals | 318 of 318 pages have exactly one canonical; tracking parameters (`?utm_source=`) keep the plain canonical; listing page 2 is self-canonical | crawl |
 | Stories' structured data | 261 story pages: `NewsArticle` (or Opinion/Analysis subtypes) with headline, dates with time zone, author with profile URL (the newsroom desk as an `Organization`, never an invented person), publisher, section, language, BreadcrumbList; all JSON-LD parses | crawl `schema_types` |
 | Visible dates | Every story shows a `<time>` publication date equal to `datePublished`; "Updated" shown only after a real change | crawl (no `article-visible-date-differs-from-schema`) |
 | Titles, descriptions, H1 | No missing title or description, one H1 per page, no duplicate titles or descriptions (the only "duplicate" was `/` and its own canonical spelling) | crawl |
 | Images | Every `<img>` has `alt`, `width` and `height`; the lead photo is never lazy-loaded; derivatives in AVIF/WebP/JPEG with `srcset` | crawl, `lcp-image-lazy-loaded` none |
-| MV-10 | No link to any movement website on 318 pages; the 11 external links naming IPOB or Biafra are independent outlets (Premium Times, ThisDay, The Whistler) or share buttons | crawl `external-link-possible-movement-domain` reviewed by hand |
+| MV-10 | No link to any movement website on 318 pages; the 12 external links naming IPOB or Biafra were reviewed by hand and are independent outlets or share buttons (the 6 kept as examples in the evidence file: The Whistler, ThisDay, and Telegram, WhatsApp, Facebook and LinkedIn share links) | crawl `findings.external-link-possible-movement-domain` (count 12) |
 | Speed (server) | Time to first byte: median 0.19 s, p75 0.22 s, max 0.66 s over 318 pages; HTML gzip-compressed; median HTML 32 KB | crawl |
 | Speed (lab) | LCP 1.6 s home, 1.0 s story, 0.8 s section, 1.2 s author, 1.0 s country (cold, slow phone); CLS 0 everywhere | `evidence/baseline-lab-live-2026-12-14.json` |
-| Security headers | CSP `script-src 'self'`, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP | crawl headers |
+| Security headers | CSP `script-src 'self'`, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP | seen in the crawl's raw responses, which are not in the committed evidence file; the values are set in `app/Http/Middleware/ResponseHeaders.php`. Re-check with `curl -sI https://thenaijamirror.com/` |
 
 ## 3. Issues found
 
@@ -65,7 +65,7 @@ search feature for many pages; **low** small or few pages; **info** recorded, no
 | SEO-005 | medium | 74 of 261 stories (28%) have no photograph, so no image in their news markup | newsroom publishes without a photo when none is licensed | warning to editors and the newsroom; backfill covers; never invent images | open (editorial) |
 | SEO-006 | medium | 23 of 187 lead photos are narrower than 1,200 px | originals are small; no upscaling (correct) | warning; prefer larger originals | open (editorial) |
 | SEO-007 | low | 51 indexable pages have no structured data (policies, sections, topics, countries, podcast hub) | only stories, home, authors, hubs had it | central builders | planned PR `seo-structured-data` |
-| SEO-008 | low | `sameAs` values not filtered against movement websites (none emitted today) | copied as typed | MV-10 filter on every structured-data URL | planned PR `seo-structured-data` |
+| SEO-008 | low | `sameAs` values not filtered against movement websites (a risk for future values) | copied as typed | MV-10 filter on every structured-data URL | planned PR `seo-structured-data` |
 | SEO-009 | info | `/search` blocked in robots.txt, so its `noindex` is unseen | deliberate | none (Google's advice for internal search) | won't fix |
 | SEO-010 | low | `/site.webmanifest` sent as `application/octet-stream` | nginx MIME map | one nginx location, checked on staging | open |
 | SEO-011 | info | `/?page=2` shows the home page | home does not paginate | none (canonical is the home page) | won't fix |

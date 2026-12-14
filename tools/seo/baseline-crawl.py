@@ -1,7 +1,12 @@
 """Polite read-only crawl of thenaijamirror.com for the SEO baseline audit.
 
 One request per second, generic user agent, GET only, no forms, no admin paths.
-Writes crawl-results.json next to this script.
+Writes its results to the file named as the first argument, or to crawl-results.json in the current folder (not
+next to this script).
+
+It does not read or obey robots.txt. Two addresses that robots.txt disallows were fetched on purpose, once each, to
+see the noindex they send: /search (edge case "search_empty") and /search?q=nigeria (one of the fixed pages). Remove
+both from `extra` and `edge` below for a crawl that keeps to robots.txt.
 """
 import gzip, json, re, sys, time, zlib
 import urllib.request, urllib.error

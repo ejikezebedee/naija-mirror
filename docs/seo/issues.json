@@ -69,7 +69,7 @@
    "fix": "noindex,follow while empty; listed in the sitemap only once a verified record exists.",
    "status": "fixed-in-pr",
    "pr": "seo-indexing-directives",
-   "evidence": "Live page text fetched 2026-12-14; docs/seo/evidence/baseline-crawl-2026-12-14.json",
+   "evidence": "Pages fetched in the 2026-12-14 crawl (their text is not kept in the committed evidence file); the quoted empty-state lines are in resources/views/accountability/hub.blade.php, data/index.blade.php and politics/legislation-index.blade.php; the sitemap listing is in app/Support/PoliticsSitemap.php on main",
    "verified": "2026-12-14"
   },
   {
@@ -182,12 +182,12 @@
    "phase": [
     3
    ],
-   "root_cause": "Both lists are copied as typed. No movement address is emitted today (0 pages carry sameAs).",
+   "root_cause": "Both lists are copied as typed (app/Services/Seo/SchemaBuilder.php). No movement address was seen in structured data during the crawl.",
    "impact": "A future typed value could put a movement's website into structured data, which MV-10 forbids.",
    "fix": "Filter every structured-data URL through the known movement list and the websites marked by staff.",
    "status": "planned",
    "pr": "seo-structured-data",
-   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json (sameAs present on 0 pages)",
+   "evidence": "Source reading of app/Services/Seo/SchemaBuilder.php (sameAs comes only from the publisher.same_as setting and author profile links). The crawl did not record a per-page sameAs count, so none is claimed",
    "verified": "2026-12-14"
   },
   {
@@ -363,7 +363,7 @@
    "fix": "Owner decision.",
    "status": "blocked-owner-decision",
    "pr": null,
-   "evidence": "docs/seo/evidence/baseline-crawl-2026-12-14.json (headers of /)",
+   "evidence": "config/site.php: SITE_HSTS defaults to off. The header was absent from the crawl's raw responses, which are not kept in the committed evidence file; re-check with curl -sI https://thenaijamirror.com/",
    "verified": "2026-12-14"
   },
   {

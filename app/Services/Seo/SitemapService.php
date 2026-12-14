@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * Sitemap index with fixed-size article shards keyed by id range, so a shard's
  * contents only change when articles inside its range change. Shards:
  *   pages            – home, sections, topics, authors, static pages
- *   politics         – political database pages (when the module is present)
+ *   politics         – political database pages (when the module is present and has at least one address)
  *   articles-{n}     – indexable articles with id in [n*size+1, (n+1)*size]
  * Nothing is listed while SITE_INDEXABLE is false.
  */
@@ -35,7 +35,8 @@ class SitemapService
         }
 
         $shards = [['name' => 'pages', 'lastmod' => $this->latestModification(Article::query()->indexable())]];
-        if (class_exists(PoliticsSitemap::class)) {
+        // An empty urlset is never advertised: the politics shard is listed only once it has an address.
+        if (class_exists(PoliticsSitemap::class) && $this->politicsHasUrls()) {
             $shards[] = ['name' => 'politics', 'lastmod' => null];
         }
 
@@ -149,6 +150,15 @@ class SitemapService
         $ids = Coverage::countryTagIds($country);
 
         return Article::query()->indexable()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $ids === [] ? [0] : $ids));
+    }
+
+    private function politicsHasUrls(): bool
+    {
+        foreach (PoliticsSitemap::urls() as $url) {
+            return true;
+        }
+
+        return false;
     }
 
     private function politics(): iterable
