@@ -91,7 +91,22 @@ class ArticleSource extends Model
             return true;
         }
 
-        return $this->onMovementWebsite($movementDomains ?? self::movementDomainsIn($siblings));
+        $movementDomains ??= self::movementDomainsIn($siblings);
+
+        return $this->onMovementWebsite($movementDomains) || $this->addressNamesMovementSite($movementDomains);
+    }
+
+    /**
+     * Whether the source's own address names a movement website other than as its own website (round 8 of PR 62:
+     * https://punchng.com/live?via=ipob.org), in its path, query, fragment or inside its host (PublicCopy::namedInAddress,
+     * the public copy's check). Refused when the source is saved; checked again here because a website can be marked as a
+     * movement's later. Such a source is shown unlinked, with the neutral note.
+     *
+     * @param  list<string>  $movementDomains  movementDomainsIn() of the story's sources
+     */
+    public function addressNamesMovementSite(array $movementDomains): bool
+    {
+        return filled($this->url) && PublicCopy::namedInAddress((string) $this->url, self::readerAddresses($movementDomains)) !== null;
     }
 
     /**
@@ -209,8 +224,9 @@ class ArticleSource extends Model
     }
 
     /**
-     * The story's sources whose text shown to readers (title, publisher, "carried by") names one of $domains, each as
-     * '“Title” (field)', for a message to staff.
+     * The story's sources whose text shown to readers (title, publisher, "carried by") or own address (path, query or
+     * inside the host: PublicCopy::namedInAddress, round 8 of PR 62) names one of $domains, each as '“Title” (field)', for
+     * a message to staff.
      *
      * @param  iterable<ArticleSource>  $sources
      * @param  list<string>  $domains
@@ -228,6 +244,9 @@ class ArticleSource extends Model
                 if ($source->readerText($field, $domains) === null && trim((string) $source->getAttribute($field)) !== '') {
                     $fields[] = $label;
                 }
+            }
+            if (filled($source->url) && PublicCopy::namedInAddress((string) $source->url, $domains) !== null) {
+                $fields[] = 'address';
             }
             if ($fields !== []) {
                 $found[] = '“'.\Illuminate\Support\Str::limit((string) $source->title, 80).'” ('.implode(', ', $fields).')';

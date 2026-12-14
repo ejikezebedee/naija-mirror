@@ -919,5 +919,42 @@ TEXT;
             ->assertCreated();
         $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was also posted on fmino.gov.ng on Monday.'], $this->publishSecret)
             ->assertStatus(422)->assertJsonValidationErrors('note');
+
+        // Round 8 of PR 62, item 1: the host may be named, never the page of a statement readers see unlinked, with or
+        // without the scheme or "www.".
+        foreach (['The statement is at facebook.com/ipob/posts/1 for readers.' => 'facebook.com/ipob/posts/1',
+            'See https://www.facebook.com/ipob/posts/1 for the text.' => 'facebook.com/ipob/posts/1',
+            'Reprinted at vanguardngr.com/2026/12/ipob-enugu-statement today.' => 'vanguardngr.com/2026/12/ipob-enugu-statement',
+            'Reprinted at https://www.vanguardngr.com/2026/12/ipob-enugu-statement/ today.' => 'vanguardngr.com/2026/12/ipob-enugu-statement'] as $note => $page) {
+            $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => $note], $this->publishSecret)
+                ->assertStatus(422)->assertJsonValidationErrors(['note' => 'The note names the address of a source of this story that readers see unlinked ('.$page.')']);
+        }
+        $this->assertSame(2, $article->corrections()->count());
+        // A note saved before this check is cut where it is shown.
+        \App\Models\Correction::query()->create(['article_id' => $article->id, 'user_id' => $this->staff(Role::Owner)->id, 'type' => 'clarification',
+            'note' => 'See https://www.facebook.com/ipob/posts/1 for the text.', 'published_at' => now()]);
+        app(\App\Services\ContentCache::class)->bump();
+        $page = $this->get($article->url())->assertOk()->assertSee('See [address not shown] for the text.', false)->getContent();
+        $this->assertStringNotContainsString('facebook.com/ipob', $page);
+    }
+
+    public function test_a_newsroom_correction_accepted_before_a_later_mark_never_shows_the_address(): void
+    {
+        // Round 8 of PR 62, item 2: the note was checked when it was posted, before the website was a movement's.
+        $this->switchOn();
+        $id = $this->verifiedPackage($this->movementPackage());
+        $article = Article::query()->findOrFail((int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was first posted on biafra-voice.net on Monday.'], $this->publishSecret)
+            ->assertCreated();
+        $this->signIn($this->staff(Role::Owner))->post(route('admin.sources.store', $article), ['title' => 'Statement on the arrests', 'publisher' => 'IPOB',
+            'url' => 'https://biafra-voice.net/statements/7', 'source_type' => 'movement_statement', 'on_movement_site' => '1'])->assertSessionHasNoErrors();
+        app(\App\Services\ContentCache::class)->bump();
+        foreach ([$article->url(), route('corrections')] as $url) {
+            $page = $this->get($url)->assertOk()->assertSee('The statement was first posted on [address not shown] on Monday.', false)->getContent();
+            $this->assertStringNotContainsString('biafra-voice', $page, $url);
+        }
+        // And a new note naming it is now refused.
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'It was also posted on news.biafra-voice.net later.'], $this->publishSecret)
+            ->assertStatus(422)->assertJsonValidationErrors('note');
     }
 }

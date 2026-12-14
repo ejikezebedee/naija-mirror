@@ -99,6 +99,14 @@ class StoryCoverTest extends TestCase
         $sources = $this->api('GET', '/stories/uncovered', [], $this->publishSecret)->assertOk()->json('stories.0.sources');
         $this->assertSame(['Radio Biafra', null], [end($sources)['outlet'], end($sources)['url']]);
         $article->sourceRecords()->where('position', 99)->delete();
+        // Round 8 of PR 62, item 5: titles and publishers as readers see them, also after the known list grows.
+        $article->sourceRecords()->create(['title' => 'Report from newly-listed.org', 'url' => 'https://www.vanguardngr.com/z', 'publisher' => 'newly-listed.org', 'source_type' => 'media', 'position' => 99]);
+        $sources = $this->api('GET', '/stories/uncovered', [], $this->publishSecret)->json('stories.0.sources');
+        $this->assertSame('Report from newly-listed.org', end($sources)['title']);
+        config(['autonomist_movements.movement_domains' => [...config('autonomist_movements.movement_domains'), 'newly-listed.org']]);
+        $sources = $this->api('GET', '/stories/uncovered', [], $this->publishSecret)->assertOk()->json('stories.0.sources');
+        $this->assertSame(['Title withheld', null, 'https://www.vanguardngr.com/z'], [end($sources)['title'], end($sources)['outlet'], end($sources)['url']]);
+        $article->sourceRecords()->where('position', 99)->delete();
 
         // Step 1, research token: the photo is imported and gated; readers see nothing yet.
         $proposal = $this->propose($article, ['caption' => self::CAPTION, 'revision' => $article->revision])

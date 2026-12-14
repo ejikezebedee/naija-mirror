@@ -13,8 +13,8 @@ use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Newsroom\DeskSections;
 use App\Services\Newsroom\IndependentOutlets;
-use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\PublicCopy;
+use App\Services\Newsroom\ReaderText;
 use App\Services\Newsroom\TextChecks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,6 +39,11 @@ class ArticleExtrasController
             'type' => ['required', Rule::in(array_keys(Correction::TYPES))],
             'note' => ['required', 'string', 'max:3000'],
         ]);
+        // A correction is published at once and is permanent: never a movement website's address, nor the address of a
+        // source of the story readers see unlinked (round 8 of PR 62; the newsroom's correction route checks the same).
+        if (($named = ReaderText::forSources($article->sourceRecords()->get())->named($data['note'])) !== null) {
+            throw ValidationException::withMessages(['note' => 'This note is shown to readers, but it names '.self::termLabel($named).'. Leave the address out.']);
+        }
 
         $correction = Correction::create($data + ['article_id' => $article->id, 'user_id' => $request->user()->id, 'published_at' => now()]);
         // A correction is a content change for readers and search engines (dateModified).
@@ -82,11 +87,17 @@ class ArticleExtrasController
             ->forceFill(['movement_mark_by' => $markBy]);
         $existing = $article->sourceRecords()->get();
         $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$existing]);
-        // The title and publisher are shown to readers as plain text: never a movement's address (as the outlet below).
-        $addresses = [...array_map('strval', (array) config('autonomist_movements.movement_domains', [])), ...$movementDomains];
+        // The page's address is a link readers follow: it may not name a movement's website in its path, query or host
+        // ("https://punchng.com/live?via=ipob.org"; round 8 of PR 62, PublicCopy::namedInAddress, as for a public copy).
+        if (filled($data['url'] ?? null) && ($named = PublicCopy::namedInAddress((string) $data['url'], ArticleSource::readerAddresses($movementDomains))) !== null) {
+            throw ValidationException::withMessages(['url' => 'This address names the website '.$named.', which is run by a separatist or autonomist movement, in its path, query or name. Give the page\'s address without it (leave out tracking or "via" parts).']);
+        }
+        // The title, publisher and "carried by" are shown to readers as plain text: never a movement's address, nor the
+        // address of a source readers see unlinked (ReaderText, the one check for text readers see).
+        $reader = ReaderText::forSources([$candidate, ...$existing]);
         foreach (['title' => 'The title', 'publisher' => '"Publisher or originator"'] as $field => $label) {
-            if (filled($data[$field] ?? null) && ($named = MovementChecks::namedAddress((string) $data[$field], $addresses)) !== null) {
-                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names the address of a movement\'s website ('.$named.'). Leave the address out.']);
+            if (filled($data[$field] ?? null) && ($named = $reader->named((string) $data[$field])) !== null) {
+                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.self::termLabel($named).'. Leave the address out.']);
             }
         }
         if (filled($data['public_url'] ?? null) && ($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
@@ -98,8 +109,7 @@ class ArticleExtrasController
         if (filled($data['outlet'] ?? null)) {
             $outlet = (string) $data['outlet'];
             $why = TextChecks::plainTextProblem($outlet)
-                ?? (($named = MovementChecks::namedAddress($outlet, [...array_map('strval', (array) config('autonomist_movements.movement_domains', [])), ...$movementDomains])) !== null
-                    ? 'it names the address of a movement\'s website ('.$named.')' : null)
+                ?? (($named = $reader->named($outlet)) !== null ? 'it names '.self::termLabel($named) : null)
                 ?? (TextChecks::wordCount($outlet) > (int) config('newsroom_api.gates.outlet_max_words') ? 'it is longer than '.(int) config('newsroom_api.gates.outlet_max_words').' words' : null)
                 ?? (DeskSections::watchedIn($outlet) !== [] ? 'it names a movement; leave it empty when the statement is on the movement\'s own website' : null);
             if ($why !== null) {
@@ -187,6 +197,14 @@ class ArticleExtrasController
         }
 
         return $named;
+    }
+
+    /** How a term ReaderText found is named to staff: a movement's website, or the page of a source readers see unlinked. */
+    private static function termLabel(string $term): string
+    {
+        return str_contains($term, '/')
+            ? 'the address of a source of this story that readers see unlinked ('.$term.')'
+            : 'the address of a movement\'s website ('.$term.')';
     }
 
     /** @param  list<string>  $withheld */

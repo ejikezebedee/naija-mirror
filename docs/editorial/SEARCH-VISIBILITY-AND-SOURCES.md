@@ -152,6 +152,18 @@ title and the date are enough to search for it.
   again without the address. Once it is public its sources stay and refusing would keep the movement's website a link,
   so the mark is set and the page leaves out that text ("Title withheld", no publisher). The page checks this text again
   every time it is drawn, so a website added to the known list later is covered too.
+* **Corrections and other text readers see.** A correction note (from the editor's form or from the newsroom) may not
+  name a movement's website, nor the page of a source readers see unlinked, written with or without "https://",
+  "www.", a port or a trailing dot ("facebook.com/ipob/posts/1"; for a page known only by its query,
+  "vanguardngr.com/?p=48211"). Naming the website itself of an independent outlet or a shared website
+  (vanguardngr.com, facebook.com) is still fine. Notes saved before a website was marked are checked again whenever they
+  are shown (the story page, both previews and the corrections page), as is the story's free-text sources line: the address is replaced by "[address not shown]",
+  and if it was written in a way that cannot be cut out cleanly ("ipob dot org"), the note says that part is not shown.
+  The newsroom's list of stories without a picture applies the same check to source titles and publishers.
+* **Addresses inside a link.** A source's own address may not carry a movement's website in its path, query or name
+  ("https://punchng.com/live?via=ipob.org"), nor before an "@" ("https://ipob.org@punchng.com/"): the form refuses
+  it, and an address the server cannot read is checked as plain text. One saved before the website was marked is shown
+  unlinked, with the neutral "kept unlinked as a precaution" line.
 * A public copy is also refused when a movement's address is written anywhere in another website's name
   ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"). One exception keeps real websites usable: a name
   that is a movement's address plus one country ending, such as Angola's cabinda.org.ao next to cabinda.org, is a
@@ -190,6 +202,15 @@ title and the date are enough to search for it.
   story's other sources: `ArticleExtrasController::textsNamingNewMovementSite` (via `ArticleSource::textsNaming`). The
   newsroom's correction-note check (`NewsroomController::refuseMovementAddress`) uses the same websites
   (`readerAddresses(movementDomainsIn(...))`), so a mark on an independent outlet or a shared website is ignored there.
-* Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, three new tests in
-  `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, and updated expectations in `SearchSignalsTest`,
+* One check for every text readers see (round 8 of PR 62): `App\Services\Newsroom\ReaderText`. `ReaderText::forSources`
+  builds the terms for a story: the addresses (`ArticleSource::readerAddresses`) and the host and path of each source
+  shown unlinked. `named()` finds them (also percent-decoded), `shown()` is for short text, `note()` cuts a correction
+  note, and `terms()` feeds `ArticleSource::readerText` and `unlinkedOrigin`. Used in `article.blade.php` (sources,
+  the free-text sources line, corrections, the retraction banner; so both previews), `pages/corrections.blade.php`,
+  `NewsroomController::refuseMovementAddress` and `sourcesForAgents`, and `ArticleExtrasController::storeCorrection` and
+  `addSource`. An address inside a source's own address: `PublicCopy::namedInAddress` (shared with `PublicCopy::problem`),
+  used by `ArticleSource::addressNamesMovementSite` (part of `isShownUnlinked`), by `textsNaming` (label "address") and
+  by the source form.
+* Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
+  `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
   `DisclosureAndSourcesTest` and `MovementsDeskTest`.

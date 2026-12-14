@@ -813,4 +813,94 @@ class TraceableSourcesTest extends TestCase
         $this->assertSame(1, substr_count($html, 'never linked (marked by staff)'));
         $this->assertSame(2, substr_count($html, 'Remove the movement-website mark'));
     }
+
+    public function test_the_staff_correction_form_refuses_a_movement_address_and_older_notes_are_cut_on_the_page_and_previews(): void
+    {
+        // Round 8 of PR 62, item 3: the staff correction form had no address check (ipob.org is on the known list).
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Statement', 'url' => 'https://www.facebook.com/ipob/posts/1', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 1]);
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'The statement is at ipob.org/statements/x.'])
+            ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a movement\'s website (ipob.org). Leave the address out.']);
+        // Item 1's rule: never the page of a source readers see unlinked, with or without the scheme; the host alone is fine.
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See https://www.facebook.com/ipob/posts/1 for the text.'])
+            ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked (facebook.com/ipob/posts/1). Leave the address out.']);
+        // Written another way: a trailing dot, a port, "//" or "/./"; a page known only by its query; Blogspot's country address.
+        $article->sourceRecords()->create(['title' => 'Statement 2', 'url' => 'https://www.vanguardngr.com/?p=48211', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2]);
+        $article->sourceRecords()->create(['title' => 'Statement 3', 'url' => 'https://radiobiafra.blogspot.com.ng/p/x', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 3]);
+        foreach (['facebook.com./ipob/posts/1', 'facebook.com:443/ipob/posts/1', 'facebook.com//ipob/posts/1', 'facebook.com/./ipob/posts/1', 'FACEBOOK.COM/ipob/posts/1/',
+            'vanguardngr.com/?p=48211', 'https://vanguardngr.com?p=48211', 'radiobiafra.blogspot.com.ng/p/x', 'radiobiafra.blogspot.com/p/x'] as $written) {
+            $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'It is at '.$written.' now.'])
+                ->assertSessionHasErrors('note');
+        }
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'The statement was also shared on facebook.com on Monday.'])
+            ->assertSessionHasNoErrors();
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'Vanguard (vanguardngr.com/?p=48212) reported it too.'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2, $article->corrections()->count());
+        // The story's free-text sources line is filtered the same way when shown.
+        Article::query()->whereKey($article->id)->update(['sources' => 'Also see facebook.com/ipob/posts/1 and the Vanguard report.']);
+
+        // Notes saved before these checks are cut where they are shown: the page, both previews and the corrections page.
+        foreach (['The statement is at ipob.org/statements/x.', 'Reprinted at facebook.com/ipob/posts/1, then removed.', 'Spelled out as ipob dot org on Monday.'] as $note) {
+            \App\Models\Correction::query()->create(['article_id' => $article->id, 'user_id' => $owner->id, 'type' => 'clarification', 'note' => $note, 'published_at' => now()]);
+        }
+        app(\App\Services\ContentCache::class)->bump();
+        $shared = \Illuminate\Support\Facades\URL::temporarySignedRoute('preview.shared', now()->addHour(), ['article' => $article->id, 'rev' => $article->revision]);
+        foreach ([$article->url(), route('admin.preview', $article), $shared, route('corrections')] as $url) {
+            $page = $this->get($url)->assertOk()
+                ->assertSee('The statement is at [address not shown]', false)
+                ->assertSee('Reprinted at [address not shown], then removed.', false)
+                ->assertSee(\App\Services\Newsroom\ReaderText::WITHHELD_NOTE, false)
+                ->assertSee('The statement was also shared on facebook.com on Monday.', false)
+                ->getContent();
+            if ($url !== route('corrections')) {
+                $this->assertStringContainsString('Also see [address not shown] and the Vanguard report.', $page, $url);
+            }
+            foreach (['ipob.org', 'ipob dot org', 'facebook.com/ipob'] as $needle) {
+                $this->assertStringNotContainsString($needle, $page, $url);
+            }
+        }
+    }
+
+    public function test_an_address_inside_a_linked_sources_own_address_is_refused_and_never_drawn_as_a_link(): void
+    {
+        // Round 8 of PR 62, item 4: the path, query and fragment of a source's own address were never checked.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        foreach (['https://punchng.com/live?via=ipob.org', 'https://punchng.com/live#ipob.org', 'https://punchng.com/ipob.org/live', 'https://ipob.org.punchng-mirror.com/live',
+            'https://punchng.com/live?via=ipob%252Eorg', 'https://ipob.org@punchng.com/live', 'https://punchng.com:99999/live?via=ipob.org'] as $url) {
+            $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Live coverage', 'url' => $url, 'publisher' => 'Punch', 'source_type' => 'media'])
+                ->assertSessionHasErrors(['url' => 'This address names the website ipob.org, which is run by a separatist or autonomist movement, in its path, query or name. Give the page\'s address without it (leave out tracking or "via" parts).']);
+        }
+        $this->assertSame(0, $article->sourceRecords()->count());
+
+        // Saved before the website was marked: linked until then, unlinked (with the neutral note) once it is.
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Live coverage', 'url' => 'https://punchng.com/live2?via=biafra-voice.net',
+            'publisher' => 'Punch', 'source_type' => 'media'])->assertSessionHasNoErrors();
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get($article->url())->assertOk()->assertSee('<a href="https://punchng.com/live2?via=biafra-voice.net" rel="noopener">Live coverage</a>', false);
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Document', 'url' => 'https://biafra-voice.net/x',
+            'publisher' => 'Eastern Records', 'source_type' => 'document', 'on_movement_site' => '1'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('message', 'Source added. The story is public, so its sources stay; readers no longer see the movement website\'s address in: '
+                .'“Live coverage” (address). Add a correction if the change matters to readers.');
+        app(\App\Services\ContentCache::class)->bump();
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Punch (Media report): “Live coverage” (not linked)', false)
+            ->assertSee('Why it is not linked: we keep it unlinked as a precaution.')
+            ->getContent();
+        $this->assertStringNotContainsString('biafra-voice.net', $page);
+
+        // On a draft the mark is refused, naming the source whose address carries it.
+        $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'carried-address-draft']);
+        $draft->sourceRecords()->create(['title' => 'Live coverage', 'url' => 'https://punchng.com/live2?via=biafra-voice.net', 'publisher' => 'Punch', 'source_type' => 'media', 'position' => 1]);
+        $document = $draft->sourceRecords()->create(['title' => 'Document', 'url' => 'https://biafra-voice.net/x', 'publisher' => 'Eastern Records', 'source_type' => 'document', 'position' => 2]);
+        $this->signIn($owner)->from(route('admin.edit', $draft))->patch(route('admin.sources.movement-site', $document), ['on_movement_site' => '1'])
+            ->assertSessionHasErrors(['on_movement_site' => 'This website cannot be marked as a movement\'s yet: its address (biafra-voice.net) is in text shown to readers about this source: '
+                .'“Live coverage” (address). Remove it and add it again without the address, then mark the website.']);
+    }
 }

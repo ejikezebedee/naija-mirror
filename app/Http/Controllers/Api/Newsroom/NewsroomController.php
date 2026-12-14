@@ -20,12 +20,12 @@ use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
 use App\Services\Newsroom\EditorialGates;
-use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\NewsroomCovers;
 use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
+use App\Services\Newsroom\ReaderText;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -418,9 +418,14 @@ class NewsroomController
         // Round 2, finding 11: only sources marked as on a movement's site (true; not a reprint, not unknown). Final review
         // of 49161a7: the same websites the page keeps unlinked (ArticleSource::movementDomainsIn), so a mark on a known
         // independent outlet or a shared host (vanguardngr.com, facebook.com) never makes naming that website a refusal.
-        $domains = ArticleSource::readerAddresses(ArticleSource::movementDomainsIn(ArticleSource::query()->where('article_id', $article->id)->get()));
-        if (($domain = MovementChecks::namedAddress($text, $domains)) !== null) {
-            throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers.']);
+        // Round 8 of PR 62: but never the page itself of a source readers see unlinked ("facebook.com/ipob/posts/1"), with
+        // or without "https://" or "www." (ReaderText, the one check for text readers see, also applied when it is shown).
+        $named = ReaderText::forSources(ArticleSource::query()->where('article_id', $article->id)->get())->named($text);
+        if ($named !== null && str_contains($named, '/')) {
+            throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a source of this story that readers see unlinked ('.$named.'); name the outlet or the movement instead, never that page\'s address.']);
+        }
+        if ($named !== null) {
+            throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a movement\'s own website ('.$named.'); movement websites are never named or linked to readers.']);
         }
     }
 
@@ -509,9 +514,13 @@ class NewsroomController
     private static function sourcesForAgents(\Illuminate\Support\Collection $sources): array
     {
         $domains = ArticleSource::movementDomainsIn($sources);
+        // Titles and publishers as readers see them (round 8 of PR 62): one naming a movement website's address, or the
+        // page of a source readers see unlinked, is withheld here as on the page (ReaderText).
+        $terms = ReaderText::forSources($sources)->terms();
 
         return $sources->map(fn (ArticleSource $s) => [
-            'outlet' => $s->publisher, 'title' => $s->title, 'url' => $s->isShownUnlinked($sources, $domains) ? null : $s->url,
+            'outlet' => $s->readerText('publisher', $terms), 'title' => $s->readerText('title', $terms) ?? 'Title withheld',
+            'url' => $s->isShownUnlinked($sources, $domains) ? null : $s->url,
         ])->values()->all();
     }
 

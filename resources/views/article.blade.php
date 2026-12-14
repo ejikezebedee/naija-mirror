@@ -34,11 +34,15 @@
         <a href="{{ $article->category->url() }}">{{ $article->category->name }}</a>
     </nav>
     <div class="kicker"><span class="kind kind-{{ $article->kind->value }}">{{ $article->kind->label() }}</span> @if($article->isLive())<span class="live-badge">Live</span>@endif</div>
+    {{-- Text readers see about the story's sources and corrections never names a movement website's address or the page of
+         a source shown unlinked; checked again here because a website can be marked as a movement's after the text was
+         saved, and a correction is permanent (Services\Newsroom\ReaderText; round 8 of PR 62). --}}
+    @php($readerText = \App\Services\Newsroom\ReaderText::forSources($article->sourceRecords))
     @php($retraction = $article->corrections->firstWhere('type', 'retraction'))
     @if($retraction)
         <div class="notice notice-strong" role="note">
             <strong>Retracted</strong> on <time datetime="{{ $retraction->published_at->toAtomString() }}">{{ $retraction->published_at->setTimezone($tz)->format('j F Y') }}</time>. The central claims of this article can no longer be relied on.
-            <span class="preserve">{{ $retraction->note }}</span>
+            <span class="preserve">{{ $readerText->note($retraction->note) }}</span>
         </div>
     @endif
     <h1>{{ $article->title }}</h1>
@@ -143,9 +147,9 @@
                 @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
                 @php($movementDomains = \App\Models\ArticleSource::movementDomainsIn($article->sourceRecords))
                 @php($namedHosts = \App\Models\ArticleSource::claimHostsIn($article->sourceRecords))
-                {{-- A title, publisher or "carried by" naming a movement website's address is withheld, checked again here
-                     because a website can be marked as a movement's after the text was saved (ArticleSource::readerText). --}}
-                @php($readerAddresses = \App\Models\ArticleSource::readerAddresses($movementDomains))
+                {{-- A title, publisher or "carried by" naming a movement website's address, or the page of a source shown
+                     unlinked, is withheld (ArticleSource::readerText with ReaderText::terms()). --}}
+                @php($readerAddresses = $readerText->terms())
                 @php($sourceGroups = collect([
                     ['Original statements and records', $readerSources->filter->isPrimary()->values()],
                     ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],
@@ -189,7 +193,7 @@
                 </ol>
                 @endforeach
             @endif
-            @if($article->sources)<p class="preserve">{{ $article->sources }}</p>@endif
+            @if($article->sources)<p class="preserve">{{ $readerText->note($article->sources) }}</p>@endif
         </section>
     @endif
 
@@ -198,7 +202,7 @@
             <h2 id="corrections-title">Corrections and updates</h2>
             <ol class="timeline">
                 @foreach($article->corrections as $correction)
-                    <li><strong>{{ $correction->label() }}</strong> · <time datetime="{{ $correction->published_at->toAtomString() }}">{{ $correction->published_at->setTimezone($tz)->format('j F Y, H:i') }} {{ $tzLabel }}</time><p class="preserve">{{ $correction->note }}</p></li>
+                    <li><strong>{{ $correction->label() }}</strong> · <time datetime="{{ $correction->published_at->toAtomString() }}">{{ $correction->published_at->setTimezone($tz)->format('j F Y, H:i') }} {{ $tzLabel }}</time><p class="preserve">{{ $readerText->note($correction->note) }}</p></li>
                 @endforeach
             </ol>
         </section>
