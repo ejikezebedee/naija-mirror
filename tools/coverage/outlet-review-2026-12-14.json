@@ -1,0 +1,2661 @@
+{
+ "reviewed": "2026-12-14",
+ "method": "single-pass desk review by the coding session (Claude Opus 5.5): reviewer knowledge of each outlet plus the address check of 2026-12-14 (home page, or the recorded manual check); no adversarial second pass. Caution marks state-owned, state-funded, campaigning, aggregating, preprint and censorship-bound sources.",
+ "outlets": [
+  {
+   "name": "DR",
+   "place": "Denmark",
+   "url": "https://www.dr.dk/nyheder",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Denmark's public broadcaster."
+  },
+  {
+   "name": "Politiken",
+   "place": "Denmark",
+   "url": "https://politiken.dk/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Long-established national daily."
+  },
+  {
+   "name": "The Local Denmark",
+   "place": "Denmark",
+   "url": "https://www.thelocal.dk/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language local news site."
+  },
+  {
+   "name": "ERR News",
+   "place": "Estonia",
+   "url": "https://news.err.ee/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "English service of Estonia's public broadcaster."
+  },
+  {
+   "name": "Postimees",
+   "place": "Estonia",
+   "url": "https://www.postimees.ee/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Yle News",
+   "place": "Finland",
+   "url": "https://yle.fi/news",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "English service of Finland's public broadcaster; Yle Sápmi (yle.fi/sapmi) is its Sámi-language service."
+  },
+  {
+   "name": "Helsingin Sanomat",
+   "place": "Finland",
+   "url": "https://www.hs.fi/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Finland's largest daily."
+  },
+  {
+   "name": "RÚV",
+   "place": "Iceland",
+   "url": "https://www.ruv.is/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Iceland's public broadcaster, with English news."
+  },
+  {
+   "name": "Iceland Review",
+   "place": "Iceland",
+   "url": "https://www.icelandreview.com/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news and features."
+  },
+  {
+   "name": "Heimildin",
+   "place": "Iceland",
+   "url": "https://heimildin.is/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Independent outlet known for investigations."
+  },
+  {
+   "name": "RTÉ News",
+   "place": "Ireland",
+   "url": "https://www.rte.ie/news/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Ireland's public broadcaster."
+  },
+  {
+   "name": "The Irish Times",
+   "place": "Ireland",
+   "url": "https://www.irishtimes.com/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily owned by a trust."
+  },
+  {
+   "name": "TheJournal.ie",
+   "place": "Ireland",
+   "url": "https://www.thejournal.ie/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom; its Noteworthy unit does investigations."
+  },
+  {
+   "name": "LSM (Latvian Public Broadcasting)",
+   "place": "Latvia",
+   "url": "https://eng.lsm.lv/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "English service of Latvia's public broadcasters."
+  },
+  {
+   "name": "Re:Baltica",
+   "place": "Latvia",
+   "url": "https://en.rebaltica.lv/",
+   "verdict": "approve",
+   "kind": "non-profit investigative centre",
+   "reachable": "yes",
+   "reasons": "Baltic Centre for Investigative Journalism."
+  },
+  {
+   "name": "LRT",
+   "place": "Lithuania",
+   "url": "https://www.lrt.lt/en",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "English service of Lithuania's public broadcaster."
+  },
+  {
+   "name": "Delfi",
+   "place": "Lithuania",
+   "url": "https://www.delfi.lt/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Large online newsroom."
+  },
+  {
+   "name": "NRK",
+   "place": "Norway",
+   "url": "https://www.nrk.no/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Norway's public broadcaster; NRK Sápmi (nrk.no/sapmi) is its Sámi newsroom."
+  },
+  {
+   "name": "Aftenposten",
+   "place": "Norway",
+   "url": "https://www.aftenposten.no/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Major national daily."
+  },
+  {
+   "name": "SVT Nyheter",
+   "place": "Sweden",
+   "url": "https://www.svt.se/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Sweden's public television news; SVT Sápmi covers Sámi affairs."
+  },
+  {
+   "name": "Sveriges Radio",
+   "place": "Sweden",
+   "url": "https://sverigesradio.se/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Public radio; Radio Sweden is its English service."
+  },
+  {
+   "name": "Dagens Nyheter",
+   "place": "Sweden",
+   "url": "https://www.dn.se/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Major national daily."
+  },
+  {
+   "name": "ITV News",
+   "place": "United Kingdom",
+   "url": "https://www.itv.com/news",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "National broadcaster's news site, with regional pages."
+  },
+  {
+   "name": "The Ferret",
+   "place": "United Kingdom",
+   "url": "https://theferret.scot/",
+   "verdict": "approve",
+   "kind": "non-profit investigative cooperative",
+   "reachable": "yes",
+   "reasons": "Scottish investigative cooperative."
+  },
+  {
+   "name": "ORF",
+   "place": "Austria",
+   "url": "https://orf.at/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Austria's public broadcaster."
+  },
+  {
+   "name": "Der Standard",
+   "place": "Austria",
+   "url": "https://www.derstandard.at/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Dossier",
+   "place": "Austria",
+   "url": "https://www.dossier.at/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Independent investigative newsroom."
+  },
+  {
+   "name": "VRT NWS",
+   "place": "Belgium",
+   "url": "https://www.vrt.be/vrtnws/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Flemish public broadcaster's newsroom."
+  },
+  {
+   "name": "RTBF",
+   "place": "Belgium",
+   "url": "https://www.rtbf.be/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "French-speaking public broadcaster."
+  },
+  {
+   "name": "The Brussels Times",
+   "place": "Belgium",
+   "url": "https://www.brusselstimes.com/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news on Belgium and the EU."
+  },
+  {
+   "name": "Apache",
+   "place": "Belgium",
+   "url": "https://www.apache.be/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Independent investigative news site."
+  },
+  {
+   "name": "Le Monde",
+   "place": "France",
+   "url": "https://www.lemonde.fr/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily with an English edition."
+  },
+  {
+   "name": "Mediapart",
+   "place": "France",
+   "url": "https://www.mediapart.fr/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Reader-funded investigative newsroom."
+  },
+  {
+   "name": "franceinfo",
+   "place": "France",
+   "url": "https://www.franceinfo.fr/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Public broadcaster's news service (France Télévisions and Radio France)."
+  },
+  {
+   "name": "tagesschau.de",
+   "place": "Germany",
+   "url": "https://www.tagesschau.de/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "ARD public broadcasting news."
+  },
+  {
+   "name": "Der Spiegel",
+   "place": "Germany",
+   "url": "https://www.spiegel.de/",
+   "verdict": "approve",
+   "kind": "news magazine",
+   "reachable": "yes",
+   "reasons": "Weekly news magazine with an international section in English."
+  },
+  {
+   "name": "Süddeutsche Zeitung",
+   "place": "Germany",
+   "url": "https://www.sueddeutsche.de/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily with an investigative unit."
+  },
+  {
+   "name": "CORRECTIV",
+   "place": "Germany",
+   "url": "https://correctiv.org/",
+   "verdict": "approve",
+   "kind": "non-profit investigative newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative newsroom."
+  },
+  {
+   "name": "Liechtensteiner Vaterland",
+   "place": "Liechtenstein",
+   "url": "https://www.vaterland.li/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Daily newspaper."
+  },
+  {
+   "name": "RTL Today",
+   "place": "Luxembourg",
+   "url": "https://today.rtl.lu/",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "English news service of RTL Luxembourg."
+  },
+  {
+   "name": "Reporter.lu",
+   "place": "Luxembourg",
+   "url": "https://www.reporter.lu/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Independent investigative newsroom."
+  },
+  {
+   "name": "Monaco Tribune",
+   "place": "Monaco",
+   "url": "https://www.monaco-tribune.com/",
+   "verdict": "approve_with_caution",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Small private news site. Credit it and corroborate its claims."
+  },
+  {
+   "name": "NOS",
+   "place": "Netherlands",
+   "url": "https://nos.nl/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Dutch public broadcasting news."
+  },
+  {
+   "name": "NRC",
+   "place": "Netherlands",
+   "url": "https://www.nrc.nl/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Follow the Money",
+   "place": "Netherlands",
+   "url": "https://www.ftm.nl/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Investigative platform on finance and power."
+  },
+  {
+   "name": "DutchNews.nl",
+   "place": "Netherlands",
+   "url": "https://www.dutchnews.nl/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news on the Netherlands."
+  },
+  {
+   "name": "SWI swissinfo.ch",
+   "place": "Switzerland",
+   "url": "https://www.swissinfo.ch/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "International service of the Swiss public broadcaster SRG SSR."
+  },
+  {
+   "name": "Neue Zürcher Zeitung",
+   "place": "Switzerland",
+   "url": "https://www.nzz.ch/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "RTS",
+   "place": "Switzerland",
+   "url": "https://www.rts.ch/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "French-speaking Swiss public broadcaster."
+  },
+  {
+   "name": "Republik",
+   "place": "Switzerland",
+   "url": "https://www.republik.ch/",
+   "verdict": "approve",
+   "kind": "reader-owned digital magazine",
+   "reachable": "yes",
+   "reasons": "Reader-owned digital newsroom."
+  },
+  {
+   "name": "Reporter.al",
+   "place": "Albania",
+   "url": "https://www.reporter.al/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet (BIRN Albania)",
+   "reachable": "yes",
+   "reasons": "BIRN Albania's investigative site."
+  },
+  {
+   "name": "Top Channel",
+   "place": "Albania",
+   "url": "https://top-channel.tv/",
+   "verdict": "approve",
+   "kind": "private broadcaster",
+   "reachable": "yes",
+   "reasons": "National private broadcaster."
+  },
+  {
+   "name": "Diari d'Andorra",
+   "place": "Andorra",
+   "url": "https://www.diariandorra.ad/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Andorra's daily newspaper."
+  },
+  {
+   "name": "Altaveu",
+   "place": "Andorra",
+   "url": "https://www.altaveu.com/",
+   "verdict": "approve_with_caution",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Small online outlet. Credit it and corroborate its claims."
+  },
+  {
+   "name": "Klix.ba",
+   "place": "Bosnia and Herzegovina",
+   "url": "https://www.klix.ba/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Large online news portal."
+  },
+  {
+   "name": "CIN (Center for Investigative Reporting)",
+   "place": "Bosnia and Herzegovina",
+   "url": "https://www.cin.ba/",
+   "verdict": "approve",
+   "kind": "non-profit investigative centre",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative centre in Sarajevo."
+  },
+  {
+   "name": "Istraga.ba",
+   "place": "Bosnia and Herzegovina",
+   "url": "https://istraga.ba/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Investigative news site."
+  },
+  {
+   "name": "N1 Bosnia and Herzegovina",
+   "place": "Bosnia and Herzegovina",
+   "url": "https://n1info.ba/",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "Regional news channel (United Group)."
+  },
+  {
+   "name": "HRT",
+   "place": "Croatia",
+   "url": "https://www.hrt.hr/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Croatia's public broadcaster."
+  },
+  {
+   "name": "Telegram.hr",
+   "place": "Croatia",
+   "url": "https://www.telegram.hr/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "Index.hr",
+   "place": "Croatia",
+   "url": "https://www.index.hr/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Large online news portal."
+  },
+  {
+   "name": "ERTNews",
+   "place": "Greece",
+   "url": "https://www.ertnews.gr/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Greece's public broadcaster's news site."
+  },
+  {
+   "name": "Solomon",
+   "place": "Greece",
+   "url": "https://wearesolomon.com/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on migration and accountability."
+  },
+  {
+   "name": "Reporters United",
+   "place": "Greece",
+   "url": "https://www.reportersunited.gr/",
+   "verdict": "approve",
+   "kind": "investigative network",
+   "reachable": "yes",
+   "reasons": "Network of investigative reporters."
+  },
+  {
+   "name": "RaiNews",
+   "place": "Italy",
+   "url": "https://www.rainews.it/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "RAI public broadcasting news."
+  },
+  {
+   "name": "Il Post",
+   "place": "Italy",
+   "url": "https://www.ilpost.it/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "Corriere della Sera",
+   "place": "Italy",
+   "url": "https://www.corriere.it/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "IrpiMedia",
+   "place": "Italy",
+   "url": "https://www.irpimedia.eu/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative newsroom."
+  },
+  {
+   "name": "Koha",
+   "place": "Kosovo",
+   "url": "https://www.koha.net/",
+   "verdict": "approve",
+   "kind": "national daily and broadcaster",
+   "reachable": "yes",
+   "reasons": "Daily newspaper and broadcaster."
+  },
+  {
+   "name": "Kallxo",
+   "place": "Kosovo",
+   "url": "https://kallxo.com/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet (BIRN Kosovo)",
+   "reachable": "yes",
+   "reasons": "BIRN Kosovo's accountability platform."
+  },
+  {
+   "name": "Prishtina Insight",
+   "place": "Kosovo",
+   "url": "https://prishtinainsight.com/",
+   "verdict": "approve",
+   "kind": "English-language news site (BIRN Kosovo)",
+   "reachable": "yes",
+   "reasons": "English-language news from BIRN Kosovo."
+  },
+  {
+   "name": "Times of Malta",
+   "place": "Malta",
+   "url": "https://timesofmalta.com/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "The Shift",
+   "place": "Malta",
+   "url": "https://theshiftnews.com/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Independent investigative news site."
+  },
+  {
+   "name": "MaltaToday",
+   "place": "Malta",
+   "url": "https://www.maltatoday.com.mt/",
+   "verdict": "approve",
+   "kind": "national newspaper",
+   "reachable": "yes",
+   "reasons": "National newspaper."
+  },
+  {
+   "name": "Vijesti",
+   "place": "Montenegro",
+   "url": "https://www.vijesti.me/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Daily newspaper and broadcaster."
+  },
+  {
+   "name": "RTCG",
+   "place": "Montenegro",
+   "url": "https://rtcg.me/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Montenegro's public broadcaster."
+  },
+  {
+   "name": "MIA",
+   "place": "North Macedonia",
+   "url": "https://mia.mk/",
+   "verdict": "approve_with_caution",
+   "kind": "state news agency",
+   "reachable": "yes",
+   "reasons": "State news agency: it speaks for the government (state-media rule)."
+  },
+  {
+   "name": "Investigative Reporting Lab",
+   "place": "North Macedonia",
+   "url": "https://irl.mk/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative newsroom."
+  },
+  {
+   "name": "Meta.mk",
+   "place": "North Macedonia",
+   "url": "https://meta.mk/",
+   "verdict": "approve",
+   "kind": "online news agency",
+   "reachable": "yes",
+   "reasons": "Online news agency."
+  },
+  {
+   "name": "RTP Notícias",
+   "place": "Portugal",
+   "url": "https://www.rtp.pt/noticias/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Portugal's public broadcaster."
+  },
+  {
+   "name": "Público",
+   "place": "Portugal",
+   "url": "https://www.publico.pt/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "San Marino RTV",
+   "place": "San Marino",
+   "url": "https://www.sanmarinortv.sm/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "San Marino's public broadcaster."
+  },
+  {
+   "name": "N1 Serbia",
+   "place": "Serbia",
+   "url": "https://n1info.rs/",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "Regional news channel (United Group)."
+  },
+  {
+   "name": "KRIK",
+   "place": "Serbia",
+   "url": "https://www.krik.rs/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Crime and Corruption Reporting Network."
+  },
+  {
+   "name": "CINS",
+   "place": "Serbia",
+   "url": "https://www.cins.rs/",
+   "verdict": "approve",
+   "kind": "non-profit investigative centre",
+   "reachable": "yes",
+   "reasons": "Center for Investigative Journalism of Serbia."
+  },
+  {
+   "name": "Danas",
+   "place": "Serbia",
+   "url": "https://www.danas.rs/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Independent daily."
+  },
+  {
+   "name": "RTV SLO",
+   "place": "Slovenia",
+   "url": "https://www.rtvslo.si/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Slovenia's public broadcaster."
+  },
+  {
+   "name": "Delo",
+   "place": "Slovenia",
+   "url": "https://www.delo.si/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Pod črto",
+   "place": "Slovenia",
+   "url": "https://podcrto.si/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative newsroom."
+  },
+  {
+   "name": "RTVE",
+   "place": "Spain",
+   "url": "https://www.rtve.es/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Spain's public broadcaster."
+  },
+  {
+   "name": "elDiario.es",
+   "place": "Spain",
+   "url": "https://www.eldiario.es/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Reader-supported online newsroom."
+  },
+  {
+   "name": "Civio",
+   "place": "Spain",
+   "url": "https://civio.es/",
+   "verdict": "approve",
+   "kind": "non-profit data and accountability newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom working from public records."
+  },
+  {
+   "name": "Vatican News",
+   "place": "Vatican City",
+   "url": "https://www.vaticannews.va/",
+   "verdict": "approve_with_caution",
+   "kind": "official media of the Holy See",
+   "reachable": "yes",
+   "reasons": "The Holy See's own media: it speaks for the Holy See (state-media rule)."
+  },
+  {
+   "name": "Zerkalo",
+   "place": "Belarus",
+   "url": "https://news.zerkalo.io/",
+   "verdict": "approve",
+   "kind": "independent exile outlet",
+   "reachable": "yes",
+   "reasons": "Independent newsroom working from exile (successor of TUT.BY)."
+  },
+  {
+   "name": "Nasha Niva",
+   "place": "Belarus",
+   "url": "https://nashaniva.com/",
+   "verdict": "approve",
+   "kind": "independent exile outlet",
+   "reachable": "yes",
+   "reasons": "Long-running independent newspaper, working from exile."
+  },
+  {
+   "name": "Belsat",
+   "place": "Belarus",
+   "url": "https://belsat.eu/",
+   "verdict": "approve_with_caution",
+   "kind": "exile broadcaster (Polish public broadcaster)",
+   "reachable": "yes",
+   "reasons": "Run from Poland by Polish public television: name it as such."
+  },
+  {
+   "name": "BelTA",
+   "place": "Belarus",
+   "url": "https://eng.belta.by/",
+   "verdict": "approve_with_caution",
+   "kind": "state news agency",
+   "reachable": "yes",
+   "reasons": "State news agency: it speaks for the government (state-media rule)."
+  },
+  {
+   "name": "BTA",
+   "place": "Bulgaria",
+   "url": "https://www.bta.bg/en",
+   "verdict": "approve_with_caution",
+   "kind": "state news agency",
+   "reachable": "yes",
+   "reasons": "State news agency: it speaks for the government (state-media rule)."
+  },
+  {
+   "name": "Bivol",
+   "place": "Bulgaria",
+   "url": "https://bivol.bg/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Investigative site."
+  },
+  {
+   "name": "Mediapool",
+   "place": "Bulgaria",
+   "url": "https://www.mediapool.bg/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online news site."
+  },
+  {
+   "name": "The Sofia Globe",
+   "place": "Bulgaria",
+   "url": "https://sofiaglobe.com/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news on Bulgaria."
+  },
+  {
+   "name": "Radio Prague International",
+   "place": "Czechia",
+   "url": "https://english.radio.cz/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "International service of Czech Radio."
+  },
+  {
+   "name": "Seznam Zprávy",
+   "place": "Czechia",
+   "url": "https://www.seznamzpravy.cz/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "Investigace.cz",
+   "place": "Czechia",
+   "url": "https://www.investigace.cz/",
+   "verdict": "approve",
+   "kind": "non-profit investigative centre",
+   "reachable": "yes",
+   "reasons": "Czech Center for Investigative Journalism."
+  },
+  {
+   "name": "Telex",
+   "place": "Hungary",
+   "url": "https://telex.hu/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Reader-funded online newsroom."
+  },
+  {
+   "name": "Átlátszó",
+   "place": "Hungary",
+   "url": "https://atlatszo.hu/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative newsroom."
+  },
+  {
+   "name": "Direkt36",
+   "place": "Hungary",
+   "url": "https://www.direkt36.hu/",
+   "verdict": "approve",
+   "kind": "non-profit investigative centre",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative centre."
+  },
+  {
+   "name": "444",
+   "place": "Hungary",
+   "url": "https://444.hu/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "NewsMaker",
+   "place": "Moldova",
+   "url": "https://newsmaker.md/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Independent online newsroom."
+  },
+  {
+   "name": "Ziarul de Gardă",
+   "place": "Moldova",
+   "url": "https://www.zdg.md/",
+   "verdict": "approve",
+   "kind": "independent investigative weekly",
+   "reachable": "yes",
+   "reasons": "Investigative weekly."
+  },
+  {
+   "name": "RISE Moldova",
+   "place": "Moldova",
+   "url": "https://www.rise.md/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Investigative journalism network."
+  },
+  {
+   "name": "IPN",
+   "place": "Moldova",
+   "url": "https://www.ipn.md/",
+   "verdict": "approve",
+   "kind": "news agency",
+   "reachable": "yes",
+   "reasons": "Private news agency; its own site says Realitatea Media Group acquired it in July 2024."
+  },
+  {
+   "name": "TVN24",
+   "place": "Poland",
+   "url": "https://tvn24.pl/",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "National news channel."
+  },
+  {
+   "name": "Notes from Poland",
+   "place": "Poland",
+   "url": "https://notesfrompoland.com/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news on Poland."
+  },
+  {
+   "name": "OKO.press",
+   "place": "Poland",
+   "url": "https://oko.press/",
+   "verdict": "approve",
+   "kind": "non-profit news and fact-checking outlet",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom and fact-checker."
+  },
+  {
+   "name": "Rzeczpospolita",
+   "place": "Poland",
+   "url": "https://www.rp.pl/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Recorder",
+   "place": "Romania",
+   "url": "https://recorder.ro/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet",
+   "reachable": "yes",
+   "reasons": "Reader-funded investigative newsroom."
+  },
+  {
+   "name": "G4Media",
+   "place": "Romania",
+   "url": "https://www.g4media.ro/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "HotNews",
+   "place": "Romania",
+   "url": "https://hotnews.ro/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "Romania Insider",
+   "place": "Romania",
+   "url": "https://www.romania-insider.com/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news on Romania."
+  },
+  {
+   "name": "Denník N",
+   "place": "Slovakia",
+   "url": "https://dennikn.sk/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Independent daily."
+  },
+  {
+   "name": "SME",
+   "place": "Slovakia",
+   "url": "https://www.sme.sk/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Aktuality.sk",
+   "place": "Slovakia",
+   "url": "https://www.aktuality.sk/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "The Slovak Spectator",
+   "place": "Slovakia",
+   "url": "https://spectator.sme.sk/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language news (Petit Press)."
+  },
+  {
+   "name": "Ukrainska Pravda",
+   "place": "Ukraine",
+   "url": "https://www.pravda.com.ua/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Major online newsroom."
+  },
+  {
+   "name": "The Kyiv Independent",
+   "place": "Ukraine",
+   "url": "https://kyivindependent.com/",
+   "verdict": "approve",
+   "kind": "English-language news site",
+   "reachable": "yes",
+   "reasons": "English-language newsroom."
+  },
+  {
+   "name": "Hromadske",
+   "place": "Ukraine",
+   "url": "https://hromadske.ua/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Independent online newsroom."
+  },
+  {
+   "name": "Suspilne",
+   "place": "Ukraine",
+   "url": "https://suspilne.media/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Ukraine's public broadcaster."
+  },
+  {
+   "name": "Ukrinform",
+   "place": "Ukraine",
+   "url": "https://www.ukrinform.net/",
+   "verdict": "approve_with_caution",
+   "kind": "state news agency",
+   "reachable": "yes",
+   "reasons": "State news agency: it speaks for the government (state-media rule)."
+  },
+  {
+   "name": "Slidstvo.Info",
+   "place": "Ukraine",
+   "url": "https://www.slidstvo.info/",
+   "verdict": "approve",
+   "kind": "non-profit investigative outlet",
+   "reachable": "yes",
+   "reasons": "Investigative newsroom."
+  },
+  {
+   "name": "IStories (Important Stories)",
+   "place": "Russia",
+   "url": "https://istories.media/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet (exile)",
+   "reachable": "yes",
+   "reasons": "Investigative newsroom working from exile."
+  },
+  {
+   "name": "The Insider",
+   "place": "Russia",
+   "url": "https://theins.ru/",
+   "verdict": "approve",
+   "kind": "independent investigative outlet (exile)",
+   "reachable": "yes",
+   "reasons": "Investigative newsroom working from exile."
+  },
+  {
+   "name": "Kommersant",
+   "place": "Russia",
+   "url": "https://www.kommersant.ru/",
+   "verdict": "approve_with_caution",
+   "kind": "business daily",
+   "reachable": "yes",
+   "reasons": "Business daily owned by Alisher Usmanov and working under Russia's wartime censorship laws: credit it and corroborate its claims about the war and the government."
+  },
+  {
+   "name": "Interfax",
+   "place": "Russia",
+   "url": "https://www.interfax.ru/",
+   "verdict": "approve_with_caution",
+   "kind": "news agency",
+   "reachable": "yes",
+   "reasons": "Private news agency working under Russia's wartime censorship laws: credit it and corroborate its claims about the war and the government."
+  },
+  {
+   "name": "CalMatters",
+   "place": "United States",
+   "url": "https://calmatters.org/",
+   "verdict": "approve",
+   "kind": "non-profit newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on California's government."
+  },
+  {
+   "name": "The Marshall Project",
+   "place": "United States",
+   "url": "https://www.themarshallproject.org/",
+   "verdict": "approve",
+   "kind": "non-profit newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on criminal justice."
+  },
+  {
+   "name": "Mississippi Today",
+   "place": "United States",
+   "url": "https://mississippitoday.org/",
+   "verdict": "approve",
+   "kind": "non-profit newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit state newsroom."
+  },
+  {
+   "name": "Honolulu Civil Beat",
+   "place": "United States",
+   "url": "https://www.civilbeat.org/",
+   "verdict": "approve",
+   "kind": "non-profit newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom in Hawaii, including Native Hawaiian affairs and the Pacific."
+  },
+  {
+   "name": "Alaska Beacon",
+   "place": "United States",
+   "url": "https://alaskabeacon.com/",
+   "verdict": "approve",
+   "kind": "non-profit newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit state newsroom (States Newsroom)."
+  },
+  {
+   "name": "The Narwhal",
+   "place": "Canada",
+   "url": "https://thenarwhal.ca/",
+   "verdict": "approve",
+   "kind": "non-profit newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on environment and land."
+  },
+  {
+   "name": "Nunatsiaq News",
+   "place": "Canada",
+   "url": "https://nunatsiaq.com/",
+   "verdict": "approve",
+   "kind": "regional newspaper",
+   "reachable": "yes",
+   "reasons": "Newspaper of Nunavut and Nunavik."
+  },
+  {
+   "name": "Radio-Canada",
+   "place": "Canada",
+   "url": "https://ici.radio-canada.ca/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "French-language public broadcaster; Espaces autochtones covers Indigenous affairs."
+  },
+  {
+   "name": "Le Devoir",
+   "place": "Canada",
+   "url": "https://www.ledevoir.com/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Independent Montreal daily."
+  },
+  {
+   "name": "ABC News",
+   "place": "Australia",
+   "url": "https://www.abc.net.au/news",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Australia's public broadcaster; ABC Pacific (abc.net.au/pacific) covers the Pacific islands."
+  },
+  {
+   "name": "SBS News",
+   "place": "Australia",
+   "url": "https://www.sbs.com.au/news",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "Public multicultural broadcaster; NITV (sbs.com.au/nitv) is its Indigenous channel."
+  },
+  {
+   "name": "Crikey",
+   "place": "Australia",
+   "url": "https://www.crikey.com.au/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "Independent online newsroom."
+  },
+  {
+   "name": "The Saturday Paper",
+   "place": "Australia",
+   "url": "https://www.thesaturdaypaper.com.au/",
+   "verdict": "approve",
+   "kind": "national weekly",
+   "reachable": "yes",
+   "reasons": "National weekly (Schwartz Media)."
+  },
+  {
+   "name": "National Indigenous Times",
+   "place": "Australia",
+   "url": "https://nit.com.au/",
+   "verdict": "approve",
+   "kind": "Indigenous-owned newsroom",
+   "reachable": "yes",
+   "reasons": "Indigenous-owned national newsroom."
+  },
+  {
+   "name": "Koori Mail",
+   "place": "Australia",
+   "url": "https://koorimail.com/",
+   "verdict": "approve",
+   "kind": "Indigenous-owned newspaper",
+   "reachable": "yes",
+   "reasons": "Aboriginal-owned national newspaper."
+  },
+  {
+   "name": "RNZ",
+   "place": "New Zealand",
+   "url": "https://www.rnz.co.nz/",
+   "verdict": "approve",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "New Zealand's public broadcaster; RNZ Pacific covers the Pacific islands; Te Ao Māori news covers Māori affairs."
+  },
+  {
+   "name": "Stuff",
+   "place": "New Zealand",
+   "url": "https://www.stuff.co.nz/",
+   "verdict": "approve",
+   "kind": "national news outlet",
+   "reachable": "yes",
+   "reasons": "National online newsroom."
+  },
+  {
+   "name": "The New Zealand Herald",
+   "place": "New Zealand",
+   "url": "https://www.nzherald.co.nz/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Te Ao Māori News",
+   "place": "New Zealand",
+   "url": "https://www.teaonews.co.nz/",
+   "verdict": "approve",
+   "kind": "Māori public broadcaster's news",
+   "reachable": "yes",
+   "reasons": "News service of Whakaata Māori, the Māori public broadcaster."
+  },
+  {
+   "name": "Waatea News",
+   "place": "New Zealand",
+   "url": "https://waateanews.com/",
+   "verdict": "approve",
+   "kind": "Māori news service",
+   "reachable": "yes",
+   "reasons": "Māori news service (Waatea, Urban Māori Authority)."
+  },
+  {
+   "name": "The Spinoff",
+   "place": "New Zealand",
+   "url": "https://thespinoff.co.nz/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "Newsroom",
+   "place": "New Zealand",
+   "url": "https://newsroom.co.nz/",
+   "verdict": "approve",
+   "kind": "independent online outlet",
+   "reachable": "yes",
+   "reasons": "Independent online newsroom."
+  },
+  {
+   "name": "The Fiji Times",
+   "place": "Fiji",
+   "url": "https://www.fijitimes.com.fj/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Fiji's oldest daily."
+  },
+  {
+   "name": "FBC News",
+   "place": "Fiji",
+   "url": "https://www.fbcnews.com.fj/",
+   "verdict": "approve_with_caution",
+   "kind": "state-owned broadcaster",
+   "reachable": "yes",
+   "reasons": "Owned by the government: credit it and corroborate claims about the government."
+  },
+  {
+   "name": "Fiji Village",
+   "place": "Fiji",
+   "url": "https://www.fijivillage.com/",
+   "verdict": "approve",
+   "kind": "broadcaster news site (Communications Fiji)",
+   "reachable": "yes",
+   "reasons": "News site of a private radio group."
+  },
+  {
+   "name": "Post-Courier",
+   "place": "Papua New Guinea",
+   "url": "https://www.postcourier.com.pg/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "The National",
+   "place": "Papua New Guinea",
+   "url": "https://www.thenational.com.pg/",
+   "verdict": "approve_with_caution",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Owned by a company linked to the logging group Rimbunan Hijau: credit it and corroborate its claims on forestry and land."
+  },
+  {
+   "name": "EMTV",
+   "place": "Papua New Guinea",
+   "url": "https://emtv.com.pg/",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "National television news."
+  },
+  {
+   "name": "Solomon Star",
+   "place": "Solomon Islands",
+   "url": "https://www.solomonstarnews.com/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Solomon Times",
+   "place": "Solomon Islands",
+   "url": "https://www.solomontimes.com/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online news site."
+  },
+  {
+   "name": "SIBC",
+   "place": "Solomon Islands",
+   "url": "https://www.sibconline.com.sb/",
+   "verdict": "approve_with_caution",
+   "kind": "public broadcaster",
+   "reachable": "yes",
+   "reasons": "State-owned public broadcaster: credit it and corroborate claims about the government."
+  },
+  {
+   "name": "Vanuatu Daily Post",
+   "place": "Vanuatu",
+   "url": "https://www.dailypost.vu/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Les Nouvelles Calédoniennes",
+   "place": "New Caledonia",
+   "url": "https://www.lnc.nc/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Daily newspaper."
+  },
+  {
+   "name": "Marshall Islands Journal",
+   "place": "Marshall Islands",
+   "url": "https://marshallislandsjournal.com/",
+   "verdict": "approve",
+   "kind": "weekly newspaper",
+   "reachable": "yes",
+   "reasons": "Weekly newspaper."
+  },
+  {
+   "name": "Island Times",
+   "place": "Palau",
+   "url": "https://islandtimes.org/",
+   "verdict": "approve",
+   "kind": "newspaper",
+   "reachable": "yes",
+   "reasons": "Palau newspaper."
+  },
+  {
+   "name": "The Guam Daily Post",
+   "place": "Guam",
+   "url": "https://www.postguam.com/",
+   "verdict": "approve",
+   "kind": "daily newspaper",
+   "reachable": "yes",
+   "reasons": "Daily newspaper."
+  },
+  {
+   "name": "Kandit News",
+   "place": "Guam",
+   "url": "https://www.kanditnews.com/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Online newsroom."
+  },
+  {
+   "name": "Marianas Variety",
+   "place": "Northern Mariana Islands",
+   "url": "https://www.mvariety.com/",
+   "verdict": "approve",
+   "kind": "daily newspaper",
+   "reachable": "yes",
+   "reasons": "Daily newspaper in Saipan."
+  },
+  {
+   "name": "Samoa Observer",
+   "place": "Samoa",
+   "url": "https://www.samoaobserver.ws/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "National daily."
+  },
+  {
+   "name": "Talamua",
+   "place": "Samoa",
+   "url": "https://talamua.com/",
+   "verdict": "approve_with_caution",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Small online newsroom: credit it and corroborate its claims."
+  },
+  {
+   "name": "Matangi Tonga",
+   "place": "Tonga",
+   "url": "https://matangitonga.to/",
+   "verdict": "approve",
+   "kind": "online news outlet",
+   "reachable": "yes",
+   "reasons": "Long-running news site."
+  },
+  {
+   "name": "Kaniva Tonga",
+   "place": "Tonga",
+   "url": "https://www.kanivatonga.co.nz/",
+   "verdict": "approve_with_caution",
+   "kind": "diaspora news site (New Zealand)",
+   "reachable": "yes",
+   "reasons": "Run from New Zealand for Tongans at home and abroad: name it as such."
+  },
+  {
+   "name": "Cook Islands News",
+   "place": "Cook Islands",
+   "url": "https://www.cookislandsnews.com/",
+   "verdict": "approve",
+   "kind": "national daily",
+   "reachable": "yes",
+   "reasons": "Daily newspaper."
+  },
+  {
+   "name": "Radio1 Tahiti",
+   "place": "French Polynesia",
+   "url": "https://www.radio1.pf/",
+   "verdict": "approve",
+   "kind": "broadcaster",
+   "reachable": "yes",
+   "reasons": "Private radio newsroom."
+  },
+  {
+   "name": "TNTV",
+   "place": "French Polynesia",
+   "url": "https://www.tntv.pf/",
+   "verdict": "approve_with_caution",
+   "kind": "territorial broadcaster",
+   "reachable": "yes",
+   "reasons": "Owned by the government of French Polynesia: credit it and corroborate claims about the government."
+  },
+  {
+   "name": "Samoa News",
+   "place": "American Samoa",
+   "url": "https://www.samoanews.com/",
+   "verdict": "approve",
+   "kind": "daily newspaper",
+   "reachable": "yes",
+   "reasons": "Daily newspaper."
+  },
+  {
+   "name": "Nature",
+   "place": "Science, technology and health research",
+   "url": "https://www.nature.com/",
+   "verdict": "approve",
+   "kind": "peer-reviewed journal and science news (Springer Nature)",
+   "reachable": "yes",
+   "reasons": "Peer-reviewed journals; its news section is Tier 2."
+  },
+  {
+   "name": "Science",
+   "place": "Science, technology and health research",
+   "url": "https://www.science.org/",
+   "verdict": "approve",
+   "kind": "peer-reviewed journal and science news (AAAS)",
+   "reachable": "yes",
+   "reasons": "Peer-reviewed journal of the AAAS; its news section is Tier 2."
+  },
+  {
+   "name": "The Lancet",
+   "place": "Science, technology and health research",
+   "url": "https://www.thelancet.com/",
+   "verdict": "approve",
+   "kind": "peer-reviewed medical journal",
+   "reachable": "yes",
+   "reasons": "Peer-reviewed medical journal."
+  },
+  {
+   "name": "PLOS",
+   "place": "Science, technology and health research",
+   "url": "https://plos.org/",
+   "verdict": "approve",
+   "kind": "open-access peer-reviewed journals",
+   "reachable": "yes",
+   "reasons": "Non-profit open-access publisher."
+  },
+  {
+   "name": "eLife",
+   "place": "Science, technology and health research",
+   "url": "https://elifesciences.org/",
+   "verdict": "approve",
+   "kind": "peer-reviewed journal",
+   "reachable": "yes",
+   "reasons": "Non-profit journal; it publishes reviewed preprints with public assessments: report the assessment."
+  },
+  {
+   "name": "medRxiv",
+   "place": "Science, technology and health research",
+   "url": "https://www.medrxiv.org/",
+   "verdict": "approve_with_caution",
+   "kind": "preprint server (not peer reviewed)",
+   "reachable": "yes",
+   "reasons": "Preprints are not peer reviewed: lead only, and any story says so."
+  },
+  {
+   "name": "bioRxiv",
+   "place": "Science, technology and health research",
+   "url": "https://www.biorxiv.org/",
+   "verdict": "approve_with_caution",
+   "kind": "preprint server (not peer reviewed)",
+   "reachable": "yes",
+   "reasons": "Preprints are not peer reviewed: lead only, and any story says so."
+  },
+  {
+   "name": "arXiv",
+   "place": "Science, technology and health research",
+   "url": "https://arxiv.org/",
+   "verdict": "approve_with_caution",
+   "kind": "preprint server (not peer reviewed)",
+   "reachable": "yes",
+   "reasons": "Preprints are not peer reviewed: lead only, and any story says so."
+  },
+  {
+   "name": "EurekAlert!",
+   "place": "Science, technology and health research",
+   "url": "https://www.eurekalert.org/",
+   "verdict": "approve_with_caution",
+   "kind": "press-release service (AAAS)",
+   "reachable": "yes",
+   "reasons": "Institutions' own press releases: the institution's claim, never a second source."
+  },
+  {
+   "name": "African Journals Online",
+   "place": "Science, technology and health research",
+   "url": "https://www.ajol.info/",
+   "verdict": "approve",
+   "kind": "index of African peer-reviewed journals",
+   "reachable": "yes",
+   "reasons": "Index of peer-reviewed journals published in Africa."
+  },
+  {
+   "name": "SciDev.Net",
+   "place": "Science, technology and health research",
+   "url": "https://www.scidev.net/global/",
+   "verdict": "approve",
+   "kind": "science news for the Global South",
+   "reachable": "yes",
+   "reasons": "Science and development newsroom (CABI)."
+  },
+  {
+   "name": "Science News",
+   "place": "Science, technology and health research",
+   "url": "https://www.sciencenews.org/",
+   "verdict": "approve",
+   "kind": "science newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit science newsroom (Society for Science)."
+  },
+  {
+   "name": "Quanta Magazine",
+   "place": "Science, technology and health research",
+   "url": "https://www.quantamagazine.org/",
+   "verdict": "approve",
+   "kind": "science magazine",
+   "reachable": "yes",
+   "reasons": "Editorially independent magazine of the Simons Foundation."
+  },
+  {
+   "name": "STAT",
+   "place": "Science, technology and health research",
+   "url": "https://www.statnews.com/",
+   "verdict": "approve",
+   "kind": "health and medicine newsroom",
+   "reachable": "yes",
+   "reasons": "Health, medicine and life-sciences newsroom."
+  },
+  {
+   "name": "Health Policy Watch",
+   "place": "Science, technology and health research",
+   "url": "https://healthpolicy-watch.news/",
+   "verdict": "approve",
+   "kind": "global health newsroom",
+   "reachable": "yes",
+   "reasons": "Independent global health newsroom in Geneva."
+  },
+  {
+   "name": "Retraction Watch",
+   "place": "Science, technology and health research",
+   "url": "https://retractionwatch.com/",
+   "verdict": "approve",
+   "kind": "research-integrity newsroom",
+   "reachable": "yes",
+   "reasons": "Tracks retractions and research misconduct (Center for Scientific Integrity)."
+  },
+  {
+   "name": "Carbon Brief",
+   "place": "Science, technology and health research",
+   "url": "https://www.carbonbrief.org/",
+   "verdict": "approve",
+   "kind": "climate science and policy newsroom",
+   "reachable": "yes",
+   "reasons": "Climate science and policy newsroom."
+  },
+  {
+   "name": "Mongabay",
+   "place": "Science, technology and health research",
+   "url": "https://news.mongabay.com/",
+   "verdict": "approve",
+   "kind": "environment and conservation newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit environmental newsroom with local bureaus; strong on Indigenous land rights."
+  },
+  {
+   "name": "Rest of World",
+   "place": "Science, technology and health research",
+   "url": "https://restofworld.org/",
+   "verdict": "approve",
+   "kind": "technology newsroom (outside the West)",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on technology outside the Western world."
+  },
+  {
+   "name": "MIT Technology Review",
+   "place": "Science, technology and health research",
+   "url": "https://www.technologyreview.com/",
+   "verdict": "approve",
+   "kind": "technology magazine",
+   "reachable": "yes",
+   "reasons": "Technology magazine owned by MIT."
+  },
+  {
+   "name": "IEEE Spectrum",
+   "place": "Science, technology and health research",
+   "url": "https://spectrum.ieee.org/",
+   "verdict": "approve",
+   "kind": "engineering and technology magazine",
+   "reachable": "yes",
+   "reasons": "Magazine of the IEEE engineering association."
+  },
+  {
+   "name": "Ars Technica",
+   "place": "Science, technology and health research",
+   "url": "https://arstechnica.com/",
+   "verdict": "approve",
+   "kind": "technology and science newsroom",
+   "reachable": "yes",
+   "reasons": "Technology and science newsroom (Condé Nast)."
+  },
+  {
+   "name": "The Conversation",
+   "place": "Science, technology and health research",
+   "url": "https://theconversation.com/",
+   "verdict": "approve_with_caution",
+   "kind": "academics' analysis, edited by journalists",
+   "reachable": "yes",
+   "reasons": "Articles are written by academics about their own fields: credit the author by name and institution, and treat it as expert analysis, not as reporting."
+  },
+  {
+   "name": "World Health Organization",
+   "place": "Science, technology and health research",
+   "url": "https://www.who.int/",
+   "verdict": "approve",
+   "kind": "UN agency",
+   "reachable": "yes",
+   "reasons": "UN health agency: it speaks for itself."
+  },
+  {
+   "name": "Africa CDC",
+   "place": "Science, technology and health research",
+   "url": "https://africacdc.org/",
+   "verdict": "approve",
+   "kind": "African Union agency",
+   "reachable": "yes",
+   "reasons": "The African Union's public health agency: it speaks for itself."
+  },
+  {
+   "name": "IPCC",
+   "place": "Science, technology and health research",
+   "url": "https://www.ipcc.ch/",
+   "verdict": "approve",
+   "kind": "UN scientific body",
+   "reachable": "yes",
+   "reasons": "UN body that assesses climate science."
+  },
+  {
+   "name": "World Meteorological Organization",
+   "place": "Science, technology and health research",
+   "url": "https://wmo.int/",
+   "verdict": "approve",
+   "kind": "UN agency",
+   "reachable": "yes",
+   "reasons": "UN agency for weather, climate and water."
+  },
+  {
+   "name": "NASA",
+   "place": "Science, technology and health research",
+   "url": "https://www.nasa.gov/",
+   "verdict": "approve",
+   "kind": "US government space agency",
+   "reachable": "yes",
+   "reasons": "US government agency: it speaks for itself."
+  },
+  {
+   "name": "European Space Agency",
+   "place": "Science, technology and health research",
+   "url": "https://www.esa.int/",
+   "verdict": "approve",
+   "kind": "intergovernmental space agency",
+   "reachable": "yes",
+   "reasons": "Intergovernmental agency: it speaks for itself."
+  },
+  {
+   "name": "CERN",
+   "place": "Science, technology and health research",
+   "url": "https://home.cern/",
+   "verdict": "approve",
+   "kind": "intergovernmental research laboratory",
+   "reachable": "yes",
+   "reasons": "European particle physics laboratory."
+  },
+  {
+   "name": "OCCRP",
+   "place": "Investigations and government accountability",
+   "url": "https://www.occrp.org/",
+   "verdict": "approve",
+   "kind": "cross-border investigative network",
+   "reachable": "yes",
+   "reasons": "Organized Crime and Corruption Reporting Project."
+  },
+  {
+   "name": "ICIJ",
+   "place": "Investigations and government accountability",
+   "url": "https://www.icij.org/",
+   "verdict": "approve",
+   "kind": "cross-border investigative network",
+   "reachable": "yes",
+   "reasons": "International Consortium of Investigative Journalists."
+  },
+  {
+   "name": "Bellingcat",
+   "place": "Investigations and government accountability",
+   "url": "https://www.bellingcat.com/",
+   "verdict": "approve",
+   "kind": "open-source investigation collective",
+   "reachable": "yes",
+   "reasons": "Open-source investigations; report its findings as its findings."
+  },
+  {
+   "name": "Lighthouse Reports",
+   "place": "Investigations and government accountability",
+   "url": "https://www.lighthousereports.com/",
+   "verdict": "approve",
+   "kind": "cross-border investigative newsroom",
+   "reachable": "yes",
+   "reasons": "Collaborative investigative newsroom."
+  },
+  {
+   "name": "The Bureau of Investigative Journalism",
+   "place": "Investigations and government accountability",
+   "url": "https://www.thebureauinvestigates.com/",
+   "verdict": "approve",
+   "kind": "non-profit investigative newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit investigative newsroom in London."
+  },
+  {
+   "name": "Forbidden Stories",
+   "place": "Investigations and government accountability",
+   "url": "https://forbiddenstories.org/",
+   "verdict": "approve",
+   "kind": "investigative network continuing threatened journalists' work",
+   "reachable": "yes",
+   "reasons": "Continues the work of journalists who were threatened, jailed or killed."
+  },
+  {
+   "name": "Investigate Europe",
+   "place": "Investigations and government accountability",
+   "url": "https://www.investigate-europe.eu/",
+   "verdict": "approve",
+   "kind": "cross-border investigative cooperative",
+   "reachable": "yes",
+   "reasons": "Cross-border investigative team."
+  },
+  {
+   "name": "The New Humanitarian",
+   "place": "Investigations and government accountability",
+   "url": "https://www.thenewhumanitarian.org/",
+   "verdict": "approve",
+   "kind": "humanitarian crisis newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on humanitarian crises that get little attention."
+  },
+  {
+   "name": "The Continent",
+   "place": "Investigations and government accountability",
+   "url": "https://www.thecontinent.org/",
+   "verdict": "approve",
+   "kind": "pan-African weekly",
+   "reachable": "yes",
+   "reasons": "Pan-African weekly newspaper."
+  },
+  {
+   "name": "ZAM",
+   "place": "Investigations and government accountability",
+   "url": "https://www.zammagazine.com/",
+   "verdict": "approve",
+   "kind": "African investigative platform",
+   "reachable": "yes",
+   "reasons": "Platform for African investigative journalism."
+  },
+  {
+   "name": "ARIJ",
+   "place": "Investigations and government accountability",
+   "url": "https://arij.net/",
+   "verdict": "approve",
+   "kind": "Arab investigative network",
+   "reachable": "yes",
+   "reasons": "Arab Reporters for Investigative Journalism."
+  },
+  {
+   "name": "Daraj",
+   "place": "Investigations and government accountability",
+   "url": "https://daraj.media/",
+   "verdict": "approve",
+   "kind": "independent Arab digital outlet",
+   "reachable": "yes",
+   "reasons": "Independent Arabic-language outlet based in Beirut."
+  },
+  {
+   "name": "CONNECTAS",
+   "place": "Investigations and government accountability",
+   "url": "https://www.connectas.org/",
+   "verdict": "approve",
+   "kind": "Latin American investigative platform",
+   "reachable": "yes",
+   "reasons": "Latin American investigative journalism platform."
+  },
+  {
+   "name": "InSight Crime",
+   "place": "Investigations and government accountability",
+   "url": "https://insightcrime.org/",
+   "verdict": "approve",
+   "kind": "organised-crime research newsroom",
+   "reachable": "yes",
+   "reasons": "Research and reporting on organised crime in the Americas."
+  },
+  {
+   "name": "GIJN",
+   "place": "Investigations and government accountability",
+   "url": "https://gijn.org/",
+   "verdict": "approve_with_caution",
+   "kind": "network of investigative newsrooms",
+   "reachable": "yes",
+   "reasons": "A network and resource centre: use it to find the original investigation, then cite that."
+  },
+  {
+   "name": "ACLED",
+   "place": "Investigations and government accountability",
+   "url": "https://acleddata.com/",
+   "verdict": "approve",
+   "kind": "conflict event data",
+   "reachable": "yes",
+   "reasons": "Conflict data project: attribute every figure to ACLED and say how it counts events."
+  },
+  {
+   "name": "Committee to Protect Journalists",
+   "place": "Investigations and government accountability",
+   "url": "https://cpj.org/",
+   "verdict": "approve_with_caution",
+   "kind": "press-freedom organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its findings are its claims, attributed."
+  },
+  {
+   "name": "Reporters Without Borders",
+   "place": "Investigations and government accountability",
+   "url": "https://rsf.org/",
+   "verdict": "approve_with_caution",
+   "kind": "press-freedom organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its findings and rankings are its claims, attributed."
+  },
+  {
+   "name": "Transparency International",
+   "place": "Investigations and government accountability",
+   "url": "https://www.transparency.org/",
+   "verdict": "approve_with_caution",
+   "kind": "anti-corruption organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its indexes are perception surveys, reported as such."
+  },
+  {
+   "name": "Global Witness",
+   "place": "Investigations and government accountability",
+   "url": "https://globalwitness.org/",
+   "verdict": "approve_with_caution",
+   "kind": "campaigning investigative organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its findings are its claims, attributed, with the response of those named."
+  },
+  {
+   "name": "Human Rights Watch",
+   "place": "Investigations and government accountability",
+   "url": "https://www.hrw.org/",
+   "verdict": "approve_with_caution",
+   "kind": "human-rights organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its findings are its claims, attributed, with the response of those named."
+  },
+  {
+   "name": "Amnesty International",
+   "place": "Investigations and government accountability",
+   "url": "https://www.amnesty.org/",
+   "verdict": "approve_with_caution",
+   "kind": "human-rights organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its findings are its claims, attributed, with the response of those named."
+  },
+  {
+   "name": "OpenCorporates",
+   "place": "Public records, courts and regulators",
+   "url": "https://opencorporates.com/",
+   "verdict": "approve_with_caution",
+   "kind": "company register aggregator",
+   "reachable": "yes",
+   "reasons": "A copy of official company registers: confirm a record in the country's own register before relying on it."
+  },
+  {
+   "name": "Companies House (UK)",
+   "place": "Public records, courts and regulators",
+   "url": "https://find-and-update.company-information.service.gov.uk/",
+   "verdict": "approve",
+   "kind": "official company register",
+   "reachable": "yes",
+   "reasons": "The UK's official company register."
+  },
+  {
+   "name": "SEC EDGAR",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.sec.gov/edgar/search/",
+   "verdict": "approve",
+   "kind": "official securities filings",
+   "reachable": "yes",
+   "reasons": "US securities filings: a filing is what the company says."
+  },
+  {
+   "name": "CourtListener",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.courtlistener.com/",
+   "verdict": "approve",
+   "kind": "US court records (Free Law Project)",
+   "reachable": "yes",
+   "reasons": "Free archive of US court opinions and dockets."
+  },
+  {
+   "name": "EUR-Lex",
+   "place": "Public records, courts and regulators",
+   "url": "https://eur-lex.europa.eu/",
+   "verdict": "approve",
+   "kind": "official EU law",
+   "reachable": "yes",
+   "reasons": "The EU's official law database."
+  },
+  {
+   "name": "Court of Justice of the European Union",
+   "place": "Public records, courts and regulators",
+   "url": "https://curia.europa.eu/",
+   "verdict": "approve",
+   "kind": "court",
+   "reachable": "yes",
+   "reasons": "The EU's highest court."
+  },
+  {
+   "name": "European Court of Human Rights",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.echr.coe.int/",
+   "verdict": "approve",
+   "kind": "court",
+   "reachable": "yes",
+   "reasons": "Council of Europe court; judgments are in its HUDOC database."
+  },
+  {
+   "name": "International Criminal Court",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.icc-cpi.int/",
+   "verdict": "approve",
+   "kind": "court",
+   "reachable": "yes",
+   "reasons": "International court: report what it decided, and what each party claims."
+  },
+  {
+   "name": "International Court of Justice",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.icj-cij.org/",
+   "verdict": "approve",
+   "kind": "court",
+   "reachable": "yes",
+   "reasons": "The UN's principal court."
+  },
+  {
+   "name": "African Court on Human and Peoples' Rights",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.african-court.org/",
+   "verdict": "approve",
+   "kind": "court",
+   "reachable": "yes",
+   "reasons": "African Union court."
+  },
+  {
+   "name": "ECOWAS Court of Justice",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.courtecowas.org/",
+   "verdict": "approve",
+   "kind": "court",
+   "reachable": "yes",
+   "reasons": "Court of the Economic Community of West African States."
+  },
+  {
+   "name": "UN Human Rights Office (OHCHR)",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.ohchr.org/",
+   "verdict": "approve",
+   "kind": "UN office",
+   "reachable": "yes",
+   "reasons": "UN human rights office: it speaks for itself."
+  },
+  {
+   "name": "UN News",
+   "place": "Public records, courts and regulators",
+   "url": "https://news.un.org/",
+   "verdict": "approve",
+   "kind": "UN's own news service",
+   "reachable": "yes",
+   "reasons": "The UN's own news service: it speaks for the UN."
+  },
+  {
+   "name": "ReliefWeb",
+   "place": "Public records, courts and regulators",
+   "url": "https://reliefweb.int/",
+   "verdict": "approve_with_caution",
+   "kind": "humanitarian reports service (UN OCHA)",
+   "reachable": "yes",
+   "reasons": "Republishes reports by agencies and NGOs: cite the original author, not ReliefWeb."
+  },
+  {
+   "name": "Extractive Industries Transparency Initiative",
+   "place": "Public records, courts and regulators",
+   "url": "https://eiti.org/",
+   "verdict": "approve",
+   "kind": "transparency standard for oil, gas and mining",
+   "reachable": "yes",
+   "reasons": "Publishes what governments and companies report about oil, gas and mining payments."
+  },
+  {
+   "name": "FATF",
+   "place": "Public records, courts and regulators",
+   "url": "https://www.fatf-gafi.org/",
+   "verdict": "approve",
+   "kind": "anti-money-laundering standard setter",
+   "reachable": "yes",
+   "reasons": "Financial Action Task Force: its lists and reports speak for it."
+  },
+  {
+   "name": "International Monetary Fund",
+   "place": "International business and economics",
+   "url": "https://www.imf.org/",
+   "verdict": "approve",
+   "kind": "international financial institution",
+   "reachable": "yes",
+   "reasons": "It speaks for itself: attribute every figure and forecast."
+  },
+  {
+   "name": "World Bank",
+   "place": "International business and economics",
+   "url": "https://www.worldbank.org/",
+   "verdict": "approve",
+   "kind": "international financial institution",
+   "reachable": "yes",
+   "reasons": "It speaks for itself: attribute every figure and forecast."
+  },
+  {
+   "name": "World Trade Organization",
+   "place": "International business and economics",
+   "url": "https://www.wto.org/",
+   "verdict": "approve",
+   "kind": "trade organisation",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "OECD",
+   "place": "International business and economics",
+   "url": "https://www.oecd.org/",
+   "verdict": "approve",
+   "kind": "economic organisation",
+   "reachable": "yes",
+   "reasons": "It speaks for itself: attribute every figure and forecast."
+  },
+  {
+   "name": "UNCTAD",
+   "place": "International business and economics",
+   "url": "https://unctad.org/",
+   "verdict": "approve",
+   "kind": "UN trade and development body",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "African Development Bank",
+   "place": "International business and economics",
+   "url": "https://www.afdb.org/",
+   "verdict": "approve",
+   "kind": "development bank",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "Afreximbank",
+   "place": "International business and economics",
+   "url": "https://www.afreximbank.com/",
+   "verdict": "approve",
+   "kind": "development bank",
+   "reachable": "yes",
+   "reasons": "African Export-Import Bank: it speaks for itself."
+  },
+  {
+   "name": "International Labour Organization",
+   "place": "International business and economics",
+   "url": "https://www.ilo.org/",
+   "verdict": "approve",
+   "kind": "UN agency",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "FAO",
+   "place": "International business and economics",
+   "url": "https://www.fao.org/",
+   "verdict": "approve",
+   "kind": "UN agency",
+   "reachable": "yes",
+   "reasons": "UN Food and Agriculture Organization: it speaks for itself."
+  },
+  {
+   "name": "International Energy Agency",
+   "place": "International business and economics",
+   "url": "https://www.iea.org/",
+   "verdict": "approve",
+   "kind": "energy agency",
+   "reachable": "yes",
+   "reasons": "It speaks for itself: attribute every figure and forecast."
+  },
+  {
+   "name": "Bank for International Settlements",
+   "place": "International business and economics",
+   "url": "https://www.bis.org/",
+   "verdict": "approve",
+   "kind": "central banks' bank",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "European Central Bank",
+   "place": "International business and economics",
+   "url": "https://www.ecb.europa.eu/",
+   "verdict": "approve",
+   "kind": "central bank",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "Federal Reserve",
+   "place": "International business and economics",
+   "url": "https://www.federalreserve.gov/",
+   "verdict": "approve",
+   "kind": "central bank",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "Nikkei Asia",
+   "place": "International business and economics",
+   "url": "https://asia.nikkei.com/",
+   "verdict": "approve",
+   "kind": "business newsroom",
+   "reachable": "yes",
+   "reasons": "Asian business news (Nikkei)."
+  },
+  {
+   "name": "The Africa Report",
+   "place": "International business and economics",
+   "url": "https://www.theafricareport.com/",
+   "verdict": "approve",
+   "kind": "pan-African business and politics newsroom",
+   "reachable": "yes",
+   "reasons": "Pan-African newsroom (Jeune Afrique Media Group)."
+  },
+  {
+   "name": "African Business",
+   "place": "International business and economics",
+   "url": "https://african.business/",
+   "verdict": "approve",
+   "kind": "pan-African business magazine",
+   "reachable": "yes",
+   "reasons": "Pan-African business magazine (IC Publications)."
+  },
+  {
+   "name": "Devex",
+   "place": "International business and economics",
+   "url": "https://www.devex.com/",
+   "verdict": "approve",
+   "kind": "global development newsroom",
+   "reachable": "yes",
+   "reasons": "Newsroom on aid and development."
+  },
+  {
+   "name": "Semafor",
+   "place": "International business and economics",
+   "url": "https://www.semafor.com/",
+   "verdict": "approve",
+   "kind": "global newsroom",
+   "reachable": "yes",
+   "reasons": "Global newsroom with an Africa desk."
+  },
+  {
+   "name": "Americas Quarterly",
+   "place": "International business and economics",
+   "url": "https://www.americasquarterly.org/",
+   "verdict": "approve_with_caution",
+   "kind": "policy magazine (Americas Society)",
+   "reachable": "yes",
+   "reasons": "Policy magazine of the Americas Society/Council of the Americas: analysis and opinion, credited as such."
+  },
+  {
+   "name": "ICT",
+   "place": "Indigenous communities",
+   "url": "https://ictnews.org/",
+   "verdict": "approve",
+   "kind": "Indigenous news organisation",
+   "reachable": "yes",
+   "reasons": "Indigenous-run news organisation (formerly Indian Country Today)."
+  },
+  {
+   "name": "Native News Online",
+   "place": "Indigenous communities",
+   "url": "https://nativenewsonline.net/",
+   "verdict": "approve",
+   "kind": "Native-owned newsroom",
+   "reachable": "yes",
+   "reasons": "Native American-owned online newsroom."
+  },
+  {
+   "name": "High Country News",
+   "place": "Indigenous communities",
+   "url": "https://www.hcn.org/",
+   "verdict": "approve",
+   "kind": "non-profit magazine (American West)",
+   "reachable": "yes",
+   "reasons": "Non-profit magazine with an Indigenous affairs desk."
+  },
+  {
+   "name": "InfoAmazonia",
+   "place": "Indigenous communities",
+   "url": "https://infoamazonia.org/",
+   "verdict": "approve",
+   "kind": "Amazon environmental newsroom",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on the Amazon and its peoples."
+  },
+  {
+   "name": "Amazônia Real",
+   "place": "Indigenous communities",
+   "url": "https://amazoniareal.com.br/",
+   "verdict": "approve",
+   "kind": "independent Amazon newsroom",
+   "reachable": "yes",
+   "reasons": "Independent non-profit newsroom in Manaus."
+  },
+  {
+   "name": "Cultural Survival",
+   "place": "Indigenous communities",
+   "url": "https://www.culturalsurvival.org/",
+   "verdict": "approve_with_caution",
+   "kind": "Indigenous-led advocacy organisation",
+   "reachable": "yes",
+   "reasons": "Advocacy organisation: its reports are its claims, attributed."
+  },
+  {
+   "name": "IWGIA",
+   "place": "Indigenous communities",
+   "url": "https://www.iwgia.org/",
+   "verdict": "approve_with_caution",
+   "kind": "Indigenous rights organisation",
+   "reachable": "yes",
+   "reasons": "Advocacy and research organisation: its reports are its claims, attributed."
+  },
+  {
+   "name": "Survival International",
+   "place": "Indigenous communities",
+   "url": "https://www.survivalinternational.org/",
+   "verdict": "approve_with_caution",
+   "kind": "campaigning organisation",
+   "reachable": "yes",
+   "reasons": "Campaigning organisation: its claims are attributed and checked."
+  },
+  {
+   "name": "Euronews",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://www.euronews.com/",
+   "verdict": "approve",
+   "kind": "pan-European broadcaster",
+   "reachable": "yes",
+   "reasons": "Pan-European news channel."
+  },
+  {
+   "name": "Politico Europe",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://www.politico.eu/",
+   "verdict": "approve",
+   "kind": "European politics newsroom",
+   "reachable": "yes",
+   "reasons": "Newsroom on EU politics."
+  },
+  {
+   "name": "EUobserver",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://euobserver.com/",
+   "verdict": "approve",
+   "kind": "EU affairs newsroom",
+   "reachable": "yes",
+   "reasons": "Independent EU affairs newsroom."
+  },
+  {
+   "name": "European Parliament press room",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://www.europarl.europa.eu/news/en",
+   "verdict": "approve",
+   "kind": "EU institution",
+   "reachable": "yes",
+   "reasons": "The Parliament's own news: it speaks for itself."
+  },
+  {
+   "name": "European Commission Press Corner",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://ec.europa.eu/commission/presscorner/home/en",
+   "verdict": "approve",
+   "kind": "EU institution",
+   "reachable": "yes",
+   "reasons": "The Commission's own releases: it speaks for itself."
+  },
+  {
+   "name": "Council of Europe",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://www.coe.int/",
+   "verdict": "approve",
+   "kind": "intergovernmental organisation",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "Balkan Insight",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://balkaninsight.com/",
+   "verdict": "approve",
+   "kind": "regional newsroom (BIRN)",
+   "reachable": "yes",
+   "reasons": "Balkan Investigative Reporting Network's English site."
+  },
+  {
+   "name": "Eurasianet",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://eurasianet.org/",
+   "verdict": "approve",
+   "kind": "regional newsroom (Caucasus and Central Asia)",
+   "reachable": "yes",
+   "reasons": "Non-profit newsroom on the Caucasus and Central Asia (Columbia University's Harriman Institute)."
+  },
+  {
+   "name": "Radio Free Europe/Radio Liberty",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://www.rferl.org/",
+   "verdict": "approve_with_caution",
+   "kind": "US government-funded broadcaster",
+   "reachable": "yes",
+   "reasons": "Funded by the US government through the US Agency for Global Media: name it as such."
+  },
+  {
+   "name": "The Diplomat",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://thediplomat.com/",
+   "verdict": "approve",
+   "kind": "Asia-Pacific affairs magazine",
+   "reachable": "yes",
+   "reasons": "Magazine on Asia-Pacific politics and security."
+  },
+  {
+   "name": "Global Voices",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://globalvoices.org/",
+   "verdict": "approve_with_caution",
+   "kind": "citizen media network",
+   "reachable": "yes",
+   "reasons": "Volunteer writers summarise local media and social posts: find and cite the original."
+  },
+  {
+   "name": "Islands Business",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://islandsbusiness.com/",
+   "verdict": "approve",
+   "kind": "Pacific regional magazine",
+   "reachable": "yes",
+   "reasons": "Pacific regional news magazine (Fiji)."
+  },
+  {
+   "name": "Pacific Islands Forum",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://forumsec.org/",
+   "verdict": "approve",
+   "kind": "intergovernmental organisation",
+   "reachable": "yes",
+   "reasons": "Pacific Islands Forum Secretariat: it speaks for itself."
+  },
+  {
+   "name": "Pacific Community (SPC)",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://www.spc.int/",
+   "verdict": "approve",
+   "kind": "intergovernmental scientific and technical organisation",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "CARICOM",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://caricom.org/",
+   "verdict": "approve",
+   "kind": "intergovernmental organisation",
+   "reachable": "yes",
+   "reasons": "Caribbean Community: it speaks for itself."
+  },
+  {
+   "name": "African Union",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://au.int/",
+   "verdict": "approve",
+   "kind": "intergovernmental organisation",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "ECOWAS",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://ecowas.int/",
+   "verdict": "approve",
+   "kind": "intergovernmental organisation",
+   "reachable": "yes",
+   "reasons": "It speaks for itself."
+  },
+  {
+   "name": "African Arguments",
+   "place": "Regional and cross-border newsrooms",
+   "url": "https://africanarguments.org/",
+   "verdict": "approve_with_caution",
+   "kind": "pan-African analysis",
+   "reachable": "yes",
+   "reasons": "Analysis and commentary: credit the author, treat as analysis."
+  },
+  {
+   "name": "Nigerians in Diaspora Commission (NiDCOM)",
+   "place": "Nigerians and Igbo people abroad",
+   "url": "https://nidcom.gov.ng/",
+   "verdict": "approve",
+   "kind": "Nigerian government agency",
+   "reachable": "yes",
+   "reasons": "Federal agency for Nigerians abroad: it speaks for the government."
+  },
+  {
+   "name": "Federal Ministry of Foreign Affairs (Nigeria)",
+   "place": "Nigerians and Igbo people abroad",
+   "url": "https://foreignaffairs.gov.ng/",
+   "verdict": "approve",
+   "kind": "Nigerian government ministry",
+   "reachable": "yes",
+   "reasons": "It speaks for the government."
+  }
+ ]
+}

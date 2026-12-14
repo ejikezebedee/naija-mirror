@@ -56,3 +56,39 @@ node --test newsroom-plugin/tests/*.test.mjs
 ```
 
 The check script sends one ordinary request to each outlet's public home page and collects nothing else.
+
+# Worldwide coverage of 14 December 2026
+
+Owner's brief of 14 December 2026: a globally recognised independent outlet for verified news that big international
+media under-covers, with Nigeria and Igbo affairs kept strong. This run added Europe and Oceania (Australia, New Zealand
+and the Pacific islands) as regions, a `subjects` list (sources that are not about one place), and a `tier` on every
+added source.
+
+| File | What it is |
+|---|---|
+| `world-sources-2026-12-14.json` | The candidate list, compiled by hand from web searches on 14 December 2026: the new places (with the server's neutral notes), the seven subjects, and each candidate's place or subject, language, English availability, ownership, tier, kind and the desk review verdict (`a` approve, `c` caution) with its reason. |
+| `add_world_sources.mjs` | `candidates` writes the candidates the registry lacks (not a website already listed, not one the server refuses); `merge` adds only those the home-page check or the manual check confirmed, writes the counts, the review and the list of what was left out. A second `merge` adds nothing. |
+| `homepage-check-2026-12-14.json` | `check_homepages.mjs` result: 309 home pages opened once; 226 confirmed by their title or site name. |
+| `manual-check-2026-12-14.json` | For the sites that refused automated requests or moved: a confirmation by hand (a browser title, a redirect seen by the checker, or web search results showing that exact address is the outlet's), or the reason it was not confirmed. |
+| `outlet-review-2026-12-14.json` | The review of the 295 added sources, applied with `apply_review.py` (it now also reads `subjects`). |
+| `not-added-2026-12-14.json` | The 14 left out and why: sites the newsroom's web tools cannot open (Sky News, The Herald, El País, Kathimerini, Expresso, Luxemburger Wort, Libération, New Scientist, Guam Pacific Daily News), a site gone quiet (Saipan Tribune), addresses now used by something else (Kaselehlie Press, Euractiv, Monaco-Matin) and a site with an expired certificate (Volksblatt). |
+
+**Review method, a deviation:** the 13 December review had two passes per outlet (an assessment, then an adversarial
+recheck). This one is a single desk review by the coding session that compiled the list, with no second pass. Each
+verdict rests on the outlet's own pages or search results about it; reasons are recorded per source. Before relying on
+the new sources for automatic publishing, a second, separate pass can be run and applied the same way.
+
+Result: 237 places (65 new), 847 place outlets (180 new), 7 subjects with 115 sources, 54 unconfirmed (none new), 14 on
+hold (none new). Places with no local outlet confirmed: Kiribati, the Federated States of Micronesia, Nauru, Tuvalu and
+Niue (their notes point to RNZ Pacific, ABC Pacific and the regional newsrooms). No movement website was added (MV-10).
+
+Repeat (from the repository root):
+
+```sh
+node tools/coverage/add_world_sources.mjs candidates <scratch>/world-candidates.json
+node tools/coverage/check_homepages.mjs <scratch>/world-candidates.json tools/coverage/homepage-check-<date>.json
+node tools/coverage/add_world_sources.mjs merge tools/coverage/homepage-check-<date>.json
+python -I tools/coverage/apply_review.py tools/coverage/outlet-review-<date>.json
+node newsroom-plugin/bin/nm-coverage.mjs write
+node --test newsroom-plugin/tests/*.test.mjs
+```

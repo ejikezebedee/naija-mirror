@@ -56,7 +56,8 @@ final class Coverage
     }
 
     /**
-     * The places of the region whose section is this category, grouped as in the owner's list; [] for other sections.
+     * The places of the regions whose section is this category, grouped as in config/coverage.php, region by region
+     * (Europe and Oceania share the World section since 2026-12-14); [] for other sections.
      *
      * @return array<string, list<array{slug: string, name: string, url: string}>>
      */
@@ -65,20 +66,19 @@ final class Coverage
         if ($category === null) {
             return [];
         }
+        $groups = [];
         foreach ((array) config('coverage.regions', []) as $data) {
-            if ($data['section'] === $category->slug) {
-                $groups = [];
-                foreach ($data['groups'] as $group => $places) {
-                    $groups[(string) $group] = array_map(fn (string $slug) => [
-                        'slug' => $slug, 'name' => (string) self::name($slug), 'url' => route('country', $slug),
-                    ], $places);
-                }
-
-                return $groups;
+            if ($data['section'] !== $category->slug) {
+                continue;
+            }
+            foreach ($data['groups'] as $group => $places) {
+                $groups[(string) $group] = array_map(fn (string $slug) => [
+                    'slug' => $slug, 'name' => (string) self::name($slug), 'url' => route('country', $slug),
+                ], $places);
             }
         }
 
-        return [];
+        return $groups;
     }
 
     /** @return array<string, array{name: string, movements: list<array{slug: string, name: string, claim: string, description: string}>}> */
