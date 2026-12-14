@@ -12,16 +12,25 @@ dates the page does not show); one publisher entity per page (`<site>#publisher`
 | Home `/` | `WebSite` + `NewsMediaOrganization` | `website()` | No SearchAction (Google retired the sitelinks search box in 2024) |
 | Story `/news/<slug>` | `NewsArticle` / `OpinionNewsArticle` / `AnalysisNewsArticle` / `BackgroundNewsArticle` / `LiveBlogPosting` / `AdvertiserContentArticle`, `BreadcrumbList`, publisher; `ClaimReview` for signed-off fact checks | `article()` | headline = visible H1; `datePublished` = first publication; `dateModified` only after a real content change; author = public profile (the newsroom desk is an `Organization`, never a `Person`); `image` only for an approved photo (the section illustration is never offered as the story's image) |
 | Podcast episode | `PodcastEpisode` with `AudioObject`, `partOfSeries` | `podcastEpisode()` | |
-| Podcast hub `/podcast` | `CollectionPage` + `PodcastSeries` (`<site>/podcast#series`, the same `@id` episodes name) | `podcastSeries()` | **new** |
-| Section, sub-section, Politics, topic, country `/sections/..`, `/politics`, `/topics/..`, `/countries/..` | `CollectionPage` with `breadcrumb` and `mainEntity` = `ItemList` of the stories on that page (URLs only) | `collectionPage()` | **new**; trail = Home, parent section or region (as the page's kicker shows), page |
-| Autonomist Movements hub and its country pages | `CollectionPage` | `collectionPage()` | **new**; lists only this site's story URLs |
+| Podcast hub `/podcast` | `CollectionPage` + `PodcastSeries` (`<site>/podcast#series`, the same `@id` episodes name) | `podcastSeries()` | **new**; the `CollectionPage` `url` and `@id` are the page's canonical address (`/podcast?page=N` on later pages, as every listing); the series keeps one `@id` and `url` on every page |
+| Section, sub-section, Politics, topic, country `/sections/..`, `/politics`, `/topics/..`, `/countries/..` | `CollectionPage` with `breadcrumb` and `mainEntity` = `ItemList` of the stories on that page (URLs only) | `collectionPage()` | **new**; trail = Home, parent section or region (as the page's kicker shows), page; stories marked "Don't show in Google" are left out of the list (see below) |
+| Autonomist Movements hub and its country pages | `CollectionPage` | `collectionPage()` | **new**; lists only this site's story URLs, and none marked "Don't show in Google" |
 | All sections `/sections` | `CollectionPage` | `collectionPage()` | **new** |
 | About | `AboutPage` | `webPage()` | **new**; `dateModified` = the "last updated" date the page shows |
 | Editorial policy, privacy, corrections | `WebPage` | `webPage()` | **new** |
 | Contact | `ContactPage` | `webPage()` | **new** |
 | Author profile `/authors/<slug>` | `ProfilePage` with `Person` (journalist) or `Organization` (newsroom desk) | `author.blade.php` | `sameAs` now passes the MV-10 guard |
-| Coverage hub `/hubs/<slug>` | `CollectionPage` + `BreadcrumbList` | `hub.blade.php` | unchanged |
+| Coverage hub `/hubs/<slug>` | `CollectionPage` with `breadcrumb` | `collectionPage()` | now built in the same place: website and publisher named by `@id` (`#website`, `#publisher`), so the publisher is one entity, not a second unnamed copy |
 | Search `/search` | none | | noindex |
+
+## Stories kept out of Google
+
+A story marked "Don't show in Google" (`articles.indexable = false`) is never in a listing's `ItemList`, on any listing
+page (section, sub-section, Politics, topic, country, Autonomist Movements and its country pages). It is left out of the
+list the same way it is left out of `sitemap.xml`, its shards, `news-sitemap.xml` and `/feed-index.xml` (the
+`indexable()` scope). Readers still see it on the listing page; only the structured data leaves it out. The remaining
+stories keep their order and are numbered 1, 2, 3 ... with no gaps (`position`), and `numberOfItems` counts only them.
+Built in `SchemaBuilder::collectionPage()`; tested in `StructuredDataPagesTest`.
 
 ## MV-10 guard
 
@@ -37,11 +46,18 @@ the publisher's `sameAs` (Publisher settings), a person's profile links (`sameAs
 
 Story addresses, section addresses and the publisher's own pages are this site's own and are not filtered.
 
+Cost: the list of marked websites is read from the marked sources' addresses only (`article_sources.on_movement_site`,
+indexed), and only when a page has an address to check. It is kept in `ContentCache` under the content version, so a
+page view does not read it again; adding, changing or removing a marked source bumps the version (`ArticleSource`
+model events), also when the story is not public yet, so a new mark counts from the next page view.
+
 ## Validation
 
 * Automated: `tests/Feature/StructuredDataPagesTest.php` parses every JSON-LD block and checks types, trails, list
   contents, the series `@id`, and the MV-10 cases. Story markup: `SeoAndPublicTest`, `SearchSignalsTest`.
-* Live baseline (2026-12-14): all JSON-LD on 318 pages parsed; story properties checked (`BASELINE-AUDIT.md`).
+* Live baseline: the crawl of the live site that parses every JSON-LD block and checks story properties is
+  `docs/seo/BASELINE-AUDIT.md`, which comes with PR 65 (not on this branch). This branch's own evidence is the automated
+  tests above.
 * Google's Rich Results Test and the Schema.org validator need a browser on Google's site; run them on staging after
   release (owner or reviewer): one story, one section, `/about`, `/podcast`. Not done by this session.
 

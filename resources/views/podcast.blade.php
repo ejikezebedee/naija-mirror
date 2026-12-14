@@ -3,7 +3,7 @@
 @section('description', \Illuminate\Support\Str::limit($description, 160))
 @section('canonical', $episodes->currentPage() > 1 ? $episodes->url($episodes->currentPage()) : route('podcast'))
 @section('robots', config('site.indexable') && $episodes->total() > 0 ? 'index,follow' : 'noindex,follow')
-@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->podcastSeries($description)])@endsection
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->podcastSeries($description, $episodes->currentPage() > 1 ? $episodes->url($episodes->currentPage()) : route('podcast'))])@endsection
 @push('head')
     <link rel="alternate" type="application/rss+xml" title="{{ $title }}" href="{{ route('podcast.feed') }}">
     @if($episodes->previousPageUrl())<link rel="prev" href="{{ $episodes->previousPageUrl() }}">@endif

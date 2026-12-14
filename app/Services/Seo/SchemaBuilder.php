@@ -272,7 +272,9 @@ class SchemaBuilder
     /**
      * A listing (section, topic, country, politics, all sections): CollectionPage whose main entity is the list of the
      * stories this page shows, in order, by their address only (nothing about a story that the story's own page does
-     * not say).
+     * not say). A story marked "Don't show in Google" (indexable false) is left out of the list, as it is left out of the
+     * sitemaps and /feed-index.xml (the indexable() scope), though readers still see it on the page; positions stay
+     * 1, 2, 3 ... without gaps.
      *
      * @param  list<array{name: string, item: string}>  $crumbs
      * @param  iterable<int, Article>  $articles
@@ -282,6 +284,9 @@ class SchemaBuilder
         $page = $this->webPage('CollectionPage', $url, $name, $description, $crumbs)['@graph'][0];
         $items = [];
         foreach ($articles as $article) {
+            if ($article->indexable !== true) {
+                continue;
+            }
             $items[] = ['@type' => 'ListItem', 'position' => count($items) + 1, 'url' => $article->url()];
         }
         if ($items !== []) {
@@ -293,11 +298,12 @@ class SchemaBuilder
 
     /**
      * The podcast hub: the PodcastSeries (the same @id the episodes' partOfSeries names) on a CollectionPage, with the
-     * feed podcast apps read.
+     * feed podcast apps read. The page is $url, the hub's canonical address (/podcast?page=N on later pages, as every
+     * listing); the series itself is always <site>/podcast#series, the one the episodes name.
      */
-    public function podcastSeries(string $description): array
+    public function podcastSeries(string $description, ?string $url = null): array
     {
-        $graph = $this->webPage('CollectionPage', route('podcast'), Podcast::title(), $description, [
+        $graph = $this->webPage('CollectionPage', $url ?? route('podcast'), Podcast::title(), $description, [
             ['name' => 'Home', 'item' => route('home')], ['name' => Podcast::title(), 'item' => route('podcast')],
         ])['@graph'];
         $graph[0]['mainEntity'] = ['@id' => route('podcast').'#series'];

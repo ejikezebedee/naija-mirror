@@ -3,6 +3,7 @@
 namespace App\Services\Seo;
 
 use App\Models\ArticleSource;
+use App\Services\ContentCache;
 use App\Services\Newsroom\DeskSections;
 use App\Services\Newsroom\PublicCopy;
 use App\Services\Newsroom\RegistrableDomain;
@@ -14,8 +15,10 @@ use App\Services\Newsroom\RegistrableDomain;
  * DeskSections::isMovementHost) and every website a story's source marks as a movement's (by the newsroom or a staff
  * "Yes"; ArticleSource::movementDomainsIn, ArticleSource::readerAddresses), with every part of it.
  *
- * Anything that is not a plain http(s) address is refused too. The list of marked websites is read once per instance,
- * and only when there is an address to check.
+ * Anything that is not a plain http(s) address is refused too. The list of marked websites is read only when there is
+ * an address to check, from the marked sources' addresses alone (indexed on on_movement_site), and kept in ContentCache
+ * under the content version: every publish, edit and mark change bumps it (ArticleSource::booted), so a page view does
+ * not read the sources again.
  */
 final class MovementUrlGuard
 {
@@ -65,8 +68,14 @@ final class MovementUrlGuard
     /** @return list<string> */
     private function domains(): array
     {
-        return $this->domains ??= ArticleSource::readerAddresses(
-            ArticleSource::movementDomainsIn(ArticleSource::query()->where('on_movement_site', true)->get())
-        );
+        if ($this->domains !== null) {
+            return $this->domains;
+        }
+        /** @var list<string> $marked */
+        $marked = app(ContentCache::class)->remember('seo:movement-domains', fn (): array => ArticleSource::movementDomainsIn(
+            ArticleSource::query()->where('on_movement_site', true)->get(['id', 'url', 'on_movement_site'])
+        ));
+
+        return $this->domains = ArticleSource::readerAddresses($marked);
     }
 }
