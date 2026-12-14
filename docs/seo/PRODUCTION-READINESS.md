@@ -16,8 +16,8 @@ It is not NOT READY, because each PR is reviewed, tested and green in CI, with n
 | Check | Result | Evidence |
 |---|---|---|
 | Each PR's own tests | pass (45 new tests) | `TEST-EVIDENCE.md`, PR bodies |
-| Full suite on each PR's head (local, SQLite) | pass, except the known machine-only `PodcastTest` error | PR comments on 68, 69, 70; PR bodies of 65, 66, 67; 71 pending |
-| CI (PHP 8.3 and 8.4 on SQLite and MariaDB, migration round-trip, Playwright + axe) | 10/10 green on 65–70 | GitHub checks |
+| Full suite on each PR's head (local, SQLite) | pass, except the known machine-only `PodcastTest` error | PR comments on 68, 69, 70, 71; PR bodies of 65, 66, 67 |
+| CI (PHP 8.3 and 8.4 on SQLite and MariaDB, migration round-trip, Playwright + axe) | 10/10 green on 65–71 | GitHub checks |
 | Static analysis | phpstan: no errors on every branch | PR bodies |
 | Independent review | PRs 68 and 69: findings fixed and tested | `SECURITY-REVIEW.md` |
 | Owner rules (automatic publishing, no AI label, MV-10, no invented people) | kept | `SECURITY-REVIEW.md` §4, tests in 66, 67, 68 |

@@ -97,12 +97,12 @@
     {
       "number": 71,
       "branch": "claude/seo-nigerian-states",
-      "head": "6781c06",
+      "head": "6781c061e937fbbcfad58648381bab35da8e27d5",
       "issues": [],
       "phases": [
         8
       ],
-      "ci": "pending at time of writing",
+      "ci": "green",
       "merged": false
     }
   ],

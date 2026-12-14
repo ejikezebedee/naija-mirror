@@ -73,7 +73,7 @@ SEO-009 (`/search` is blocked in robots.txt) and SEO-011 (`/?page=2` shows the h
 | 68 | `claude/seo-automation` | `d7e8bbe0` | `seo:audit` and seven `seo:*` checks, rendered inside the app (no network), daily at 05:10, JSON and Markdown reports; competitor analysis | 012, 021 | 10/10 green |
 | 69 | `claude/seo-google-data` | `6ebf1971` | Search Console by query, device and country; sitemap status; PageSpeed readings (field and lab kept apart). Built, off until the owner acts | 016 | 10/10 green |
 | 70 | `claude/seo-centre` | `dfe1f9f0` | Admin → SEO reports: history, filters, CSV/JSON/Markdown downloads, queued "Run checks now" (stacked on 68) | 013 | 10/10 green |
-| 71 | `claude/seo-nigerian-states` | `6781c06` | The 36 states and the FCT on the existing topics, noindex until 3 public stories | phase 8 | see PR |
+| 71 | `claude/seo-nigerian-states` | `6781c06` | The 36 states and the FCT on the existing topics, noindex until 3 public stories | phase 8 | 10/10 green |
 
 Phase by phase: `docs/seo/IMPLEMENTATION-PLAN.md`. Machine-readable progress record: `docs/seo/PROGRESS.json`.
 
@@ -90,7 +90,7 @@ Details: `docs/seo/TEST-EVIDENCE.md`.
 
 - Each PR adds feature tests: 8 + 5 + 6 + 10 + 8 + 4 + 4 = 45 new tests.
 - Local full suite on each PR's final head: about 830 tests. The only failure is the known `PodcastTest` getid3 error, which happens only on this machine and passes in CI.
-- CI (SQLite, MariaDB, migration round-trip, Playwright E2E): 10/10 green on PRs 65 to 70.
+- CI (SQLite, MariaDB, migration round-trip, Playwright E2E): 10/10 green on PRs 65 to 71.
 - Google tests are **simulation** (`Http::fake`), not a live connection.
 
 ## 9. Security verification results

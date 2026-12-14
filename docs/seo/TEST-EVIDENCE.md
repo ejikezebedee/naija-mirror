@@ -12,7 +12,7 @@ All counts below were read from tool output on 2026-12-14. "Local" means this Wi
 | 68 seo:* checks | `d7e8bbe0` | `SeoAuditCommandTest` 10 (76) | 833 tests, 12,468 assertions, 1 error, 5 skipped (clean tree) | 10/10 green |
 | 69 Google data | `6ebf1971` | `GoogleSeoDataTest` 8 | 831 tests, 12,450 assertions, 1 error, 5 skipped (clean tree) | 10/10 green |
 | 70 SEO centre | `dfe1f9f0` | `SeoReportsCentreTest` 4 (41) | 837 tests, 12,509 assertions, 1 error, 5 skipped (clean tree) | 10/10 green |
-| 71 Nigerian states | `6781c06` | `NigerianStatesTest` 4 (110) | see the PR comment | see the PR |
+| 71 Nigerian states | `6781c06` | `NigerianStatesTest` 4 (110) | 827 tests, 12,502 assertions, 1 error, 5 skipped (clean tree) | 10/10 green |
 
 In every local run, the one error is `PodcastTest::test_a_crafted_m4a_that_exhausted_memory_in_getid3_1_9_28_is_refused_with_a_plain_message`. It fails only on this machine and passes in CI. The 5 skips already existed.
 
