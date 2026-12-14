@@ -10,6 +10,7 @@ use App\Models\LiveUpdate;
 use App\Services\ContentCache;
 use App\Services\Newsroom\ReaderText;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -250,8 +251,10 @@ class ReaderTextFollowUpTest extends TestCase
         $store('See youtube.com/watch?v=Other999 and forum.example.org/viewtopic.php?t=999.')->assertSessionHasNoErrors();
         $store('See forum.example.org/viewtopic.php?t=123.')
             ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked (forum.example.org/viewtopic.php?t=123). Leave the address out.']);
-        // A script with no parameter that picks a page is kept whole: that unlinks more, never less.
-        $this->assertSame(['youtube.com/watch'], ReaderText::pagesOf('https://www.youtube.com/watch?si=share1'));
+        // A kind of page with no parameter that picks one is no one's page (third review of PR 64, F4); a script with
+        // another name keeps its path.
+        $this->assertSame([], ReaderText::pagesOf('https://www.youtube.com/watch?si=share1'));
+        $this->assertSame(['forum.example.org/ipob-statement.php'], ReaderText::pagesOf('https://forum.example.org/ipob-statement.php'));
     }
 
     public function test_links_left_in_a_live_update_are_unwrapped_only_when_they_may_not_be_shown(): void
@@ -295,8 +298,9 @@ class ReaderTextFollowUpTest extends TestCase
         $unlinked = $sources->filter(fn ($source) => $source->isShownUnlinked($sources, $domains))->count();
         $reader = ReaderText::forSources($sources);
         $this->assertSame(1, $unlinked);
-        $this->assertSame(['facebook.com/ipob/posts/2', 'm.facebook.com/ipob/posts/2'], $reader->paths);
-        $this->assertLessThanOrEqual(3 * 60, \App\Models\ArticleSource::$ownChecks);
+        $this->assertSame(['facebook.com/ipob/posts/2', 'm.facebook.com/ipob/posts/2', 'facebook.com/permalink.php?story_fbid=2', 'facebook.com/story.php?story_fbid=2'], $reader->paths);
+        // Once per source (third review of PR 64, F3).
+        $this->assertLessThanOrEqual(60, \App\Models\ArticleSource::$ownChecks);
     }
 
     public function test_a_page_behind_a_platform_path_keeps_the_parameter_that_picks_it(): void
@@ -421,7 +425,7 @@ class ReaderTextFollowUpTest extends TestCase
         }
         $save('https://www.facebook.com/ipob/posts/2')
             ->assertSessionHasErrors(['links.1.url' => 'This link is shown to readers on your profile, but it is the address of a source readers see unlinked on one of our stories (facebook.com/ipob/posts/2). We never link to it: leave it out.']);
-        $save('https://x.com/me', 'ipob.org')->assertSessionHasErrors('links.1.url');
+        $save('https://x.com/me', 'ipob.org')->assertSessionHasErrors('links.1.label');
         $save('https://x.com/me')->assertSessionHasNoErrors();
         $this->assertSame('https://x.com/me', $writer->fresh()->profile_links[1]['url']);
 
@@ -435,5 +439,201 @@ class ReaderTextFollowUpTest extends TestCase
         foreach (['facebook.com/ipob', 'ipob.org', 'biafra-voice.example', 'Old post'] as $hidden) {
             $this->assertStringNotContainsString($hidden, $page);
         }
+    }
+
+    /** A public story with a movement's statement readers see unlinked at $url. */
+    private function storyCiting(string $url, string $slug, string $kind = 'news'): Article
+    {
+        $article = $this->published($this->staff(), $this->category('autonomist-movements'), ['slug' => $slug, 'kind' => $kind, 'title' => 'Statement '.$slug]);
+        $article->sourceRecords()->create(['title' => 'Statement', 'url' => $url, 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
+            'on_movement_site' => false, 'position' => 1]);
+
+        return $article;
+    }
+
+    public function test_x_and_twitter_spellings_of_one_post_are_one_page_on_every_surface(): void
+    {
+        // B1: x.com was twitter.com only for a second source; text, links, claims and live updates missed it.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://twitter.com/ipobusa/status/1730000000000000001', 'x-twitter', 'fact-check');
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        foreach (['x.com/i/status/1730000000000000001', 'https://x.com/somebody/status/1730000000000000001?s=20', 'mobile.x.com/ipobusa/status/1730000000000000001'] as $written) {
+            $this->assertNotNull($reader->named('See '.$written.'.'), $written);
+            $this->assertFalse($reader->mayLink(str_starts_with($written, 'https://') ? $written : 'https://'.$written), $written);
+            $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'It is at '.$written.' now.'])
+                ->assertSessionHasErrors('note');
+        }
+        $verdict = ['claim' => 'Members were arrested', 'claimant' => 'IPOB', 'rating' => 'false', 'rating_explanation' => 'No records.'];
+        $this->signIn($owner)->put(route('admin.factcheck.save', $article), $verdict + ['claim_url' => 'https://x.com/i/status/1730000000000000001'])->assertSessionHasErrors('claim_url');
+        // Another post may be named.
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'Police replied at x.com/policeng/status/1730000000000000002.'])
+            ->assertSessionHasNoErrors();
+
+        $live = $this->storyCiting('https://x.com/i/status/99887766', 'x-twitter-live', 'live');
+        $this->signIn($owner)->post(route('admin.live.store', $live), ['body' => 'He posted [this](https://twitter.com/ipobusa/status/99887766).'])->assertSessionHasErrors('body');
+        $this->signIn($owner)->post(route('admin.live.store', $live), ['body' => 'He posted at twitter.com/ipobusa/status/99887766 today.'])->assertSessionHasErrors('body');
+    }
+
+    /** @return array<string, array{0: string, 1: list<string>, 2: string}> */
+    public static function platformSpellings(): array
+    {
+        return [
+            'fb.com' => ['https://www.facebook.com/ipob/posts/123456', ['fb.com/ipob/posts/123456', 'https://m.fb.com/ipob/posts/123456'], 'fb.com/ipob/posts/123457'],
+            'telegram' => ['https://t.me/ipobchannel/55', ['t.me/s/ipobchannel/55', 'telegram.me/ipobchannel/55'], 't.me/ipobchannel/56'],
+            'facebook video' => ['https://www.facebook.com/ipob/videos/987654321', ['facebook.com/watch/?v=987654321', 'facebook.com/video.php?v=987654321',
+                'facebook.com/watch/live/?v=987654321', 'facebook.com/channelstv/videos/987654321'], 'facebook.com/watch/?v=987654322'],
+            'facebook post by page id' => ['https://www.facebook.com/100064/posts/777888', ['facebook.com/permalink.php?story_fbid=777888&id=100064'], 'facebook.com/permalink.php?story_fbid=777889&id=100064'],
+            'facebook permalink' => ['https://www.facebook.com/permalink.php?story_fbid=777888&id=100064', ['facebook.com/100064/posts/777888'], 'facebook.com/100064/posts/777889'],
+            'facebook profile' => ['https://www.facebook.com/profile.php?id=100064', ['facebook.com/100064', 'fb.com/100064'], 'facebook.com/profile.php?id=100065'],
+            'facebook profile by number' => ['https://www.facebook.com/100064', ['facebook.com/profile.php?id=100064'], 'facebook.com/profile.php?id=100065'],
+            'instagram' => ['https://www.instagram.com/p/CxYz12', ['instagr.am/p/CxYz12', 'instagram.com/reel/CxYz12', 'instagram.com/ipob/p/CxYz12'], 'instagram.com/p/CxYz13'],
+            'tiktok' => ['https://www.tiktok.com/@ipob/video/7300000000001', ['tiktok.com/@someone/video/7300000000001', 'm.tiktok.com/v/7300000000001.html'], 'tiktok.com/@ipob/video/7300000000002'],
+        ];
+    }
+
+    /** @param  list<string>  $spellings */
+    #[DataProvider('platformSpellings')]
+    public function test_other_platform_spellings_of_one_page_are_that_page_on_every_surface(string $unlinked, array $spellings, string $other): void
+    {
+        // B2: pagesOf() did not know these spellings, so every surface missed them.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting($unlinked, 'spelling-'.md5($unlinked));
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        foreach ($spellings as $written) {
+            $url = str_starts_with($written, 'https://') ? $written : 'https://'.$written;
+            $this->assertNotEmpty(array_intersect(ReaderText::pagesOf($unlinked), ReaderText::pagesOf($url)), $written);
+            $this->assertNotNull($reader->named('See '.$written.' now.'), $written);
+            $this->assertFalse($reader->mayLink($url), $written);
+            $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($url, 'Me'), $written);
+            $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Report', 'url' => $url, 'publisher' => 'Daily Report', 'source_type' => 'media'])
+                ->assertSessionHasErrors('url');
+            $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement', 'publisher' => 'IPOB',
+                'source_type' => 'movement_statement', 'public_url' => $url])->assertSessionHasErrors('public_url');
+        }
+        // Another page of the same platform may be named.
+        $this->assertNull($reader->named('See '.$other.' now.'));
+        $this->assertTrue($reader->mayLink('https://'.$other));
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://'.$other, 'Me'));
+    }
+
+    public function test_a_profile_links_name_never_names_an_unlinked_page(): void
+    {
+        // B3: a link's name was compared only with movement websites; F5: its error was put on the address.
+        $this->story();
+        $this->storyCiting('https://twitter.com/ipobusa/status/1730000000000000001', 'name-check');
+        $writer = $this->staff(Role::Author);
+        $save = fn (string $label) => $this->signIn($writer)->put(route('admin.account.update'), ['name' => $writer->name, 'links' => [['label' => 'Site', 'url' => 'https://punchng.com/columns/me'], ['label' => $label, 'url' => 'https://punchng.com/columns/me/all']]]);
+        $save('facebook.com/ipob/posts/2')
+            ->assertSessionHasErrors(['links.1.label' => 'This name is shown to readers on your profile, but it names the address of a source readers see unlinked on one of our stories (facebook.com/ipob/posts/2). Leave the address out of the name.'])
+            ->assertSessionDoesntHaveErrors('links.1.url');
+        $save('x.com/ipobusa/status/1730000000000000001')->assertSessionHasErrors('links.1.label');
+        $save('My columns')->assertSessionHasNoErrors();
+
+        $writer->forceFill(['profile_links' => [['label' => 'Columns', 'url' => 'https://punchng.com/columns/me'], ['label' => 'see fb.com/ipob/posts/2', 'url' => 'https://punchng.com/columns/me/all']]])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'name-check-story']);
+        app(ContentCache::class)->bump();
+        $page = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+        $this->assertStringContainsString('href="https://punchng.com/columns/me"', $page);
+        $this->assertStringNotContainsString('fb.com/ipob', $page);
+        $this->assertStringNotContainsString('columns/me/all', $page);
+    }
+
+    public function test_a_profile_link_is_checked_against_every_story_however_many_cite_the_website(): void
+    {
+        // B4: only 500 stories citing the website were read, in no set order.
+        $first = $this->published($this->staff(), $this->category('politics'), ['slug' => 'bulk-0']);
+        $row = \Illuminate\Support\Arr::except($first->getAttributes(), ['id']);
+        foreach (array_chunk(range(1, 520), 100) as $chunk) {
+            \Illuminate\Support\Facades\DB::table('articles')->insert(array_map(fn (int $i) => ['slug' => 'bulk-'.$i, 'title' => 'Bulk '.$i] + $row, $chunk));
+        }
+        $ids = Article::query()->orderBy('id')->pluck('id')->all();
+        $now = now();
+        foreach (array_chunk($ids, 100) as $chunk) {
+            \Illuminate\Support\Facades\DB::table('article_sources')->insert(array_map(fn (int $id) => ['article_id' => $id, 'title' => 'Report', 'url' => 'https://www.facebook.com/channelstv/posts/'.(1000 + $id),
+                'publisher' => 'Channels TV', 'source_type' => 'media', 'position' => 1, 'created_at' => $now, 'updated_at' => $now], $chunk));
+        }
+        $this->storyCiting('https://www.facebook.com/ipob/posts/2', 'newest-story');
+        $problem = \App\Services\Newsroom\ProfileLinks::problem('https://www.facebook.com/ipob/posts/2', 'Me');
+        $this->assertNotNull($problem);
+        $this->assertSame(['field' => 'url', 'why' => 'it is the address of a source readers see unlinked on one of our stories (facebook.com/ipob/posts/2)'], $problem);
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://www.facebook.com/channelstv/posts/1005', 'Me'));
+    }
+
+    public function test_the_author_page_and_a_profile_save_read_the_sources_once(): void
+    {
+        // F2: every shared-host link read the sources of up to 500 stories (770 ms for an author page).
+        $this->story();
+        for ($i = 1; $i <= 30; $i++) {
+            $this->storyCiting('https://www.facebook.com/movement'.$i.'/posts/'.(5000 + $i), 'cited-'.$i);
+        }
+        $writer = $this->staff(Role::Author);
+        $links = [['label' => 'Columns', 'url' => 'https://punchng.com/columns/me']];
+        foreach (['https://www.facebook.com/writer/posts/9', 'https://x.com/writer', 'https://www.youtube.com/@writer', 'https://t.me/writer/4'] as $url) {
+            $links[] = ['label' => 'Me', 'url' => $url];
+        }
+        $writer->forceFill(['profile_links' => $links])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'writers-own-story']);
+        $read = function (callable $request): int {
+            $queries = 0;
+            \Illuminate\Support\Facades\DB::listen(function ($query) use (&$queries): void {
+                $queries += str_contains($query->sql, 'article_sources') ? 1 : 0;
+            });
+            $request();
+            \Illuminate\Support\Facades\DB::getEventDispatcher()?->forget(\Illuminate\Database\Events\QueryExecuted::class);
+
+            return $queries;
+        };
+        $show = function () use ($writer): void {
+            app(ContentCache::class)->bump();
+            $page = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+            $this->assertStringContainsString('href="https://t.me/writer/4"', $page);
+        };
+        $show(); // the set is worked out once
+        $this->assertLessThanOrEqual(1, $read($show));
+        $this->assertLessThanOrEqual(1, $read(fn () => $this->signIn($writer)->put(route('admin.account.update'), ['name' => $writer->name, 'links' => array_slice($links, 0, 2)])->assertSessionHasNoErrors()));
+    }
+
+    public function test_a_mobile_address_of_any_website_is_the_same_page(): void
+    {
+        // N1: since R4, m. was read as the website only on a few social websites, so m.punchng.com/x was linked.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://punchng.com/ipob-statement', 'mobile-any-site');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Mobile copy', 'url' => 'https://m.punchng.com/ipob-statement', 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        $article->sourceRecords()->create(['title' => 'Mobile copy', 'url' => 'https://m.punchng.com/ipob-statement', 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 2]);
+        $page = $this->page($article);
+        $this->assertStringContainsString('Daily Report (Media report): “Mobile copy” (not linked)', $page);
+        $this->assertStringNotContainsString('m.punchng.com', $page);
+        // A blogging platform's "mobile" is still a blog of its own (R4).
+        $this->assertSame(['mobile.substack.com/p/x'], ReaderText::pagesOf('https://mobile.substack.com/p/x'));
+    }
+
+    public function test_a_kind_of_page_with_nothing_that_picks_one_is_no_ones_page(): void
+    {
+        // F4: a source at facebook.com/watch/?ref=saved unlinked every facebook.com/watch link and mention.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://www.facebook.com/watch/?ref=saved', 'watch-feed');
+        $this->assertSame([], ReaderText::pagesOf('https://www.facebook.com/watch/?ref=saved'));
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'Channels TV streamed it at facebook.com/watch/?v=555 (see facebook.com/watch).'])
+            ->assertSessionHasNoErrors();
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Stream', 'url' => 'https://www.facebook.com/watch/?v=555', 'publisher' => 'Channels TV', 'source_type' => 'media'])
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_the_page_and_the_source_form_check_each_source_once(): void
+    {
+        // F3: the full page checked each source 4 times, and the source form compared every source with every other.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        for ($i = 2; $i <= 60; $i++) {
+            $article->sourceRecords()->create(['title' => 'Report '.$i, 'url' => 'https://punchng.com/report-'.$i, 'publisher' => 'Punch', 'source_type' => 'media', 'position' => $i]);
+        }
+        \App\Models\ArticleSource::$ownChecks = 0;
+        $this->page($article);
+        $this->assertLessThanOrEqual(60, \App\Models\ArticleSource::$ownChecks);
+        \App\Models\ArticleSource::$ownChecks = 0;
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Report 61', 'url' => 'https://punchng.com/report-61', 'publisher' => 'Punch', 'source_type' => 'media'])
+            ->assertSessionHasNoErrors();
+        $this->assertLessThanOrEqual(2 * 61, \App\Models\ArticleSource::$ownChecks);
     }
 }

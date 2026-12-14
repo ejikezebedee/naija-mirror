@@ -40,10 +40,14 @@ class AccountController
 
         // A profile link is shown to readers as a link: never to a movement's website or the page of a source a story
         // shows unlinked (MV-10; ProfileLinks, checked again on the author page).
-        $reader = ProfileLinks::reader();
+        $site = ProfileLinks::site();
         foreach ($links as $index => $link) {
-            if (($problem = ProfileLinks::problem((string) $link['url'], (string) $link['label'], $reader)) !== null) {
-                throw ValidationException::withMessages(["links.$index.url" => 'This link is shown to readers on your profile, but '.$problem.'. We never link to it: leave it out.']);
+            $problem = ProfileLinks::problem((string) $link['url'], (string) $link['label'], $site);
+            if ($problem !== null && $problem['field'] === 'label') {
+                throw ValidationException::withMessages(["links.$index.label" => 'This name is shown to readers on your profile, but '.$problem['why'].'. Leave the address out of the name.']);
+            }
+            if ($problem !== null) {
+                throw ValidationException::withMessages(["links.$index.url" => 'This link is shown to readers on your profile, but '.$problem['why'].'. We never link to it: leave it out.']);
             }
         }
         $links = $links->values()->all();

@@ -164,14 +164,18 @@ title and the date are enough to search for it.
   "www.", "web." and "mbasic." forms, "/x/../" in the path, a port or "%2F". A page picked by its query
   ("youtube.com/watch?v=..."; "facebook.com/permalink.php?story_fbid=...") is that page only, picked by the parameter
   that names it (not the playlist), never every link to the script; tracking parts ("utm_...", "fbclid", "si") are
-  ignored, and a script with only those is kept whole (that unlinks more, never less). Only a path made of platform
-  words alone ("/watch", "/watch/live", "/permalink.php") is read with its query; an account's own page
-  ("facebook.com/ipob/videos") is always its path. Mobile forms ("m.", "mobile.", "web.") are folded only on sites that
-  use them as mobile copies (Facebook, X/Twitter, YouTube, Instagram, Wikipedia and a few others); two blogs on one
-  platform stay two websites, even one called "mobile". The other spellings a platform gives one page are the same
-  page: a YouTube video at watch?v=, youtu.be/, /shorts/, /embed/ and /live/; a post on x.com and twitter.com; a
-  Facebook post at permalink.php and story.php. "ipob . org", "ipob .org" and "ipob. org" are read
-  as addresses; "IPOB. Org..." (a full stop before a capital) is not.
+  ignored. Only a path made of platform words alone ("/watch", "/watch/live", "/permalink.php") is read with its query,
+  and such a path with nothing that picks a page ("facebook.com/watch/?ref=saved") is no one's page; a script with any
+  other name keeps its path, and an account's own page ("facebook.com/ipob/videos") is always its path. Mobile forms
+  ("m.", "mobile.", "web.") are read as the website itself on every website but a blogging platform's, where two blogs
+  stay two websites, even one called "mobile". The other spellings a platform gives one page are the same page: a
+  YouTube video at watch?v=, youtu.be/, /shorts/, /embed/ and /live/; a post on x.com or twitter.com under any account
+  name or /i/status/; fb.com as facebook.com, and one Facebook post at permalink.php, story.php or /page/posts/ID, one
+  video at /page/videos/ID, /watch/?v=, /watch/live/?v= or /video.php?v=, one profile at profile.php?id=N or /N; a
+  Telegram post at t.me/s/... or telegram.me; an Instagram post at instagr.am, /p/, /reel/ or /user/p/; a TikTok video
+  by its number. Every surface reads each address in a text as the page it is (`ReaderText::pagesNamedIn`), the way a
+  second source is compared. "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
+  stop before a capital) is not.
 * **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
   and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
   a movement's address or the page of a source shown unlinked, and for the link also an address carried in its path,
@@ -185,8 +189,11 @@ title and the date are enough to search for it.
   source the story shows unlinked: the form and the newsroom's check refuse it, and one stored before is not linked.
 * **Staff profile links.** A profile belongs to no one story, so its links are checked against the whole site: the
   known list, every website marked as a movement's on any story, and the pages any story shows unlinked
-  (`ProfileLinks`). A link, or its name, that names one is refused when saved and left off the author page and its
-  sameAs data when shown. Bylines link only to the author page.
+  (`ProfileLinks`, looking the link's own page forms up in `SiteUnlinkedPages`: one list for the site, worked out once
+  and kept in the cache under the sources' count, last id, last change, a count of saved or deleted sources and the
+  movement list, so a change is seen at once). A link that names one is refused when saved, and so is a name that names
+  one (the error is then on the name); either is left off the author page and its sameAs data when shown. Bylines link
+  only to the author page.
 * **A link to a page shown unlinked.** A second source (a media report, say) may not be given the address of a page
   another source of the story keeps unlinked: the form refuses it, and one stored before is shown unlinked, with the
   neutral line.
@@ -251,4 +258,4 @@ title and the date are enough to search for it.
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (21).
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (29).

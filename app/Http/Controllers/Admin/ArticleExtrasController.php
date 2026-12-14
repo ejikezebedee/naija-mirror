@@ -87,7 +87,9 @@ class ArticleExtrasController
         $candidate = (new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])) + ['on_movement_site' => $onMovementSite]))
             ->forceFill(['movement_mark_by' => $markBy]);
         $existing = $article->sourceRecords()->get();
-        $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$existing]);
+        // One list for every check below, so the pages it shows unlinked are worked out once (third review of PR 64, F3).
+        $all = collect([$candidate, ...$existing]);
+        $movementDomains = ArticleSource::movementDomainsIn($all);
         // The page's address is a link readers follow: it may not name a movement's website in its path, query or host
         // ("https://punchng.com/live?via=ipob.org"; round 8 of PR 62, PublicCopy::namedInAddress, as for a public copy).
         if (filled($data['url'] ?? null) && ($named = PublicCopy::namedInAddress((string) $data['url'], ArticleSource::readerAddresses($movementDomains))) !== null) {
@@ -95,7 +97,7 @@ class ArticleExtrasController
         }
         // The title, publisher and "carried by" are shown to readers as plain text: never a movement's address, nor the
         // address of a source readers see unlinked (ReaderText, the one check for text readers see).
-        $reader = ReaderText::forSources([$candidate, ...$existing]);
+        $reader = ReaderText::forSources($all);
         foreach (['title' => 'The title', 'publisher' => '"Publisher or originator"'] as $field => $label) {
             if (filled($data[$field] ?? null) && ($named = $reader->named((string) $data[$field])) !== null) {
                 throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.$reader->label($named).'. Leave the address out.']);
@@ -104,7 +106,7 @@ class ArticleExtrasController
         // The page of a source the story already shows unlinked is never a link either, whatever this source is (follow-up
         // review of PR 62, item 4: a media report given the address of the movement's post). The page would show it
         // unlinked anyway (ArticleSource::isShownUnlinked); refusing it tells the editor why.
-        if (filled($data['url'] ?? null) && ! $candidate->unlinkedOnItsOwn($movementDomains) && $candidate->isShownUnlinked([$candidate, ...$existing], $movementDomains)) {
+        if (filled($data['url'] ?? null) && ! $candidate->unlinkedOnItsOwn($movementDomains) && $candidate->isShownUnlinked($all, $movementDomains)) {
             $page = ReaderText::forSources($existing)->named((string) $data['url']);
             throw ValidationException::withMessages(['url' => 'This is the address of a source of this story that readers see unlinked'.($page !== null ? ' ('.$page.')' : '').', so it is never shown as a link. Leave the address out: readers can find the page from the details of that source.']);
         }
@@ -112,7 +114,7 @@ class ArticleExtrasController
             throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
         }
         // Nor the page of another source the story shows unlinked (follow-up review of PR 62, P2).
-        if (filled($data['public_url'] ?? null) && ArticleSource::onUnlinkedPage((string) $data['public_url'], [$candidate, ...$existing], $movementDomains)) {
+        if (filled($data['public_url'] ?? null) && ArticleSource::onUnlinkedPage((string) $data['public_url'], $all, $movementDomains)) {
             $page = $reader->named((string) $data['public_url']);
             throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: it is the address of a source of this story that readers see unlinked'.($page !== null ? ' ('.$page.')' : '').'.']);
         }

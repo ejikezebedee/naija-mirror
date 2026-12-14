@@ -7,6 +7,7 @@ use App\Services\Newsroom\IndependentOutlets;
 use App\Services\Newsroom\PublicCopy;
 use App\Services\Newsroom\ReaderText;
 use App\Services\Newsroom\RegistrableDomain;
+use App\Services\Newsroom\SiteUnlinkedPages;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -28,6 +29,13 @@ class ArticleSource extends Model
     protected function casts(): array
     {
         return ['accessed_on' => 'date', 'published_on' => 'date', 'on_movement_site' => 'boolean', 'verified_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        // The site's set of pages shown unlinked (profile links are checked against it) is worked out again after a change.
+        static::saved(fn () => SiteUnlinkedPages::changed());
+        static::deleted(fn () => SiteUnlinkedPages::changed());
     }
 
     public function article(): BelongsTo
@@ -98,8 +106,11 @@ class ArticleSource extends Model
         return filled($this->url) && self::onUnlinkedPage((string) $this->url, $siblings, $movementDomains);
     }
 
-    /** How many times unlinkedOnItsOwn() ran in this process, so a test can bound the work of a page. @internal */
+    /** How many times unlinkedOnItsOwn() worked its answer out in this process, so a test can bound the work of a page. @internal */
     public static int $ownChecks = 0;
+
+    /** unlinkedOnItsOwn() answers, per source and what they were worked out from. @var \WeakMap<ArticleSource, array{0: string, 1: bool}>|null */
+    private static ?\WeakMap $ownAnswers = null;
 
     /** @var \WeakMap<object, array{0: string, 1: array<string, true>}>|null */
     private static ?\WeakMap $unlinkedPages = null;
@@ -165,12 +176,20 @@ class ArticleSource extends Model
      */
     public function unlinkedOnItsOwn(array $movementDomains): bool
     {
-        self::$ownChecks++;
-        if ($this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []) {
-            return true;
+        // Worked out once per source for one page (third review of PR 64, F3), again when the source, the story's movement
+        // websites or the movement list change.
+        $from = implode('|', $movementDomains)."\n".$this->url."\n".var_export($this->on_movement_site, true).' '.$this->source_type."\n".$this->publisher
+            ."\n".json_encode([config('autonomist_movements.movement_domains'), config('autonomist_movements.watch')]);
+        $known = (self::$ownAnswers ??= new \WeakMap)[$this] ?? null;
+        if ($known !== null && $known[0] === $from) {
+            return $known[1];
         }
+        self::$ownChecks++;
+        $answer = $this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []
+            || $this->onMovementWebsite($movementDomains) || $this->addressNamesMovementSite($movementDomains);
+        self::$ownAnswers[$this] = [$from, $answer];
 
-        return $this->onMovementWebsite($movementDomains) || $this->addressNamesMovementSite($movementDomains);
+        return $answer;
     }
 
     /**
