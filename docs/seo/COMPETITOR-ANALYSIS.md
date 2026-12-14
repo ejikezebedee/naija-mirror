@@ -8,6 +8,8 @@ SEO programme, phase 10. This page compares technical practice only. It contains
 
 Every row is labelled. **Measured** means fetched from the public site on 2026-12-14 (UTC). **Not observed** means it was not seen, not that it is absent.
 
+**Not reproducible from this repository.** The fetched responses (robots.txt files, the Premium Times story HTML) were read once and not saved, so no copy of them is committed: the "Measured" rows record what was seen then, and the sites may have changed since. To check a row again, fetch the same public address yourself.
+
 ## How it was gathered
 
 - On 2026-12-14 between about 13:40 and 13:50 UTC, at most five requests per site, with no retries.
@@ -35,7 +37,7 @@ Every row is labelled. **Measured** means fetched from the public site on 2026-1
 
 ## The Naija Mirror on the same points
 
-Measured on the live site in the baseline crawl of 2026-12-14 (`docs/seo/BASELINE-AUDIT.md`). "After PR" means the change is waiting for review and is not yet live.
+Measured on the live site in the baseline crawl of 2026-12-14 (`docs/seo/BASELINE-AUDIT.md`, added by the indexing-directives pull request, PR 65; this link works once that is merged). "After PR" means the change is waiting for review and is not yet live.
 
 | Point | The Naija Mirror |
 |---|---|
