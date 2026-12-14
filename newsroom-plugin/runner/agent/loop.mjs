@@ -55,7 +55,9 @@ export function estimateUsage(messages, r) {
 }
 
 export async function runStage({ command, args, plugin, roots, model, maxTurns = 80, budget = { tokens: null, usd: null }, prices = null, secrets = [], fetchOpts = {}, log = () => {}, onUsage = () => {} }) {
-  const usage = { input: 0, output: 0, tokens: 0, usd: 0, estimated: false };
+  // incomplete: a request's use is unknown (a provider error after the request was sent, or a retried request that got
+  // no answer); the runner then charges the stage its whole share of the caps (newsroom-run.mjs countUsage).
+  const usage = { input: 0, output: 0, tokens: 0, usd: 0, estimated: false, incomplete: false };
   const counts = {};
   const charge = (u) => {
     usage.input += u.input; usage.output += u.output; usage.tokens += u.input + u.output;
@@ -72,7 +74,12 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
     const messages = [{ role: 'system', content: system }, { role: 'user', content: task }];
     for (let turn = 1; turn <= maxTurns; turn++) {
       if (overBudget()) throw new BudgetReached(`the stage reached its share of the token or money cap after ${usage.tokens} tokens`);
-      const r = await model.turn({ messages, tools });
+      let r;
+      try { r = await model.turn({ messages, tools }); } catch (e) {
+        if (e instanceof ModelError && e.kind === 'provider') { usage.incomplete = true; onUsage({ ...usage }); }
+        throw e;
+      }
+      if (r.lostAttempts > 0) usage.incomplete = true;
       if (r.usage) charge(r.usage); else { usage.estimated = true; charge(estimateUsage(messages, r)); }
       const calls = r.toolCalls ?? [];
       messages.push(r.raw ?? { role: 'assistant', content: r.text ?? '', ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}) });
@@ -98,8 +105,8 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
         case 'Read': return readTool(input, { cwd });
         case 'Write': return writeTool(input, { cwd });
         case 'Edit': return editTool(input, { cwd });
-        case 'Glob': return globTool(input, { cwd });
-        case 'Grep': return grepTool(input, { cwd });
+        case 'Glob': return globTool(input, { cwd, roots });
+        case 'Grep': return grepTool(input, { cwd, roots });
         case 'WebFetch': return await webFetchTool(input, fetchOpts);
         case 'Skill': return skillTool(input, { plugin });
         case 'TodoWrite': return 'noted';

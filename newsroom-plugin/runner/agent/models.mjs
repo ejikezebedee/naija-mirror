@@ -24,12 +24,16 @@ export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 60000
     name: 'openai-compatible',
     async turn({ messages, tools }) {
       const body = JSON.stringify({ model, messages, ...(tools.length ? { tools: toOpenAiTools(tools), tool_choice: 'auto' } : {}) });
+      // A request that got no answer (time limit, lost connection) may still have been processed and billed: such
+      // attempts are counted (lostAttempts), so the loop can report the stage's usage as incomplete (review of PR 77).
+      let lostAttempts = 0;
       for (let attempt = 0; ; attempt++) {
         let res; let text;
         try {
           res = await fetchFn(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }, body, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
           text = await res.text();
         } catch (e) {
+          lostAttempts++;
           if (attempt < retryWaitsMs.length) { await sleep(retryWaitsMs[attempt]); continue; }
           throw new ModelError('provider', `the model server did not answer (${e.name === 'TimeoutError' ? 'time limit' : e.cause?.code ?? e.message})`);
         }
@@ -54,6 +58,7 @@ export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 60000
           text: typeof msg.content === 'string' ? msg.content : '',
           toolCalls,
           raw: msg,
+          lostAttempts,
           usage: counted ? { input: Number(u.prompt_tokens) || 0, output: Number(u.completion_tokens) || 0 } : null,
         };
       }

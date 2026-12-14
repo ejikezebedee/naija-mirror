@@ -15,13 +15,14 @@ import { splitStageOutput } from '../linux/stage-output.mjs';
 const NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
-// The tokens and money one stage's output reports, or zeros when it reports none (a crash, a stopped stage).
+// The tokens and money one stage's output reports, or zeros when it reports none (a crash, a stopped stage). A stage
+// that says its counts are incomplete (usage_incomplete) is not "reported": its counts are only a lower bound.
 export function usageFromOutput(output) {
   const { result } = splitStageOutput(output);
   const u = result?.usage ?? {};
   const input = num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens);
   const out = num(u.output_tokens);
-  return { input, output: out, tokens: input + out, usd: num(result?.total_cost_usd), reported: !!result?.usage, estimated: !!result?.usage_estimated };
+  return { input, output: out, tokens: input + out, usd: num(result?.total_cost_usd), reported: !!result?.usage && !result?.usage_incomplete, estimated: !!result?.usage_estimated };
 }
 
 export const emptyUsage = () => ({ input: 0, output: 0, tokens: 0, usd: 0, stages: 0 });

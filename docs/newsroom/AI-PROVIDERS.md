@@ -167,7 +167,7 @@ the story if it fails; nothing the AI does can skip it.
 | Scheduled publishing | runner: one daily run per desk at a set time, never twice a day; website: daily limit and minimum gap between stories | `runner/linux/scheduler.mjs`; `NewsroomDesk::publishBlock`; `PublishFlowTest::test_daily_limit_and_minimum_gap_hold_publication` |
 | Corrections monitoring | runner: a corrections step every run, then a separate AI check of each proposal; website: corrections only to the desk's own stories, with their own key | `commands/corrections.md`, `check-correction.md`; `SystemAccountTest::test_corrections_unpublish_and_restore_of_its_own_story` |
 | Emergency kill switch | website: Admin, Newsroom desk, switch off; also an automatic pause after five refusals in a row. Stops the server and the PC alike, whatever the provider | `NewsroomDesk::publishBlock`; `PublishFlowTest::test_switched_off_or_paused_desk_holds_the_package_and_it_can_be_published_later`, `test_five_refusals_in_a_row_pause_the_desk_and_resume_resets` |
-| Per-run and per-day cost and token caps | runner (**new**): checked before every AI step; a reached cap stops the run, takes back unpublished stories and emails you. Other providers are also stopped inside a step. A step that reports no use (stopped, crashed, timed out) is charged its whole share, and a model server that gives no counts is estimated, so neither is ever free | `runner/providers/usage.mjs`, `newsroom-run.mjs`, `agent/loop.mjs`; `ai-providers.test.mjs` AP-3, AP-6, AP-11, AP-17, AP-18 |
+| Per-run and per-day cost and token caps | runner (**new**): checked before every AI step; a reached cap stops the run, takes back unpublished stories and emails you. Other providers are also stopped inside a step. A step that reports no use (stopped, crashed, timed out), or whose model request failed or was retried after getting no answer (it may still have been billed), is charged its whole share; a model server that gives no counts is estimated. None of these is ever free | `runner/providers/usage.mjs`, `newsroom-run.mjs`, `agent/loop.mjs`; `ai-providers.test.mjs` AP-3, AP-6, AP-11, AP-17, AP-18, AP-19 |
 
 No new website (PHP) code was needed: every control on the list already existed on the website except the caps, which
 belong in the runner because only the runner knows what the AI used.
@@ -186,6 +186,8 @@ belong in the runner because only the runner knows what the AI used.
 * **Paid services bill per use.** The caps limit it, but the caps count what the service reports; if a service
   reported less than it bills, the caps would be off by that much. A service that reports nothing is estimated at about
   four characters a token, which is rough. The prices in `providers.json` must be kept up to date by hand.
+* **A slow local model can use up a run's share.** A model request that times out may have been processed, so the
+  step is charged its whole share of the caps; with a slow local model, set `request_timeout_seconds` generously.
 * **"Local" is decided by the address.** `"billing": "local"` is accepted only for this machine or a local-network
   address. If a program at such an address passed the requests on to a paid service, the runner would not know; only
   point it at a model you run yourself.
@@ -208,7 +210,7 @@ Tested on this PC (Windows), 2026-12-14:
   website and pretend Claude: the same 26 programs started in the same order, the same 9 AI steps, identical command
   lines, folders and environments, the same run log, status file and result, and no usage record written.
   SIMULATION of Claude and the website.
-* **New tests** `newsroom-plugin/tests/ai-providers.test.mjs` (27 tests, all pass): the settings rules, Claude's exact
+* **New tests** `newsroom-plugin/tests/ai-providers.test.mjs` (29 tests, all pass): the settings rules, Claude's exact
   command and environment, the caps (run, day, all desks), the new providers' environment and key handling, the guard on
   every tool call (writes, shell, secret files, private addresses, the newsroom API, keys in requests), agents' own tool
   lists, budget and turn limits, the model clients' handling of keys, refusals and quotas, Codex locked, searches that
@@ -216,9 +218,10 @@ Tested on this PC (Windows), 2026-12-14:
   a real process against a pretend model server on this PC. All SIMULATION: the model is pretend.
 * **Security review.** Another AI agent reviewed the change for ways out of the box. Its findings were fixed (Codex
   locked, searches checked file by file, slow patterns and pages, missing usage charged, usage written after the folder
-  is taken back, more private addresses, no redirects to the model server). This is a second AI's reading, not an
-  independent human review.
-* **All runner and plugin tests:** 268 tests, 257 pass, 11 skipped (Linux-only checks, the same 11 as before), 0 fail on Windows; on Linux (WSL Ubuntu) 268, 255 pass, 13 skipped, 0 fail.
+  is taken back, more private addresses, no redirects to the model server). The Codex review bot on the pull request then
+  found two more, also fixed: searches inside a real step were given no folder list and so found nothing, and a model
+  request that failed after it was sent was counted as free. These are AI reviews, not an independent human review.
+* **All runner and plugin tests:** 270 tests, 259 pass, 11 skipped (Linux-only checks, the same 11 as before), 0 fail on Windows; on Linux (WSL Ubuntu) 270, 257 pass, 13 skipped, 0 fail.
 * **Website tests and Larastan:** Larastan reports no errors and needed no new baseline entries. The website's 823 tests
   ran on this PC: 817 pass, 5 skipped, and 1 error in `PodcastTest`, a test that runs in a separate PHP process and fails
   here only because this PC's PHP set-up loads some modules twice and prints warnings (no PHP code changed). The

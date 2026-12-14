@@ -638,3 +638,48 @@ test('AP-18: a usage record that cannot be written after a stage stops the run b
   assert.ok(r.problems.some((p) => /usage record could not be written/.test(p)), r.problems.join('\n'));
   assert.ok(!r.problems.some((p) => /could not be taken back|still open/.test(p)), 'the folder was taken back before the usage was written');
 });
+
+// Review of PR 77 (Codex review bot, 2026-12-14)
+
+test('AP-19: Glob and Grep inside a real stage find the files the stage may read (the loop gives them the stage roots)', async () => {
+  const roots = stageRoots();
+  fs.writeFileSync(path.join(roots.write, 'pkg-a.json'), '{"headline":"NEEDLE"}');
+  fs.writeFileSync(path.join(roots.write, '.env'), 'NEEDLE=secret');
+  const model = scripted([
+    { calls: [call('Glob', { pattern: '**/*.json', path: roots.write }), call('Grep', { pattern: 'NEEDLE', path: roots.write, output_mode: 'content' })] },
+    { text: 'finished' },
+  ]);
+  const r = await runStage({ command: 'research', args: DATE, plugin, roots, model });
+  assert.equal(r.text, 'finished');
+  const [glob, grep] = lastToolResults(model);
+  assert.equal(glob, path.join(roots.write, 'pkg-a.json'));
+  assert.equal(grep, `${path.join(roots.write, 'pkg-a.json')}:1:{"headline":"NEEDLE"}`);
+  assert.doesNotMatch(grep, /secret/);
+});
+
+test('AP-19: a request whose use is unknown (provider error, or a retried request that got no answer) makes the stage report incomplete counts, and the runner charges its whole share', async () => {
+  const roots = stageRoots();
+  // A first request that is lost (time limit), then an answer: the answer's counts are known, the lost one's are not.
+  let n = 0;
+  const fetchFn = async () => { if (n++ === 0) throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); return { status: 200, ok: true, text: async () => JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'done' } }], usage: { prompt_tokens: 50, completion_tokens: 5 } }) }; };
+  const retried = openAiCompatible({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', fetchFn, retryWaitsMs: [1] });
+  const r1 = await runStage({ command: 'research', args: DATE, plugin, roots, model: retried });
+  assert.equal(r1.usage.incomplete, true);
+  assert.equal(r1.usage.tokens, 55);
+  // A provider error on the first turn: the stage prints its (zero) counts marked incomplete.
+  const failing = { turn: async () => { throw new ModelError('provider', 'the model server did not answer (time limit)'); } };
+  const printed = [];
+  await agentMain(['research', DATE], { NM_DESK: roots.desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: roots.write, NM_PROVIDER: 'openai-compatible' }, { model: failing, print: (t) => printed.push(t) });
+  const out = printed.join('');
+  assert.equal(JSON.parse(out).usage_incomplete, true);
+  assert.equal(usageFromOutput(out).reported, false);
+  // Through the runner: the failed stage is charged the whole run share (3,000), so nothing else starts.
+  const s = setup({ providers: { ...LOCAL_OC, caps: { run_tokens: 3000, day_tokens: 100000 } } });
+  const { exec, calls } = fakeExec({ stageOut: (k) => (k === 0 ? { code: 1, out: JSON.stringify({ type: 'result', subtype: 'error_provider', is_error: true, result: 'the model server did not answer (time limit)', usage: { input_tokens: 10, output_tokens: 0 }, total_cost_usd: 0, usage_incomplete: true }) } : null) });
+  const r = await runDesk({ ...s, exec });
+  assert.equal(calls.filter((c) => c.kind === 'stage').length, 1);
+  assert.equal(readDay(s.dataRoot, DATE).usage.tokens, 3000);
+  assert.ok(r.problems.some((p) => /token cap is reached/.test(p)), r.problems.join('\n'));
+  const log = fs.readFileSync(path.join(s.dataRoot, 'desks', 'main', 'newsroom-runs.log'), 'utf8');
+  assert.match(log, /usage of stage research: 3000 tokens \(the stage's counts were incomplete, so its whole share of the caps was counted\)/);
+});

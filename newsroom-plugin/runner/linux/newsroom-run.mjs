@@ -881,15 +881,17 @@ export async function runDesk(input = {}) {
     throw new Error(`cap reached: ${why}`);
   }
   // What one stage used, added to the run and the day (providers/usage.mjs). A stage that reports nothing (it was
-  // stopped, crashed or timed out) is charged its whole share of the caps (budget, what was left when it started), so a
-  // killed stage can never be retried for free (security review of 2026-12-14).
+  // stopped, crashed or timed out) or says its counts are incomplete (a model request whose use is unknown) is charged
+  // its whole share of the caps (budget, what was left when it started), or its own counts if they are higher, so a
+  // killed or failed stage is never free (security review of 2026-12-14, review of PR 77).
   function countUsage(command, out, budget) {
     let u = usageFromOutput(out);
     let note = u.estimated ? ' (estimated: the model server gave no counts)' : '';
     if (!u.reported) {
-      const tokens = budget?.tokens ?? 0;
-      u = { input: tokens, output: 0, tokens, usd: budget?.usd ?? 0, reported: false };
-      note = ' (the stage reported no usage, so its whole share of the caps was counted)';
+      const partial = u.tokens > 0 || u.usd > 0;
+      const tokens = Math.max(u.tokens, budget?.tokens ?? 0);
+      u = { input: tokens, output: 0, tokens, usd: Math.max(u.usd, budget?.usd ?? 0), reported: false };
+      note = partial ? ' (the stage\'s counts were incomplete, so its whole share of the caps was counted)' : ' (the stage reported no usage, so its whole share of the caps was counted)';
     }
     runUsage = addUsage(runUsage, u);
     try { dayUsage = recordDay(o.dataRoot, date, deskName, provider.name, u); } catch (e) { problem(`the day's usage record could not be written: ${e.message}`); throw e; }

@@ -49,7 +49,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { mo
   const prices = num(env.NM_PRICE_IN) !== null && num(env.NM_PRICE_OUT) !== null ? { input: num(env.NM_PRICE_IN), output: num(env.NM_PRICE_OUT) } : null;
   const secrets = [env[KEY_ENV]].filter(Boolean);
   let usage = { input: 0, output: 0, tokens: 0, usd: 0 };
-  const shape = () => ({ usage: { input_tokens: usage.input, output_tokens: usage.output }, total_cost_usd: usage.usd, ...(usage.estimated ? { usage_estimated: true } : {}) });
+  const shape = () => ({ usage: { input_tokens: usage.input, output_tokens: usage.output }, total_cost_usd: usage.usd, ...(usage.estimated ? { usage_estimated: true } : {}), ...(usage.incomplete ? { usage_incomplete: true } : {}) });
   try {
     const r = await runStage({
       command, args: rest.join(' '), plugin: roots.plugin, roots, model: model ?? modelFromEnv(env),
