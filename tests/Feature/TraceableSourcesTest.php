@@ -279,7 +279,7 @@ class TraceableSourcesTest extends TestCase
             ->assertSee('On a movement\'s own website: never linked (by rule)', false)
             ->assertDontSee('Remove the movement-website mark');
         $this->signIn($owner)->from('/admin')->patch(route('admin.sources.movement-site', $a), ['on_movement_site' => '0'])
-            ->assertSessionHasErrors(['on_movement_site' => 'This mark follows from the rules (the newsroom found that the outlet names a movement, or the website is on the list of movement websites) and cannot be removed.']);
+            ->assertSessionHasErrors(['on_movement_site' => 'This mark cannot be removed: the website is on the list of movement websites, or the mark was set by the newsroom or before staff were asked, and removing it could make a movement\'s website a link. Readers are told only that the source is not linked.']);
         $this->assertTrue($a->fresh()->on_movement_site);
 
         // A mark the newsroom set (its outlet named a movement; any type) is a rule mark too.
@@ -290,9 +290,13 @@ class TraceableSourcesTest extends TestCase
 
         $draft->update(['status' => 'published', 'publish_at' => now()->subMinute(), 'first_published_at' => now()->subMinute()]);
         $page = $this->get($draft->fresh()->url())->assertOk()
-            ->assertSee('Blog (Media report), on a website run by a movement: “Other page” (not linked)', false)
+            // Final review of f0f844a: the newsroom's mark unlinks the website but tells readers nothing about who runs it.
+            ->assertSee('Radio Biafra (Media report): “Bulletin” (not linked)', false)
+            ->assertSee('Blog (Media report): “Other page” (not linked)', false)
+            ->assertSee('Statement by IPOB on its own website', false)
             ->assertDontSee('Public copy')
             ->getContent();
+        $this->assertStringNotContainsString('on a website run by a movement', $page);
         $this->assertSame(0, substr_count($page, 'biafra-voice.net'));
     }
 
@@ -561,7 +565,8 @@ class TraceableSourcesTest extends TestCase
         }
         // Only the statement's own website, which is on the known list, is a movement's.
         $this->assertSame(['ipob.org'], \App\Models\ArticleSource::movementDomainsIn($sources));
-        $this->assertSame(['ipob.org'], \App\Models\ArticleSource::claimHostsIn($sources));
+        // Claims come only from a staff "Yes"; the known list is added where the wording is made.
+        $this->assertSame([], \App\Models\ArticleSource::claimHostsIn($sources));
 
         $page = $this->get($article->url())->assertOk()
             ->assertSee('<a href="https://fmino.gov.ng/records/1" rel="noopener">Ministry record</a>', false)
@@ -638,5 +643,89 @@ class TraceableSourcesTest extends TestCase
             'publisher' => 'biafra-voice.net', 'source_type' => 'media'])
             ->assertSessionHasErrors(['publisher' => '"Publisher or originator" is shown to readers, but it names the address of a movement\'s website (biafra-voice.net). Leave the address out.']);
         $this->assertSame(1, $article->sourceRecords()->count());
+    }
+
+    public function test_older_marks_unlink_but_claim_only_on_a_listed_movement_website(): void
+    {
+        // Final review of f0f844a: records from before staff were asked (on_movement_site set, no mark_by) are unlink-only.
+        $article = $this->story();
+        foreach ([
+            ['title' => 'Ministry copy', 'url' => 'https://fmino.gov.ng/ipob/1', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'],
+            ['title' => 'Vanguard copy', 'url' => 'https://www.vanguardngr.com/ipob/2', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'],
+            ['title' => 'Own site', 'url' => 'https://www.ipob.org/statements/3', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'],
+            ['title' => 'Ministry page', 'url' => 'https://fmino.gov.ng/records/4', 'publisher' => 'Federal Ministry of Information', 'source_type' => 'official'],
+        ] as $i => $row) {
+            $article->sourceRecords()->create($row + ['on_movement_site' => true, 'position' => $i + 1]);
+        }
+        $article->sourceRecords()->create(['title' => 'Vanguard report', 'url' => 'https://www.vanguardngr.com/report/5', 'publisher' => 'Vanguard', 'source_type' => 'media', 'position' => 6]);
+        app(\App\Services\ContentCache::class)->bump();
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Statement by IPOB: “Ministry copy” (not linked)', false)
+            ->assertSee('Statement by IPOB: “Vanguard copy” (not linked)', false)
+            ->assertSee('Statement by IPOB on its own website: “Own site” (not linked)', false)
+            ->assertSee('Federal Ministry of Information (Official record): “Ministry page” (not linked)', false)
+            ->assertSee('<a href="https://www.vanguardngr.com/report/5" rel="noopener">Vanguard report</a>', false)
+            ->getContent();
+        $this->assertSame(1, substr_count($page, 'on its own website'));
+        $this->assertStringNotContainsString('on a website run by a movement', $page);
+        // Still never removable: removing could make a movement's website a link again.
+        $owner = $this->staff(Role::Owner);
+        $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'older-mark-draft']);
+        $old = $draft->sourceRecords()->create(['title' => 'Old', 'url' => 'https://fmino.gov.ng/ipob/9', 'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'on_movement_site' => true, 'position' => 1]);
+        $this->signIn($owner)->from('/admin')->patch(route('admin.sources.movement-site', $old), ['on_movement_site' => '0'])->assertSessionHasErrors('on_movement_site');
+        $this->assertTrue($old->fresh()->on_movement_site);
+    }
+
+    public function test_every_source_type_naming_a_movement_on_an_unlisted_website_needs_an_answer(): void
+    {
+        // Final review of f0f844a: statements always, and documents, interviews or any type whose publisher names a movement.
+        $article = $this->story();
+        $owner = $this->staff(Role::Owner);
+        foreach ([
+            ['title' => 'Statement', 'url' => 'https://biafra-voice.net/statement', 'publisher' => 'IPOB', 'source_type' => 'movement_statement'],
+            ['title' => 'Statement by a new group', 'url' => 'https://biafra-voice.net/s2', 'publisher' => 'Eastern Committee', 'source_type' => 'movement_statement'],
+            ['title' => 'Document', 'url' => 'https://biafra-voice.net/doc', 'publisher' => 'Radio Biafra', 'source_type' => 'document'],
+            ['title' => 'Interview', 'url' => 'https://biafra-voice.net/interview', 'publisher' => 'Radio Biafra', 'source_type' => 'interview'],
+        ] as $source) {
+            $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), $source)->assertSessionHasErrors('on_movement_site');
+        }
+        $this->assertSame(0, $article->sourceRecords()->count());
+
+        // "Yes" for the document: the website is the movement's, so a title naming it and a public copy on it are refused.
+        $document = ['title' => 'Document', 'url' => 'https://biafra-voice.net/doc', 'publisher' => 'Radio Biafra', 'source_type' => 'document', 'on_movement_site' => '1'];
+        $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), ['title' => 'As read on biafra-voice.net'] + $document)
+            ->assertSessionHasErrors(['title' => 'The title is shown to readers, but it names the address of a movement\'s website (biafra-voice.net). Leave the address out.']);
+        $this->signIn($owner)->post(route('admin.sources.store', $article), $document)->assertSessionHasNoErrors();
+        $this->signIn($owner)->from('/admin')->post(route('admin.sources.store', $article), ['title' => 'Statement', 'url' => 'https://www.ipob.org/statements/x',
+            'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'public_url' => 'https://news.biafra-voice.net/copy'])->assertSessionHasErrors('public_url');
+        // "No" for the interview marks nothing, but it sits on the exact website staff said "Yes" for, so readers are told.
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Interview', 'url' => 'https://biafra-voice.net/interview',
+            'publisher' => 'Radio Biafra', 'source_type' => 'interview', 'on_movement_site' => '0'])->assertSessionHasNoErrors();
+        $this->assertSame(2, $article->sourceRecords()->count());
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('Radio Biafra (Document), on a website run by a movement: “Document” (not linked)', false)
+            ->assertSee('Radio Biafra (Interview), on a website run by a movement: “Interview” (not linked)', false)
+            ->getContent();
+        $this->assertStringNotContainsString('biafra-voice.net', $page);
+    }
+
+    public function test_a_refused_source_keeps_what_was_typed_and_never_fills_the_headline(): void
+    {
+        $owner = $this->staff(Role::Owner);
+        $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'refused-source-draft', 'title' => 'The real headline']);
+        $edit = route('admin.edit', $draft);
+        $this->signIn($owner)->from($edit)->post(route('admin.sources.store', $draft), ['title' => 'Radio bulletin', 'url' => 'https://biafra-voice.net/a',
+            'publisher' => 'Radio Biafra', 'source_type' => 'media', '_source_form' => '1'])->assertRedirect($edit)->assertSessionHasErrors('on_movement_site');
+        $html = $this->get($edit)->assertOk()
+            ->assertSee('The source was not added. What you typed is still below:', false)
+            ->assertSee('name="title" required maxlength="255" value="Radio bulletin"', false)
+            ->assertSee('name="url" type="url" maxlength="2048" value="https://biafra-voice.net/a"', false)
+            ->assertSee('name="publisher" maxlength="160" value="Radio Biafra"', false)
+            ->assertSee('<option value="media" selected>', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('/<input name="title" required maxlength="200" value="The real headline"/', $html);
+        $this->assertStringNotContainsString('maxlength="200" value="Radio bulletin"', $html);
+        $this->assertSame(0, $draft->sourceRecords()->count());
     }
 }

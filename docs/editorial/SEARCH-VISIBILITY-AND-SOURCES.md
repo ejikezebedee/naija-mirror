@@ -101,17 +101,19 @@ title and the date are enough to search for it.
   and *Public copy*. The form refuses a public copy on a movement's website or on the source's own website.
 * **The editor asks; it never guesses from a name.** The "Add a source" form asks "Is this website run by a
   separatist or autonomist movement?" with two answers: "Yes, it is the movement's own website" and "No, it is an
-  independent or official website". When the publisher of a media report or "other" source names a movement (for example
-  "Radio Biafra"), the source cannot be saved until staff answer, unless the website is already on the known list, is a
-  shared website (YouTube, Facebook and similar) or is a known independent news outlet. "Yes" marks the website: it is
+  independent or official website". For a movement's statement, and for a source of any type whose publisher names a
+  movement (for example "Radio Biafra"), the source cannot be saved until staff answer, unless the website is already on
+  the known list, is a shared website (YouTube, Facebook and similar) or is a known independent news outlet. "Yes" marks the website: it is
   then never linked, not this page, not any other page of it, and no public copy on it, and readers are told it is run
   by a movement. "No" marks nothing: the source itself is still shown without a link, because its publisher names a
   movement, but other pages of that website stay links and readers are not told anything about who runs it. "Yes" is
   refused on a known independent news outlet's website (the BBC, Reuters, Premium Times, Vanguard and every confirmed
   outlet in the newsroom's outlet list). A page that only talks about a movement, such as a ministry, army or UN
-  statement about it, is "No".
+  statement about it, is "No". When a source is refused, what staff typed stays in the "Add a source" form, and the
+  story's own headline is never changed.
 * **Which marks can be removed.** Marks that follow from the rules can never be removed: a website on the known list,
-  and the newsroom's mark (the newsroom marks a source when its outlet, the website's own name, names a movement). A
+  the newsroom's mark (the newsroom marks a source when its outlet, the website's own name, names a movement), and a
+  mark on a record from before staff were asked. Removing one could make a movement's website a link again. A
   staff "Yes" can be removed only before the story is approved or public; after that, add a correction. The source list
   shows "On a movement's own website: never linked", with "(by rule)" or "(marked by staff)". Every change is recorded
   in the audit log and the story's history.
@@ -133,10 +135,13 @@ title and the date are enough to search for it.
   Linktree and similar) or a known independent outlet, a mark covers nothing. A name typed in the editor never makes a
   website the movement's. The same rule decides which of the story's sources are shown unlinked, which public copies
   the editor form accepts and which the page shows.
-* **What readers are told.** "on a website run by a movement" appears only for a website on the known list, a website
-  the newsroom marked, or one staff answered "Yes" for (the exact website name of that source). Other parts of that
-  website, and a source unlinked only because its publisher names a movement, get the plain "(not linked)" with no
-  claim. Unlinking more is safe; telling readers something false is not.
+* **What readers are told.** "on its own website" (for a statement) and "on a website run by a movement" (for any
+  other source) appear only for a website on the known list, or one staff answered "Yes" for (the exact website name of
+  that source), never on a shared website or a known independent outlet. The newsroom's mark and marks on older records
+  keep the source and its website unlinked but never make that claim: an outlet named "IPOB" on a ministry's, the
+  army's or the UN's website does not show that the movement runs it. Other parts of a "Yes" website, and a source
+  unlinked only because its publisher names a movement, get the plain "(not linked)" with no claim. Unlinking more is
+  safe; telling readers something false is not.
 * A public copy is also refused when a movement's address is written anywhere in another website's name
   ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"). One exception keeps real websites usable: a name
   that is a movement's address plus one country ending, such as Angola's cabinda.org.ao next to cabinda.org, is a
@@ -165,7 +170,8 @@ title and the date are enough to search for it.
   Which website a mark keeps unlinked: `ArticleSource::movementSiteOf` (the registrable domain and its subdomains; one
   site under `PLATFORM_ROOTS`; nothing on `WHOLE_HOST_PLATFORMS` or `IndependentOutlets`). Where readers are told it is
   a movement's: `ArticleSource::claimHostOf` (exact host). Host comparison: `RegistrableDomain::normalHost`. Who set a mark: `article_sources.movement_mark_by` ("staff", or null for a rule mark;
-  migration `2026_12_14_000100_article_sources_movement_mark_by`, rollback drops the column). Rule marks:
+  migration `2026_12_14_000100_article_sources_movement_mark_by`, rollback drops the column). The newsroom's agent list of stories without a picture (`GET /stories/uncovered`) leaves out the address of every
+  source readers see unlinked (`isShownUnlinked`). Rule marks:
   `ArticleSource::markedByRule`; when the form asks: `ArticleSource::needsMovementSiteAnswer`; wording:
   `ArticleSource::claimHostsIn`; outlets a staff mark is refused on: `App\Services\Newsroom\IndependentOutlets`.
   `movement_mark_by` is not mass assignable; the controller sets it with `forceFill`.

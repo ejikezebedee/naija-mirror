@@ -118,13 +118,13 @@ class ArticleSource extends Model
     /**
      * What readers are told about a source they see unlinked, so that they can find it themselves (owner, 2026-12-13): who
      * published it and where, in plain words. A movement's statement keeps its attribution ("Statement by IPOB") and
-     * says whether it sits on the movement's own website or was carried by another outlet. Another source names its
-     * publisher and type, and says "on a website run by a movement" only when that is known (final review of 3dbdfbe):
-     * the website is on the known list, or its exact host is that of a source marked as on a movement's own website by
-     * the newsroom (its outlet, the website's own name, names a movement) or by staff answering "Yes" (claimHostsIn()).
-     * Other parts of such a website, and a source unlinked only because its publisher names a movement, get the plain
-     * "(not linked)" with no claim: unlinking more is safe, a false claim is not. The address is never part of it
-     * (MV-10: never its address).
+     * says "on its own website" only when that is known. Another source names its publisher and type, and says "on a
+     * website run by a movement" only when that is known. Known means (final review of f0f844a) only: the website is on
+     * the known list, or staff answered "Yes" for that exact host (claimHostsIn()), never on a shared host or a known
+     * independent outlet. A mark the newsroom set from an outlet's name, or one from before staff were asked, keeps the
+     * source (and its website) unlinked but tells readers nothing about who runs it. Other parts of such a website, and a
+     * source unlinked only because its publisher names a movement, get the plain "(not linked)": unlinking more is safe,
+     * a false claim is not. The address is never part of it (MV-10: never its address).
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources
      * @param  list<string>|null  $namedHosts  claimHostsIn($siblings), when the caller has it (one computation per page)
@@ -133,8 +133,11 @@ class ArticleSource extends Model
     {
         if ($this->isMovementStatement()) {
             $who = 'Statement by '.($this->publisher ?: 'a movement');
-            if ($this->on_movement_site === true || $this->onMovementHost()) {
+            if ($this->onMovementHost() || ($this->isStaffMarked() && self::claimHostOf((string) $this->url) !== null)) {
                 return $who.' on its own website';
+            }
+            if ($this->on_movement_site === true) {
+                return $who;
             }
 
             return filled($this->outlet) && mb_strtolower(trim((string) $this->outlet)) !== mb_strtolower(trim((string) $this->publisher))
@@ -228,15 +231,22 @@ class ArticleSource extends Model
     }
 
     /**
-     * Whether the mark "on a movement's own website" follows from a rule and so can never be removed by staff (final
-     * review of 3dbdfbe): the website is on the known movement list, or the newsroom marked the source (its outlet, the
-     * website's own name, names a movement; a statement on a movement's website), never on a known independent outlet.
-     * Names typed in the editor never make a rule mark: staff answer instead, and their answer is a staff mark.
+     * Whether the mark "on a movement's own website" can never be removed by staff (final reviews of 3dbdfbe and
+     * f0f844a): the website is on the known movement list, or the mark was not set by a staff answer (the newsroom's
+     * mark from an outlet's name, or a record from before staff were asked), except on a known independent outlet.
+     * Removing such a mark could make a movement's website a link again; it never tells readers who runs the website
+     * (unlinkedOrigin()). Names typed in the editor never make a mark: staff answer instead.
      */
     public function markedByRule(): bool
     {
         return $this->onMovementHost()
             || ($this->on_movement_site === true && $this->movement_mark_by !== 'staff' && ! $this->onIndependentOutlet());
+    }
+
+    /** Whether staff answered "Yes, it is the movement's own website": the only mark readers are told about. */
+    public function isStaffMarked(): bool
+    {
+        return $this->on_movement_site === true && $this->movement_mark_by === 'staff';
     }
 
     /** Whether this source's website is kept from readers as a movement's: the mark, or the known list. */
@@ -250,17 +260,15 @@ class ArticleSource extends Model
         return $this->url !== null && $this->url !== '' && IndependentOutlets::of((string) $this->url) !== null;
     }
 
-    /** Source types whose publisher is normally the website's own name: a movement's name there makes the editor ask. */
-    public const ASK_WHEN_NAMED_TYPES = ['media', 'other'];
-
     /**
-     * Whether the editor must answer "Is this website run by the movement?" before saving a source (final review of
-     * 3dbdfbe): a media or "other" source whose publisher names a watched movement, on a website that is not on the
-     * known list, not a shared host and not a known independent outlet. Nothing is guessed from the name.
+     * Whether the editor must answer "Is this website run by the movement?" before saving a source (final reviews of
+     * 3dbdfbe and f0f844a): a movement's statement, or a source of any type whose publisher names a watched movement, on
+     * a website that is not on the known list, not a shared host and not a known independent outlet. Nothing is guessed
+     * from the name.
      */
     public static function needsMovementSiteAnswer(string $type, ?string $publisher, ?string $url): bool
     {
-        if (! in_array($type, self::ASK_WHEN_NAMED_TYPES, true) || DeskSections::watchedIn((string) $publisher) === [] || blank($url)) {
+        if (blank($url) || ($type !== 'movement_statement' && DeskSections::watchedIn((string) $publisher) === [])) {
             return false;
         }
         $host = parse_url((string) $url, PHP_URL_HOST);
@@ -270,8 +278,9 @@ class ArticleSource extends Model
 
     /**
      * The exact hosts on which unlinkedOrigin() may say "on a website run by a movement": those of the story's sources
-     * marked as on a movement's own website (the newsroom's outlet mark or a staff answer "Yes"), never a shared host, a
-     * platform root or a known independent outlet (claimHostOf()). The known list is added by unlinkedOrigin().
+     * staff answered "Yes" for (isStaffMarked(); final review of f0f844a: never the newsroom's outlet-name mark or an
+     * older record), never a shared host, a platform root or a known independent outlet (claimHostOf()). The known list
+     * is added by unlinkedOrigin().
      *
      * @param  iterable<ArticleSource>  $sources
      * @return list<string>
@@ -280,7 +289,7 @@ class ArticleSource extends Model
     {
         $hosts = [];
         foreach ($sources as $source) {
-            if ($source->url && $source->on_movement_site === true && ($host = self::claimHostOf((string) $source->url)) !== null) {
+            if ($source->url && $source->isStaffMarked() && ($host = self::claimHostOf((string) $source->url)) !== null) {
                 $hosts[] = $host;
             }
         }

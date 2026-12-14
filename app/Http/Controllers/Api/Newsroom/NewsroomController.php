@@ -488,8 +488,7 @@ class NewsroomController
     {
         $data = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:60'], 'limit' => ['nullable', 'integer', 'min:1', 'max:50']]);
         $stories = $covers->uncovered($this->user($request), (int) ($data['days'] ?? 30), (int) ($data['limit'] ?? 20));
-        $sources = ArticleSource::query()->whereIn('article_id', $stories->pluck('id'))->orderBy('position')
-            ->get(['article_id', 'title', 'publisher', 'url', 'on_movement_site'])->groupBy('article_id');
+        $sources = ArticleSource::query()->whereIn('article_id', $stories->pluck('id'))->orderBy('position')->get()->groupBy('article_id');
 
         return response()->json(['stories' => $stories->map(fn (Article $a) => [
             'id' => $a->id,
@@ -501,11 +500,23 @@ class NewsroomController
             'kind' => $a->kind->value,
             'url' => $a->url(),
             'published_at' => ($a->first_published_at ?? $a->publish_at)?->toIso8601String(),
-            // A movement's own statement is never named by its address (ArticleSource::isMovementStatement).
-            'sources' => ($sources[$a->id] ?? collect())->map(fn (ArticleSource $s) => [
-                'outlet' => $s->publisher, 'title' => $s->title, 'url' => $s->on_movement_site ? null : $s->url,
-            ])->values()->all(),
+            // A source readers see unlinked is never named by its address here either (ArticleSource::isShownUnlinked: a
+            // movement's statement, a movement's website, a publisher naming a movement; final review of f0f844a).
+            'sources' => self::sourcesForAgents($sources[$a->id] ?? collect()),
         ])->values()->all()]);
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, ArticleSource>  $sources  one story's sources
+     * @return list<array{outlet: ?string, title: string, url: ?string}>
+     */
+    private static function sourcesForAgents(\Illuminate\Support\Collection $sources): array
+    {
+        $domains = ArticleSource::movementDomainsIn($sources);
+
+        return $sources->map(fn (ArticleSource $s) => [
+            'outlet' => $s->publisher, 'title' => $s->title, 'url' => $s->isShownUnlinked($sources, $domains) ? null : $s->url,
+        ])->values()->all();
     }
 
     /**

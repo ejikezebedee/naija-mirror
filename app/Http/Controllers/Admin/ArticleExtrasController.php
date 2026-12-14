@@ -113,10 +113,12 @@ class ArticleExtrasController
      *   (mark by null, never removable);
      * - staff answer "Yes" (on_movement_site=1) to "Is this website run by the movement?": a staff mark (removable before
      *   approval), refused on a known independent outlet's website (IndependentOutlets);
-     * - a media or "other" source whose publisher names a watched movement, on a website that is not on the known list,
-     *   a shared host or an independent outlet (ArticleSource::needsMovementSiteAnswer): the save is refused until staff
-     *   answer Yes or No. "No" (on_movement_site=0) marks nothing; the source itself is still shown unlinked;
-     * - a movement statement elsewhere is a reprint (false: the outlet's other pages stay linked, round 2 finding 11).
+     * - a movement's statement, or a source of any type whose publisher names a watched movement, on a website that is
+     *   not on the known list, a shared host or an independent outlet (ArticleSource::needsMovementSiteAnswer; final
+     *   review of f0f844a): the save is refused until staff answer Yes or No. "No" (on_movement_site=0) marks nothing;
+     *   the source itself is still shown unlinked;
+     * - a movement statement elsewhere ("No", or a shared host) is a reprint (false: the outlet's other pages stay
+     *   linked, round 2 finding 11).
      * Null (not known) otherwise, which counts as not marked.
      *
      * @param  array<string, mixed>  $data
@@ -139,7 +141,7 @@ class ArticleExtrasController
             return [true, 'staff'];
         }
         if (! $answered && ArticleSource::needsMovementSiteAnswer((string) $data['source_type'], isset($data['publisher']) ? (string) $data['publisher'] : null, $url)) {
-            throw ValidationException::withMessages(['on_movement_site' => 'The publisher names a movement. Say whether this website is run by the movement: "Yes", or "No, it is an independent or official website". We do not guess from the name.']);
+            throw ValidationException::withMessages(['on_movement_site' => ($statement ? 'This is a movement\'s statement.' : 'The publisher names a movement.').' Say whether this website is run by the movement: "Yes", or "No, it is an independent or official website". We do not guess from the name.']);
         }
 
         return [$statement ? false : null, null];
@@ -174,7 +176,7 @@ class ArticleExtrasController
             $source->forceFill(['on_movement_site' => true, 'movement_mark_by' => 'staff'])->save();
         } else {
             if ($source->markedByRule()) {
-                throw ValidationException::withMessages(['on_movement_site' => 'This mark follows from the rules (the newsroom found that the outlet names a movement, or the website is on the list of movement websites) and cannot be removed.']);
+                throw ValidationException::withMessages(['on_movement_site' => 'This mark cannot be removed: the website is on the list of movement websites, or the mark was set by the newsroom or before staff were asked, and removing it could make a movement\'s website a link. Readers are told only that the source is not linked.']);
             }
             if ($source->on_movement_site !== true) {
                 return back()->with('message', 'This source is not marked.');

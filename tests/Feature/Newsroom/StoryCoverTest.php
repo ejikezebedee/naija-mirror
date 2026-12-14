@@ -93,6 +93,12 @@ class StoryCoverTest extends TestCase
         $this->assertSame($article->revision, $listed[0]['revision']);
         $this->assertSame('business', $listed[0]['section']);
         $this->assertSame('Premium Times', $listed[0]['sources'][0]['outlet']);
+        $this->assertNotNull($listed[0]['sources'][0]['url']);
+        // Final review of f0f844a: a source readers see unlinked (here its publisher names a movement) has no address here.
+        $article->sourceRecords()->create(['title' => 'Bulletin', 'url' => 'https://biafra-voice.net/a', 'publisher' => 'Radio Biafra', 'source_type' => 'media', 'position' => 99]);
+        $sources = $this->api('GET', '/stories/uncovered', [], $this->publishSecret)->assertOk()->json('stories.0.sources');
+        $this->assertSame(['Radio Biafra', null], [end($sources)['outlet'], end($sources)['url']]);
+        $article->sourceRecords()->where('position', 99)->delete();
 
         // Step 1, research token: the photo is imported and gated; readers see nothing yet.
         $proposal = $this->propose($article, ['caption' => self::CAPTION, 'revision' => $article->revision])

@@ -872,4 +872,43 @@ TEXT;
         $this->assertNull($article->sourceRecords()->where('source_type', 'movement_statement')->firstOrFail()->public_url);
         $this->get($article->url())->assertOk()->assertDontSee('radiobiafra', false)->assertDontSee('Public copy');
     }
+
+    public function test_an_outlet_name_mark_from_the_newsroom_never_tells_readers_who_runs_the_website(): void
+    {
+        // Final review of f0f844a, blocker: statements with outlet "IPOB" on a ministry, the army, the UN, Vanguard and
+        // Facebook pass G1 and publish; the newsroom marks each (its outlet names a movement). Readers must never be told
+        // these websites are the movement's own: the mark only keeps them unlinked, and on Vanguard and Facebook (an
+        // independent outlet and a shared website) it covers nothing beyond the statement itself.
+        $this->switchOn();
+        $hosts = ['https://fmino.gov.ng/news/ipob-enugu', 'https://army.mil.ng/press/ipob-enugu', 'https://www.ohchr.org/en/statements/ipob-enugu',
+            'https://www.vanguardngr.com/2026/12/ipob-enugu-statement/', 'https://www.facebook.com/ipob/posts/1'];
+        $package = $this->movementPackage();
+        $package['sources'][0] = $this->statementSource(['url' => $hosts[0]]);
+        foreach (array_slice($hosts, 1) as $i => $url) {
+            $package['sources'][] = $this->statementSource(['id' => 'S'.($i + 4), 'url' => $url]);
+        }
+        $id = $this->verifiedPackage($package);
+        $article = Article::query()->findOrFail((int) $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
+        $statements = $article->sourceRecords()->where('source_type', 'movement_statement')->get();
+        $this->assertCount(5, $statements);
+        foreach ($statements as $statement) {
+            $this->assertTrue($statement->on_movement_site, (string) $statement->url);
+            $this->assertNull($statement->movement_mark_by);
+            $this->assertSame('Statement by IPOB', $statement->unlinkedOrigin($statements));
+        }
+        $sources = $article->sourceRecords()->get();
+        $this->assertSame([], \App\Models\ArticleSource::claimHostsIn($sources));
+        // Unlinking the ministry, army and UN pages is the safe direction; Vanguard and Facebook are not counted at all.
+        $this->assertSame(['fmino.gov.ng', 'army.mil.ng', 'ohchr.org'], \App\Models\ArticleSource::movementDomainsIn($sources));
+
+        app(\App\Services\ContentCache::class)->bump();
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('<a href="https://www.premiumtimesng.com/news/army-enugu-operation.html"', false)
+            ->getContent();
+        $this->assertStringNotContainsString('on its own website', $page);
+        $this->assertStringNotContainsString('on a website run by a movement', $page);
+        foreach (['fmino.gov.ng', 'army.mil.ng', 'ohchr.org/en/statements/ipob', 'ipob-enugu-statement', 'facebook.com/ipob'] as $address) {
+            $this->assertStringNotContainsString($address, $page);
+        }
+    }
 }
