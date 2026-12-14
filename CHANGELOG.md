@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: SEO programme, SEO reports centre in the admin (branch `claude/seo-centre`, stacked on `claude/seo-automation`)
+
+- **What staff can now do:** open Admin → SEO reports to see the daily site checks: what must be fixed, what was fixed since the last run, and the history. Findings can be filtered by level, check and text, and a report downloads as CSV, JSON or Markdown. **Run checks now** starts a fresh check, at most once every 15 minutes. The SEO audit page links to the latest report.
+- **Safety:** read only. It opens only report files in the pattern `seo:audit` writes, and is available only to roles with `seo.manage`. Downloads and runs are written to the audit log. The CSV is formula-safe. A run is queued for the worker, never run inside the web request.
+- **Data:** no database change.
+- **Tests:** `tests/Feature/SeoReportsCentreTest.php` (4).
+- **Rollback:** revert the merge commit.
+
 ## Not released: SEO programme, read-only seo:* checks with daily reports (branch `claude/seo-automation`, 2026-12-14)
 
 - **New commands** `seo:audit` (all checks), `seo:validate-sitemaps`, `seo:check-canonicals`, `seo:check-metadata`, `seo:validate-schema`, `seo:check-links`, `seo:check-images`, `seo:content-health` and `seo:generate-report`. They check the sitemaps, news sitemap, canonical addresses, titles and descriptions, structured data, internal links, images and story quality, and write a JSON and a Markdown report with what is new and what was fixed since the last run. `--fail-on=error` makes them usable in CI. Details: `docs/seo/AUTOMATION-RUNBOOK.md`.

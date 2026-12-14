@@ -156,6 +156,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     // SEO
     Route::get('/seo', [Admin\SeoController::class, 'audit'])->name('seo');
+    Route::get('/seo/reports', [Admin\SeoController::class, 'reports'])->name('seo.reports');
+    Route::get('/seo/reports/{name}.{format}', [Admin\SeoController::class, 'export'])->where(['name' => '\d{8}-\d{6}-[a-z]+(?:-[a-z]+)*', 'format' => 'json|md|csv'])->name('seo.reports.export');
+    Route::post('/seo/reports/run', [Admin\SeoController::class, 'run'])->middleware('throttle:6,1')->name('seo.reports.run');
     Route::get('/redirects', [Admin\RedirectController::class, 'index'])->name('redirects');
     Route::post('/redirects', [Admin\RedirectController::class, 'store'])->name('redirects.store');
     Route::delete('/redirects/{redirect}', [Admin\RedirectController::class, 'destroy'])->name('redirects.destroy');

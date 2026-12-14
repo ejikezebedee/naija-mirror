@@ -57,6 +57,7 @@
             @can('newsroom.ai_manage')<a href="{{ route('admin.newsroom-desk.index') }}" @if(request()->routeIs('admin.newsroom-desk.*')) aria-current="page" @endif>Automated newsroom</a>@endcan
             @can('seo.manage')
                 <a href="{{ route('admin.seo') }}" @if(request()->routeIs('admin.seo')) aria-current="page" @endif>SEO audit</a>
+                <a href="{{ route('admin.seo.reports') }}" @if(request()->routeIs('admin.seo.reports')) aria-current="page" @endif>SEO reports</a>
                 <a href="{{ route('admin.redirects') }}" @if(request()->routeIs('admin.redirects')) aria-current="page" @endif>Redirects</a>
             @endcan
             @can('audience.manage')<a href="{{ route('admin.newsletter') }}" @if(request()->routeIs('admin.newsletter', 'admin.newsletter.export')) aria-current="page" @endif>Newsletter subscribers</a>@endcan
