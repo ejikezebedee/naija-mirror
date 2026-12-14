@@ -88,6 +88,8 @@ jobs:
           php artisan key:generate
           touch database/database.sqlite
           php artisan migrate --seed --force
+          # Throw-away advertiser account for the portal checks (fresh password and authenticator secret each run).
+          php artisan db:seed --class=E2eAdvertiserSeeder --force
           php artisan storage:link
       - name: Serve
         run: php artisan serve --host=127.0.0.1 --port=8000 > /tmp/serve.log 2>&1 &
@@ -98,6 +100,7 @@ jobs:
           npx playwright test
         env:
           E2E_BASE_URL: http://127.0.0.1:8000
+          E2E_ADVERTISER_FILE: ${{ github.workspace }}/storage/framework/testing/e2e-advertiser.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

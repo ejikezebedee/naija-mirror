@@ -12,6 +12,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
+use App\Services\Media\MediaPublisher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -142,6 +143,10 @@ class AdController
             if (! $campaign->creatives()->where('status', 'approved')->exists()) {
                 throw ValidationException::withMessages(['campaign' => 'Approve at least one of its adverts first.']);
             }
+            // The advertiser booked it without a price: the agreed price is set here before it can run.
+            if ($campaign->fromPortal() && $campaign->rate_kobo === 0) {
+                throw ValidationException::withMessages(['campaign' => 'The advertiser booked this campaign in the portal. Enter the agreed price (rate) and save before approving it.']);
+            }
             $campaign->approved_by = $user->id;
             $campaign->approved_at = now();
             $campaign->rejection_reason = null;
@@ -150,6 +155,8 @@ class AdController
             $campaign->rejection_reason = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why the campaign is rejected.'])['reason'];
         }
         $campaign->status = $to;
+        // Who paused it: an advertiser may resume only their own pause (Advertiser\CampaignController).
+        $campaign->paused_by = $action === 'pause' ? $user->id : ($action === 'resume' ? null : $campaign->paused_by);
         $campaign->save();
         $this->audit->record('ads.campaign_'.$action, $campaign, ['status' => $to], $user);
         $this->cache->bump();
@@ -190,9 +197,19 @@ class AdController
         if ($decision === 'approve' && ($problem = AdCreative::imageProblem($creative->media, $creative->size))) {
             throw ValidationException::withMessages(['creative' => $problem]);
         }
+        $reason = $decision === 'reject' ? $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'] : null;
+        // An advert uploaded by the advertiser in the portal is still in private staging: approving the advert
+        // publishes its image (only if it passed the malware scan); rejecting it deletes the staged files.
+        if ($creative->media->status === Media::STAGING) {
+            if ($decision === 'approve') {
+                app(MediaPublisher::class)->approve($creative->media, $request->user());
+            } elseif (! AdCreative::query()->where('media_id', $creative->media_id)->whereKeyNot($creative->id)->exists()) {
+                app(MediaPublisher::class)->reject($creative->media, $request->user(), 'Advert rejected: '.$reason);
+            }
+        }
         $creative->forceFill($decision === 'approve'
             ? ['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now(), 'rejection_reason' => null]
-            : ['status' => 'rejected', 'rejection_reason' => $request->validate(['reason' => ['required', 'string', 'max:500']])['reason']])->save();
+            : ['status' => 'rejected', 'rejection_reason' => $reason])->save();
         $this->audit->record('ads.creative_'.$decision.'d', $creative, [], $request->user());
         $this->cache->bump();
 

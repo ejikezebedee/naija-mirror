@@ -5,7 +5,8 @@
 <div class="admin-heading">
     <div><div class="kicker">Commercial / Advertising</div><h1>{{ $campaign->exists ? $campaign->name : 'New campaign' }}</h1>
         @if($campaign->exists)<p><span class="pill">{{ $campaign->statusLabel() }}</span> {{ $campaign->advertiser->name }}@if($campaign->approver) · approved by {{ $campaign->approver->name }} on {{ $campaign->approved_at->format('j M Y') }}@endif
-            @if($campaign->rejection_reason)<br><strong>Rejected:</strong> {{ $campaign->rejection_reason }}@endif</p>@endif</div>
+            @if($campaign->rejection_reason)<br><strong>Rejected:</strong> {{ $campaign->rejection_reason }}@endif
+            @if($campaign->fromPortal())<br><strong>Booked by the advertiser in the portal.</strong>@if($campaign->rate_kobo === 0) Enter the agreed price (rate) and save before approving.@endif @endif</p>@endif</div>
     <a href="{{ route('admin.ads') }}">← All campaigns</a>
 </div>
 

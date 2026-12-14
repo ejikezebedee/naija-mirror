@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $advertiser_id
  * @property string $name
  * @property string $status
+ * @property string $source
  * @property Carbon|null $starts_at
  * @property Carbon|null $ends_at
  * @property list<string>|null $placements
@@ -33,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $approved_by
  * @property Carbon|null $approved_at
  * @property string|null $rejection_reason
+ * @property int|null $paused_by
  * @property Carbon $created_at
  * @property-read Advertiser $advertiser
  * @property-read User|null $approver
@@ -88,14 +90,26 @@ class AdCampaign extends Model
             && ($this->ends_at === null || $this->ends_at->isFuture());
     }
 
-    /** What the campaign has earned so far, in kobo, from delivered impressions/clicks (flat = the rate). */
+    /**
+     * What the campaign has earned so far, in kobo, from delivered impressions/clicks (flat = the rate). Never more
+     * than the budget: serving stops at the budget, but counts arriving in the last moments (the advert was already
+     * on a page) are delivered free, not billed.
+     */
     public function earnedKobo(int $impressions, int $clicks): int
     {
-        return match ($this->pricing) {
+        $earned = match ($this->pricing) {
             'cpm' => intdiv($impressions * $this->rate_kobo, 1000),
             'cpc' => $clicks * $this->rate_kobo,
             default => $this->rate_kobo,
         };
+
+        return $this->budget_kobo !== null && $this->pricing !== 'flat' ? min($earned, $this->budget_kobo) : $earned;
+    }
+
+    /** Booked by the advertiser in the portal (its price is set by staff before approval). */
+    public function fromPortal(): bool
+    {
+        return $this->source === 'portal';
     }
 
     public function statusLabel(): string
