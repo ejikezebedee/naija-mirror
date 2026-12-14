@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Coverage;
 use App\Support\Hubs;
 use App\Support\IgboSection;
+use App\Support\NigerianStates;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
 
@@ -119,10 +120,14 @@ class SitemapService
         // stand for a place the site follows are listed once, as its country page, counted across its topics. Topics
         // that cross-list on Igbo News are their section's page, which is listed with the sections above.
         $countries = [];
+        $states = [];
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
             $country = Coverage::countryOfTag($tag);
+            $state = $country === null && IgboSection::sectionOfTag($tag) === null ? NigerianStates::stateOfTag($tag) : null;
             if ($country !== null) {
                 $countries[$country] = true;
+            } elseif ($state !== null) {
+                $states[$state] = true;
             } elseif ($tag->articles_count >= 3 && IgboSection::sectionOfTag($tag) === null) {
                 yield ['loc' => $tag->url()];
             }
@@ -131,6 +136,19 @@ class SitemapService
             if ($this->countryStories($country)->count() >= 3) {
                 yield ['loc' => route('country', $country)];
             }
+        }
+        // Nigeria's states and the FCT (config/nigeria.php): a state page is listed once it has three indexable stories,
+        // and the list of states once one state page is.
+        $listedStates = 0;
+        foreach (array_keys($states) as $state) {
+            $ids = NigerianStates::tagIds($state);
+            if (Article::query()->indexable()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $ids === [] ? [0] : $ids))->count() >= NigerianStates::THIN_UNDER) {
+                $listedStates++;
+                yield ['loc' => route('nigeria.state', $state)];
+            }
+        }
+        if ($listedStates > 0) {
+            yield ['loc' => route('nigeria.states')];
         }
         // One entry per public profile: accounts merged into another profile (NewsroomByline) are listed as that profile.
         $profiles = User::query()->with('profileUser')->whereHas('articles', fn ($q) => $q->indexable())->orderBy('id')->get()

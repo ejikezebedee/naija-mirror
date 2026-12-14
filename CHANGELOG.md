@@ -1,5 +1,14 @@
 # Changelog
 
+## Not released: SEO programme, Nigeria's 36 states and the FCT (branch `claude/seo-nigerian-states`, 2026-12-14)
+
+- **What readers can now do:** open **News by state** from the Nigeria page (`/countries/nigeria/states`). It lists all 36 states and the Federal Capital Territory, with how many stories each has today. Each state has its own page, for example `/countries/nigeria/imo`, listing our published stories from that state.
+- **Built on the existing topics; no new category system.** A state page lists the stories tagged with that state's topic: "Imo State" (`imo-state`) or "Imo" (`imo`), and for the FCT "FCT", "Abuja" or "Federal Capital Territory". Niger the state is only `niger-state`, because `niger` is the country. A topic that only shares a slug, such as "Delta Airlines", keeps its own page. A state topic's old address (`/topics/imo`) now forwards permanently to the state page, the same way country topics already do.
+- **No empty pages in Google.** A state page with fewer than three public stories is `noindex` and stays out of the sitemap. It becomes indexable by itself once there is real reporting. The list of states is indexable only once one state page is. Nothing is invented: a state with no stories says "no stories yet".
+- **Data:** no database change. The list of states is `config/nigeria.php`.
+- **Tests:** `tests/Feature/NigerianStatesTest.php` (4).
+- **Rollback:** revert the merge commit. `/topics/<state>` then shows the topic page again.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.
