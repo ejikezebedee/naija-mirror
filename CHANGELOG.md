@@ -5,7 +5,8 @@
 - **What staff can now do:** open Admin → SEO reports to see the daily site checks: what must be fixed, what was fixed since the last run, and the history. Findings can be filtered by level, check and text, and a report downloads as CSV, JSON or Markdown. **Run checks now** starts a fresh check, at most once every 15 minutes. The SEO audit page links to the latest report.
 - **Safety:** read only. It opens only report files in the pattern `seo:audit` writes, and is available only to roles with `seo.manage`. Downloads and runs are written to the audit log. The CSV is formula-safe. A run is queued for the worker, never run inside the web request.
 - **Data:** no database change.
-- **Tests:** `tests/Feature/SeoReportsCentreTest.php` (4).
+- **Review fixes (2026-12-14).** "Run checks now" is now a job with its own time limit (280 seconds, one try; it checks 200 pages): the server's queue worker stops ordinary jobs after 60 seconds, which would have killed a run half-way and left it holding the "a run is in progress" lock for an hour, so the 05:10 daily run could have been skipped silently. A failed run now gives the lock back at once, and the lock expires after 30 minutes at most. The once-per-15-minutes limit can no longer be passed by two clicks at the same moment, and is given back if the job could not be queued. Odd addresses such as `?q[]=x` no longer cause an error page.
+- **Tests:** `tests/Feature/SeoReportsCentreTest.php` (8).
 - **Rollback:** revert the merge commit.
 
 ## Not released: SEO programme, read-only seo:* checks with daily reports (branch `claude/seo-automation`, 2026-12-14)

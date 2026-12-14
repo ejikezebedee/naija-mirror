@@ -235,7 +235,7 @@ Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');
 Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('analytics:sync')->dailyAt('06:15');
-// Read-only SEO report, saved to storage/app/private/seo/reports (shown in the admin once the SEO reports page, PR 70, is merged);
+// Read-only SEO report, saved to storage/app/private/seo/reports and shown on Admin → SEO reports;
 // renders pages inside the app at a quiet hour.
 Schedule::command('seo:audit --limit=300')->dailyAt('05:10')->withoutOverlapping();
 Schedule::command('analytics:prune')->everyTenMinutes();

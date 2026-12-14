@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Jobs\RunSeoAudit;
 use App\Services\AuditLogger;
 use App\Services\Seo\SeoAuditor;
 use App\Services\Seo\SeoReports;
@@ -9,11 +10,11 @@ use App\Services\Seo\SiteChecker;
 use App\Services\Seo\SitemapService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class SeoController
 {
@@ -29,14 +30,16 @@ class SeoController
     {
         Gate::authorize('seo.manage');
         $history = $reports->list();
-        $name = (string) $request->query('report', $history[0]['name'] ?? '');
+        // Only plain text values count: "?report[]=x" or "?q[]=x" are ignored, not an error.
+        $text = fn (string $key): ?string => is_string($value = $request->query($key)) ? $value : null;
+        $name = $text('report') ?? ($history[0]['name'] ?? '');
         $report = $name === '' ? null : $reports->load($name);
         abort_if($name !== '' && $report === null, 404);
 
         $filters = [
-            'severity' => in_array($request->query('severity'), ['error', 'warn', 'info'], true) ? $request->query('severity') : null,
-            'check' => in_array($request->query('check'), SiteChecker::CHECKS, true) ? $request->query('check') : null,
-            'q' => mb_substr((string) $request->query('q', ''), 0, 100),
+            'severity' => in_array($text('severity'), ['error', 'warn', 'info'], true) ? $text('severity') : null,
+            'check' => in_array($text('check'), SiteChecker::CHECKS, true) ? $text('check') : null,
+            'q' => mb_substr($text('q') ?? '', 0, 100),
         ];
 
         return view('admin.seo-reports', [
@@ -84,12 +87,20 @@ class SeoController
     public function run(AuditLogger $audit): RedirectResponse
     {
         Gate::authorize('seo.manage');
-        if (RateLimiter::tooManyAttempts(self::runKey(), 1)) {
+        // One run per 15 minutes for the whole site. hit() counts atomically, so two clicks at the same moment cannot
+        // both pass; the slot is given back if the job could not be queued.
+        if (RateLimiter::hit(self::runKey(), 900) > 1) {
             return back()->with('message', 'A check was started in the last 15 minutes. Its report appears here when it finishes.');
         }
-        RateLimiter::hit(self::runKey(), 900);
-        Artisan::queue('seo:audit', ['--limit' => 300]);
-        $audit->record('seo.audit.queued', null, ['limit' => 300]);
+        try {
+            RunSeoAudit::dispatch();
+        } catch (Throwable $e) {
+            RateLimiter::clear(self::runKey());
+            report($e);
+
+            return back()->with('message', 'The checks could not be started (the queue did not accept them). Please try again later.');
+        }
+        $audit->record('seo.audit.queued', null, ['limit' => RunSeoAudit::LIMIT]);
 
         return back()->with('message', 'Checks started. The report appears here when they finish (usually within a few minutes).');
     }

@@ -41,13 +41,13 @@ Admin → **SEO reports** (`/admin/seo/reports`, for anyone with `seo.manage`) s
 
 Each download is written to the audit log (`seo.report.exported`).
 
-**Run checks now** queues a full run for the queue worker (`seo.audit.queued` in the audit log). It can be used at most once every 15 minutes for the whole site. The command's own lock still stops two runs at once.
+**Run checks now** queues one run of 200 pages for the queue worker (job `App\Jobs\RunSeoAudit`, `seo.audit.queued` in the audit log), with its own limit of 280 seconds and one try. It can be used at most once every 15 minutes for the whole site. The command's own lock still stops two runs at once; a queued run that fails or runs out of time releases it at once.
 
 Only file names in the pattern the command writes can be opened, so a request cannot name any other file.
 
 ## Schedule
 
-`seo:audit --limit=300` runs daily at 05:10, with `withoutOverlapping`. A cache lock also stops two runs at once (a second run says so and exits 0, or 3 with `--fail-on`).
+`seo:audit --limit=300` runs daily at 05:10, with `withoutOverlapping`. A cache lock also stops two runs at once (a second run says so and exits 0, or 3 with `--fail-on`). The lock expires by itself after 30 minutes, so a run killed half-way (a deploy, a crash) cannot block the next one for longer.
 
 ## Safety
 
