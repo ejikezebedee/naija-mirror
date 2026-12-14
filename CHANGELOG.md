@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released: SEO programme, closing report and readiness verdict (branch `claude/seo-final-report`, 2026-12-14)
+
+- **Documents only.** Adds `docs/seo/FINAL-ENGINEERING-REPORT.md`, `PRODUCTION-READINESS.md`, `SECURITY-REVIEW.md`, `TEST-EVIDENCE.md`, `ROLLBACK-PLAN.md`, `PERFORMANCE-REPORT.md`, `IMPLEMENTATION-PLAN.md`, `SEO-ARCHITECTURE.md`, `EDITORIAL-QUALITY-STANDARDS.md` and the machine-readable `PROGRESS.json`. They cover PRs 65 to 71.
+- **Verdict: CONDITIONALLY READY.** Each PR is reviewed and green in CI. Before the work counts as ready, the PRs still have to be tested together after merging and checked with Google's Rich Results Test on the live site. The owner-input items are listed (ownership and funding, staff, social profiles, security contact, HSTS, Google connection, PageSpeed key); none is invented.
+- **Rollback:** revert the merge commit (no code or data change).
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.
