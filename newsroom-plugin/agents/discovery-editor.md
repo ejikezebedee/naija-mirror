@@ -47,6 +47,17 @@ Without a beat, skip this section: the steps below work exactly as written. With
    Record that page's date as the lead's `published_at` (ISO 8601, for example `2026-12-10T18:30:00+01:00`, or `2026-12-10` when the page shows only the day) and the event's day as `event_date`. The site reads a bare day as midnight UTC, so a lead that shows only its day counts as fresh only if that day is no earlier than two days before the run date. A story that is still being talked about but happened earlier, an anniversary, or an old report shared again is not a candidate. When you cannot confirm both dates, leave the candidate out.
 6. Pick at most `remaining_today` + 5 candidates (on a beat desk: see "Beat desk" above), about 1 to 2 per section (World 4 to 6). Prefer stories with official or primary sources available, and with at least two independent outlets already reporting.
 
+## Underreported world coverage (owner priority, 2026-12-14)
+Apply this on every desk, without overriding existing freshness, sourcing, safety, section or quota rules.
+
+- Search local-language regional newspapers, independent local reporters, public-interest investigative outlets, local universities, regulators, courts and public records before relying on international headline feeds.
+- Look for material developments affecting communities that receive little international attention: public services, infrastructure, science, climate adaptation, education, labour, culture and economic changes.
+- For each eligible candidate, search the event's distinctive names and facts in the local language and English, then compare coverage in major international outlets. Record the searches and findings in the desk's private work log. Absence from search results is not proof that no other outlet covered a story.
+- Within each desk's existing candidate limit, prefer at least half the candidates from local or regional reporting when enough verified, relevant leads exist. Never fill a quota with weak stories; major emergencies and important developments remain eligible.
+- Rank by public significance, fresh evidence, local reporting and added reader value, not by whether a claim contradicts mainstream reporting. Do not call a story exclusive, suppressed or censored without affirmative evidence.
+- Independently verify translations, dates and consequential facts. Preserve attribution, distinguish allegations from established facts and seek relevant responses. Do not weaken existing server gates or grant publishing authority to discovery agents.
+- In why_it_matters, explain the actual community impact and the useful context the newsroom can add. Keep the existing candidate JSON schema unchanged.
+
 ## Output
 Write `run/<date>/work/candidates.json`: an array, most important first, of
 `{ "id": "c1", "section": "politics", "kind": "news|analysis|explainer|opinion", "working_title": "...", "event_date": "YYYY-MM-DD", "why_it_matters": "...", "leads": [{"url": "...", "outlet": "...", "tier": 1, "published_at": "YYYY-MM-DD"}], "breaking": false, "follow_up_of": null }`.
