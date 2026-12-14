@@ -411,6 +411,9 @@ class NewsroomController
                 return $block ?? Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
             });
         } catch (LockTimeoutException) {
+            // Nothing was written: the key is freed, so the runner's retry with the same key runs the request again.
+            NewsroomIdempotency::markNothingWritten($request);
+
             return AuthenticateNewsroomToken::error(503, 'busy', 'Another correction is being filed; try again shortly.');
         }
         if (is_array($correction)) {
@@ -475,6 +478,7 @@ class NewsroomController
             $article = $this->workflow->update($desk, $article, $input, $article->revision, 'newsroom_unpublished');
         }
         $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
+        $retractionNotFiled = false;
         if ($request->boolean('retraction')) {
             try {
                 $retraction = Cache::lock('newsroom-corrections', 10)->block(5, fn () => $this->desk->correctionLimitBlock((int) $desk->id, true)
@@ -485,17 +489,16 @@ class NewsroomController
             if ($retraction instanceof Correction) {
                 $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
             } else {
-                // The story is down either way; only the note was not filed (a limit reached in a race, or busy).
-                $this->cache->bump();
-
-                return $retraction === null
-                    ? AuthenticateNewsroomToken::error(503, 'busy', 'The story was taken down; another correction was being filed, so the retraction note was not added.')
-                    : self::deskBlocked($retraction);
+                // The story is down either way (that already happened and is audited); only the note was not filed: the
+                // limit was reached by a parallel request since the check above, or another correction held the lock.
+                $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'], $desk);
+                $retractionNotFiled = true;
             }
         }
         $this->cache->bump();
 
-        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->desk->pausedReason() !== null]);
+        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->desk->pausedReason() !== null]
+            + ($retractionNotFiled ? ['retraction_filed' => false] : []));
     }
 
     /** POST /stories/{id}/restore: roll the story back to an earlier revision, as a new revision. */

@@ -936,6 +936,19 @@ export async function corrections({ d, api }) {
       r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/corrections`, body: JSON.stringify({ type: c.action, note: c.note }) });
       if (r.ok) filed++;
     }
+    // Security audit 2026-12, NM-SEC-01: the site refuses corrections while the desk is switched off or paused (423) and
+    // keeps its own daily limits (429). Those say "not now", not "never": the proposal stays open for a later run of the
+    // same day. A switched-off or paused desk refuses every later one too, so this run stops filing.
+    const code = r?.body?.error?.code ?? '';
+    const deskOff = r.status === 423 && ['desk_disabled', 'desk_paused'].includes(code);
+    if (deskOff || (r.status === 429 && /_daily_limit$/.test(code))) {
+      e.filed = false;
+      e.outcome = `not filed yet: ${code} (tried again on a later run today)`;
+      saveState(d, state);
+      out.push([f, `${c.action} on story ${c.id}: ${e.outcome}`]);
+      if (deskOff) break;
+      continue;
+    }
     e.filed = Boolean(r.ok);
     e.done = r.ok || (r.status >= 400 && r.status < 500);
     e.outcome = r.ok ? 'filed' : `refused: ${errorOf(r)}`;

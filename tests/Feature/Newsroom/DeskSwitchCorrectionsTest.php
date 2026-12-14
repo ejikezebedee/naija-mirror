@@ -8,6 +8,7 @@ use App\Models\Correction;
 use App\Models\Setting;
 use App\Services\Newsroom\NewsroomDesk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 /**
@@ -84,6 +85,22 @@ class DeskSwitchCorrectionsTest extends TestCase
         $this->travel(1)->days();
         $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'A correction on the next day.'], $this->publishSecret)
             ->assertCreated();
+    }
+
+    /** Review of the fix: a correction refused as busy wrote nothing, so the same Idempotency-Key works on the retry. */
+    public function test_a_busy_correction_frees_its_key_for_the_retry(): void
+    {
+        $article = $this->publishedStory();
+        $body = ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'];
+        $held = Cache::lock('newsroom-corrections', 30);
+        $this->assertTrue($held->get());
+        $this->api('POST', '/stories/'.$article->id.'/corrections', $body, $this->publishSecret, 'fix-busy')
+            ->assertStatus(503)->assertJsonPath('error.code', 'busy');
+        $this->assertSame(0, Correction::query()->count());
+        $held->release();
+
+        $this->api('POST', '/stories/'.$article->id.'/corrections', $body, $this->publishSecret, 'fix-busy')->assertCreated();
+        $this->assertSame(1, Correction::query()->count());
     }
 
     public function test_the_server_enforces_one_retraction_a_day_by_either_route(): void

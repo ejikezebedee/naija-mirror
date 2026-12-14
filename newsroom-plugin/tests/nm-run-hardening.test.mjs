@@ -17,7 +17,7 @@ function setup({ remaining = 10, enabled = true, paused = false, minGap = 120 } 
   const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-run2-'));
   const d = run.dirs(desk, DATE);
   const calls = [];
-  const script = { publish: [], submit: [], withdraw: [], media: [], checkHash: null, status: { desk: { enabled, paused, paused_reason: null, remaining_today: remaining, daily_limit: 30, min_gap_seconds: minGap } } };
+  const script = { publish: [], submit: [], withdraw: [], media: [], story: [], checkHash: null, status: { desk: { enabled, paused, paused_reason: null, remaining_today: remaining, daily_limit: 30, min_gap_seconds: minGap } } };
   let nextPackage = 100; let nextMedia = 500;
   const api = async ({ role, method, path: p, body = null }) => {
     calls.push({ role, method, path: p, body: body ? JSON.parse(body) : null, raw: body });
@@ -33,7 +33,7 @@ function setup({ remaining = 10, enabled = true, paused = false, minGap = 120 } 
     if (/\/verification$/.test(p)) { const b = JSON.parse(body); return b.verdict === 'pass' ? { status: 200, ok: true, body: {} } : { status: 422, ok: false, body: { error: { code: 'verification_failed' } } }; }
     if (/\/publish$/.test(p)) { const r = script.publish.shift() ?? { status: 200 }; return { ok: r.status === 200, retryAfter: r.retryAfter ?? null, body: r.status === 200 ? { outcome: 'published', article: { id: 9, url: `https://thenaijamirror.com/news/${p}` } } : { error: { code: r.code } }, ...r }; }
     if (/\/withdraw$/.test(p)) { const r = script.withdraw.shift() ?? { status: 200 }; return { ok: r.status === 200, body: r.status === 200 ? { id: Number(p.split('/')[2]), status: 'withdrawn' } : { error: { code: r.code } }, ...r }; }
-    if (/\/corrections$/.test(p) || /\/unpublish$/.test(p)) return { status: 201, ok: true, body: {} };
+    if (/\/corrections$/.test(p) || /\/unpublish$/.test(p)) { const r = script.story.shift(); return r ? { ok: false, body: { error: { code: r.code } }, ...r } : { status: 201, ok: true, body: {} }; }
     return { status: 404, ok: false, body: { error: { code: 'not_found' } } };
   };
   return { desk, d, api, calls, script };
@@ -202,6 +202,31 @@ test('R2-78: the correction and retraction limits hold for the whole day, across
   passAll();
   await run.corrections({ d: t.d, api: t.api });
   assert.equal(t.calls.filter((c) => c.path.endsWith('/corrections')).length, 5);
+});
+
+test('NM-SEC-01: a switched-off or paused desk, or the server\'s daily limit, leaves a correction for a later run', async () => {
+  const t = setup();
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  const note = 'An earlier version of this report said 70 people died. It was 72.';
+  write(t.d, 'corrections', 'corr-41.json', { action: 'correction', note, sources: ['https://a.example/x'] });
+  write(t.d, 'corrections', 'corr-44.json', { action: 'correction', note, sources: ['https://a.example/x'] });
+  write(t.d, 'corrections', 'corr-45.json', { action: 'retraction', note, sources: ['https://a.example/x'] });
+  for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  // The desk was paused (for example by a retraction earlier in the run): nothing more is tried in this run.
+  t.script.story.push({ status: 423, code: 'desk_paused' });
+  await run.corrections({ d: t.d, api: t.api });
+  assert.equal(t.calls.filter((c) => /\/stories\/\d+\//.test(c.path)).length, 1);
+  let s = run.loadState(t.d);
+  for (const f of ['corr-41.json', 'corr-44.json', 'corr-45.json']) assert.notEqual(s.corrections[f].done, true, f);
+  assert.match(s.corrections['corr-41.json'].outcome, /not filed yet: desk_paused/);
+  // A later run the same day, after the owner resumed the desk: the server's correction limit refuses one, the others go.
+  t.script.story.push({ status: 429, code: 'correction_daily_limit' });
+  await run.corrections({ d: t.d, api: t.api });
+  s = run.loadState(t.d);
+  assert.notEqual(s.corrections['corr-41.json'].done, true);
+  assert.match(s.corrections['corr-41.json'].outcome, /not filed yet: correction_daily_limit/);
+  assert.equal(s.corrections['corr-44.json'].outcome, 'filed');
+  assert.equal(s.corrections['corr-45.json'].outcome, 'filed');
 });
 
 test('R2-51: a candidates.json that is not an array does not stop the day', async () => {
