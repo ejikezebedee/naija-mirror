@@ -115,7 +115,7 @@ class SchemaBuilder
             }
             $node['liveBlogUpdate'] = $article->liveUpdates->take(50)->map(fn ($u) => [
                 '@type' => 'BlogPosting',
-                'headline' => mb_substr($u->headline ? $reader->note($u->headline, ReaderText::WITHHELD_HEADLINE) : strip_tags($reader->note($u->body, ReaderText::WITHHELD_UPDATE)), 0, 110),
+                'headline' => mb_substr($u->headline ? $reader->note($u->headline, ReaderText::WITHHELD_HEADLINE) : trim(ReaderText::visibleText($reader->liveUpdateHtml($u->body))), 0, 110),
                 'datePublished' => $u->posted_at->toAtomString(),
                 'url' => $article->url().'#update-'.$u->id,
             ])->values()->all();
@@ -124,7 +124,11 @@ class SchemaBuilder
         $graph = [$node, $this->breadcrumbs($article), $this->organization()];
 
         $check = $article->factCheck;
-        if ($article->kind === ArticleKind::FactCheck && $check && $check->isSignedOff()) {
+        // A claim withheld in full leaves the ClaimReview out (it has nothing to review); a withheld claimant leaves out
+        // the claim's author (follow-up review of PR 62, N1).
+        $claim = $check ? $reader->note($check->claim) : '';
+        $claimant = $check ? $reader->note($check->claimant) : '';
+        if ($article->kind === ArticleKind::FactCheck && $check && $check->isSignedOff() && $claim !== ReaderText::WITHHELD_NOTE) {
             $rating = ['@type' => 'Rating', 'alternateName' => $check->rating->label()];
             if ($check->rating->scale() !== null) {
                 $rating += ['ratingValue' => $check->rating->scale(), 'bestRating' => 5, 'worstRating' => 1];
@@ -132,13 +136,13 @@ class SchemaBuilder
             $graph[] = array_filter([
                 '@type' => 'ClaimReview',
                 'url' => $article->url(),
-                'claimReviewed' => $reader->note($check->claim),
+                'claimReviewed' => $claim,
                 'datePublished' => $published->toDateString(),
                 'author' => ['@id' => url('/').'#publisher'],
                 'reviewRating' => $rating,
                 'itemReviewed' => array_filter([
                     '@type' => 'Claim',
-                    'author' => ['@type' => 'Thing', 'name' => $reader->note($check->claimant)],
+                    'author' => $claimant !== ReaderText::WITHHELD_NOTE ? ['@type' => 'Thing', 'name' => $claimant] : null,
                     'datePublished' => $check->claim_date?->toDateString(),
                     'appearance' => $reader->mayLink($check->claim_url) ? ['@type' => 'CreativeWork', 'url' => $check->claim_url] : null,
                 ]),

@@ -94,20 +94,66 @@ class ArticleSource extends Model
         // A link to a page another source of the story keeps unlinked (a media report given the address of the movement's
         // post at https://m.facebook.com/ipob/posts/2, say) would undo that: it is shown unlinked too, with the neutral note
         // (follow-up review of PR 62, item 4). The same page in any of its written forms (ReaderText::pagesOf).
-        $pages = filled($this->url) ? ReaderText::pagesOf((string) $this->url) : [];
-        if ($pages === []) {
-            return false;
-        }
-        foreach ($siblings as $sibling) {
-            if ($sibling === $this || ($this->exists && $sibling->exists && $sibling->getKey() === $this->getKey()) || blank($sibling->url)) {
-                continue;
-            }
-            if ($sibling->unlinkedOnItsOwn($movementDomains) && array_intersect($pages, ReaderText::pagesOf((string) $sibling->url)) !== []) {
+        // This source is not unlinked on its own, so none of those pages is its own.
+        return filled($this->url) && self::onUnlinkedPage((string) $this->url, $siblings, $movementDomains);
+    }
+
+    /** How many times unlinkedOnItsOwn() ran in this process, so a test can bound the work of a page. @internal */
+    public static int $ownChecks = 0;
+
+    /** @var \WeakMap<object, array{0: string, 1: array<string, true>}>|null */
+    private static ?\WeakMap $unlinkedPages = null;
+
+    /**
+     * Whether $url is, in any of its written forms (ReaderText::pagesOf), the page of one of $siblings shown unlinked on
+     * its own: a linked source or a public copy there would undo that (follow-up review of PR 62, item 4 and P2).
+     *
+     * @param  iterable<ArticleSource>  $siblings
+     * @param  list<string>  $movementDomains  movementDomainsIn($siblings)
+     */
+    public static function onUnlinkedPage(string $url, iterable $siblings, array $movementDomains): bool
+    {
+        $unlinked = self::unlinkedPagesIn($siblings, $movementDomains);
+        foreach (ReaderText::pagesOf($url) as $page) {
+            if (isset($unlinked[$page])) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * The pages (every written form) of the sources shown unlinked on their own. Worked out once per list of sources: a
+     * page asks for each source (follow-up review of PR 62, R2: a story with 60 sources took six seconds). A list that is
+     * an object (a story's collection) keeps its answer while its sources are unchanged.
+     *
+     * @param  iterable<ArticleSource>  $siblings
+     * @param  list<string>  $movementDomains
+     * @return array<string, true>
+     */
+    private static function unlinkedPagesIn(iterable $siblings, array $movementDomains): array
+    {
+        $fingerprint = implode('|', $movementDomains);
+        foreach ($siblings as $sibling) {
+            $fingerprint .= "\n".spl_object_id($sibling).' '.$sibling->url.' '.var_export($sibling->on_movement_site, true).' '.$sibling->source_type.' '.$sibling->publisher;
+        }
+        if (is_object($siblings) && ($known = (self::$unlinkedPages ??= new \WeakMap)[$siblings] ?? null) !== null && $known[0] === $fingerprint) {
+            return $known[1];
+        }
+        $pages = [];
+        foreach ($siblings as $sibling) {
+            if (filled($sibling->url) && $sibling->unlinkedOnItsOwn($movementDomains)) {
+                foreach (ReaderText::pagesOf((string) $sibling->url) as $page) {
+                    $pages[$page] = true;
+                }
+            }
+        }
+        if (is_object($siblings)) {
+            self::$unlinkedPages[$siblings] = [$fingerprint, $pages];
+        }
+
+        return $pages;
     }
 
     /**
@@ -119,6 +165,7 @@ class ArticleSource extends Model
      */
     public function unlinkedOnItsOwn(array $movementDomains): bool
     {
+        self::$ownChecks++;
         if ($this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []) {
             return true;
         }
@@ -441,9 +488,15 @@ class ArticleSource extends Model
         if (blank($this->public_url)) {
             return null;
         }
-        $domains = array_values(array_unique([...($movementDomains ?? self::movementDomainsIn($siblings)), ...self::movementDomainsIn([$this])]));
+        $movementDomains ??= self::movementDomainsIn($siblings);
+        $domains = array_values(array_unique([...$movementDomains, ...self::movementDomainsIn([$this])]));
 
-        return PublicCopy::problem((string) $this->public_url, $this->url, $domains) === null ? (string) $this->public_url : null;
+        if (PublicCopy::problem((string) $this->public_url, $this->url, $domains) !== null) {
+            return null;
+        }
+
+        // Never the page of another source readers see unlinked (follow-up review of PR 62, P2).
+        return self::onUnlinkedPage((string) $this->public_url, $siblings, $movementDomains) ? null : (string) $this->public_url;
     }
 
     /** The website of an address as readers see it ("vanguardngr.com"), for the public copy's link text. */

@@ -111,6 +111,11 @@ class ArticleExtrasController
         if (filled($data['public_url'] ?? null) && ($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
             throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
         }
+        // Nor the page of another source the story shows unlinked (follow-up review of PR 62, P2).
+        if (filled($data['public_url'] ?? null) && ArticleSource::onUnlinkedPage((string) $data['public_url'], [$candidate, ...$existing], $movementDomains)) {
+            $page = $reader->named((string) $data['public_url']);
+            throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: it is the address of a source of this story that readers see unlinked'.($page !== null ? ' ('.$page.')' : '').'.']);
+        }
         // "Carried by" is shown to readers as plain text ("as carried by ..."): the checks the newsroom applies to an
         // outlet (EditorialGates G7 and G1): no markup, address or Markdown; no movement's address; not too long; and not
         // a name of a movement, whose own website is never named as a carrying outlet.
@@ -359,7 +364,8 @@ class ArticleExtrasController
         // also applied when the update is shown).
         $reader = ReaderText::forSources($article->sourceRecords()->get());
         foreach (['headline' => 'The headline', 'body' => 'The update'] as $field => $label) {
-            if (filled($data[$field] ?? null) && ($named = $reader->named((string) $data[$field])) !== null) {
+            // The text is checked as written and, for the Markdown body, as readers see it once drawn (P3).
+            if (filled($data[$field] ?? null) && ($named = $field === 'body' ? $reader->namedInMarkdown((string) $data[$field]) : $reader->named((string) $data[$field])) !== null) {
                 throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.$reader->label($named).'. Leave the address out, and do not link to it.']);
             }
         }

@@ -3,6 +3,7 @@
 namespace App\Services\Newsroom;
 
 use App\Models\ArticleSource;
+use App\Services\Content\ContentRenderer;
 
 /**
  * What text readers see about a story may never contain (MV-10: a movement's website is never linked or named, nor the
@@ -45,11 +46,14 @@ final class ReaderText
     /** @param  iterable<ArticleSource>  $sources  one story's sources */
     public static function forSources(iterable $sources): self
     {
+        $collection = $sources instanceof \Illuminate\Support\Collection ? $sources : null;
         $sources = is_array($sources) ? $sources : iterator_to_array($sources, false);
+        // A story's collection keeps the pages ArticleSource::isShownUnlinked works out, once for the whole page.
+        $original = $collection ?? $sources;
         $domains = ArticleSource::movementDomainsIn($sources);
         $paths = [];
         foreach ($sources as $source) {
-            if (! $source->url || ! $source->isShownUnlinked($sources, $domains)) {
+            if (! $source->url || ! $source->isShownUnlinked($original, $domains)) {
                 continue;
             }
             array_push($paths, ...self::pagesOf((string) $source->url));
@@ -58,8 +62,18 @@ final class ReaderText
         return new self(ArticleSource::readerAddresses($domains), array_values(array_unique($paths)));
     }
 
-    /** Labels in front of a website's own name that show the same pages (www.facebook.com, m.facebook.com, web.facebook.com). */
-    private const ALTERNATE_LABELS = ['www', 'm', 'mobile', 'web', 'mbasic', 'touch', 'amp', 'lite'];
+    /**
+     * Websites whose "m.", "mobile.", "web.", "mbasic.", "touch." and "lite." addresses are mirrors of the same pages
+     * (m.facebook.com is facebook.com). Only these: on a blogging platform such a label is another person's blog
+     * (mobile.substack.com is a blog of its own).
+     */
+    private const MIRRORED_SITES = [
+        'facebook.com', 'twitter.com', 'x.com', 'youtube.com', 'instagram.com', 'wikipedia.org', 'linkedin.com', 'tiktok.com',
+        'reddit.com', 'threads.net', 'vk.com', 'telegram.org', 'bbc.co.uk', 'bbc.com',
+    ];
+
+    /** The mirror labels of MIRRORED_SITES. */
+    private const MIRROR_LABELS = ['m', 'mobile', 'web', 'mbasic', 'touch', 'lite'];
 
     /**
      * Query parameters that only track a visit and never pick the page ("?utm_source=...", "?fbclid=...", "?si=..."). Short
@@ -76,22 +90,33 @@ final class ReaderText
      */
     private const PAGE_PARAMETERS = ['v', 'story_fbid', 'fbid', 'p', 'page_id', 'article', 'id', 't', 'topic', 'item', 'video_id'];
 
+    /**
+     * Path segments that name a kind of page, not an account: a path made only of them ("/watch", "/watch/live",
+     * "/permalink.php") shows many pages, picked by the query (genericPath()).
+     */
+    private const GENERIC_SEGMENTS = [
+        'watch', 'live', 'view', 'read', 'item', 'items', 'story', 'article', 'show', 'index', 'permalink', 'photo', 'photos',
+        'video', 'videos', 'post', 'posts', 'page', 'p', 'viewtopic', 'showthread', 'node', 'default', 'home', 'media', 'reel',
+        'reels', 'embed', 'v',
+    ];
+
     /** pagesOf() results already worked out in this process, by address (at most 1000). @var array<string, list<string>> */
     private static array $pages = [];
 
     /**
      * How the page at $url may be written in text, without the scheme or "www.". The host: as written, as compared for
-     * marks (radiobiafra.blogspot.com.ng is radiobiafra.blogspot.com), without a mobile or alternate label in front
-     * (m.facebook.com is facebook.com), so that "facebook.com/...", "www.facebook.com/...", "m.facebook.com/..." and
-     * "web.facebook.com/..." are one page (MovementChecks::namedAddress also reads any subdomain in front of a term). The
-     * registrable domain is reached only through such labels: other subdomains are other websites (two blogs on
-     * livejournal.com are two websites). The path: percent-decoded, with repeated, "." and ".." segments resolved
-     * (collapsePath()), in the form namedAddress() compares (NFKD, marks dropped). A page picked by its query, at the
-     * website's root ("vanguardngr.com/?p=48211") or behind a script that shows many pages ("youtube.com/watch?v=X",
-     * "facebook.com/permalink.php?story_fbid=1"; genericPath()), is written with the one parameter that picks it
-     * (pageParameter(): "youtube.com/watch?v=x", not the playlist it is in), never the bare script, which would cut every
-     * link to the website; parameters that only track a visit are left out. Nothing for the root itself, or for a script
-     * with no parameter that picks a page: the website may be named.
+     * marks (radiobiafra.blogspot.com.ng is radiobiafra.blogspot.com) and, on a website with mobile mirrors
+     * (MIRRORED_SITES), without the mirror label (m.facebook.com, web.facebook.com, mobile.twitter.com,
+     * en.m.wikipedia.org), so that every spelling is one page (MovementChecks::namedAddress also reads any subdomain in
+     * front of a term). The path: percent-decoded, with repeated, "." and ".." segments resolved (collapsePath()), in the
+     * form namedAddress() compares (NFKD, marks dropped). A page picked by its query, at the website's root
+     * ("vanguardngr.com/?p=48211") or behind a path that names only a kind of page ("youtube.com/watch?v=X",
+     * "facebook.com/watch/live/?v=1", "facebook.com/permalink.php?story_fbid=1"; genericPath()), is written with the one
+     * parameter that picks it (pageParameter(): "youtube.com/watch?v=x", not the playlist it is in), never the bare
+     * path, which would cut every link to it; with no such parameter it is the bare path, which unlinks more, never less.
+     * An account's own page ("facebook.com/ipob/videos") is always its path. The other spellings platforms give one page
+     * are added (platformForms(): youtu.be, /shorts/, /embed/, /live/; x.com and twitter.com; Facebook's permalink.php and
+     * story.php). Nothing for the root itself: the website may be named.
      *
      * @return list<string>
      */
@@ -119,35 +144,88 @@ final class ReaderText
             $path = rawurldecode($path);
         }
         $path = rtrim(self::collapsePath($path), '/');
-        $picks = self::pageParameter((string) ($parts['query'] ?? ''));
+        $query = (string) ($parts['query'] ?? '');
+        $picks = self::pageParameter($query);
         if ($path === '') {
             $tails = $picks === null ? [] : ['/?'.$picks, '?'.$picks];
-        } elseif (self::genericPath($path)) {
-            $tails = $picks === null ? [] : [$path.'?'.$picks];
+        } elseif ($picks !== null && self::genericPath($path)) {
+            $tails = [$path.'?'.$picks, $path.'/?'.$picks]; // "watch/live?v=1" and "watch/live/?v=1" are one page
         } else {
             $tails = [$path];
         }
+        $hosts = self::hostForms((string) $parts['host']);
         $pages = [];
-        foreach (self::hostForms((string) $parts['host']) as $host) {
+        foreach ($hosts as $host) {
             foreach ($tails as $tail) {
-                $pages[] = self::plain(strtolower($host.$tail));
+                $pages[] = $host.$tail;
             }
         }
+        array_push($pages, ...self::platformForms($hosts[0] ?? '', $path, $query));
 
-        return array_values(array_unique($pages));
+        return array_values(array_unique(array_map(fn (string $page) => self::plain(strtolower($page)), $pages)));
     }
 
-    /** @return list<string> the forms of a host a page on it may be written with (pagesOf()) */
+    /**
+     * The other spellings of one page on the platforms that give it several (follow-up review of PR 62, P1): a YouTube
+     * video at watch?v=, youtu.be/, /shorts/, /embed/, /live/ and youtube-nocookie.com; a post on x.com or twitter.com
+     * (also /i/web/status/); a Facebook post at permalink.php or story.php.
+     *
+     * @return list<string>
+     */
+    private static function platformForms(string $host, string $path, string $query): array
+    {
+        parse_str($query, $parameters);
+        $parameter = fn (string $key): ?string => isset($parameters[$key]) && is_string($parameters[$key]) && $parameters[$key] !== '' ? strtolower($parameters[$key]) : null;
+        $domain = RegistrableDomain::of($host) ?? $host;
+        if (in_array($domain, ['youtube.com', 'youtu.be', 'youtube-nocookie.com'], true)) {
+            $id = $domain === 'youtu.be'
+                ? (preg_match('#^/([\w-]{6,})$#', $path, $m) === 1 ? $m[1] : null)
+                : ($path === '/watch' ? $parameter('v') : (preg_match('#^/(?:shorts|embed|live|v)/([\w-]{6,})$#', $path, $m) === 1 ? $m[1] : null));
+            if ($id === null) {
+                return [];
+            }
+            $id = strtolower($id);
+
+            return ['youtube.com/watch?v='.$id, 'youtu.be/'.$id, 'youtube.com/shorts/'.$id, 'youtube.com/embed/'.$id, 'youtube.com/live/'.$id,
+                'youtube.com/v/'.$id, 'youtube-nocookie.com/embed/'.$id];
+        }
+        if (in_array($domain, ['twitter.com', 'x.com'], true) && preg_match('#^/(?:([\w]{1,30})/status(?:es)?|i/web/status)/(\d+)#', $path, $m) === 1) {
+            $forms = [];
+            foreach (['twitter.com', 'x.com'] as $site) {
+                $forms[] = $site.'/i/web/status/'.$m[2];
+                if ($m[1] !== '') {
+                    $forms[] = $site.'/'.$m[1].'/status/'.$m[2];
+                }
+            }
+
+            return $forms;
+        }
+        if ($domain === 'facebook.com' && in_array($path, ['/permalink.php', '/story.php'], true) && ($story = $parameter('story_fbid')) !== null) {
+            return ['facebook.com/permalink.php?story_fbid='.$story, 'facebook.com/story.php?story_fbid='.$story];
+        }
+
+        return [];
+    }
+
+    /**
+     * The forms of a host a page on it may be written with (pagesOf()), the widest first so that staff are told
+     * "facebook.com/ipob/posts/2" whichever form they wrote: without a mirror label on a MIRRORED_SITES website, as
+     * compared for marks, and as written (without "www.").
+     *
+     * @return list<string>
+     */
     private static function hostForms(string $host): array
     {
         $raw = (string) preg_replace('/^www\./', '', rtrim(strtolower($host), '.'));
-        $base = RegistrableDomain::normalHost($raw);
-        while (substr_count($base, '.') > 1 && in_array(strstr($base, '.', true), self::ALTERNATE_LABELS, true)) {
-            $base = substr($base, (int) strpos($base, '.') + 1);
+        $normal = RegistrableDomain::normalHost($raw);
+        $base = $normal;
+        if (in_array(RegistrableDomain::of($normal), self::MIRRORED_SITES, true)) {
+            $labels = explode('.', $normal);
+            $kept = array_values(array_filter($labels, fn (string $label, int $i) => $i >= count($labels) - 2 || ! in_array($label, self::MIRROR_LABELS, true), ARRAY_FILTER_USE_BOTH));
+            $base = implode('.', $kept);
         }
 
-        // The widest form first, so that staff are told "facebook.com/ipob/posts/2" whichever form they wrote.
-        return array_values(array_unique(array_filter([$base, RegistrableDomain::normalHost($raw), $raw], fn ($h) => $h !== '')));
+        return array_values(array_unique(array_filter([$base, $normal, $raw], fn ($h) => $h !== '')));
     }
 
     /**
@@ -192,13 +270,27 @@ final class ReaderText
         return array_values(array_unique($picking));
     }
 
-    /** Whether a path is a script that shows many pages, picked by its query ("/watch", "/permalink.php", "/index.php"). */
+    /**
+     * Whether a path names only a kind of page, so its query picks the page: every segment is a GENERIC_SEGMENTS word
+     * ("/watch", "/watch/live", "/photo"), or it is a script ("/permalink.php", "/forum/viewtopic.php"). A path with an
+     * account in it ("/ipob/videos", "/@RadioBiafraLondon/videos") is that account's page.
+     */
     private static function genericPath(string $path): bool
     {
-        $last = strtolower((string) substr((string) strrchr('/'.$path, '/'), 1));
+        $segments = array_values(array_filter(explode('/', strtolower($path)), fn (string $segment) => $segment !== ''));
+        if ($segments === []) {
+            return false;
+        }
+        if (preg_match('/\.(?:php|asp|aspx|jsp|cgi|pl|cfm)$/', (string) end($segments)) === 1) {
+            return true;
+        }
+        foreach ($segments as $segment) {
+            if (! in_array((string) preg_replace('/\.[a-z0-9]{1,5}$/', '', $segment), self::GENERIC_SEGMENTS, true)) {
+                return false;
+            }
+        }
 
-        return preg_match('/^(?:watch|view|read|item|items|story|article|show|index|permalink|photo|photos|video|videos|post|page|p|viewtopic|showthread|node|default|home|media|reel)(?:\.[a-z0-9]{1,5})?$/', $last) === 1
-            || preg_match('/\.(?:php|asp|aspx|jsp|cgi|pl|cfm)$/', $last) === 1;
+        return true;
     }
 
     /**
@@ -369,6 +461,36 @@ final class ReaderText
         $url = trim((string) $url);
 
         return $url !== '' && $this->named($url) === null && PublicCopy::namedInAddress($url, $this->addresses) === null;
+    }
+
+    /**
+     * The term a live update's text names, as written or as readers see it once the Markdown is drawn ("ipob`.`org",
+     * "[ip**ob.org**](...)", "*ipob*.org" read "ipob.org"; follow-up review of PR 62, P3), or null.
+     */
+    public function namedInMarkdown(string $markdown): ?string
+    {
+        return $this->named($markdown) ?? $this->named(self::visibleText(app(ContentRenderer::class)->render($markdown)));
+    }
+
+    /**
+     * A live update's Markdown as readers may see it, drawn as HTML: withheld in full (WITHHELD_UPDATE) when its text names
+     * a term as written or as drawn, since cutting words out of Markdown can break its links (follow-up review of PR 62,
+     * N2); otherwise drawn, with any link left to such an address shown as plain text (unlinkHtml()).
+     */
+    public function liveUpdateHtml(string $markdown): string
+    {
+        if ($this->named($markdown) !== null) {
+            return '<p>'.e(self::WITHHELD_UPDATE).'</p>';
+        }
+        $html = $this->unlinkHtml(app(ContentRenderer::class)->render($markdown));
+
+        return $this->named(self::visibleText($html)) === null ? $html : '<p>'.e(self::WITHHELD_UPDATE).'</p>';
+    }
+
+    /** The text of drawn HTML as readers read it: tags removed, entities decoded. */
+    public static function visibleText(string $html): string
+    {
+        return html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     /**

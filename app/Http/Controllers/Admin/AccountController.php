@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\AuditLogger;
+use App\Services\Newsroom\ProfileLinks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -34,8 +36,17 @@ class AccountController
 
         $links = collect($data['links'] ?? [])
             ->filter(fn ($link) => filled($link['url'] ?? null))
-            ->map(fn ($link) => ['label' => trim((string) ($link['label'] ?? '')) ?: parse_url($link['url'], PHP_URL_HOST), 'url' => $link['url']])
-            ->values()->all();
+            ->map(fn ($link) => ['label' => trim((string) ($link['label'] ?? '')) ?: parse_url($link['url'], PHP_URL_HOST), 'url' => $link['url']]);
+
+        // A profile link is shown to readers as a link: never to a movement's website or the page of a source a story
+        // shows unlinked (MV-10; ProfileLinks, checked again on the author page).
+        $reader = ProfileLinks::reader();
+        foreach ($links as $index => $link) {
+            if (($problem = ProfileLinks::problem((string) $link['url'], (string) $link['label'], $reader)) !== null) {
+                throw ValidationException::withMessages(["links.$index.url" => 'This link is shown to readers on your profile, but '.$problem.'. We never link to it: leave it out.']);
+            }
+        }
+        $links = $links->values()->all();
 
         $user = $request->user();
         $user->fill([

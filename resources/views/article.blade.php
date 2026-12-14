@@ -124,10 +124,11 @@
             @forelse($article->liveUpdates as $update)
                 <article class="live-update" id="update-{{ $update->id }}">
                     <p class="live-time"><time datetime="{{ $update->posted_at->toAtomString() }}">{{ $update->posted_at->setTimezone($tz)->format('H:i') }} {{ $tzLabel }}, {{ $update->posted_at->setTimezone($tz)->format('j M') }}</time>@if($update->pinned) · <strong>Pinned</strong>@endif</p>
-                    {{-- An address readers may not see is cut from the headline and the Markdown, and any link left to such an
-                         address is shown as plain text (ReaderText; follow-up review of PR 62, item 2). --}}
+                    {{-- An address readers may not see is cut from the headline; an update whose text names one, as written or as
+                         drawn, is withheld, and any link left to such an address is plain text (ReaderText::liveUpdateHtml;
+                         follow-up review of PR 62, item 2, P3 and N2). --}}
                     @if($update->headline)<h3>{{ $readerText->note($update->headline, \App\Services\Newsroom\ReaderText::WITHHELD_HEADLINE) }}</h3>@endif
-                    <div class="article-body small">{!! $readerText->unlinkHtml(app(\App\Services\Content\ContentRenderer::class)->render($readerText->note($update->body, \App\Services\Newsroom\ReaderText::WITHHELD_UPDATE))) !!}</div>
+                    <div class="article-body small">{!! $readerText->liveUpdateHtml($update->body) !!}</div>
                     <p class="muted">{{ $update->author->name }}</p>
                 </article>
             @empty

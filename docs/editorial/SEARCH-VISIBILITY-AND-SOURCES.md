@@ -164,14 +164,29 @@ title and the date are enough to search for it.
   "www.", "web." and "mbasic." forms, "/x/../" in the path, a port or "%2F". A page picked by its query
   ("youtube.com/watch?v=..."; "facebook.com/permalink.php?story_fbid=...") is that page only, picked by the parameter
   that names it (not the playlist), never every link to the script; tracking parts ("utm_...", "fbclid", "si") are
-  ignored, and a script with only those is no page at all. Two blogs on one platform stay two websites. "ipob . org", "ipob .org" and "ipob. org" are read
+  ignored, and a script with only those is kept whole (that unlinks more, never less). Only a path made of platform
+  words alone ("/watch", "/watch/live", "/permalink.php") is read with its query; an account's own page
+  ("facebook.com/ipob/videos") is always its path. Mobile forms ("m.", "mobile.", "web.") are folded only on sites that
+  use them as mobile copies (Facebook, X/Twitter, YouTube, Instagram, Wikipedia and a few others); two blogs on one
+  platform stay two websites, even one called "mobile". The other spellings a platform gives one page are the same
+  page: a YouTube video at watch?v=, youtu.be/, /shorts/, /embed/ and /live/; a post on x.com and twitter.com; a
+  Facebook post at permalink.php and story.php. "ipob . org", "ipob .org" and "ipob. org" are read
   as addresses; "IPOB. Org..." (a full stop before a capital) is not.
 * **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
   and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
   a movement's address or the page of a source shown unlinked, and for the link also an address carried in its path,
   query or name. Saved before: the text is cut where it is shown, the claim link is shown as "the page where the
   claim was made is not linked" and left out of the page's ClaimReview data, and a link inside a live update is shown
-  as plain text. The page's LiveBlogPosting and ClaimReview data carry the same cuts.
+  as plain text. A live update's text is also checked as readers see it once its Markdown is drawn ("ipob`.`org",
+  "*ipob*.org"), and an older update that names such an address is withheld in full (cutting Markdown can break its
+  links). The page's LiveBlogPosting data carries the same; its ClaimReview data is left out when the claim is
+  withheld, and leaves out the claim's author when only that is withheld.
+* **A public copy that is another unlinked page.** A movement statement's public copy may not be the page of another
+  source the story shows unlinked: the form and the newsroom's check refuse it, and one stored before is not linked.
+* **Staff profile links.** A profile belongs to no one story, so its links are checked against the whole site: the
+  known list, every website marked as a movement's on any story, and the pages any story shows unlinked
+  (`ProfileLinks`). A link, or its name, that names one is refused when saved and left off the author page and its
+  sameAs data when shown. Bylines link only to the author page.
 * **A link to a page shown unlinked.** A second source (a media report, say) may not be given the address of a page
   another source of the story keeps unlinked: the form refuses it, and one stored before is shown unlinked, with the
   neutral line.
@@ -236,4 +251,4 @@ title and the date are enough to search for it.
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (12).
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (21).

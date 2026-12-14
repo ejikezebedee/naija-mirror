@@ -104,8 +104,9 @@ class ReaderTextFollowUpTest extends TestCase
         $page = $this->page($article);
         $this->assertStringContainsString('href="https://punchng.com/2026/12/enugu">the report</a>', $page);
         $this->assertStringContainsString('<h3>See [address not shown]</h3>', $page);
-        $this->assertStringContainsString('IPOB posted a statement: [address not shown]', $page);
-        $this->assertStringContainsString(ReaderText::WITHHELD_UPDATE, $page);
+        // A body that names one is withheld in full: cutting words out of Markdown breaks its links (N2).
+        $this->assertSame(3, substr_count(strip_tags(preg_replace('#<script\b.*?</script>#s', '', $page)), ReaderText::WITHHELD_UPDATE));
+        $this->assertStringNotContainsString('[address not shown])', $page);
         $this->assertStringContainsString('"@type":"LiveBlogPosting"', $page);
         foreach (['ipob.org', 'ipob dot org', 'facebook.com/ipob'] as $needle) {
             $this->assertStringNotContainsString($needle, $page);
@@ -238,12 +239,10 @@ class ReaderTextFollowUpTest extends TestCase
         }
     }
 
-    public function test_a_script_with_only_a_tracking_part_is_no_page_and_a_forum_topic_is_one(): void
+    public function test_a_forum_topic_is_a_page_and_a_script_without_one_is_kept_whole(): void
     {
         $owner = $this->staff(Role::Owner);
         $article = $this->story();
-        $article->sourceRecords()->create(['title' => 'Clip', 'url' => 'https://www.youtube.com/watch?si=share1', 'publisher' => 'IPOB',
-            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2]);
         $article->sourceRecords()->create(['title' => 'Forum post', 'url' => 'https://forum.example.org/viewtopic.php?t=123', 'publisher' => 'IPOB',
             'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 3]);
         $store = fn (string $note) => $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => $note]);
@@ -251,8 +250,8 @@ class ReaderTextFollowUpTest extends TestCase
         $store('See youtube.com/watch?v=Other999 and forum.example.org/viewtopic.php?t=999.')->assertSessionHasNoErrors();
         $store('See forum.example.org/viewtopic.php?t=123.')
             ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked (forum.example.org/viewtopic.php?t=123). Leave the address out.']);
-        // Two blogs on one platform are two websites; only labels such as "m." or "www." in front mean the same website.
-        $this->assertSame(['ipob.livejournal.com/2024/news', 'm.ipob.livejournal.com/2024/news'], ReaderText::pagesOf('https://m.ipob.livejournal.com/2024/news'));
+        // A script with no parameter that picks a page is kept whole: that unlinks more, never less.
+        $this->assertSame(['youtube.com/watch'], ReaderText::pagesOf('https://www.youtube.com/watch?si=share1'));
     }
 
     public function test_links_left_in_a_live_update_are_unwrapped_only_when_they_may_not_be_shown(): void
@@ -266,5 +265,175 @@ class ReaderTextFollowUpTest extends TestCase
     {
         // The note is replaced in full, so it no longer says "Part of this note".
         $this->assertStringStartsWith('This note is not shown', ReaderText::WITHHELD_NOTE);
+    }
+
+    public function test_an_accounts_own_page_named_with_a_common_word_keeps_its_term(): void
+    {
+        // R1: "videos", "photos" and the like at the end of an account's path made the page lose its term.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Videos', 'url' => 'https://www.facebook.com/ipob/videos', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2]);
+        $article->sourceRecords()->create(['title' => 'Channel', 'url' => 'https://www.youtube.com/@RadioBiafraLondon/videos', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 3]);
+        foreach (['facebook.com/ipob/videos' => 'facebook.com/ipob/videos', 'm.youtube.com/@RadioBiafraLondon/videos' => 'youtube.com/@radiobiafralondon/videos'] as $written => $term) {
+            $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See '.$written.' for more.'])
+                ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked ('.$term.'). Leave the address out.']);
+        }
+    }
+
+    public function test_the_page_check_runs_once_per_list_of_sources(): void
+    {
+        // R2: every source compared itself with every other source, each time with the regex checks (6 s for 60 sources).
+        $article = $this->story();
+        for ($i = 2; $i <= 60; $i++) {
+            $article->sourceRecords()->create(['title' => 'Report '.$i, 'url' => 'https://punchng.com/report-'.$i, 'publisher' => 'Punch', 'source_type' => 'media', 'position' => $i]);
+        }
+        $sources = $article->sourceRecords()->get();
+        $domains = \App\Models\ArticleSource::movementDomainsIn($sources);
+        \App\Models\ArticleSource::$ownChecks = 0;
+        $unlinked = $sources->filter(fn ($source) => $source->isShownUnlinked($sources, $domains))->count();
+        $reader = ReaderText::forSources($sources);
+        $this->assertSame(1, $unlinked);
+        $this->assertSame(['facebook.com/ipob/posts/2', 'm.facebook.com/ipob/posts/2'], $reader->paths);
+        $this->assertLessThanOrEqual(3 * 60, \App\Models\ArticleSource::$ownChecks);
+    }
+
+    public function test_a_page_behind_a_platform_path_keeps_the_parameter_that_picks_it(): void
+    {
+        // R3: facebook.com/watch/live/?ref=watch_permalink&v=123 gave "facebook.com/watch/live", refusing every live video.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Live video', 'url' => 'https://www.facebook.com/watch/live/?ref=watch_permalink&v=123', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2]);
+        $store = fn (string $note) => $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => $note]);
+        $store('Channels TV streamed it at facebook.com/watch/live/?v=555.')->assertSessionHasNoErrors();
+        $store('It was streamed at facebook.com/watch/live/?v=123.')
+            ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked (facebook.com/watch/live/?v=123). Leave the address out.']);
+    }
+
+    public function test_a_blog_named_like_a_mobile_label_is_its_own_website(): void
+    {
+        // R4: mobile.substack.com folded into substack.com, so every blog's /p/x was the same page.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Post', 'url' => 'https://mobile.substack.com/p/x', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2]);
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'Another writer (someone.substack.com/p/x) said so.'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['mobile.substack.com/p/x'], ReaderText::pagesOf('https://mobile.substack.com/p/x'));
+        $this->assertSame(['en.wikipedia.org/wiki/ipob', 'en.m.wikipedia.org/wiki/ipob'], ReaderText::pagesOf('https://en.m.wikipedia.org/wiki/IPOB'));
+    }
+
+    public function test_platform_spellings_of_one_video_post_or_story_are_one_page(): void
+    {
+        // P1: youtu.be, /shorts/, x.com and twitter.com, permalink.php and story.php.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story('fact-check', 'platform-spellings');
+        foreach ([['https://www.youtube.com/watch?v=AbC123xyz', 2], ['https://x.com/ipob/status/77', 3], ['https://www.facebook.com/permalink.php?story_fbid=55&id=9', 4]] as [$url, $position]) {
+            $article->sourceRecords()->create(['title' => 'Statement '.$position, 'url' => $url, 'publisher' => 'IPOB',
+                'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => $position]);
+        }
+        foreach (['youtu.be/AbC123xyz', 'https://youtu.be/AbC123xyz?si=x', 'youtube.com/shorts/AbC123xyz', 'youtube.com/embed/AbC123xyz', 'youtube.com/live/AbC123xyz',
+            'twitter.com/ipob/status/77', 'mobile.twitter.com/ipob/status/77', 'x.com/i/web/status/77', 'm.facebook.com/story.php?story_fbid=55&id=9'] as $written) {
+            $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'It is at '.$written.' now.'])
+                ->assertSessionHasErrors('note');
+        }
+        $verdict = ['claim' => 'Members were arrested', 'claimant' => 'IPOB', 'rating' => 'false', 'rating_explanation' => 'No records.'];
+        $this->signIn($owner)->put(route('admin.factcheck.save', $article), $verdict + ['claim_url' => 'https://youtu.be/AbC123xyz?si=x'])->assertSessionHasErrors('claim_url');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Clip', 'url' => 'https://youtu.be/AbC123xyz', 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        // Stored before: a short-video spelling of the same video is shown unlinked.
+        $article->sourceRecords()->create(['title' => 'Short', 'url' => 'https://www.youtube.com/shorts/AbC123xyz', 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 5]);
+        $page = $this->page($article);
+        $this->assertStringContainsString('Daily Report (Media report): “Short” (not linked)', $page);
+        $this->assertStringNotContainsString('shorts/AbC123xyz', $page);
+
+        $live = $this->story('live', 'platform-spellings-live');
+        $live->sourceRecords()->create(['title' => 'Video', 'url' => 'https://www.youtube.com/watch?v=AbC123xyz', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
+            'on_movement_site' => false, 'position' => 2]);
+        $this->signIn($owner)->post(route('admin.live.store', $live), ['body' => 'Watch [the video](https://youtu.be/AbC123xyz).'])->assertSessionHasErrors('body');
+    }
+
+    public function test_a_public_copy_is_never_the_page_of_another_source_shown_unlinked(): void
+    {
+        // P2: the public copy was never compared with the story's other unlinked sources.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'public_url' => 'https://www.facebook.com/ipob/posts/2'])
+            ->assertSessionHasErrors(['public_url' => 'This public copy cannot be linked: it is the address of a source of this story that readers see unlinked (facebook.com/ipob/posts/2).']);
+        $this->assertSame(1, $article->sourceRecords()->count());
+        $article->sourceRecords()->create(['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement', 'publisher' => 'IPOB', 'source_type' => 'movement_statement',
+            'on_movement_site' => true, 'public_url' => 'https://web.facebook.com/ipob/posts/2', 'position' => 2]);
+        $page = $this->page($article);
+        $this->assertStringNotContainsString('Public copy', $page);
+        $this->assertStringNotContainsString('facebook.com/ipob/posts/2', $page);
+    }
+
+    public function test_a_live_update_is_checked_as_readers_see_it_once_drawn(): void
+    {
+        // P3: Markdown split the address ("ipob`.`org"); the drawn text joined it back.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story('live', 'markdown-split');
+        foreach (['It is at ipob`.`org.', 'See [ip**ob.org**](https://punchng.com/x).', 'At facebook.com/ipob/*posts*/2 today.', 'Read *ipob*.org.'] as $body) {
+            $this->signIn($owner)->post(route('admin.live.store', $article), ['body' => $body])->assertSessionHasErrors('body');
+        }
+        $this->signIn($owner)->post(route('admin.live.store', $article), ['body' => 'Police **confirmed** the arrests.'])->assertSessionHasNoErrors();
+        LiveUpdate::query()->create(['article_id' => $article->id, 'user_id' => $owner->id, 'body' => 'Read *ipob*.org today.', 'posted_at' => now()]);
+        $page = $this->page($article);
+        $this->assertStringContainsString('Police <strong>confirmed</strong> the arrests.', $page);
+        $this->assertSame(1, substr_count(strip_tags(preg_replace('#<script\b.*?</script>#s', '', $page)), ReaderText::WITHHELD_UPDATE));
+        $this->assertStringNotContainsString('<em>ipob</em>', $page);
+    }
+
+    public function test_a_claim_withheld_in_full_leaves_the_claim_review_out(): void
+    {
+        // N1: the ClaimReview carried "This note is not shown..." as the claim and its author.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story('fact-check', 'withheld-claim');
+        FactCheck::query()->create(['article_id' => $article->id, 'claim' => 'It was spelled ipob dot org', 'claimant' => 'IPOB', 'rating' => 'false',
+            'rating_explanation' => 'No records.', 'checked_by' => $owner->id, 'checked_at' => now()]);
+        $page = $this->page($article);
+        $this->assertStringContainsString(ReaderText::WITHHELD_NOTE, $page);
+        $this->assertStringNotContainsString('"@type":"ClaimReview"', $page);
+        $this->assertStringNotContainsString('ipob dot org', $page);
+
+        FactCheck::query()->where('article_id', $article->id)->update(['claim' => 'Members were arrested', 'claimant' => 'Spokesman of ipob dot org']);
+        $page = $this->page($article);
+        $this->assertStringContainsString('"@type":"ClaimReview"', $page);
+        $this->assertStringNotContainsString('"name":"'.ReaderText::WITHHELD_NOTE, $page);
+        $this->assertStringNotContainsString('"@type":"Thing"', $page);
+    }
+
+    public function test_a_staff_profile_link_never_leads_to_a_movement_website_or_an_unlinked_page(): void
+    {
+        // Staff profile links were checked only for https, and showed as live links on /authors/{slug} and in sameAs.
+        $this->story(); // a story keeps the post at m.facebook.com/ipob/posts/2 unlinked
+        $marked = $this->published($this->staff(), $this->category('autonomist-movements'), ['slug' => 'marked-site']);
+        $marked->sourceRecords()->create(['title' => 'Statement', 'url' => 'https://biafra-voice.example/statement', 'publisher' => 'Biafra Voice',
+            'source_type' => 'movement_statement', 'on_movement_site' => true, 'position' => 1]);
+        $writer = $this->staff(Role::Author);
+        $save = fn (string $url, string $label = 'Me') => $this->signIn($writer)->put(route('admin.account.update'), ['name' => $writer->name, 'links' => [['label' => 'Site', 'url' => 'https://punchng.com/columns/me'], ['label' => $label, 'url' => $url]]]);
+
+        foreach (['https://www.ipob.org/team', 'https://biafra-voice.example/about', 'https://punchng.com/me?via=ipob.org', 'https://web.facebook.com/ipob/posts/2', 'https://www.facebook.com/ipob/posts/2/'] as $refused) {
+            $save($refused)->assertSessionHasErrors('links.1.url');
+        }
+        $save('https://www.facebook.com/ipob/posts/2')
+            ->assertSessionHasErrors(['links.1.url' => 'This link is shown to readers on your profile, but it is the address of a source readers see unlinked on one of our stories (facebook.com/ipob/posts/2). We never link to it: leave it out.']);
+        $save('https://x.com/me', 'ipob.org')->assertSessionHasErrors('links.1.url');
+        $save('https://x.com/me')->assertSessionHasNoErrors();
+        $this->assertSame('https://x.com/me', $writer->fresh()->profile_links[1]['url']);
+
+        // Saved before a website was marked (or by another path): left off the page and out of sameAs.
+        $writer->forceFill(['profile_links' => [['label' => 'Columns', 'url' => 'https://punchng.com/columns/me'], ['label' => 'Old post', 'url' => 'https://m.facebook.com/ipob/posts/2'],
+            ['label' => 'Old site', 'url' => 'https://ipob.org/'], ['label' => 'Voice', 'url' => 'https://biafra-voice.example/']]])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'writers-story']);
+        app(ContentCache::class)->bump();
+        $page = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+        $this->assertStringContainsString('href="https://punchng.com/columns/me"', $page);
+        foreach (['facebook.com/ipob', 'ipob.org', 'biafra-voice.example', 'Old post'] as $hidden) {
+            $this->assertStringNotContainsString($hidden, $page);
+        }
     }
 }
