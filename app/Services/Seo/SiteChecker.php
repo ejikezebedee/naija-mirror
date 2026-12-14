@@ -2,6 +2,8 @@
 
 namespace App\Services\Seo;
 
+use App\Http\Middleware\ResolveRedirects;
+use App\Models\Article;
 use App\Models\ArticleSource;
 use App\Services\Analytics\ArticleViewCounter;
 use App\Services\Newsroom\DeskSections;
@@ -12,6 +14,7 @@ use DOMElement;
 use DOMXPath;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Deterministic site checks behind the seo:* commands (SEO programme, phase 13). Every page is rendered inside the
@@ -84,7 +87,7 @@ class SiteChecker
         $stats = ['pages_rendered' => 0, 'sitemap_urls' => 0, 'news_urls' => 0, 'internal_links' => 0, 'outside_links' => 0];
 
         $urls = $this->sitemapUrls($stats, in_array('sitemaps', $only, true));
-        $pages = array_slice($urls, 0, max(1, $limit));
+        $pages = $this->pagesToCheck($urls, max(1, $limit));
         if (array_intersect(['pages', 'schema', 'links', 'images'], $only) !== []) {
             $this->checkPages($pages, $only, $limit, $stats);
         }
@@ -95,10 +98,41 @@ class SiteChecker
 
         // Numbers in a message (counts, lengths, sizes) do not make a finding new: "same title as 2 pages" and "... 3 pages"
         // are the same finding.
-        $findings = array_map(fn (array $f) => $f + ['fingerprint' => substr(sha1($f['check'].'|'.$f['code'].'|'.$f['url'].'|'.preg_replace('/\d+/', '#', $f['message'])), 0, 16)], $this->findings);
+        // A link finding is the same finding whichever page is named first in "Linked from ...": it is keyed by the
+        // linked address alone.
+        $findings = array_map(fn (array $f) => $f + ['fingerprint' => substr(sha1($f['check'].'|'.$f['code'].'|'.$f['url'].(str_starts_with($f['code'], 'link.') ? '' : '|'.preg_replace('/\d+/', '#', $f['message']))), 0, 16)], $this->findings);
         usort($findings, fn ($a, $b) => [self::rank($a['severity']), $a['check'], $a['url']] <=> [self::rank($b['severity']), $b['check'], $b['url']]);
 
         return ['findings' => $findings, 'stats' => $stats];
+    }
+
+    /**
+     * The sitemap addresses a limited run renders. The sitemaps list stories oldest first, so slicing them would check the
+     * oldest stories and never today's. Instead about half the limit goes to the newest stories (by publication time) and
+     * the rest to the other pages in sitemap order (home, sections, topics, people, countries first); whatever one side
+     * does not use goes to the other.
+     *
+     * @param  list<string>  $urls
+     * @return list<string>
+     */
+    private function pagesToCheck(array $urls, int $limit): array
+    {
+        $listed = array_flip($urls);
+        $stories = [];
+        foreach (Article::query()->indexable()->orderByDesc('publish_at')->orderByDesc('id')->pluck('slug') as $slug) {
+            $url = route('article', $slug);
+            if (isset($listed[$url])) {
+                $stories[$url] = true;
+            }
+        }
+        $others = array_values(array_filter($urls, fn (string $url) => ! isset($stories[$url])));
+        $stories = array_keys($stories);
+
+        $storyShare = min(count($stories), intdiv($limit + 1, 2));
+        $otherShare = min(count($others), $limit - $storyShare);
+        $storyShare = min(count($stories), $limit - $otherShare);
+
+        return array_merge(array_slice($others, 0, $otherShare), array_slice($stories, 0, $storyShare));
     }
 
     /** @return list<string> page addresses listed in the sitemaps, pages shard first */
@@ -375,8 +409,18 @@ class SiteChecker
                 continue;
             }
             $checked++;
-            $page = $this->render($target);
             $where = $this->printable($from[0]).(count($from) > 1 ? ' and '.(count($from) - 1).' other page(s)' : '');
+            // Uploaded media and other files are served by the web server, not the application, so they are looked up on
+            // disk: rendering them would answer 404 for a file that readers can download.
+            $file = $this->publicFile($target);
+            if ($file !== null) {
+                if (! $file) {
+                    $this->add('error', 'links', 'link.broken', $target, 'Linked from '.$where.' but the file is not on the server.');
+                }
+
+                continue;
+            }
+            $page = $this->render($target);
             if ($page['status'] >= 400) {
                 $this->add('error', 'links', 'link.broken', $target, 'Linked from '.$where.' but answers '.$page['status'].'.');
             } elseif ($page['status'] >= 300 && $page['location'] !== null && $this->ownAddress($page['location'])) {
@@ -388,6 +432,26 @@ class SiteChecker
                 }
             }
         }
+    }
+
+    /**
+     * Whether a file the web server serves directly exists: true or false for an uploaded file (public disk) or a file in
+     * public/, null for any other address (a page, which is rendered instead). An address that climbs out of its folder
+     * ("..") is never looked up.
+     */
+    private function publicFile(string $address): ?bool
+    {
+        $path = rawurldecode((string) parse_url($address, PHP_URL_PATH));
+        if ($path === '' || $path === '/' || str_contains($path, '..') || str_contains($path, "\0")) {
+            return null;
+        }
+        $media = (string) parse_url((string) config('filesystems.disks.public.url'), PHP_URL_PATH);
+        $media = rtrim($media === '' ? '/storage' : $media, '/').'/';
+        if (str_starts_with($path, $media) && strlen($path) > strlen($media)) {
+            return Storage::disk('public')->exists(substr($path, strlen($media)));
+        }
+
+        return is_file(public_path(ltrim($path, '/'))) ? true : null;
     }
 
     private function checkContent(int $limit): void
@@ -419,6 +483,8 @@ class SiteChecker
         $kernel = app(Kernel::class);
         // "bot" in the user agent: anything that classifies visitors files these renders under automated traffic.
         $request = Request::create($address, 'GET', [], [], [], ['HTTP_ACCEPT' => 'text/html,application/xml', 'HTTP_USER_AGENT' => 'NaijaMirror-SeoCheck-bot/1 (internal)']);
+        // A link to an old address in the redirects table is answered as for a reader, but no hit is counted.
+        $request->attributes->set(ResolveRedirects::UNCOUNTED, true);
         try {
             $response = $kernel->handle($request);
             $kernel->terminate($request, $response);
