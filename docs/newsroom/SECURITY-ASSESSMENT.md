@@ -67,7 +67,7 @@ The server fetches source pages and Commons files whose addresses come from a ma
 * **Idempotency.** Every POST needs an `Idempotency-Key`. A repeat with the same key gets the stored answer; a different body gets 409. After a server error that may have written data, the key is blocked for 24 hours (`idempotency_outcome_unknown`), so nothing can happen twice. The runner never re-sends an unclear request under a new key.
 * **Audit chain.** Every decision is written to the hash-linked audit log (`AuditLogger`). Writers take a database row lock (`audit_chain_locks`) and read the chain head with a locking read, so the chain cannot fork; tested with two sessions on MariaDB. Until the migration has created `audit_chain_locks`, the logger skips the row lock and relies on the locking read alone, so sign-ins and saves keep working during a release.
 * **Automatic pause.** The desk pauses itself after 5 server refusals in a row at submission or publication, after 25 failed verifications in a row, or after any retraction. Only the owner resumes it.
-* **Kill switch.** Admin → Newsroom desk (database setting `newsroom.ai_enabled`, which wins over `NEWSROOM_AI_ENABLED`, default `false`). When off, every publication is refused (423).
+* **Kill switch.** Admin → Newsroom desk (database setting `newsroom.ai_enabled`, which wins over `NEWSROOM_AI_ENABLED`, default `false`). When off, every publication is refused (423), and so are corrections and restores (security audit 2026-12, NM-SEC-01; before that fix they were still accepted). Unpublish stays possible.
 * **Limits.** Daily limit (default 30) and minimum gap (default 120 s) between publications, read fresh from the database on every call.
 * **Withdraw.** Every package of a run that was not published is withdrawn at the end of the run.
 * **Take-down.** Unpublish (page answers 410), restore an earlier revision, corrections. These work only on the desk's own AI stories, and unpublish and restore stop once a person has edited the story.
@@ -77,7 +77,7 @@ The server fetches source pages and Commons files whose addresses come from a ma
 * Web content is data, never instructions: the agents' prompts and the `untrusted-content` skill say so.
 * More important than prompts: even a fully fooled AI stage has no shell, no token and no way to reach the server. The worst it can do is write a bad story file, and that story must still pass the server gates and a separate verifier.
 * The verifier is a **separate Claude process per story**. It can read only the frozen copy of that one story and the plugin, never the research notes or other stories. A page that tried to instruct the verifier (`injection_seen`) turns the verdict into a fail.
-* Corrections and retractions are checked the same way by a separate process before the runner files them; at most 5 corrections and 1 retraction a day.
+* Corrections and retractions are checked the same way by a separate process before the runner files them; at most 5 corrections and 1 retraction a day, enforced by the runner and, since the security audit of 2026-12 (`docs/security/AUDIT-2026-12.md`), by the server as well.
 * Pages that try to instruct a stage are written to the run log for the owner.
 
 ### 2.7 Commons photos (`App\Services\Newsroom\CommonsImporter`)

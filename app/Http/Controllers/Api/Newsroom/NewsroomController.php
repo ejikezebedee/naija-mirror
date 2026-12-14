@@ -30,6 +30,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -396,9 +397,25 @@ class NewsroomController
             return $refusal;
         }
         $this->refuseMovementAddress($article, 'note', $data['note']);
+        // Security audit 2026-12, NM-SEC-01: the kill switch and the pause stop corrections too, and the daily limits
+        // are the server's, not only the runner's.
+        if (($block = $this->desk->storyChangeBlock()) !== null) {
+            return self::deskBlocked($block);
+        }
 
         $publishedAt = now();
-        $correction = Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+        try {
+            $correction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($data, $article, $request, $publishedAt) {
+                $block = $this->desk->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
+
+                return $block ?? Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+            });
+        } catch (LockTimeoutException) {
+            return AuthenticateNewsroomToken::error(503, 'busy', 'Another correction is being filed; try again shortly.');
+        }
+        if (is_array($correction)) {
+            return self::deskBlocked($correction);
+        }
         // A correction is a content change for readers and search engines (dateModified), as in the newsroom screen.
         Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
         $this->audit->record('article.correction_added', $article, ['type' => $correction->type, 'token' => $this->token($request)->id], $this->user($request));
@@ -446,6 +463,11 @@ class NewsroomController
         }
         $desk = $this->user($request);
         $token = $this->token($request);
+        // NM-SEC-01: a take-down is never limited, but a retraction note counts towards the server's daily limit. The
+        // limit is checked before the story is archived, so a refused retraction leaves the story as it was.
+        if ($request->boolean('retraction') && ($block = $this->desk->correctionLimitBlock((int) $desk->id, true)) !== null) {
+            return self::deskBlocked($block);
+        }
 
         if ($article->status !== ArticleStatus::Archived) {
             $input = $this->workflow->currentInput($article);
@@ -454,8 +476,22 @@ class NewsroomController
         }
         $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
         if ($request->boolean('retraction')) {
-            Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]);
-            $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
+            try {
+                $retraction = Cache::lock('newsroom-corrections', 10)->block(5, fn () => $this->desk->correctionLimitBlock((int) $desk->id, true)
+                    ?? Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]));
+            } catch (LockTimeoutException) {
+                $retraction = null;
+            }
+            if ($retraction instanceof Correction) {
+                $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
+            } else {
+                // The story is down either way; only the note was not filed (a limit reached in a race, or busy).
+                $this->cache->bump();
+
+                return $retraction === null
+                    ? AuthenticateNewsroomToken::error(503, 'busy', 'The story was taken down; another correction was being filed, so the retraction note was not added.')
+                    : self::deskBlocked($retraction);
+            }
         }
         $this->cache->bump();
 
@@ -469,6 +505,10 @@ class NewsroomController
         [$article, $refusal] = $this->ownStory($request, $id, 'update', true);
         if ($refusal !== null) {
             return $refusal;
+        }
+        // NM-SEC-01: a restore changes the text readers see, so the kill switch and the pause stop it.
+        if (($block = $this->desk->storyChangeBlock()) !== null) {
+            return self::deskBlocked($block);
         }
         $revision = ArticleRevision::query()->whereKey((int) $data['revision_id'])->where('article_id', $article->id)->first();
         if ($revision === null) {
@@ -653,6 +693,22 @@ class NewsroomController
      *
      * @return array{0: Article, 1: null}|array{0: null, 1: JsonResponse}
      */
+    /**
+     * 423 for a switched-off or paused desk, 429 (with Retry-After) for a daily limit (NewsroomDesk::storyChangeBlock,
+     * correctionLimitBlock). Neither is stored by NewsroomIdempotency, so the same key may be tried again later.
+     *
+     * @param  array{code: string, message: string, retry_after: int|null}  $block
+     */
+    private static function deskBlocked(array $block): JsonResponse
+    {
+        $response = AuthenticateNewsroomToken::error(str_ends_with($block['code'], '_limit') ? 429 : 423, $block['code'], $block['message']);
+        if ($block['retry_after'] !== null) {
+            $response->headers->set('Retry-After', (string) $block['retry_after']);
+        }
+
+        return $response;
+    }
+
     private function ownStory(Request $request, int $id, string $ability, bool $untouched = false): array
     {
         $article = Article::query()->find($id);

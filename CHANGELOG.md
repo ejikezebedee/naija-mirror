@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released: security audit of December 2026 (branch `claude/hopeful-engelbart-b8d10e`, owner brief of 2026-12-14)
+
+- **Audit report:** `docs/security/AUDIT-2026-12.md`: no critical findings, one high (fixed here), three medium and fourteen low (listed for later), with evidence and suggested fixes. `composer audit` and `npm audit`: no advisories.
+- **Fixed, NM-SEC-01 (high):** the newsroom's on/off switch and its pause now stop AI corrections and AI restores too (423), not only new stories; taking a story down still works. The website itself now keeps the daily limits of 5 corrections and 1 retraction for the AI desk (429), which only the PC runner kept before. Optional settings `NEWSROOM_AI_CORRECTION_DAILY_LIMIT` and `NEWSROOM_AI_RETRACTION_DAILY_LIMIT` (defaults 5 and 1). The runner needs no change.
+- **Tests:** new `tests/Feature/Newsroom/DeskSwitchCorrectionsTest.php` (4, failing before the fix). No migration, no new permission. Not deployed.
+- **Rollback:** revert the merge commit and release.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.
