@@ -91,7 +91,7 @@ class CoverageHubsTest extends TestCase
             ->assertDontSee($draft->title)->assertDontSee($scheduled->title)->assertDontSee($embargoed->title)->assertDontSee($unrelated->title)
             ->assertDontSee('Coverage is coming.')
             // Three stories: the page may be indexed.
-            ->assertSee('<meta name="robots" content="index,follow,max-image-preview:large">', false);
+            ->assertSee('<meta name="robots" content="'.\App\Support\Robots::INDEX.'">', false);
         $this->assertStringNotContainsString(route('article', $draft->slug), $page->getContent());
     }
 
@@ -225,7 +225,7 @@ class CoverageHubsTest extends TestCase
         $check = function (string $slug, bool $expected) {
             app(\App\Services\ContentCache::class)->bump();
             $this->assertSame($expected, Hubs::indexable($slug), $slug);
-            $robots = $expected ? 'index,follow,max-image-preview:large' : 'noindex,follow';
+            $robots = $expected ? \App\Support\Robots::INDEX : 'noindex,follow';
             $this->get('/hubs/'.$slug)->assertOk()->assertSee('<meta name="robots" content="'.$robots.'">', false);
             $sitemap = $this->get('/sitemaps/pages.xml')->assertOk();
             $expected ? $sitemap->assertSee(route('hub', $slug)) : $sitemap->assertDontSee(route('hub', $slug));

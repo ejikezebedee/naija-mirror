@@ -3,7 +3,7 @@
 @section('title', $hub['title'].' | '.config('app.name'))
 @section('description', $hub['description'])
 @section('canonical', route('hub', $slug))
-@section('robots', config('site.indexable') && ! $noindex ? 'index,follow,max-image-preview:large' : 'noindex,follow')
+@section('robots', \App\Support\Robots::for(! $noindex))
 @php
     $crumbs = [['name' => 'Home', 'item' => route('home')]];
     if ($parentLink) { $crumbs[] = ['name' => $parentLink['label'], 'item' => $parentLink['url']]; }

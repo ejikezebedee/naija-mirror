@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: SEO programme, indexing directives and section feeds (branch `claude/seo-indexing-directives`, 2026-12-14)
+
+- **Why**: the owner's "Enterprise SEO, Editorial Authority & Organic Growth Engineering Programme" (Phase 2, crawling and indexing; Phase 6, Discover). Baseline findings: `docs/seo/BASELINE-AUDIT.md`.
+- **Large image previews on every indexable page.** One rule (`App\Support\Robots`) now gives every page that may be indexed the same robots value, `index,follow,max-image-preview:large,max-snippet:-1`. Before, stories and hubs asked for large image previews but section, topic, country, author, About, policy, privacy and podcast pages sent a plain `index,follow` (Google then shows only a small thumbnail for them). Pages that must not be indexed keep their own value: `noindex,nofollow` for previews and stories marked "Don't show in Google", `noindex,follow` for empty or thin listings and search. While the site is not indexable (staging) nothing is indexable, as before.
+- **A reader feed per section**: `/sections/<section>/feed.xml` lists the 30 newest public stories that section's page lists (its sub-sections too; on Igbo News also the stories carrying its topics). Like `/feed.xml` it is for readers and other distribution: a story marked "Don't show in Google" stays in it, and `robots.txt` does not list it. Each section page names its feed (`<link rel="alternate">`), so feed readers find it. Unknown sections are a 404; the Podcast section forwards to the podcast feed. Empty while the site is not indexable (staging).
+- **Tests**: new `tests/Feature/SeoIndexingDirectivesTest.php` (6); `CoverageHubsTest` now expects the shared value.
+- **Rollback**: revert the pull request's merge commit. No database migration, no new setting.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.

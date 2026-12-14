@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Public;
 
 use App\Models\Article;
+use App\Models\Category;
+use App\Support\IgboSection;
 use App\Services\ContentCache;
 use App\Services\Seo\SitemapService;
 use Illuminate\Http\Response;
@@ -106,10 +108,39 @@ class FeedController
         return $this->rss($articles, route('feed.search'));
     }
 
-    /** @param \Illuminate\Support\Collection<int, Article> $articles */
-    private function rss(\Illuminate\Support\Collection $articles, string $self): Response
+    /**
+     * One section's reader feed (/sections/<slug>/feed.xml; SEO programme Phase 2: "RSS feeds, global and
+     * category-specific"): the 30 newest public stories the section's page lists (its sub-sections too, and on Igbo
+     * News the stories carrying its topics). Like /feed.xml it lists public stories (Article::visible()), including
+     * stories marked "Don't show in Google": a feed is distribution, not a sitemap, and robots.txt does not list it.
+     * Unknown sections are a 404 before the cache is touched; the Podcast section forwards to the podcast feed.
+     */
+    public function sectionFeed(string $slug): Response|\Illuminate\Http\RedirectResponse
     {
-        $response = $this->xml('feed', ['articles' => $articles, 'self' => $self], 'application/rss+xml; charset=UTF-8');
+        $category = Category::query()->with('children')->where('slug', $slug)->firstOrFail();
+        if ($category->slug === 'podcast' && $category->parent_id === null) {
+            return redirect()->route('podcast.feed', status: 301);
+        }
+        $ids = $category->children->pluck('id')->push($category->id)->all();
+        $articles = config('site.indexable')
+            ? $this->cache->remember('rss:section:'.$category->id, fn () => IgboSection::scope(Article::query()->visible(), $category, $ids)
+                ->with(['category', 'author'])->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
+            : collect();
+
+        return $this->rss($articles, route('section.feed', $category->slug), [
+            'title' => $category->name.' | '.config('app.name'),
+            'link' => $category->url(),
+            'description' => $category->description ?: $category->name.' from '.config('app.name').'.',
+        ]);
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, Article>  $articles
+     * @param  array{title: string, link: string, description: string}|null  $channel  null: the whole site
+     */
+    private function rss(\Illuminate\Support\Collection $articles, string $self, ?array $channel = null): Response
+    {
+        $response = $this->xml('feed', ['articles' => $articles, 'self' => $self, 'channel' => $channel], 'application/rss+xml; charset=UTF-8');
         // Conditional requests: the ETag is a hash of the feed itself, so it changes whenever an item
         // is added, edited or REMOVED (a date-based Last-Modified would not notice removals).
         $response->setEtag(md5((string) $response->getContent()));

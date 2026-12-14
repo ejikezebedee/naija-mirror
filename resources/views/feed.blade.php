@@ -1,9 +1,9 @@
 {!! '<'.'?xml version="1.0" encoding="UTF-8"?>' !!}
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
 <channel>
-<title>{{ config('app.name') }}</title>
-<link>{{ route('home') }}</link>
-<description>{{ config('site.feed_description') }}</description>
+<title>{{ $channel['title'] ?? config('app.name') }}</title>
+<link>{{ $channel['link'] ?? route('home') }}</link>
+<description>{{ $channel['description'] ?? config('site.feed_description') }}</description>
 <language>{{ config('site.language') }}</language>
 <atom:link href="{{ $self ?? route('feed') }}" rel="self" type="application/rss+xml"/>
 @if($articles->isNotEmpty())<lastBuildDate>{{ $articles->max(fn ($a) => $a->content_updated_at ?? $a->publish_at)->toRssString() }}</lastBuildDate>@endif

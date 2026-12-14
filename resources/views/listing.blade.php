@@ -2,8 +2,9 @@
 @section('title', $title.($articles->currentPage() > 1 ? ' · Page '.$articles->currentPage() : '').' | '.config('app.name'))
 @section('description', $description.($articles->currentPage() > 1 ? ' Page '.$articles->currentPage().'.' : ''))
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : url()->current())
-@section('robots', config('site.indexable') && ! $noindex ? 'index,follow' : 'noindex,follow')
+@section('robots', \App\Support\Robots::for(! $noindex))
 @push('head')
+    @if($category && ! ($category->slug === 'podcast' && $category->parent_id === null))<link rel="alternate" type="application/rss+xml" title="{{ $category->name }} | {{ config('app.name') }}" href="{{ route('section.feed', $category->slug) }}">@endif
     @if($articles->previousPageUrl())<link rel="prev" href="{{ $articles->previousPageUrl() }}">@endif
     @if($articles->nextPageUrl())<link rel="next" href="{{ $articles->nextPageUrl() }}">@endif
 @endpush
