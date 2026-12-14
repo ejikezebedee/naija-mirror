@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Storage;
  * pages inside the application, fetches nothing from outside and changes nothing. The narrower seo:* commands in
  * routes/console.php run one check each through this command.
  *
- * Exit code: 0, or 1 when --fail-on is given and a finding at that severity or worse exists (for CI and alerts).
+ * Exit code: 0; 1 when --fail-on is given and a finding at that severity or worse exists (for CI and alerts); 2 for bad
+ * options; 3 when --fail-on is given but another run held the lock, so nothing was checked.
  */
 class SeoAuditCommand extends Command
 {
@@ -31,13 +32,15 @@ class SeoAuditCommand extends Command
 
     public function handle(SiteChecker $checker): int
     {
-        $only = array_values(array_filter((array) $this->option('only')));
+        $only = array_values(array_unique(array_filter((array) $this->option('only'))));
         $unknown = array_diff($only, SiteChecker::CHECKS);
         if ($unknown !== []) {
             $this->error('Unknown check(s): '.implode(', ', $unknown).'. Known: '.implode(', ', SiteChecker::CHECKS).'.');
 
             return 2;
         }
+        // The same checks in any order are the same run, so their reports compare.
+        $only = array_values(array_intersect(SiteChecker::CHECKS, $only));
         $failOn = $this->option('fail-on');
         if ($failOn !== null && ! in_array($failOn, ['error', 'warn'], true)) {
             $this->error('--fail-on must be "error" or "warn".');
@@ -50,7 +53,8 @@ class SeoAuditCommand extends Command
         if (! $lock->get()) {
             $this->warn('Another seo:audit is running; try again when it has finished.');
 
-            return 0;
+            // With --fail-on the caller relies on the result: a run that checked nothing must not look like a pass.
+            return $failOn !== null ? 3 : 0;
         }
         try {
             $started = microtime(true);

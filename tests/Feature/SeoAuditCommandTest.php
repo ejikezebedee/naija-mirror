@@ -96,6 +96,53 @@ class SeoAuditCommandTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_rendering_pages_for_checks_never_counts_as_a_reading(): void
+    {
+        config(['site.page_cache' => true]);
+        $author = $this->staff(Role::Editor);
+        $story = $this->published($author, $this->category('audit-desk'), ['title' => 'Counted only for readers']);
+
+        $this->artisan('seo:audit', ['--only' => ['pages', 'links'], '--no-save' => true])->assertExitCode(0);
+        $this->artisan('seo:audit', ['--only' => ['pages', 'links'], '--no-save' => true])->assertExitCode(0);
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('article_views')->count());
+
+        // Readers are still counted afterwards: the real counter is back.
+        $this->get($story->url())->assertOk();
+        $this->assertSame(1, (int) \Illuminate\Support\Facades\DB::table('article_views')->where('article_id', $story->id)->value('views'));
+    }
+
+    public function test_no_report_line_prints_an_address_naming_a_movement_site(): void
+    {
+        $author = $this->staff(Role::Editor);
+        $this->published($author, $this->category('audit-desk'), [
+            'title' => 'Story with odd images',
+            'body_format' => 'markdown',
+            'body' => "Text.\n\n[same site, odd query](/news/missing-page?ref=ipob.org)",
+        ]);
+
+        $this->artisan('seo:audit', ['--only' => ['links', 'images', 'pages']])->assertExitCode(0);
+
+        $json = json_encode($this->latestReport());
+        $this->assertStringNotContainsString('ipob', (string) $json);
+        $markdown = collect(Storage::files(SeoAuditCommand::DIRECTORY))->first(fn ($f) => str_ends_with($f, '.md'));
+        $this->assertStringNotContainsString('ipob', (string) Storage::get($markdown));
+    }
+
+    public function test_a_locked_run_with_fail_on_is_not_a_pass_and_check_order_does_not_matter(): void
+    {
+        $lock = \Illuminate\Support\Facades\Cache::lock('seo:audit', 60);
+        $this->assertTrue($lock->get());
+        $this->artisan('seo:audit', ['--fail-on' => 'error'])->assertExitCode(3);
+        $this->artisan('seo:audit')->assertExitCode(0);
+        $lock->release();
+
+        $this->artisan('seo:audit', ['--only' => ['links', 'pages']])->assertExitCode(0);
+        $this->assertSame(['pages', 'links'], $this->latestReport()['checks']);
+        $this->travel(2)->seconds();
+        $this->artisan('seo:audit', ['--only' => ['pages', 'links']])->assertExitCode(0);
+        $this->assertNotNull($this->latestReport()['comparison']);
+    }
+
     public function test_a_second_run_reports_what_was_resolved(): void
     {
         $author = $this->staff(Role::Editor);

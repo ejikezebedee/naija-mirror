@@ -3,6 +3,7 @@
 namespace App\Services\Seo;
 
 use App\Models\ArticleSource;
+use App\Services\Analytics\ArticleViewCounter;
 use App\Services\Newsroom\DeskSections;
 use App\Services\Newsroom\PublicCopy;
 use App\Services\Newsroom\RegistrableDomain;
@@ -16,8 +17,10 @@ use Illuminate\Http\Request;
  * Deterministic site checks behind the seo:* commands (SEO programme, phase 13). Every page is rendered inside the
  * application through the HTTP kernel, exactly as a reader would get it, but without the network: these checks never
  * fetch an outside address, so they cannot be pointed at another server (no SSRF) and never visit a movement's website
- * (MV-10). Outside links are only counted, and reported if they point at a movement's website. Reader analytics are not
- * touched (page views are counted by the browser beacon, which does not run here). Nothing is written to the database.
+ * (MV-10). Outside links are only counted, and reported if they point at a movement's website; an outside address is
+ * printed only when it is not, or does not carry, a movement's website. Reader counts are not touched: while the checks
+ * run, the story-view counter (ArticleViewCounter, also used by the page cache) is replaced by one that records nothing,
+ * and the browser beacon behind reader analytics does not run here. The checks write nothing to the database.
  *
  * Findings: severity "error" (broken for readers or Google), "warn" (worth fixing), "info".
  */
@@ -34,7 +37,7 @@ class SiteChecker
     /** @var list<array{severity: string, check: string, code: string, url: string, message: string}> */
     private array $findings = [];
 
-    /** @var array<string, array{status: int, location: ?string, body: string, type: string}> */
+    /** @var array<string, array{status: int, location: ?string, body: string, type: string, robots: string}> pages already rendered (bodies are not kept) */
     private array $rendered = [];
 
     /** @var list<string>|null */
@@ -54,6 +57,30 @@ class SiteChecker
         $this->rendered = [];
         $this->host = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
         $only = $only === [] ? self::CHECKS : array_values(array_intersect(self::CHECKS, $only));
+
+        // A page rendered for checking is not a reading: no story-view counts while the checks run.
+        $counter = app()->bound(ArticleViewCounter::class) ? app(ArticleViewCounter::class) : null;
+        app()->instance(ArticleViewCounter::class, new class extends ArticleViewCounter
+        {
+            public function count(int $articleId, bool $bot): void {}
+        });
+        try {
+            return $this->checks($only, $limit);
+        } finally {
+            if ($counter !== null) {
+                app()->instance(ArticleViewCounter::class, $counter);
+            } else {
+                app()->forgetInstance(ArticleViewCounter::class);
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $only
+     * @return array{findings: list<array{severity: string, check: string, code: string, url: string, message: string, fingerprint: string}>, stats: array<string, int>}
+     */
+    private function checks(array $only, int $limit): array
+    {
         $stats = ['pages_rendered' => 0, 'sitemap_urls' => 0, 'news_urls' => 0, 'internal_links' => 0, 'outside_links' => 0];
 
         $urls = $this->sitemapUrls($stats, in_array('sitemaps', $only, true));
@@ -66,7 +93,9 @@ class SiteChecker
         }
         $stats['pages_rendered'] = count($this->rendered);
 
-        $findings = array_map(fn (array $f) => $f + ['fingerprint' => substr(sha1($f['check'].'|'.$f['code'].'|'.$f['url'].'|'.$f['message']), 0, 16)], $this->findings);
+        // Numbers in a message (counts, lengths, sizes) do not make a finding new: "same title as 2 pages" and "... 3 pages"
+        // are the same finding.
+        $findings = array_map(fn (array $f) => $f + ['fingerprint' => substr(sha1($f['check'].'|'.$f['code'].'|'.$f['url'].'|'.preg_replace('/\d+/', '#', $f['message'])), 0, 16)], $this->findings);
         usort($findings, fn ($a, $b) => [self::rank($a['severity']), $a['check'], $a['url']] <=> [self::rank($b['severity']), $b['check'], $b['url']]);
 
         return ['findings' => $findings, 'stats' => $stats];
@@ -86,7 +115,7 @@ class SiteChecker
         foreach ($this->nodes($xml, '//sm:sitemap/sm:loc') as $loc) {
             $shard = trim($loc->textContent);
             if (! $this->ownAddress($shard)) {
-                $report && $this->add('error', 'sitemaps', 'sitemap.foreign-shard', $shard, 'The sitemap index lists an address on another website.');
+                $report && $this->add('error', 'sitemaps', 'sitemap.foreign-shard', $this->printable($shard), 'The sitemap index lists an address on another website.');
 
                 continue;
             }
@@ -108,7 +137,7 @@ class SiteChecker
                     $this->checkSitemapEntry($shard, $loc, $lastmod, isset($urls[$loc]));
                     foreach ($this->nodes($doc, 'image:image/image:loc', $entry) as $image) {
                         if (! $this->ownAddress(trim($image->textContent))) {
-                            $this->add('warn', 'sitemaps', 'sitemap.foreign-image', $loc, 'Image sitemap entry on another website: '.trim($image->textContent));
+                            $this->add('warn', 'sitemaps', 'sitemap.foreign-image', $this->printable($loc), 'Image sitemap entry on another website: '.$this->printable(trim($image->textContent)));
                         }
                     }
                 }
@@ -127,7 +156,7 @@ class SiteChecker
     private function checkSitemapEntry(string $shard, string $loc, string $lastmod, bool $duplicate): void
     {
         if ($loc === '' || ! $this->ownAddress($loc)) {
-            $this->add('error', 'sitemaps', 'sitemap.foreign-url', $loc ?: $shard, 'Sitemap lists an address that is not on this website.');
+            $this->add('error', 'sitemaps', 'sitemap.foreign-url', $this->printable($loc ?: $shard), 'Sitemap lists an address that is not on this website.');
         } elseif (str_starts_with((string) config('app.url'), 'https://') && ! str_starts_with($loc, 'https://')) {
             $this->add('error', 'sitemaps', 'sitemap.http-url', $loc, 'Sitemap lists an http address on an https website.');
         }
@@ -164,7 +193,7 @@ class SiteChecker
             $date = trim((string) $this->first($doc, 'news:news/news:publication_date', $entry)?->textContent);
             $title = trim((string) $this->first($doc, 'news:news/news:title', $entry)?->textContent);
             if (! $this->ownAddress($loc)) {
-                $this->add('error', 'sitemaps', 'news.foreign-url', $loc ?: $address, 'News sitemap lists an address that is not on this website.');
+                $this->add('error', 'sitemaps', 'news.foreign-url', $this->printable($loc ?: $address), 'News sitemap lists an address that is not on this website.');
             }
             if ($title === '') {
                 $this->add('error', 'sitemaps', 'news.no-title', $loc, 'News sitemap entry has no title.');
@@ -187,13 +216,13 @@ class SiteChecker
         foreach ($pages as $address) {
             $page = $this->render($address);
             if ($page['status'] !== 200) {
-                in_array('pages', $only, true) && $this->add('error', 'pages', 'page.status', $address, 'Listed in the sitemap but answers '.$page['status'].($page['location'] ? ' (to '.$page['location'].')' : '').'.');
+                in_array('pages', $only, true) && $this->add('error', 'pages', 'page.status', $this->printable($address), 'Listed in the sitemap but answers '.$page['status'].($page['location'] ? ' (to '.$this->printable($page['location']).')' : '').'.');
 
                 continue;
             }
             $doc = $this->html($page['body']);
             if (in_array('pages', $only, true)) {
-                $this->checkHead($doc, $address, $titles, $descriptions);
+                $this->checkHead($doc, $address, $page['robots'], $titles, $descriptions);
             }
             if (in_array('schema', $only, true)) {
                 $this->checkSchema($doc, $address);
@@ -223,15 +252,15 @@ class SiteChecker
      * @param  array<string, list<string>>  $titles
      * @param  array<string, list<string>>  $descriptions
      */
-    private function checkHead(DOMDocument $doc, string $address, array &$titles, array &$descriptions): void
+    private function checkHead(DOMDocument $doc, string $address, string $robotsHeader, array &$titles, array &$descriptions): void
     {
         $canonicals = $this->nodes($doc, '//link[@rel="canonical"]');
         if (count($canonicals) !== 1) {
             $this->add('error', 'pages', 'page.canonical-count', $address, count($canonicals).' canonical links; a page needs exactly one.');
         } elseif (($canonical = $canonicals[0]->getAttribute('href')) !== $address) {
-            $this->add('error', 'pages', 'page.canonical-mismatch', $address, 'Listed in the sitemap, but its canonical address is '.$canonical.'.');
+            $this->add('error', 'pages', 'page.canonical-mismatch', $address, 'Listed in the sitemap, but its canonical address is '.$this->printable($canonical).'.');
         }
-        $robots = strtolower((string) $this->first($doc, '//meta[@name="robots"]')?->getAttribute('content'));
+        $robots = strtolower((string) $this->first($doc, '//meta[@name="robots"]')?->getAttribute('content').' '.$robotsHeader);
         if (str_contains($robots, 'noindex')) {
             $this->add('error', 'pages', 'page.noindex-in-sitemap', $address, 'Listed in the sitemap but asks Google not to index it.');
         }
@@ -310,7 +339,7 @@ class SiteChecker
     private function checkImages(DOMDocument $doc, string $address): void
     {
         foreach ($this->nodes($doc, '//img') as $img) {
-            $src = $img->getAttribute('src');
+            $src = $this->printable($img->getAttribute('src'));
             if (! $img->hasAttribute('alt')) {
                 $this->add('warn', 'images', 'image.no-alt', $address, 'Image without alt text: '.$src);
             }
@@ -347,15 +376,15 @@ class SiteChecker
             }
             $checked++;
             $page = $this->render($target);
-            $where = $from[0].(count($from) > 1 ? ' and '.(count($from) - 1).' other page(s)' : '');
+            $where = $this->printable($from[0]).(count($from) > 1 ? ' and '.(count($from) - 1).' other page(s)' : '');
             if ($page['status'] >= 400) {
                 $this->add('error', 'links', 'link.broken', $target, 'Linked from '.$where.' but answers '.$page['status'].'.');
             } elseif ($page['status'] >= 300 && $page['location'] !== null && $this->ownAddress($page['location'])) {
                 $next = $this->render($page['location']);
                 if ($next['status'] >= 300) {
-                    $this->add('error', 'links', 'link.redirect-chain', $target, 'Linked from '.$where.'; it redirects to '.$page['location'].', which answers '.$next['status'].'.');
+                    $this->add('error', 'links', 'link.redirect-chain', $target, 'Linked from '.$where.'; it redirects to '.$this->printable($page['location']).', which answers '.$next['status'].'.');
                 } elseif (! str_contains($target, '?')) {
-                    $this->add('info', 'links', 'link.redirects', $target, 'Linked from '.$where.'; it forwards to '.$page['location'].'. Linking the final address saves a step.');
+                    $this->add('info', 'links', 'link.redirects', $target, 'Linked from '.$where.'; it forwards to '.$this->printable($page['location']).'. Linking the final address saves a step.');
                 }
             }
         }
@@ -376,14 +405,20 @@ class SiteChecker
         }
     }
 
-    /** @return array{status: int, location: ?string, body: string, type: string} */
+    /**
+     * Render one page of this site. The body is returned to the caller once and not kept, so a large run does not hold
+     * every page in memory; a second request for the same address returns the status only.
+     *
+     * @return array{status: int, location: ?string, body: string, type: string, robots: string}
+     */
     private function render(string $address): array
     {
         if (isset($this->rendered[$address])) {
             return $this->rendered[$address];
         }
         $kernel = app(Kernel::class);
-        $request = Request::create($address, 'GET', [], [], [], ['HTTP_ACCEPT' => 'text/html,application/xml', 'HTTP_USER_AGENT' => 'NaijaMirror-SeoCheck/1 (internal)']);
+        // "bot" in the user agent: anything that classifies visitors files these renders under automated traffic.
+        $request = Request::create($address, 'GET', [], [], [], ['HTTP_ACCEPT' => 'text/html,application/xml', 'HTTP_USER_AGENT' => 'NaijaMirror-SeoCheck-bot/1 (internal)']);
         try {
             $response = $kernel->handle($request);
             $kernel->terminate($request, $response);
@@ -392,12 +427,14 @@ class SiteChecker
                 'location' => $response->headers->get('Location'),
                 'body' => (string) $response->getContent(),
                 'type' => (string) $response->headers->get('Content-Type'),
+                'robots' => (string) $response->headers->get('X-Robots-Tag'),
             ];
         } catch (\Throwable) {
-            $result = ['status' => 500, 'location' => null, 'body' => '', 'type' => ''];
+            $result = ['status' => 500, 'location' => null, 'body' => '', 'type' => '', 'robots' => ''];
         }
+        $this->rendered[$address] = ['body' => ''] + $result;
 
-        return $this->rendered[$address] = $result;
+        return $result;
     }
 
     private function ownAddress(string $address): bool
@@ -407,31 +444,41 @@ class SiteChecker
         return $host !== '' && $host === $this->host && in_array(strtolower((string) parse_url($address, PHP_URL_SCHEME)), ['http', 'https'], true);
     }
 
-    /** Whether an address is, or carries, a movement's website (the reader pages' own MV-10 rules). */
+    /**
+     * Whether an address is, or carries, a movement's website (the reader pages' own MV-10 rules): its host on the known
+     * list or marked by staff or the newsroom, or such a website named anywhere in it (path, query, user name; an address
+     * on this site too, and relative or unreadable addresses as text).
+     */
     private function namesMovementSite(string $address): bool
     {
-        $host = parse_url($address, PHP_URL_HOST);
-        if (! is_string($host) || $host === '' || strtolower($host) === $this->host) {
-            return false;
-        }
-        if (DeskSections::isMovementHost($host)) {
-            return true;
-        }
         $this->movementDomains ??= ArticleSource::readerAddresses(
             ArticleSource::movementDomainsIn(ArticleSource::query()->where('on_movement_site', true)->get())
         );
-        $normal = RegistrableDomain::normalHost($host);
-        foreach ($this->movementDomains as $domain) {
-            if (RegistrableDomain::hostMatches($host, $domain) || RegistrableDomain::hostMatches($normal, $domain)) {
+        $host = parse_url($address, PHP_URL_HOST);
+        if (is_string($host) && $host !== '' && strtolower($host) !== $this->host) {
+            if (DeskSections::isMovementHost($host)) {
                 return true;
+            }
+            $normal = RegistrableDomain::normalHost($host);
+            foreach ($this->movementDomains as $domain) {
+                if (RegistrableDomain::hostMatches($host, $domain) || RegistrableDomain::hostMatches($normal, $domain)) {
+                    return true;
+                }
             }
         }
 
         return PublicCopy::namedInAddress($address, $this->movementDomains) !== null;
     }
 
+    /** An address as it may appear in a report: never a movement's website, nor an address carrying one (MV-10). */
+    private function printable(string $address): string
+    {
+        return $this->namesMovementSite($address) ? '[movement website address withheld]' : $address;
+    }
+
     private function add(string $severity, string $check, string $code, string $url, string $message): void
     {
+        $url = $this->printable($url);
         $this->findings[] = compact('severity', 'check', 'code', 'url', 'message');
     }
 
