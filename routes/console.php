@@ -204,6 +204,29 @@ Artisan::command('newsroom:prune', function () {
     return 0;
 })->purpose('Delete automated newsroom Idempotency-Key records older than their retention (7 days)');
 
+/*
+| SEO checks (SEO programme, phase 13). Each runs one part of seo:audit (App\Console\Commands\SeoAuditCommand); all are
+| read only, render pages inside the application and fetch nothing from outside.
+*/
+foreach ([
+    'seo:validate-sitemaps' => ['sitemaps', 'Check the sitemap index, its shards and the news sitemap'],
+    'seo:check-canonicals' => ['pages', 'Check canonical addresses, robots, titles, descriptions and headings of sitemap pages'],
+    'seo:check-metadata' => ['pages', 'Same checks as seo:check-canonicals (titles, descriptions, canonicals, robots, headings)'],
+    'seo:validate-schema' => ['schema', 'Check the structured data (JSON-LD) on sitemap pages'],
+    'seo:check-links' => ['links', 'Check internal links on sitemap pages; outside links are counted, never fetched'],
+    'seo:check-images' => ['images', 'Check images on sitemap pages for alt text and size attributes'],
+    'seo:content-health' => ['content', 'Check stories for titles, descriptions, sources, photos and links (same rules as the SEO page)'],
+] as $name => [$check, $purpose]) {
+    Artisan::command($name.' {--limit=200} {--fail-on=} {--no-save}', function () use ($check) {
+        return $this->call('seo:audit', array_filter([
+            '--only' => [$check], '--limit' => $this->option('limit'), '--fail-on' => $this->option('fail-on'), '--no-save' => $this->option('no-save'),
+        ], fn ($v) => $v !== null && $v !== false));
+    })->purpose($purpose.' (read only)');
+}
+Artisan::command('seo:generate-report {--limit=200}', function () {
+    return $this->call('seo:audit', ['--limit' => $this->option('limit')]);
+})->purpose('Run every SEO check and write the JSON and Markdown report (same as seo:audit)');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 // Repairs anything a failed sync missed (renamed sections and topics, a search outage).
 Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
@@ -212,6 +235,8 @@ Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');
 Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('analytics:sync')->dailyAt('06:15');
+// Read-only SEO report for the SEO page; renders pages inside the app at a quiet hour.
+Schedule::command('seo:audit --limit=300')->dailyAt('05:10')->withoutOverlapping();
 Schedule::command('analytics:prune')->everyTenMinutes();
 Schedule::command('newsletter:recover')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('accountability:prune-reports')->dailyAt('03:25');

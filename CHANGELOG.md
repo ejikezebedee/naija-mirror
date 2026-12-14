@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: SEO programme, read-only seo:* checks with daily reports (branch `claude/seo-automation`, 2026-12-14)
+
+- **New commands** `seo:audit` (all checks), `seo:validate-sitemaps`, `seo:check-canonicals`, `seo:check-metadata`, `seo:validate-schema`, `seo:check-links`, `seo:check-images`, `seo:content-health` and `seo:generate-report`. They check the sitemaps, news sitemap, canonical addresses, titles and descriptions, structured data, internal links, images and story quality, and write a JSON and a Markdown report with what is new and what was fixed since the last run. `--fail-on=error` makes them usable in CI. Details: `docs/seo/AUTOMATION-RUNBOOK.md`.
+- **Read only and offline.** Pages are rendered inside the application; nothing outside it is fetched (no SSRF), page-view analytics are untouched, nothing in the database changes. MV-10: a link or structured-data address on a movement's website is reported as an error by page, and the address itself is never fetched or printed.
+- **Schedule:** daily at 05:10 (`seo:audit --limit=300`), one run at a time; the newest 60 reports are kept in `storage/app/private/seo/reports`.
+- **Tests:** `tests/Feature/SeoAuditCommandTest.php` (7).
+- **Rollback:** revert the merge commit. No database change.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.
