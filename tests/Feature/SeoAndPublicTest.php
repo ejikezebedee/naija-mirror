@@ -26,6 +26,32 @@ class SeoAndPublicTest extends TestCase
         }
     }
 
+    public function test_sitemap_excludes_unapproved_publisher_pages(): void
+    {
+        config(['site.indexable' => true]);
+        \App\Models\Setting::put('page.about', null);
+        \App\Models\Setting::put('page.editorial_policy', null);
+
+        $entries = iterator_to_array(app(\App\Services\Seo\SitemapService::class)->shard('pages'), false);
+        $urls = array_column($entries, 'loc');
+        $this->assertNotContains(route('about'), $urls);
+        $this->assertNotContains(route('policy'), $urls);
+        $this->assertContains(route('contact'), $urls);
+        $this->get('/about')->assertOk()->assertSee('noindex,follow', false);
+
+        \App\Models\Setting::put('page.about', 'Our independent newsroom.');
+        $entries = iterator_to_array(app(\App\Services\Seo\SitemapService::class)->shard('pages'), false);
+        $this->assertContains(route('about'), array_column($entries, 'loc'));
+    }
+
+    public function test_sitemap_shard_size_respects_protocol_url_limit(): void
+    {
+        config(['site.sitemap_shard_size' => 100000]);
+        $this->assertSame(50000, app(\App\Services\Seo\SitemapService::class)->shardSize());
+        config(['site.sitemap_shard_size' => 0]);
+        $this->assertSame(100, app(\App\Services\Seo\SitemapService::class)->shardSize());
+    }
+
     public function test_security_headers_are_present_on_error_responses(): void
     {
         foreach (['/article/missing', '/news/missing', '/authors/nobody', '/definitely/not/here'] as $path) {
