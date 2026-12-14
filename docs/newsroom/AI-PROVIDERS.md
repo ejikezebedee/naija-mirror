@@ -208,7 +208,7 @@ Tested on this PC (Windows), 2026-12-14:
   website and pretend Claude: the same 26 programs started in the same order, the same 9 AI steps, identical command
   lines, folders and environments, the same run log, status file and result, and no usage record written.
   SIMULATION of Claude and the website.
-* **New tests** `newsroom-plugin/tests/ai-providers.test.mjs` (26 tests, all pass): the settings rules, Claude's exact
+* **New tests** `newsroom-plugin/tests/ai-providers.test.mjs` (27 tests, all pass): the settings rules, Claude's exact
   command and environment, the caps (run, day, all desks), the new providers' environment and key handling, the guard on
   every tool call (writes, shell, secret files, private addresses, the newsroom API, keys in requests), agents' own tool
   lists, budget and turn limits, the model clients' handling of keys, refusals and quotas, Codex locked, searches that
@@ -218,7 +218,7 @@ Tested on this PC (Windows), 2026-12-14:
   locked, searches checked file by file, slow patterns and pages, missing usage charged, usage written after the folder
   is taken back, more private addresses, no redirects to the model server). This is a second AI's reading, not an
   independent human review.
-* **All runner and plugin tests:** 267 tests, 256 pass, 11 skipped (Linux-only checks, the same 11 as before), 0 fail.
+* **All runner and plugin tests:** 268 tests, 257 pass, 11 skipped (Linux-only checks, the same 11 as before), 0 fail on Windows; on Linux (WSL Ubuntu) 268, 255 pass, 13 skipped, 0 fail.
 * **Website tests and Larastan:** Larastan reports no errors and needed no new baseline entries. The website's 823 tests
   ran on this PC: 817 pass, 5 skipped, and 1 error in `PodcastTest`, a test that runs in a separate PHP process and fails
   here only because this PC's PHP set-up loads some modules twice and prints warnings (no PHP code changed). The

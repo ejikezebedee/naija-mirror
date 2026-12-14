@@ -35,6 +35,13 @@ export const ledgerFile = (dataRoot, date) => path.join(dataRoot, 'state', 'usag
 // that exists but cannot be read safely is reported (the caller stops: an unknown total is not under the cap).
 export function readDay(dataRoot, date) {
   const file = ledgerFile(dataRoot, date);
+  // The folder first: below a plain file, Linux answers ENOTDIR and Windows ENOENT, so without this check a usage
+  // "folder" that is not one would read as an empty day on Windows only (found by the Linux CI run of PR 77).
+  try {
+    if (!fs.lstatSync(path.dirname(file)).isDirectory()) return { usage: null, problem: `the day's usage record cannot be read (${path.dirname(file)} is not a folder)` };
+  } catch (e) {
+    if (e.code !== 'ENOENT') return { usage: null, problem: `the day's usage record ${file} cannot be read (${e.code ?? e.message})` };
+  }
   let fd;
   try {
     const st = fs.lstatSync(file);

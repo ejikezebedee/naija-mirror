@@ -611,12 +611,27 @@ test('AP-18: a stage that reports no usage (stopped, crashed, timed out) is char
   assert.match(log, /usage of stage research: 3000 tokens \(the stage reported no usage, so its whole share of the caps was counted\)/);
 });
 
-test('AP-18: a usage record that cannot be written stops the run before any further AI stage', async () => {
+test('AP-18: a usage record that cannot be read starts no AI stage (the same on Linux and Windows)', async () => {
   const s = setup({ providers: LOCAL_OC });
   const usageDir = path.join(s.dataRoot, 'state', 'usage');
   fs.mkdirSync(path.dirname(usageDir), { recursive: true });
   fs.writeFileSync(usageDir, 'not a folder');
   const { exec, calls } = fakeExec();
+  const r = await runDesk({ ...s, exec });
+  assert.notEqual(r.exit, 0);
+  assert.equal(calls.filter((c) => c.kind === 'stage').length, 0, 'an unknown day total is not under the cap');
+  assert.ok(r.problems.some((p) => /usage record cannot be read \(.*is not a folder\)/.test(p)), r.problems.join('\n'));
+  assert.deepEqual(readDay(s.dataRoot, DATE).usage, null);
+});
+
+test('AP-18: a usage record that cannot be written after a stage stops the run before any further AI stage, with the folder taken back', async () => {
+  const s = setup({ providers: LOCAL_OC });
+  const usageDir = path.join(s.dataRoot, 'state', 'usage');
+  // The record breaks while the first stage runs: the check before it passed, the write after it fails.
+  const { exec, calls } = fakeExec({ stageOut: (n) => {
+    if (n === 0) { fs.mkdirSync(path.dirname(usageDir), { recursive: true }); fs.writeFileSync(usageDir, 'not a folder'); }
+    return null;
+  } });
   const r = await runDesk({ ...s, exec });
   assert.notEqual(r.exit, 0);
   assert.equal(calls.filter((c) => c.kind === 'stage').length, 1);
