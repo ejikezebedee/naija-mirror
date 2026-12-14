@@ -112,7 +112,7 @@ class ArticleSource extends Model
     /** unlinkedOnItsOwn() answers, per source and what they were worked out from. @var \WeakMap<ArticleSource, array{0: string, 1: bool}>|null */
     private static ?\WeakMap $ownAnswers = null;
 
-    /** @var \WeakMap<object, array{0: string, 1: array<string, true>}>|null */
+    /** @var \WeakMap<object, array{0: string, 1: array<string, string>}>|null */
     private static ?\WeakMap $unlinkedPages = null;
 
     /**
@@ -124,14 +124,20 @@ class ArticleSource extends Model
      */
     public static function onUnlinkedPage(string $url, iterable $siblings, array $movementDomains): bool
     {
-        $unlinked = self::unlinkedPagesIn($siblings, $movementDomains);
-        foreach (ReaderText::pagesOf($url) as $page) {
-            if (isset($unlinked[$page])) {
-                return true;
-            }
-        }
+        return self::unlinkedPageOf($url, $siblings, $movementDomains) !== null;
+    }
 
-        return false;
+    /**
+     * The page (its first written form) of one of $siblings shown unlinked on its own that $url is, or is under
+     * ("twitter.com/ipobusa/status/1" is under the account "twitter.com/ipobusa"), in any written form
+     * (ReaderText::pageOfUrl, the rule text and profile links use too); null when it is none.
+     *
+     * @param  iterable<ArticleSource>  $siblings
+     * @param  list<string>  $movementDomains  movementDomainsIn($siblings)
+     */
+    public static function unlinkedPageOf(string $url, iterable $siblings, array $movementDomains): ?string
+    {
+        return ReaderText::pageOfUrl($url, self::unlinkedPagesIn($siblings, $movementDomains));
     }
 
     /**
@@ -141,7 +147,7 @@ class ArticleSource extends Model
      *
      * @param  iterable<ArticleSource>  $siblings
      * @param  list<string>  $movementDomains
-     * @return array<string, true>
+     * @return array<string, string>
      */
     private static function unlinkedPagesIn(iterable $siblings, array $movementDomains): array
     {
@@ -152,14 +158,13 @@ class ArticleSource extends Model
         if (is_object($siblings) && ($known = (self::$unlinkedPages ??= new \WeakMap)[$siblings] ?? null) !== null && $known[0] === $fingerprint) {
             return $known[1];
         }
-        $pages = [];
+        $urls = [];
         foreach ($siblings as $sibling) {
             if (filled($sibling->url) && $sibling->unlinkedOnItsOwn($movementDomains)) {
-                foreach (ReaderText::pagesOf((string) $sibling->url) as $page) {
-                    $pages[$page] = true;
-                }
+                $urls[] = (string) $sibling->url;
             }
         }
+        $pages = ReaderText::pageSetOf($urls);
         if (is_object($siblings)) {
             self::$unlinkedPages[$siblings] = [$fingerprint, $pages];
         }

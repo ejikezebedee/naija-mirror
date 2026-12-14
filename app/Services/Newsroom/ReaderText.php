@@ -40,11 +40,18 @@ final class ReaderText
     /**
      * @param  list<string>  $addresses  ArticleSource::readerAddresses() of the story
      * @param  list<string>  $paths  host and path of each source readers see unlinked
+     * @param  array<string, string>  $pageLabels  each of $paths with the first written form of its source's page
      */
-    public function __construct(public readonly array $addresses, public readonly array $paths) {}
+    public function __construct(public readonly array $addresses, public readonly array $paths, array $pageLabels = [])
+    {
+        $this->pageLabels = $pageLabels;
+    }
 
-    /** $paths as a set, made the first time named() needs it. @var array<string, true>|null */
-    private ?array $pathSet = null;
+    /** Each of $paths with the first written form of its source's page, to name it to staff (pageIn()). @var array<string, string> */
+    private array $pageLabels;
+
+    /** $paths, each with its label, made the first time named() needs it. @var array<string, string>|null */
+    private ?array $pageSet = null;
 
     /** @param  iterable<ArticleSource>  $sources  one story's sources */
     public static function forSources(iterable $sources): self
@@ -53,15 +60,15 @@ final class ReaderText
         $original = $sources instanceof \Illuminate\Support\Collection ? $sources : collect(is_array($sources) ? $sources : iterator_to_array($sources, false));
         $sources = $original->all();
         $domains = ArticleSource::movementDomainsIn($sources);
-        $paths = [];
+        $labels = [];
         foreach ($sources as $source) {
             if (! $source->url || ! $source->isShownUnlinked($original, $domains)) {
                 continue;
             }
-            array_push($paths, ...self::pagesOf((string) $source->url));
+            $labels += self::pageSetOf([(string) $source->url]);
         }
 
-        return new self(ArticleSource::readerAddresses($domains), array_values(array_unique($paths)));
+        return new self(ArticleSource::readerAddresses($domains), array_keys($labels), $labels);
     }
 
     /**
@@ -96,8 +103,16 @@ final class ReaderText
     private const GENERIC_SEGMENTS = [
         'watch', 'live', 'view', 'read', 'item', 'items', 'story', 'article', 'show', 'index', 'permalink', 'photo', 'photos',
         'video', 'videos', 'post', 'posts', 'page', 'p', 'viewtopic', 'showthread', 'node', 'default', 'home', 'media', 'reel',
-        'reels', 'embed', 'v', 'profile',
+        'reels', 'embed', 'v', 'profile', 'playlist', 'attribution_link',
     ];
+
+    /** Whether a host is on a shared platform (ArticleSource::WHOLE_HOST_PLATFORMS, by any of its names). */
+    private static function sharedHost(string $host): bool
+    {
+        $domain = RegistrableDomain::of(RegistrableDomain::normalHost($host)) ?? '';
+
+        return in_array(self::HOST_ALIASES[$domain] ?? $domain, ArticleSource::WHOLE_HOST_PLATFORMS, true);
+    }
 
     /** pagesOf() results already worked out in this process, by address (at most 1000). @var array<string, list<string>> */
     private static array $pages = [];
@@ -150,9 +165,10 @@ final class ReaderText
             $tails = $picks === null ? [] : ['/?'.$picks, '?'.$picks];
         } elseif ($picks !== null && self::genericPath($path)) {
             $tails = [$path.'?'.$picks, $path.'/?'.$picks]; // "watch/live?v=1" and "watch/live/?v=1" are one page
-        } elseif ($picks === null && self::genericWords($path)) {
-            // A kind of page with nothing that picks one ("facebook.com/watch/?ref=saved") is no one's page: naming it, or
-            // linking it, never names the source (third review of PR 64, F4).
+        } elseif ($picks === null && self::genericWords($path) && self::sharedHost((string) $parts['host'])) {
+            // On a shared platform, a kind of page with nothing that picks one ("facebook.com/watch/?ref=saved") is no one's
+            // page: naming it, or linking it, never names the source (third review of PR 64, F4). On any other website
+            // ("channelstv.com/live/") it is that website's page and keeps its path (fourth review).
             $tails = [];
         } else {
             $tails = [$path];
@@ -191,6 +207,15 @@ final class ReaderText
         $domain = RegistrableDomain::of($host) ?? $host;
         $domain = self::HOST_ALIASES[$domain] ?? $domain;
         $path = strtolower($path);
+        if ($domain === 'youtube.com' && $path === '/attribution_link' && ($inner = $parameter('u')) !== null) {
+            // A shared link that leads to a video ("/attribution_link?u=/watch?v=ID") is that video.
+            $innerParts = parse_url($inner);
+            if (! is_array($innerParts) || ! isset($innerParts['path'])) {
+                return [];
+            }
+
+            return self::platformForms($host, strtolower($innerParts['path']), $innerParts['query'] ?? '');
+        }
         if (in_array($domain, ['youtube.com', 'youtu.be', 'youtube-nocookie.com'], true)) {
             $id = $domain === 'youtu.be'
                 ? (preg_match('#^/([\w-]{6,})$#', $path, $m) === 1 ? $m[1] : null)
@@ -202,7 +227,7 @@ final class ReaderText
             return ['youtube.com/watch?v='.$id, 'youtu.be/'.$id, 'youtube.com/shorts/'.$id, 'youtube.com/embed/'.$id, 'youtube.com/live/'.$id,
                 'youtube.com/v/'.$id, 'youtube-nocookie.com/embed/'.$id];
         }
-        if ($domain === 'twitter.com' && preg_match('#^/(?:(\w{1,30})/status(?:es)?|i/web/status)/(\d+)#', $path, $m) === 1) {
+        if ($domain === 'twitter.com' && preg_match('#^/(?:(\w{1,30})/status(?:es)?|i/web/status|status(?:es)?)/(\d+)#', $path, $m) === 1) {
             $forms = [];
             foreach (['twitter.com', 'x.com'] as $site) {
                 array_push($forms, $site.'/i/web/status/'.$m[2], $site.'/i/status/'.$m[2]);
@@ -220,8 +245,14 @@ final class ReaderText
             if ($story !== null) {
                 array_push($forms, 'facebook.com/permalink.php?story_fbid='.$story, 'facebook.com/story.php?story_fbid='.$story);
             }
+            if (preg_match('#^/groups/([^/]+)/(?:permalink|posts)/(\d+)$#', $path, $m) === 1) {
+                array_push($forms, 'facebook.com/groups/'.$m[1].'/posts/'.$m[2], 'facebook.com/groups/'.$m[1].'/permalink/'.$m[2]);
+            }
+            if (in_array($path, ['/photo.php', '/photo', '/photos'], true) && ($photo = $parameter('fbid')) !== null) {
+                array_push($forms, 'facebook.com/photo.php?fbid='.$photo, 'facebook.com/photo?fbid='.$photo, 'facebook.com/photo/?fbid='.$photo);
+            }
             $video = in_array($path, ['/watch', '/watch/live', '/video.php'], true) ? $parameter('v')
-                : (preg_match('#^/[^/]+/videos/(?:[^/]+/)?(\d+)$#', $path, $m) === 1 ? $m[1] : null);
+                : (preg_match('#^/(?:[^/]+/videos/(?:[^/]+/)?|reel/)(\d+)$#', $path, $m) === 1 ? $m[1] : null);
             if ($video !== null) {
                 $forms[] = 'facebook.com/watch?v='.$video;
             }
@@ -237,7 +268,7 @@ final class ReaderText
         if ($domain === 'instagram.com' && preg_match('#^/(?:[\w.]+/)?(?:p|reels?|tv)/([\w-]+)$#', $path, $m) === 1) {
             return ['instagram.com/p/'.$m[1]];
         }
-        if ($domain === 'tiktok.com' && preg_match('#^/(?:@[^/]+/video|v)/(\d+)(?:\.html)?$#', $path, $m) === 1) {
+        if ($domain === 'tiktok.com' && preg_match('#^/(?:@[^/]+/video|v|embed(?:/v2)?)/(\d+)(?:\.html)?$#', $path, $m) === 1) {
             return ['tiktok.com/video/'.$m[1]];
         }
 
@@ -264,13 +295,23 @@ final class ReaderText
             $kept = array_values(array_filter($labels, fn (string $label, int $i) => $i >= $own || ! in_array($label, self::MIRROR_LABELS, true), ARRAY_FILTER_USE_BOTH));
             $base = implode('.', $kept);
         }
-        $hosts = [$base, $normal, $raw];
-        $baseDomain = RegistrableDomain::of($base);
-        if ($baseDomain !== null && isset(self::HOST_ALIASES[$baseDomain])) {
-            $hosts[] = substr($base, 0, -strlen($baseDomain)).self::HOST_ALIASES[$baseDomain];
-        }
+        $hosts = [$base, $normal, $raw, self::aliased($base)];
 
         return array_values(array_unique(array_filter($hosts, fn ($h) => $h !== '')));
+    }
+
+    /** A host by its one name: without "www." or a mobile label, under its main name (fb.com as facebook.com). */
+    private static function canonicalHost(string $host): string
+    {
+        return self::aliased(self::hostForms($host)[0] ?? '');
+    }
+
+    /** A host under its website's main name (HOST_ALIASES), or as it is. */
+    private static function aliased(string $host): string
+    {
+        $domain = RegistrableDomain::of($host);
+
+        return $domain !== null && isset(self::HOST_ALIASES[$domain]) ? substr($host, 0, -strlen($domain)).self::HOST_ALIASES[$domain] : $host;
     }
 
     /**
@@ -444,18 +485,22 @@ final class ReaderText
         return array_values(array_unique([...$this->addresses, ...$this->paths]));
     }
 
-    /** The first term $text names, also once percent-decoded ("facebook.com%2Fipob%2Fposts%2F1"), or null. */
+    /**
+     * The first term $text names, or null: a movement's website, or the page of a source readers see unlinked (or a page
+     * under it: "twitter.com/ipobusa/status/1" is under the account "twitter.com/ipobusa"). The text is read as written,
+     * percent-decoded ("facebook.com%2Fipob%2Fposts%2F1") and in its canonical form (canonicalText(): defanged and
+     * full-width dots read, backslashes as slashes, every host by its one name: x.com as twitter.com, fb.com and
+     * m.facebook.com as facebook.com), and each address in it is looked up by every written form of its page (pageIn()),
+     * the rule a linked source and a profile link use too. A page written as it is kept is named as written; one found by
+     * another spelling is named by the first written form of its source's page.
+     */
     public function named(string $text): ?string
     {
-        $terms = $this->terms();
-        if ($terms === [] || trim($text) === '') {
+        if (($this->addresses === [] && $this->paths === []) || trim($text) === '') {
             return null;
         }
-        $decoded = $text;
-        for ($i = 0; $i < 3 && str_contains($decoded, '%'); $i++) {
-            $decoded = rawurldecode($decoded);
-        }
-        $forms = array_unique([$text, $decoded]);
+        $decoded = self::decoded($text);
+        $forms = array_values(array_unique([$text, $decoded, self::canonicalText($text), self::canonicalText($decoded)]));
         foreach ($forms as $form) {
             // A page ends where an address would end, and also not before "_" ("watch?v=abc" is not "watch?v=abc_2").
             $named = MovementChecks::namedAddress($form, $this->addresses)
@@ -464,33 +509,61 @@ final class ReaderText
                 return $named;
             }
         }
-        if ($this->paths === []) {
-            return null;
-        }
-        // Each address in the text read as the page it is, in every spelling (pagesOf(): x.com/anyone/status/ID,
-        // fb.com/..., t.me/s/...), the same rule as a linked source (ArticleSource::onUnlinkedPage; third review of PR 64, B1).
-        $unlinked = $this->pathSet ??= array_fill_keys($this->paths, true);
-        foreach ($forms as $form) {
-            foreach (self::pagesNamedIn($form) as $page) {
-                if (isset($unlinked[$page])) {
-                    return $page;
-                }
-            }
+
+        return $this->paths === [] ? null : self::pageIn($text, $this->pageSet());
+    }
+
+    /** @return array<string, string> */
+    private function pageSet(): array
+    {
+        return $this->pageSet ??= $this->pageLabels + array_combine($this->paths, $this->paths);
+    }
+
+    /** A text percent-decoded (at most three times). */
+    private static function decoded(string $text): string
+    {
+        for ($i = 0; $i < 3 && str_contains($text, '%'); $i++) {
+            $text = rawurldecode($text);
         }
 
-        return null;
+        return $text;
     }
 
     /**
-     * Every written form (pagesOf()) of every address in a text ("see x.com/i/status/1." gives the forms of
-     * https://x.com/i/status/1): for comparing text with a set of pages kept unlinked (named(), ProfileLinks).
+     * A text as every check reads it (MovementChecks::readableText: entities, full-width letters, invisible characters,
+     * defanged and spaced dots), with backslashes read as slashes, as a browser reads them in an address
+     * ("facebook.com\ipob\posts\1").
+     */
+    public static function deobfuscate(string $text): string
+    {
+        return str_replace('\\', '/', MovementChecks::readableText($text));
+    }
+
+    /**
+     * deobfuscate(), with every host in the text written by its one name (hostForms(): without "www." or a mobile label,
+     * under its main name: "x.com/ipobusa" as "twitter.com/ipobusa", "fb.com" and "mbasic.facebook.com" as
+     * "facebook.com", "telegram.me" and "t.me/s/" as "t.me/"), so that an account's page is found under any of its names.
+     */
+    public static function canonicalText(string $text): string
+    {
+        $text = self::deobfuscate($text);
+        $text = preg_replace_callback('~(?<![\p{L}\p{N}\-.@])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+\p{L}{2,}(?![\p{L}\p{N}\-])~iu', function (array $m): string {
+            return self::canonicalHost($m[0]) ?: $m[0];
+        }, $text) ?? $text;
+
+        return preg_replace('~(?<![\p{L}\p{N}\-.])t\.me/s/~iu', 't.me/', $text) ?? $text;
+    }
+
+    /**
+     * Every written form (pagesOf()) of every address in a text, read as deobfuscate() reads it ("see x.com/i/status/1."
+     * gives the forms of https://x.com/i/status/1): for comparing text with a set of pages kept unlinked (pageIn()).
      *
      * @return list<string>
      */
     public static function pagesNamedIn(string $text): array
     {
         // A host (labels and a top-level name, with an optional trailing dot and port) followed by a path or query.
-        if (preg_match_all('~(?<![\p{L}\p{N}\-.])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+\p{L}{2,}\.?(?::\d{1,5})?[/?][^\s<>"\'`]*~iu', $text, $matches) < 1) {
+        if (preg_match_all('~(?<![\p{L}\p{N}\-.])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+\p{L}{2,}\.?(?::\d{1,5})?[/?][^\s<>"\'`]*~iu', self::deobfuscate($text), $matches) < 1) {
             return [];
         }
         $pages = [];
@@ -500,6 +573,92 @@ final class ReaderText
         }
 
         return array_values(array_unique($pages));
+    }
+
+    /**
+     * Pages with every page they are under: the page, its path without the query, and each shorter path down to the
+     * first segment ("twitter.com/ipobusa/status/1" is under "twitter.com/ipobusa"; never the website itself, which may
+     * be named).
+     *
+     * @param  list<string>  $pages
+     * @return list<string>
+     */
+    public static function withPrefixes(array $pages): array
+    {
+        $all = [];
+        foreach ($pages as $page) {
+            $all[] = $page;
+            $path = rtrim((string) preg_replace('/[?#].*$/s', '', $page), '/');
+            while (str_contains($path, '/')) {
+                $all[] = $path;
+                $path = substr($path, 0, (int) strrpos($path, '/'));
+            }
+        }
+
+        return array_values(array_unique($all));
+    }
+
+    /**
+     * The pages of addresses kept unlinked, each written form with the first written form of its address, for pageIn()
+     * and pageOfUrl().
+     *
+     * @param  iterable<string>  $urls
+     * @return array<string, string>
+     */
+    public static function pageSetOf(iterable $urls): array
+    {
+        $set = [];
+        foreach ($urls as $url) {
+            $forms = self::pagesOf((string) $url);
+            foreach ($forms as $form) {
+                $set[$form] ??= $forms[0];
+            }
+        }
+
+        return $set;
+    }
+
+    /**
+     * The page kept unlinked (its first written form) that an address in $text is, or is under, in any written form
+     * (pagesNamedIn(), withPrefixes()); also once percent-decoded. The one rule for text, a link, a linked source, a public
+     * copy, a profile link and the newsroom's check.
+     *
+     * @param  array<string, string>  $set  pageSetOf() of the pages kept unlinked
+     */
+    public static function pageIn(string $text, array $set): ?string
+    {
+        if ($set === [] || trim($text) === '') {
+            return null;
+        }
+        foreach (array_unique([$text, self::decoded($text)]) as $form) {
+            foreach (self::withPrefixes(self::pagesNamedIn($form)) as $page) {
+                if (isset($set[$page])) {
+                    return $set[$page];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The page kept unlinked (its first written form) that the address $url is, or is under, in any written form; null
+     * when it is none.
+     *
+     * @param  array<string, string>  $set  pageSetOf() of the pages kept unlinked
+     */
+    public static function pageOfUrl(string $url, array $set): ?string
+    {
+        if ($set === [] || trim($url) === '') {
+            return null;
+        }
+        foreach (self::withPrefixes(self::pagesOf(self::deobfuscate(trim($url)))) as $page) {
+            if (isset($set[$page])) {
+                return $set[$page];
+            }
+        }
+
+        return null;
     }
 
     /** A short text as readers may see it (a title, a publisher): null when it is empty or names a term. */

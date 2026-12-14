@@ -488,6 +488,13 @@ class ReaderTextFollowUpTest extends TestCase
             'facebook profile by number' => ['https://www.facebook.com/100064', ['facebook.com/profile.php?id=100064'], 'facebook.com/profile.php?id=100065'],
             'instagram' => ['https://www.instagram.com/p/CxYz12', ['instagr.am/p/CxYz12', 'instagram.com/reel/CxYz12', 'instagram.com/ipob/p/CxYz12'], 'instagram.com/p/CxYz13'],
             'tiktok' => ['https://www.tiktok.com/@ipob/video/7300000000001', ['tiktok.com/@someone/video/7300000000001', 'm.tiktok.com/v/7300000000001.html'], 'tiktok.com/@ipob/video/7300000000002'],
+            // Fourth review, R3-MISSING-SPELLINGS.
+            'facebook photo' => ['https://www.facebook.com/photo.php?fbid=4455667788', ['facebook.com/photo/?fbid=4455667788', 'facebook.com/photo?fbid=4455667788'], 'facebook.com/photo.php?fbid=4455667789'],
+            'twitter statuses' => ['https://twitter.com/ipobusa/status/1730000000000000001', ['twitter.com/statuses/1730000000000000001'], 'twitter.com/statuses/1730000000000000002'],
+            'tiktok embed' => ['https://www.tiktok.com/@ipob/video/7300000000001', ['tiktok.com/embed/v2/7300000000001', 'tiktok.com/embed/7300000000001'], 'tiktok.com/embed/v2/7300000000002'],
+            'youtube attribution link' => ['https://www.youtube.com/watch?v=AbC123xyz', ['youtube.com/attribution_link?u=%2Fwatch%3Fv%3DAbC123xyz%26feature%3Dshare'], 'youtube.com/attribution_link?u=%2Fwatch%3Fv%3DOther999'],
+            'facebook group post' => ['https://www.facebook.com/groups/biafraland/permalink/3344556677', ['facebook.com/groups/biafraland/posts/3344556677'], 'facebook.com/groups/biafraland/posts/3344556678'],
+            'facebook reel' => ['https://www.facebook.com/ipob/videos/987654321', ['facebook.com/reel/987654321'], 'facebook.com/reel/987654322'],
         ];
     }
 
@@ -635,5 +642,155 @@ class ReaderTextFollowUpTest extends TestCase
         $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Report 61', 'url' => 'https://punchng.com/report-61', 'publisher' => 'Punch', 'source_type' => 'media'])
             ->assertSessionHasNoErrors();
         $this->assertLessThanOrEqual(2 * 61, \App\Models\ArticleSource::$ownChecks);
+    }
+
+    public function test_the_site_list_counts_a_source_by_the_story_pages_own_rule(): void
+    {
+        // C1: stories were picked with url LIKE '%ipob%', so an address naming ipob.org in another spelling was missed.
+        foreach (['https://punchng.com/news/story-x?via=%69pob.org', 'https://punchng.com/news/story-y?via=%EF%BD%89%EF%BD%90%EF%BD%8F%EF%BD%82.org'] as $i => $url) {
+            $article = $this->published($this->staff(), $this->category('politics'), ['slug' => 'encoded-'.$i]);
+            $source = $article->sourceRecords()->create(['title' => 'Report', 'url' => $url, 'publisher' => 'Punch', 'source_type' => 'media', 'position' => 1]);
+            $this->assertTrue($source->unlinkedOnItsOwn([]), $url);
+            $this->assertArrayHasKey(ReaderText::pagesOf($url)[0], \App\Services\Newsroom\SiteUnlinkedPages::get()['pages'], $url);
+            $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($url, 'Me'), $url);
+        }
+    }
+
+    public function test_a_general_page_of_an_independent_website_keeps_its_path(): void
+    {
+        // R3-F4-REGRESSION: "no one's page" applied to every website, so channelstv.com/live/ had no page forms.
+        $owner = $this->staff(Role::Owner);
+        foreach (['https://www.channelstv.com/live/', 'https://www.channelstv.com/home', 'https://www.channelstv.com/index.php'] as $i => $url) {
+            $article = $this->storyCiting($url, 'general-page-'.$i);
+            $written = (string) preg_replace('#^https://www\.#', '', $url);
+            $this->assertNotSame([], ReaderText::pagesOf($url), $url);
+            $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'Read at '.$written.' today.'])->assertSessionHasErrors('note');
+            $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Copy', 'url' => $url, 'publisher' => 'Daily Report', 'source_type' => 'media'])->assertSessionHasErrors('url');
+        }
+        // On a shared platform such a page is still no one's page (F4).
+        $this->assertSame([], ReaderText::pagesOf('https://www.facebook.com/watch/?ref=saved'));
+    }
+
+    /** @return list<string> the keys the site list holds in the test cache */
+    private function siteListKeys(): array
+    {
+        $store = \Illuminate\Support\Facades\Cache::getStore();
+        $this->assertInstanceOf(\Illuminate\Cache\ArrayStore::class, $store);
+        $storage = (new \ReflectionProperty($store, 'storage'))->getValue($store);
+
+        return array_values(array_filter(array_keys($storage), fn (string $key) => str_contains($key, 'mv10:site-unlinked') && ! str_contains($key, ':changes') && ! str_contains($key, ':lock')));
+    }
+
+    public function test_the_site_list_is_kept_once_and_worked_out_again_only_for_changed_stories(): void
+    {
+        // C2: each new state was kept under a new key for a day; C3: every change worked every story out again.
+        $stories = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $stories[] = $this->storyCiting('https://www.facebook.com/movement'.$i.'/posts/'.(7000 + $i), 'kept-'.$i);
+        }
+        $site = \App\Services\Newsroom\SiteUnlinkedPages::get();
+        $this->assertArrayHasKey('facebook.com/movement3/posts/7003', $site['pages']);
+        $stories[2]->sourceRecords()->create(['title' => 'Report', 'url' => 'https://punchng.com/x', 'publisher' => 'Punch', 'source_type' => 'media', 'position' => 2]);
+        $stories[4]->sourceRecords()->create(['title' => 'Statement 2', 'url' => 'https://www.facebook.com/movement5/posts/8005', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2]);
+        $site = \App\Services\Newsroom\SiteUnlinkedPages::get();
+        $this->assertArrayHasKey('facebook.com/movement5/posts/8005', $site['pages']);
+        $this->assertSame(2, \App\Services\Newsroom\SiteUnlinkedPages::$storiesWorkedOut);
+        $this->assertCount(1, $this->siteListKeys());
+    }
+
+    public function test_a_site_list_from_other_rules_is_never_used(): void
+    {
+        // C4: the key had no rules version, so after a release that changes the rules the old list was used for a day.
+        $this->story();
+        $real = \App\Services\Newsroom\SiteUnlinkedPages::get();
+        $state = (new \ReflectionMethod(\App\Services\Newsroom\SiteUnlinkedPages::class, 'state'))->invoke(null);
+        \Illuminate\Support\Facades\Cache::forever('mv10:site-unlinked', ['rules' => \App\Services\Newsroom\SiteUnlinkedPages::RULES_VERSION - 1, 'state' => $state,
+            'stories' => [], 'domains' => [], 'pages' => []]);
+        (new \ReflectionProperty(\App\Services\Newsroom\SiteUnlinkedPages::class, 'known'))->setValue(null, null);
+        $this->assertSame($real['pages'], \App\Services\Newsroom\SiteUnlinkedPages::get()['pages']);
+        $this->assertArrayHasKey('facebook.com/ipob/posts/2', $real['pages']);
+    }
+
+    public function test_a_page_under_an_unlinked_account_is_found_under_any_of_its_names(): void
+    {
+        // R3-ALIAS-ACCOUNT: alias spellings were found only for an exact page, not for a page under an unlinked account.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://twitter.com/ipobusa', 'alias-account', 'fact-check');
+        foreach (['https://www.facebook.com/ipob', 'https://t.me/ipobchannel', 'https://www.instagram.com/ipob'] as $i => $url) {
+            $article->sourceRecords()->create(['title' => 'Account '.$i, 'url' => $url, 'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'on_movement_site' => false, 'position' => 2 + $i]);
+        }
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        foreach (['x.com/ipobusa/status/555', 'mobile.twitter.com/ipobusa/status/555', 'fb.com/ipob/posts/999', 'mbasic.facebook.com/ipob/posts/999', 'telegram.me/ipobchannel/55',
+            't.me/s/ipobchannel', 'instagr.am/ipob/p/Xyz'] as $written) {
+            $this->assertNotNull($reader->named('See '.$written.' now.'), $written);
+            $this->assertFalse($reader->mayLink('https://'.$written), $written);
+        }
+        $this->assertNull($reader->named('See x.com/ipobnews/status/555 and fb.com/ipobnews now.'));
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'He posted x.com/ipobusa/status/1730000000000000009.'])
+            ->assertSessionHasErrors('note');
+        $verdict = ['claim' => 'Members were arrested', 'claimant' => 'IPOB', 'rating' => 'false', 'rating_explanation' => 'No records.'];
+        $this->signIn($owner)->put(route('admin.factcheck.save', $article), $verdict + ['claim_url' => 'https://x.com/ipobusa/status/1730000000000000009'])->assertSessionHasErrors('claim_url');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Post', 'url' => 'https://x.com/ipobusa/status/555', 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        // Stored before: never drawn as a link, nor in the ClaimReview data.
+        FactCheck::query()->create(['article_id' => $article->id, 'claim' => 'Members were arrested', 'claimant' => 'IPOB', 'rating' => 'false', 'rating_explanation' => 'No records.',
+            'claim_url' => 'https://x.com/ipobusa/status/1730000000000000009', 'checked_by' => $owner->id, 'checked_at' => now()]);
+        $page = $this->page($article);
+        $this->assertStringNotContainsString('x.com/ipobusa', $page);
+        $this->assertStringNotContainsString('x.com\/ipobusa', $page);
+
+        $live = $this->storyCiting('https://www.facebook.com/ipob', 'alias-account-live', 'live');
+        $this->signIn($owner)->post(route('admin.live.store', $live), ['body' => 'He posted [this](https://fb.com/ipob/posts/123456789).'])->assertSessionHasErrors('body');
+        LiveUpdate::query()->create(['article_id' => $live->id, 'user_id' => $owner->id, 'body' => 'He posted [this](https://fb.com/ipob/posts/123456789).', 'posted_at' => now()]);
+        $this->assertStringNotContainsString('fb.com/ipob', $this->page($live));
+    }
+
+    public function test_a_profile_link_and_its_name_are_read_like_text(): void
+    {
+        // R3-PROFILE-WEAKER: profile links were looked up exactly, with no page under an account and no defanged dots.
+        $this->storyCiting('https://www.facebook.com/ipob/posts/123456', 'profile-like-text');
+        $this->storyCiting('https://twitter.com/ipobusa', 'profile-like-text-2');
+        $writer = $this->staff(Role::Author);
+        $save = fn (string $url, string $label = 'Me') => $this->signIn($writer)->put(route('admin.account.update'), ['name' => $writer->name, 'links' => [['label' => 'Site', 'url' => 'https://punchng.com/columns/me'], ['label' => $label, 'url' => $url]]]);
+        foreach (['https://twitter.com/ipobusa/status/555', 'https://www.facebook.com/ipob/posts/123456/comments', 'https://x.com/ipobusa'] as $url) {
+            $save($url)->assertSessionHasErrors('links.1.url');
+        }
+        foreach (['facebook[.]com/ipob/posts/123456', 'facebook . com/ipob/posts/123456', 'twitter.com/ipobusa/status/555', 'fb(dot)com/ipob/posts/123456'] as $label) {
+            $save('https://punchng.com/columns/me/all', $label)->assertSessionHasErrors('links.1.label');
+        }
+        $save('https://twitter.com/ipobnews', 'Not the same account')->assertSessionHasNoErrors();
+
+        $writer->forceFill(['profile_links' => [['label' => 'Columns', 'url' => 'https://punchng.com/columns/me'], ['label' => 'Post', 'url' => 'https://twitter.com/ipobusa/status/555'],
+            ['label' => 'facebook[.]com/ipob/posts/123456', 'url' => 'https://punchng.com/columns/me/all']]])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'profile-like-text-story']);
+        app(ContentCache::class)->bump();
+        $page = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+        $this->assertStringContainsString('href="https://punchng.com/columns/me"', $page);
+        foreach (['ipobusa', 'facebook[.]com', 'columns/me/all'] as $hidden) {
+            $this->assertStringNotContainsString($hidden, $page);
+        }
+    }
+
+    public function test_defanged_full_width_and_backslashed_spellings_of_another_name_are_read(): void
+    {
+        // R3-OBFUSCATED-ALIAS and R3-BACKSLASH.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://www.facebook.com/ipob/posts/123456', 'defanged-alias');
+        foreach (['fb[.]com/ipob/posts/123456', 'fb . com/ipob/posts/123456', "fb\u{3002}com/ipob/posts/123456", "\u{FF46}\u{FF42}.com/ipob/posts/123456",
+            'https://www.facebook.com\\ipob\\posts\\123456'] as $written) {
+            $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'It is at '.$written.' now.'])
+                ->assertSessionHasErrors('note');
+        }
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'IPOB. Fb.com is not involved.'])->assertSessionHasNoErrors();
+    }
+
+    public function test_a_post_number_shared_with_an_unlinked_post_names_the_real_page(): void
+    {
+        // R3-STORY-FBID-OVERBLOCK: kept (post numbers are site-wide), but the error names the page staff can recognise.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See facebook.com/channelstv/posts/2.'])
+            ->assertSessionHasErrors(['note' => 'This note is shown to readers, but it names the address of a source of this story that readers see unlinked (facebook.com/ipob/posts/2). Leave the address out.']);
     }
 }

@@ -286,7 +286,7 @@ class EditorialGates
             // Never the page of another statement of the package, which readers see unlinked (follow-up review of PR 62, P2).
             foreach ($this->sources($p) as $other) {
                 if ($other['id'] !== $source['id'] && DeskSections::isMovementStatement($other) && $other['url'] !== ''
-                    && array_intersect(ReaderText::pagesOf($copy), ReaderText::pagesOf($other['url'])) !== []) {
+                    && ReaderText::pageOfUrl($copy, ReaderText::pageSetOf([$other['url']])) !== null) {
                     $out[$key] = 'refused: it is the address of another source of this story that readers see unlinked';
 
                     continue 2;

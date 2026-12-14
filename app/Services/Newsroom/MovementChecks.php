@@ -454,18 +454,13 @@ final class MovementChecks
     }
 
     /**
-     * The first of $domains whose address a text names, or null (review round 1, findings 2, 3, 9 and 14; round 2,
-     * finding 2): any subdomain ("news.ipob.org"), after HTML entities are decoded ("ipob&#46;org"), Markdown backslash
-     * escapes removed ("ipob\.org"), invisible characters and combining marks removed ("ip&#x34F;ob.org", "ipób.org"),
-     * the ideographic and small full stops read as dots ("ipob。org") and defanged forms read as dots ("ipob[.]org",
-     * "ipob(.)org", "ipob{.}org", "ipob dot org"), and a dot written with spaces ("ipob . org", "ipob .org", "ipob. org",
-     * but not the sentence break "IPOB. Org"). $alsoInWord adds characters an address may not be followed by (ReaderText
-     * passes "_" for pages: "watch?v=abc_2" is not "watch?v=abc"). A regex failure counts as naming the address, so text
-     * never passes unchecked.
-     *
-     * @param  list<string>  $domains
+     * A text as namedAddress() reads it: HTML entities decoded, Markdown backslash escapes removed, compatibility forms
+     * folded (NFKD: full-width "ｆｂ.com" is "fb.com"), invisible characters and combining marks removed, the ideographic
+     * and small full stops and defanged dots ("[.]", "(dot)", " dot ") read as dots, and a dot written with spaces joined
+     * ("ipob . org", "ipob. org", but not the sentence break "IPOB. Org"). Shared with ReaderText::deobfuscate(), so every
+     * check reads one text the same way.
      */
-    public static function namedAddress(string $text, array $domains, string $alsoInWord = ''): ?string
+    public static function readableText(string $text): string
     {
         $text = TextChecks::clean($text);
         for ($i = 0; $i < 3; $i++) {
@@ -486,6 +481,25 @@ final class MovementChecks
         // A dot with a space before it ("ipob . org", "ipob .org"), or after it before a small letter ("ipob. org"), joins
         // the address; a full stop before a capital ("IPOB. Org") is a sentence break and stays one.
         $text = preg_replace('/(?<=[\p{L}\p{N}])(?:\s+\.\s*|\.\s+(?=\p{Ll}))(?=[\p{L}\p{N}])/u', '.', $text) ?? $text;
+
+        return $text;
+    }
+
+    /**
+     * The first of $domains whose address a text names, or null (review round 1, findings 2, 3, 9 and 14; round 2,
+     * finding 2): any subdomain ("news.ipob.org"), after HTML entities are decoded ("ipob&#46;org"), Markdown backslash
+     * escapes removed ("ipob\.org"), invisible characters and combining marks removed ("ip&#x34F;ob.org", "ipób.org"),
+     * the ideographic and small full stops read as dots ("ipob。org") and defanged forms read as dots ("ipob[.]org",
+     * "ipob(.)org", "ipob{.}org", "ipob dot org"), and a dot written with spaces ("ipob . org", "ipob .org", "ipob. org",
+     * but not the sentence break "IPOB. Org"). $alsoInWord adds characters an address may not be followed by (ReaderText
+     * passes "_" for pages: "watch?v=abc_2" is not "watch?v=abc"). A regex failure counts as naming the address, so text
+     * never passes unchecked.
+     *
+     * @param  list<string>  $domains
+     */
+    public static function namedAddress(string $text, array $domains, string $alsoInWord = ''): ?string
+    {
+        $text = self::readableText($text);
         $after = '(?![\p{L}\p{N}'.preg_quote($alsoInWord, '/').'-])';
         foreach ($domains as $domain) {
             if (trim($domain) === '') {
