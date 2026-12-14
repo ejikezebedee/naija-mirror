@@ -257,7 +257,7 @@
                     @if($source->outlet) · carried by {{ $source->outlet }}@endif
                     @if($source->public_url) · <a href="{{ $source->public_url }}" rel="noopener noreferrer">public copy</a>@endif
                     <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('Y-m-d') }}@endif)</span>
-                    @if($source->isMarkedMovementSite())<span class="pill">On a movement's own website: never linked{{ $source->isStaffMarked() ? ' (marked by staff)' : ' (by rule)' }}</span>@endif
+                    @if($source->isMarkedMovementSite())<span class="pill">On a movement's own website: never linked{{ $source->markedByRule() ? ' (by rule)' : ($source->isStaffMarked() ? ' (marked by staff)' : ' (older or newsroom mark, removable)') }}</span>@endif
                     @can('manageSources', $article)
                         @if(! $source->isMarkedMovementSite())
                             <form method="post" action="{{ route('admin.sources.movement-site', $source) }}" class="inline">@csrf @method('PATCH')<input type="hidden" name="on_movement_site" value="1"><button class="link-button">Mark as on a movement's own website</button></form>

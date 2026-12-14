@@ -142,6 +142,16 @@ title and the date are enough to search for it.
   army's or the UN's website does not show that the movement runs it. Other parts of a "Yes" website, and a source
   unlinked only because its publisher names a movement, get the plain "(not linked)" with no claim. Unlinking more is
   safe; telling readers something false is not.
+* **Why it is not linked.** The line "we do not link to the websites or statements of separatist and autonomist
+  movements" appears only for a movement's statement and for a source on a known or "Yes" website (the same cases in which
+  readers are told a movement is behind it). Any other unlinked source, such as a ministry's or the UN's page kept
+  unlinked by the newsroom's mark or an older record, says "we keep it unlinked as a precaution".
+* **Marking a website later.** Titles, publishers and "Carried by" names are checked for a movement's address when the
+  source is saved. When a website is then marked as a movement's ("Yes" on the form, or the mark button), the story's
+  other sources are checked again: before the story is public the mark is refused, naming the sources to remove and add
+  again without the address. Once it is public its sources stay and refusing would keep the movement's website a link,
+  so the mark is set and the page leaves out that text ("Title withheld", no publisher). The page checks this text again
+  every time it is drawn, so a website added to the known list later is covered too.
 * A public copy is also refused when a movement's address is written anywhere in another website's name
   ("ipob.org.example-mirror.com", "ipob.org.com", "ipob.org.com.ng"). One exception keeps real websites usable: a name
   that is a movement's address plus one country ending, such as Angola's cabinda.org.ao next to cabinda.org, is a
@@ -174,7 +184,12 @@ title and the date are enough to search for it.
   source readers see unlinked (`isShownUnlinked`). Rule marks:
   `ArticleSource::markedByRule`; when the form asks: `ArticleSource::needsMovementSiteAnswer`; wording:
   `ArticleSource::claimHostsIn`; outlets a staff mark is refused on: `App\Services\Newsroom\IndependentOutlets`.
-  `movement_mark_by` is not mass assignable; the controller sets it with `forceFill`.
-* Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, two new tests in
+  `movement_mark_by` is not mass assignable; the controller sets it with `forceFill`. Which note readers get:
+  `ArticleSource::unlinkedForMovement`. Text checked again when shown: `ArticleSource::readerText` against
+  `ArticleSource::readerAddresses` (the known list plus `movementDomainsIn`). A mark that adds a website re-checks the
+  story's other sources: `ArticleExtrasController::textsNamingNewMovementSite` (via `ArticleSource::textsNaming`). The
+  newsroom's correction-note check (`NewsroomController::refuseMovementAddress`) uses the same websites
+  (`readerAddresses(movementDomainsIn(...))`), so a mark on an independent outlet or a shared website is ignored there.
+* Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, three new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, and updated expectations in `SearchSignalsTest`,
   `DisclosureAndSourcesTest` and `MovementsDeskTest`.

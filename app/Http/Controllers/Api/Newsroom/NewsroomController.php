@@ -26,7 +26,6 @@ use App\Services\Newsroom\NewsroomDesk;
 use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
-use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -416,14 +415,11 @@ class NewsroomController
      */
     private function refuseMovementAddress(Article $article, string $field, string $text): void
     {
-        $domains = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
-        // Round 2, finding 11: only sources marked as on a movement's site (true; not a reprint, not unknown).
-        foreach (ArticleSource::query()->where('article_id', $article->id)->where('on_movement_site', true)->get() as $statement) {
-            if (($domain = RegistrableDomain::ofUrl((string) $statement->url)) !== null) {
-                $domains[] = strtolower($domain);
-            }
-        }
-        if (($domain = MovementChecks::namedAddress($text, array_values(array_unique($domains)))) !== null) {
+        // Round 2, finding 11: only sources marked as on a movement's site (true; not a reprint, not unknown). Final review
+        // of 49161a7: the same websites the page keeps unlinked (ArticleSource::movementDomainsIn), so a mark on a known
+        // independent outlet or a shared host (vanguardngr.com, facebook.com) never makes naming that website a refusal.
+        $domains = ArticleSource::readerAddresses(ArticleSource::movementDomainsIn(ArticleSource::query()->where('article_id', $article->id)->get()));
+        if (($domain = MovementChecks::namedAddress($text, $domains)) !== null) {
             throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers.']);
         }
     }

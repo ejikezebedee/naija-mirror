@@ -143,6 +143,9 @@
                 @php($readerSources = \App\Models\ArticleSource::distinctForReaders($article->sourceRecords))
                 @php($movementDomains = \App\Models\ArticleSource::movementDomainsIn($article->sourceRecords))
                 @php($namedHosts = \App\Models\ArticleSource::claimHostsIn($article->sourceRecords))
+                {{-- A title, publisher or "carried by" naming a movement website's address is withheld, checked again here
+                     because a website can be marked as a movement's after the text was saved (ArticleSource::readerText). --}}
+                @php($readerAddresses = \App\Models\ArticleSource::readerAddresses($movementDomains))
                 @php($sourceGroups = collect([
                     ['Original statements and records', $readerSources->filter->isPrimary()->values()],
                     ['Reports by other outlets', $readerSources->filter(fn ($s) => $s->source_type === 'media')->values()],
@@ -158,17 +161,26 @@
                                  a movement runs (owner decisions of 2026-12-12, MV-10). Enough to trace it (owner, 2026-12-13): who
                                  published it and where, the date, the title, why it is not linked and, when there is one, a checked
                                  public copy on another website (ArticleSource::publicCopyUrl, Services\Newsroom\PublicCopy). --}}
+                            @php($shownTitle = $source->readerText('title', $readerAddresses))
                             <li class="source-unlinked">
-                                {{ $source->unlinkedOrigin($article->sourceRecords, $namedHosts) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: “{{ $source->title }}” (not linked)
+                                {{ $source->unlinkedOrigin($article->sourceRecords, $namedHosts, $readerAddresses) }}@if($source->published_on), published {{ $source->published_on->format('j M Y') }}@endif: {{ $shownTitle !== null ? '“'.$shownTitle.'”' : 'title withheld' }} (not linked)
                                 @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
                                 @php($publicCopy = $source->publicCopyUrl($article->sourceRecords, $movementDomains))
                                 @if($publicCopy)<span class="source-copy">Public copy: <a href="{{ $publicCopy }}" rel="noopener">{{ \App\Models\ArticleSource::shownHost($publicCopy) }}</a></span>@endif
+                                {{-- The movement reason only where readers are told a movement is behind it (ArticleSource::unlinkedForMovement);
+                                     a page kept unlinked by an older or newsroom mark, on an official or UN website say, gets a neutral line. --}}
+                                @if($source->unlinkedForMovement($article->sourceRecords, $namedHosts))
                                 <span class="source-note">Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements. The details above are given so you can find it yourself.</span>
+                                @else
+                                <span class="source-note">Why it is not linked: we keep it unlinked as a precaution. The details above are given so you can find it yourself.</span>
+                                @endif
                             </li>
                         @else
+                        @php($shownTitle = $source->readerText('title', $readerAddresses) ?? 'Title withheld')
+                        @php($shownPublisher = $source->readerText('publisher', $readerAddresses))
                         <li>
-                            @if($source->url)<a href="{{ $source->url }}" rel="noopener">{{ $source->title }}</a>@else{{ $source->title }}@endif
-                            @if($source->publisher) — {{ $source->publisher }}@endif
+                            @if($source->url)<a href="{{ $source->url }}" rel="noopener">{{ $shownTitle }}</a>@else{{ $shownTitle }}@endif
+                            @if($shownPublisher) — {{ $shownPublisher }}@endif
                             <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] ?? 'Source' }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('j M Y') }}@endif)</span>
                             @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
                         </li>

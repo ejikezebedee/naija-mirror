@@ -669,6 +669,10 @@ class TraceableSourcesTest extends TestCase
             ->getContent();
         $this->assertSame(1, substr_count($page, 'on its own website'));
         $this->assertStringNotContainsString('on a website run by a movement', $page);
+        // Final review of 49161a7, finding 2: the ministry's own page is kept unlinked by an older mark, so its note is
+        // neutral; the three statements keep the movement note.
+        $this->assertSame(1, substr_count($page, 'Why it is not linked: we keep it unlinked as a precaution.'));
+        $this->assertSame(3, substr_count($page, 'Why it is not linked: we do not link to the websites or statements of separatist and autonomist movements.'));
         // Still never removable: removing could make a movement's website a link again.
         $owner = $this->staff(Role::Owner);
         $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'older-mark-draft']);
@@ -716,7 +720,7 @@ class TraceableSourcesTest extends TestCase
         $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'refused-source-draft', 'title' => 'The real headline']);
         $edit = route('admin.edit', $draft);
         $this->signIn($owner)->from($edit)->post(route('admin.sources.store', $draft), ['title' => 'Radio bulletin', 'url' => 'https://biafra-voice.net/a',
-            'publisher' => 'Radio Biafra', 'source_type' => 'media', '_source_form' => '1'])->assertRedirect($edit)->assertSessionHasErrors('on_movement_site');
+            'publisher' => 'Radio Biafra', 'source_type' => 'media', '_source_form' => '1'])->assertRedirect($edit.'#add-source')->assertSessionHasErrors('on_movement_site');
         $html = $this->get($edit)->assertOk()
             ->assertSee('The source was not added. What you typed is still below:', false)
             ->assertSee('name="title" required maxlength="255" value="Radio bulletin"', false)
@@ -727,5 +731,86 @@ class TraceableSourcesTest extends TestCase
         $this->assertMatchesRegularExpression('/<input name="title" required maxlength="200" value="The real headline"/', $html);
         $this->assertStringNotContainsString('maxlength="200" value="Radio bulletin"', $html);
         $this->assertSame(0, $draft->sourceRecords()->count());
+    }
+
+    public function test_marking_a_website_later_is_refused_while_another_sources_text_names_its_address(): void
+    {
+        // Final review of 49161a7 (MV-10, the order things are added in): a title or publisher saved before the website was
+        // marked was checked only then. Marking it (PATCH, or "Yes" on the form) is refused until those sources are fixed.
+        $owner = $this->staff(Role::Owner);
+        $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'mark-order-draft']);
+        $edit = route('admin.edit', $draft);
+        $this->signIn($owner)->post(route('admin.sources.store', $draft), ['title' => 'Live from biafra-voice.net', 'url' => 'https://punchng.com/live',
+            'publisher' => 'Punch', 'source_type' => 'media'])->assertSessionHasNoErrors();
+        $this->signIn($owner)->post(route('admin.sources.store', $draft), ['title' => 'Report', 'url' => 'https://www.vanguardngr.com/y',
+            'publisher' => 'biafra-voice.net', 'source_type' => 'media'])->assertSessionHasNoErrors();
+        $this->signIn($owner)->post(route('admin.sources.store', $draft), ['title' => 'Document', 'url' => 'https://biafra-voice.net/x',
+            'publisher' => 'Eastern Records', 'source_type' => 'document'])->assertSessionHasNoErrors();
+        $document = $draft->sourceRecords()->where('title', 'Document')->firstOrFail();
+        $message = 'This website cannot be marked as a movement\'s yet: its address (biafra-voice.net) is in text shown to readers about these sources: '
+            .'“Live from biafra-voice.net” (title); “Report” (publisher). Remove them and add them again without the address, then mark the website.';
+
+        // Path 1: the mark button (PATCH).
+        $this->signIn($owner)->from($edit)->patch(route('admin.sources.movement-site', $document), ['on_movement_site' => '1'])
+            ->assertSessionHasErrors(['on_movement_site' => $message]);
+        $this->assertNull($document->fresh()->on_movement_site);
+
+        // Path 2: "Yes" when adding another source on the same website.
+        $this->signIn($owner)->from($edit)->post(route('admin.sources.store', $draft), ['title' => 'Second document', 'url' => 'https://news.biafra-voice.net/z',
+            'publisher' => 'Eastern Records', 'source_type' => 'document', 'on_movement_site' => '1'])
+            ->assertRedirect($edit.'#add-source')->assertSessionHasErrors(['on_movement_site' => $message]);
+        $this->assertSame(3, $draft->sourceRecords()->count());
+
+        // Once those sources are removed (and added again without the address), the website can be marked.
+        foreach ($draft->sourceRecords()->whereIn('title', ['Live from biafra-voice.net', 'Report'])->get() as $source) {
+            $this->signIn($owner)->delete(route('admin.sources.destroy', $source))->assertSessionHasNoErrors();
+        }
+        $this->signIn($owner)->post(route('admin.sources.store', $draft), ['title' => 'Live coverage', 'url' => 'https://punchng.com/live',
+            'publisher' => 'Punch', 'source_type' => 'media'])->assertSessionHasNoErrors();
+        $this->signIn($owner)->from($edit)->patch(route('admin.sources.movement-site', $document), ['on_movement_site' => '1'])
+            ->assertSessionHasNoErrors()->assertSessionHas('message', 'Source marked as on a movement\'s own website.');
+        $this->assertTrue($document->fresh()->isStaffMarked());
+    }
+
+    public function test_on_a_public_story_the_mark_is_set_and_the_page_withholds_text_naming_the_address(): void
+    {
+        // A public story's sources cannot be removed, and refusing the mark would keep a movement's website a link: the
+        // mark is set, and the page withholds the title or publisher that names the address (checked when shown).
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story();
+        $article->sourceRecords()->create(['title' => 'Live from biafra-voice.net', 'url' => 'https://punchng.com/live', 'publisher' => 'Punch', 'source_type' => 'media', 'position' => 1]);
+        $article->sourceRecords()->create(['title' => 'Report', 'url' => 'https://www.vanguardngr.com/y', 'publisher' => 'biafra-voice.net', 'source_type' => 'media', 'position' => 2]);
+        $document = $article->sourceRecords()->create(['title' => 'Document', 'url' => 'https://biafra-voice.net/x', 'publisher' => 'Eastern Records', 'source_type' => 'document', 'position' => 3]);
+
+        $this->signIn($owner)->from('/admin')->patch(route('admin.sources.movement-site', $document), ['on_movement_site' => '1'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('message', 'Source marked as on a movement\'s own website. The story is public, so its sources stay; readers no longer see the movement website\'s address in: '
+                .'“Live from biafra-voice.net” (title); “Report” (publisher). Add a correction if the change matters to readers.');
+        $this->assertTrue($document->fresh()->isStaffMarked());
+
+        $page = $this->get($article->url())->assertOk()
+            ->assertSee('<a href="https://punchng.com/live" rel="noopener">Title withheld</a>', false)
+            // Its publisher names a movement, so it is shown unlinked, and without the publisher that names the address.
+            ->assertSee('(Media report): “Report” (not linked)', false)
+            ->assertSee('Eastern Records (Document), on a website run by a movement: “Document” (not linked)', false)
+            ->getContent();
+        $this->assertStringNotContainsString('biafra-voice.net', $page);
+    }
+
+    public function test_the_mark_label_in_the_editor_matches_whether_it_can_be_removed(): void
+    {
+        // Final review of 49161a7, finding 3: the label follows the same rule as the Remove button.
+        $owner = $this->staff(Role::Owner);
+        $draft = $this->article($owner, $this->category('autonomist-movements'), ['slug' => 'mark-label-draft']);
+        $draft->sourceRecords()->create(['title' => 'Listed', 'url' => 'https://www.ipob.org/s/1', 'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'on_movement_site' => true, 'position' => 1]);
+        $draft->sourceRecords()->create(['title' => 'Older on Vanguard', 'url' => 'https://www.vanguardngr.com/ipob/2', 'publisher' => 'IPOB', 'source_type' => 'movement_statement', 'on_movement_site' => true, 'position' => 2]);
+        $staff = $draft->sourceRecords()->create(['title' => 'Staff Yes', 'url' => 'https://biafra-voice.net/3', 'publisher' => 'Eastern Records', 'source_type' => 'document', 'position' => 3]);
+        $staff->forceFill(['on_movement_site' => true, 'movement_mark_by' => 'staff'])->save();
+
+        $html = $this->signIn($owner)->get(route('admin.edit', $draft))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'never linked (by rule)'));
+        $this->assertSame(1, substr_count($html, 'never linked (older or newsroom mark, removable)'));
+        $this->assertSame(1, substr_count($html, 'never linked (marked by staff)'));
+        $this->assertSame(2, substr_count($html, 'Remove the movement-website mark'));
     }
 }

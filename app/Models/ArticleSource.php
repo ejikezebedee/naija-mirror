@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Newsroom\DeskSections;
 use App\Services\Newsroom\IndependentOutlets;
+use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\PublicCopy;
 use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Database\Eloquent\Model;
@@ -128,11 +129,14 @@ class ArticleSource extends Model
      *
      * @param  iterable<ArticleSource>  $siblings  the story's sources
      * @param  list<string>|null  $namedHosts  claimHostsIn($siblings), when the caller has it (one computation per page)
+     * @param  list<string>|null  $addresses  readerAddresses() of the story: a publisher or "carried by" naming one is left out
      */
-    public function unlinkedOrigin(iterable $siblings = [], ?array $namedHosts = null): string
+    public function unlinkedOrigin(iterable $siblings = [], ?array $namedHosts = null, ?array $addresses = null): string
     {
+        $publisher = $addresses === null ? $this->publisher : $this->readerText('publisher', $addresses);
+        $outlet = $addresses === null ? $this->outlet : $this->readerText('outlet', $addresses);
         if ($this->isMovementStatement()) {
-            $who = 'Statement by '.($this->publisher ?: 'a movement');
+            $who = 'Statement by '.($publisher ?: 'a movement');
             if ($this->onMovementHost() || ($this->isStaffMarked() && self::claimHostOf((string) $this->url) !== null)) {
                 return $who.' on its own website';
             }
@@ -140,16 +144,97 @@ class ArticleSource extends Model
                 return $who;
             }
 
-            return filled($this->outlet) && mb_strtolower(trim((string) $this->outlet)) !== mb_strtolower(trim((string) $this->publisher))
-                ? $who.', as carried by '.$this->outlet
+            return filled($outlet) && mb_strtolower(trim((string) $outlet)) !== mb_strtolower(trim((string) $publisher))
+                ? $who.', as carried by '.$outlet
                 : $who;
         }
-        $what = ($this->publisher ? $this->publisher.' ' : '').'('.(self::TYPES[$this->source_type] ?? 'Source').')';
+        $what = ($publisher ? $publisher.' ' : '').'('.(self::TYPES[$this->source_type] ?? 'Source').')';
         $named = $namedHosts ?? self::claimHostsIn([...$siblings, $this]);
         $host = self::exactHost($this->url);
         $movementSite = $this->onMovementHost() || ($host !== null && in_array($host, $named, true));
 
         return $movementSite ? $what.', on a website run by a movement' : $what;
+    }
+
+    /**
+     * Whether readers are told the source is not linked because of a movement (final review of 49161a7): a movement's
+     * statement, or a source on a known movement website or on a host staff answered "Yes" for (the same hosts on which
+     * unlinkedOrigin() names a movement). Any other unlinked source (kept unlinked by the newsroom's outlet mark or an older
+     * record, as part of such a website, or because its publisher names a movement) gets a neutral note, so that an
+     * official or UN page is never presented as a movement's website.
+     *
+     * @param  iterable<ArticleSource>  $siblings  the story's sources
+     * @param  list<string>|null  $namedHosts  claimHostsIn($siblings), when the caller has it
+     */
+    public function unlinkedForMovement(iterable $siblings = [], ?array $namedHosts = null): bool
+    {
+        if ($this->isMovementStatement() || $this->onMovementHost()) {
+            return true;
+        }
+        $host = self::exactHost($this->url);
+
+        return $host !== null && in_array($host, $namedHosts ?? self::claimHostsIn([...$siblings, $this]), true);
+    }
+
+    /**
+     * The addresses that never appear in text readers see about a story's sources (MV-10): the known movement list and the
+     * story's movement websites (movementDomainsIn()).
+     *
+     * @param  list<string>  $movementDomains  movementDomainsIn() of the story's sources
+     * @return list<string>
+     */
+    public static function readerAddresses(array $movementDomains): array
+    {
+        $known = array_map(fn ($d) => strtolower((string) $d), (array) config('autonomist_movements.movement_domains', []));
+
+        return array_values(array_unique([...$known, ...$movementDomains]));
+    }
+
+    /**
+     * The title, publisher or "carried by" name as readers may see it, or null when it is empty or names one of $addresses
+     * (final review of 49161a7). Each is checked when it is saved, but a website can be marked as a movement's later, and
+     * a story that is public keeps its sources; so it is checked again whenever it is shown, as publicCopyUrl() is.
+     *
+     * @param  'title'|'publisher'|'outlet'  $field
+     * @param  list<string>  $addresses  readerAddresses() of the story
+     */
+    public function readerText(string $field, array $addresses): ?string
+    {
+        $value = (string) $this->getAttribute($field);
+        if (trim($value) === '') {
+            return null;
+        }
+
+        return MovementChecks::namedAddress($value, $addresses) === null ? $value : null;
+    }
+
+    /**
+     * The story's sources whose text shown to readers (title, publisher, "carried by") names one of $domains, each as
+     * '“Title” (field)', for a message to staff.
+     *
+     * @param  iterable<ArticleSource>  $sources
+     * @param  list<string>  $domains
+     * @return list<string>
+     */
+    public static function textsNaming(iterable $sources, array $domains): array
+    {
+        $found = [];
+        if ($domains === []) {
+            return $found;
+        }
+        foreach ($sources as $source) {
+            $fields = [];
+            foreach (['title' => 'title', 'publisher' => 'publisher', 'outlet' => 'carried by'] as $field => $label) {
+                if ($source->readerText($field, $domains) === null && trim((string) $source->getAttribute($field)) !== '') {
+                    $fields[] = $label;
+                }
+            }
+            if ($fields !== []) {
+                $found[] = '“'.\Illuminate\Support\Str::limit((string) $source->title, 80).'” ('.implode(', ', $fields).')';
+            }
+        }
+
+        return array_values(array_unique($found));
     }
 
     /** Whether the source's own address is on a known movement website (config autonomist_movements.movement_domains). */

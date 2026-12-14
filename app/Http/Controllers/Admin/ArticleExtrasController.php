@@ -49,7 +49,17 @@ class ArticleExtrasController
         return back()->with('message', Correction::TYPES[$data['type']].' published on the article.');
     }
 
+    /** A refused source sends the editor back to the "Add a source" form, with what was typed (final review of 49161a7). */
     public function storeSource(Request $request, Article $article): RedirectResponse
+    {
+        try {
+            return $this->addSource($request, $article);
+        } catch (ValidationException $e) {
+            throw $e->redirectTo(url()->previous().'#add-source');
+        }
+    }
+
+    private function addSource(Request $request, Article $article): RedirectResponse
     {
         Gate::authorize('manageSources', $article);
         $data = $request->validate([
@@ -70,7 +80,8 @@ class ArticleExtrasController
         // (ArticleSource::movementDomainsIn, over the story's sources and this new one).
         $candidate = (new ArticleSource(array_intersect_key($data, array_flip(['url', 'publisher', 'source_type'])) + ['on_movement_site' => $onMovementSite]))
             ->forceFill(['movement_mark_by' => $markBy]);
-        $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$article->sourceRecords()->get()]);
+        $existing = $article->sourceRecords()->get();
+        $movementDomains = ArticleSource::movementDomainsIn([$candidate, ...$existing]);
         // The title and publisher are shown to readers as plain text: never a movement's address (as the outlet below).
         $addresses = [...array_map('strval', (array) config('autonomist_movements.movement_domains', [])), ...$movementDomains];
         foreach (['title' => 'The title', 'publisher' => '"Publisher or originator"'] as $field => $label) {
@@ -96,13 +107,17 @@ class ArticleExtrasController
             }
         }
 
+        // A "Yes" that makes a website a movement's must not leave its address in what readers see about the story's
+        // other sources, each checked only when it was saved (final review of 49161a7).
+        $withheld = self::textsNamingNewMovementSite($article, $existing, ArticleSource::movementDomainsIn($existing), $movementDomains);
+
         $source = $article->sourceRecords()->make($data + ['position' => (int) $article->sourceRecords()->max('position') + 1, 'on_movement_site' => $onMovementSite]);
         $source->forceFill(['movement_mark_by' => $markBy])->save();
         $this->workflow->snapshot($request->user(), $article->fresh(), 'source_added');
         $this->audit->record('article.source_added', $article, ['source' => $source->id]);
         $this->bumpIfPublic($article);
 
-        return back()->with('message', 'Source added.');
+        return back()->with('message', 'Source added.'.self::withheldNote($withheld));
     }
 
     /**
@@ -147,6 +162,40 @@ class ArticleExtrasController
         return [$statement ? false : null, null];
     }
 
+    /**
+     * Final review of 49161a7 (MV-10, the order things are added in): a mark that makes a website a movement's must not
+     * leave that website's address in text readers see about the story's sources (title, publisher, "carried by"), which
+     * was checked only when each source was saved. Before the story is public such a source can be removed and added again,
+     * so the mark is refused, naming the sources to edit first. Once the story is public its sources cannot be removed,
+     * and refusing would keep a movement's website a link; so the mark is set and the page withholds that text
+     * (ArticleSource::readerText()). Returns the sources whose text the page withholds.
+     *
+     * @param  iterable<ArticleSource>  $sources  the story's sources the mark does not add
+     * @param  list<string>  $before  ArticleSource::movementDomainsIn() of the story's sources without the mark
+     * @param  list<string>  $after  the same with the mark
+     * @return list<string>
+     */
+    private static function textsNamingNewMovementSite(Article $article, iterable $sources, array $before, array $after): array
+    {
+        $new = array_values(array_diff($after, $before, ArticleSource::readerAddresses([])));
+        $named = ArticleSource::textsNaming($sources, $new);
+        if ($named !== [] && ! $article->isVisible()) {
+            throw ValidationException::withMessages(['on_movement_site' => 'This website cannot be marked as a movement\'s yet: its address ('
+                .implode(', ', $new).') is in text shown to readers about '.(count($named) === 1 ? 'this source' : 'these sources').': '
+                .implode('; ', $named).'. Remove '.(count($named) === 1 ? 'it' : 'them').' and add '.(count($named) === 1 ? 'it' : 'them')
+                .' again without the address, then mark the website.']);
+        }
+
+        return $named;
+    }
+
+    /** @param  list<string>  $withheld */
+    private static function withheldNote(array $withheld): string
+    {
+        return $withheld === [] ? '' : ' The story is public, so its sources stay; readers no longer see the movement website\'s address in: '
+            .implode('; ', $withheld).'. Add a correction if the change matters to readers.';
+    }
+
     /** A staff mark is refused on a known independent outlet's website: readers would be told it is run by a movement. */
     private static function refuseMarkOnIndependentOutlet(?string $url): void
     {
@@ -168,11 +217,15 @@ class ArticleExtrasController
         Gate::authorize('manageSources', $article);
         $data = $request->validate(['on_movement_site' => ['required', 'boolean']]);
         $mark = filter_var($data['on_movement_site'], FILTER_VALIDATE_BOOLEAN);
+        $withheld = [];
         if ($mark) {
             if ($source->isMarkedMovementSite()) {
                 return back()->with('message', 'This source is already marked as on a movement\'s own website.');
             }
             self::refuseMarkOnIndependentOutlet($source->url);
+            $siblings = $article->sourceRecords()->get();
+            $marked = (clone $source)->forceFill(['on_movement_site' => true, 'movement_mark_by' => 'staff']);
+            $withheld = self::textsNamingNewMovementSite($article, $siblings, ArticleSource::movementDomainsIn($siblings), ArticleSource::movementDomainsIn([$marked, ...$siblings]));
             $source->forceFill(['on_movement_site' => true, 'movement_mark_by' => 'staff'])->save();
         } else {
             if ($source->markedByRule()) {
@@ -190,7 +243,7 @@ class ArticleExtrasController
         $this->audit->record($mark ? 'article.source_marked_movement_site' : 'article.source_unmarked_movement_site', $article, ['source' => $source->id]);
         $this->bumpIfPublic($article);
 
-        return back()->with('message', $mark ? 'Source marked as on a movement\'s own website.' : 'Mark removed.');
+        return back()->with('message', $mark ? 'Source marked as on a movement\'s own website.'.self::withheldNote($withheld) : 'Mark removed.');
     }
 
     public function verifySource(Request $request, ArticleSource $source): RedirectResponse

@@ -910,5 +910,14 @@ TEXT;
         foreach (['fmino.gov.ng', 'army.mil.ng', 'ohchr.org/en/statements/ipob', 'ipob-enugu-statement', 'facebook.com/ipob'] as $address) {
             $this->assertStringNotContainsString($address, $page);
         }
+
+        // Final review of 49161a7, finding 4: a correction note is checked against the same websites the page keeps
+        // unlinked, so naming Vanguard or Facebook is fine; the ministry page stays unlinked, so naming it is refused.
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'Vanguard (vanguardngr.com) also carried the statement on Monday.'], $this->publishSecret)
+            ->assertCreated();
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was also shared on facebook.com on Monday.'], $this->publishSecret)
+            ->assertCreated();
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'clarification', 'note' => 'The statement was also posted on fmino.gov.ng on Monday.'], $this->publishSecret)
+            ->assertStatus(422)->assertJsonValidationErrors('note');
     }
 }
