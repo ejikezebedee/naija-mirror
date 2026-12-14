@@ -5,6 +5,7 @@ namespace App\Services\Seo;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Tag;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\Coverage;
 use App\Support\Hubs;
@@ -25,7 +26,7 @@ class SitemapService
 {
     public function shardSize(): int
     {
-        return max(100, (int) config('site.sitemap_shard_size'));
+        return min(50000, max(100, (int) config('site.sitemap_shard_size')));
     }
 
     /** @return list<array{name: string, lastmod: ?string}> */
@@ -154,7 +155,13 @@ class SitemapService
         foreach ($profiles as $url) {
             yield ['loc' => $url];
         }
-        foreach (['about', 'policy', 'corrections', 'contact'] as $page) {
+        // Match the static page robots policy: unpublished publisher text is noindex.
+        foreach (['about' => 'page.about', 'policy' => 'page.editorial_policy'] as $page => $key) {
+            if (Setting::get($key)) {
+                yield ['loc' => route($page)];
+            }
+        }
+        foreach (['corrections', 'contact'] as $page) {
             yield ['loc' => route($page)];
         }
     }
