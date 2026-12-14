@@ -4,8 +4,8 @@ namespace App\Models;
 
 use App\Services\Newsroom\DeskSections;
 use App\Services\Newsroom\IndependentOutlets;
-use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\PublicCopy;
+use App\Services\Newsroom\ReaderText;
 use App\Services\Newsroom\RegistrableDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -87,11 +87,41 @@ class ArticleSource extends Model
      */
     public function isShownUnlinked(iterable $siblings = [], ?array $movementDomains = null): bool
     {
+        $movementDomains ??= self::movementDomainsIn($siblings);
+        if ($this->unlinkedOnItsOwn($movementDomains)) {
+            return true;
+        }
+        // A link to a page another source of the story keeps unlinked (a media report given the address of the movement's
+        // post at https://m.facebook.com/ipob/posts/2, say) would undo that: it is shown unlinked too, with the neutral note
+        // (follow-up review of PR 62, item 4). The same page in any of its written forms (ReaderText::pagesOf).
+        $pages = filled($this->url) ? ReaderText::pagesOf((string) $this->url) : [];
+        if ($pages === []) {
+            return false;
+        }
+        foreach ($siblings as $sibling) {
+            if ($sibling === $this || ($this->exists && $sibling->exists && $sibling->getKey() === $this->getKey()) || blank($sibling->url)) {
+                continue;
+            }
+            if ($sibling->unlinkedOnItsOwn($movementDomains) && array_intersect($pages, ReaderText::pagesOf((string) $sibling->url)) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether this source is shown unlinked for what it is, whatever the story's other sources link to: a movement's
+     * statement, a marked source, a publisher naming a watched movement, a page on a movement's website, or an address
+     * naming one (isShownUnlinked()).
+     *
+     * @param  list<string>  $movementDomains  movementDomainsIn() of the story's sources
+     */
+    public function unlinkedOnItsOwn(array $movementDomains): bool
+    {
         if ($this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []) {
             return true;
         }
-
-        $movementDomains ??= self::movementDomainsIn($siblings);
 
         return $this->onMovementWebsite($movementDomains) || $this->addressNamesMovementSite($movementDomains);
     }
@@ -207,20 +237,16 @@ class ArticleSource extends Model
 
     /**
      * The title, publisher or "carried by" name as readers may see it, or null when it is empty or names one of $addresses
-     * (final review of 49161a7). Each is checked when it is saved, but a website can be marked as a movement's later, and
+     * (final review of 49161a7): movement websites, and pages of sources readers see unlinked (ReaderText::terms()). Each is checked when it is saved, but a website can be marked as a movement's later, and
      * a story that is public keeps its sources; so it is checked again whenever it is shown, as publicCopyUrl() is.
      *
      * @param  'title'|'publisher'|'outlet'  $field
-     * @param  list<string>  $addresses  readerAddresses() of the story
+     * @param  list<string>  $addresses  ReaderText::terms() or readerAddresses() of the story
      */
     public function readerText(string $field, array $addresses): ?string
     {
-        $value = (string) $this->getAttribute($field);
-        if (trim($value) === '') {
-            return null;
-        }
-
-        return MovementChecks::namedAddress($value, $addresses) === null ? $value : null;
+        // ReaderText's own check, so a page written with a port, a trailing dot or "%2F" is read as the page it is.
+        return ReaderText::ofTerms($addresses)->shown((string) $this->getAttribute($field));
     }
 
     /**

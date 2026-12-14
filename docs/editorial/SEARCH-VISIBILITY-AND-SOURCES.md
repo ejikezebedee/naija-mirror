@@ -158,8 +158,23 @@ title and the date are enough to search for it.
   "vanguardngr.com/?p=48211"). Naming the website itself of an independent outlet or a shared website
   (vanguardngr.com, facebook.com) is still fine. Notes saved before a website was marked are checked again whenever they
   are shown (the story page, both previews and the corrections page), as is the story's free-text sources line: the address is replaced by "[address not shown]",
-  and if it was written in a way that cannot be cut out cleanly ("ipob dot org"), the note says that part is not shown.
-  The newsroom's list of stories without a picture applies the same check to source titles and publishers.
+  and if it was written in a way that cannot be cut out cleanly ("ipob dot org"), the whole note is replaced by a line
+  saying it is not shown. The newsroom's list of stories without a picture applies the same check to source titles and
+  publishers. One page is one page however it is written: "m.facebook.com/ipob/posts/2", "facebook.com/...",
+  "www.", "web." and "mbasic." forms, "/x/../" in the path, a port or "%2F". A page picked by its query
+  ("youtube.com/watch?v=..."; "facebook.com/permalink.php?story_fbid=...") is that page only, picked by the parameter
+  that names it (not the playlist), never every link to the script; tracking parts ("utm_...", "fbclid", "si") are
+  ignored, and a script with only those is no page at all. Two blogs on one platform stay two websites. "ipob . org", "ipob .org" and "ipob. org" are read
+  as addresses; "IPOB. Org..." (a full stop before a capital) is not.
+* **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
+  and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
+  a movement's address or the page of a source shown unlinked, and for the link also an address carried in its path,
+  query or name. Saved before: the text is cut where it is shown, the claim link is shown as "the page where the
+  claim was made is not linked" and left out of the page's ClaimReview data, and a link inside a live update is shown
+  as plain text. The page's LiveBlogPosting and ClaimReview data carry the same cuts.
+* **A link to a page shown unlinked.** A second source (a media report, say) may not be given the address of a page
+  another source of the story keeps unlinked: the form refuses it, and one stored before is shown unlinked, with the
+  neutral line.
 * **Addresses inside a link.** A source's own address may not carry a movement's website in its path, query or name
   ("https://punchng.com/live?via=ipob.org"), nor before an "@" ("https://ipob.org@punchng.com/"): the form refuses
   it, and an address the server cannot read is checked as plain text. One saved before the website was marked is shown
@@ -208,9 +223,17 @@ title and the date are enough to search for it.
   note, and `terms()` feeds `ArticleSource::readerText` and `unlinkedOrigin`. Used in `article.blade.php` (sources,
   the free-text sources line, corrections, the retraction banner; so both previews), `pages/corrections.blade.php`,
   `NewsroomController::refuseMovementAddress` and `sourcesForAgents`, and `ArticleExtrasController::storeCorrection` and
-  `addSource`. An address inside a source's own address: `PublicCopy::namedInAddress` (shared with `PublicCopy::problem`),
+  `addSource`. Follow-up review of PR 62: `pagesOf()` (public, kept per address) also drops mobile and alternate labels ("m.",
+  "web.", "www.", which is how it reaches the registrable domain), resolves "..", and writes a query-picked page with its
+  one page parameter (`pageForm()` splits a text's queries so their order does not matter; a page term may not be
+  followed by "_"); `mayLink()` decides whether an address may be a link (fact check claim link, `unlinkHtml()` for live
+  updates); `label()`/`isPage()` name a term to staff; `ofTerms()` lets `ArticleSource::readerText` use `shown()`.
+  Used also by `ArticleExtrasController::saveFactCheck` and `storeLiveUpdate`, the fact check and live update parts of
+  `article.blade.php`, and `SchemaBuilder::article`. `ArticleSource::isShownUnlinked` also unlinks a source whose page
+  is the page of a sibling shown unlinked on its own (`unlinkedOnItsOwn`). The spaced-dot forms are read in
+  `MovementChecks::namedAddress`. An address inside a source's own address: `PublicCopy::namedInAddress` (shared with `PublicCopy::problem`),
   used by `ArticleSource::addressNamesMovementSite` (part of `isShownUnlinked`), by `textsNaming` (label "address") and
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`.
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (12).

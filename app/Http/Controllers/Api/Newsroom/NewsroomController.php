@@ -420,8 +420,9 @@ class NewsroomController
         // independent outlet or a shared host (vanguardngr.com, facebook.com) never makes naming that website a refusal.
         // Round 8 of PR 62: but never the page itself of a source readers see unlinked ("facebook.com/ipob/posts/1"), with
         // or without "https://" or "www." (ReaderText, the one check for text readers see, also applied when it is shown).
-        $named = ReaderText::forSources(ArticleSource::query()->where('article_id', $article->id)->get())->named($text);
-        if ($named !== null && str_contains($named, '/')) {
+        $reader = ReaderText::forSources(ArticleSource::query()->where('article_id', $article->id)->get());
+        $named = $reader->named($text);
+        if ($named !== null && $reader->isPage($named)) {
             throw ValidationException::withMessages([$field => 'The '.$field.' names the address of a source of this story that readers see unlinked ('.$named.'); name the outlet or the movement instead, never that page\'s address.']);
         }
         if ($named !== null) {

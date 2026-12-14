@@ -88,9 +88,11 @@
     @if($article->factCheck && $article->factCheck->isSignedOff())
         <section class="verdict verdict-{{ $article->factCheck->rating->value }}" aria-labelledby="verdict-title">
             <h2 id="verdict-title">Our verdict: {{ $article->factCheck->rating->label() }}</h2>
-            <p><strong>Claim:</strong> “{{ $article->factCheck->claim }}” — {{ $article->factCheck->claimant }}@if($article->factCheck->claim_date), {{ $article->factCheck->claim_date->format('j F Y') }}@endif
-                @if($article->factCheck->claim_url) (<a href="{{ $article->factCheck->claim_url }}" rel="noopener nofollow">where the claim was made</a>)@endif</p>
-            <p class="preserve">{{ $article->factCheck->rating_explanation }}</p>
+            {{-- Never a movement website's address or link, nor the page of a source shown unlinked (ReaderText; follow-up
+                 review of PR 62, item 1): checked when the verdict is saved and again here. --}}
+            <p><strong>Claim:</strong> “{{ $readerText->note($article->factCheck->claim) }}” — {{ $readerText->note($article->factCheck->claimant) }}@if($article->factCheck->claim_date), {{ $article->factCheck->claim_date->format('j F Y') }}@endif
+                @if($article->factCheck->claim_url)@if($readerText->mayLink($article->factCheck->claim_url)) (<a href="{{ $article->factCheck->claim_url }}" rel="noopener nofollow">where the claim was made</a>)@else<span class="claim-unlinked"> (the page where the claim was made is not linked)</span>@endif @endif</p>
+            <p class="preserve">{{ $readerText->note($article->factCheck->rating_explanation) }}</p>
         </section>
     @endif
 
@@ -122,8 +124,10 @@
             @forelse($article->liveUpdates as $update)
                 <article class="live-update" id="update-{{ $update->id }}">
                     <p class="live-time"><time datetime="{{ $update->posted_at->toAtomString() }}">{{ $update->posted_at->setTimezone($tz)->format('H:i') }} {{ $tzLabel }}, {{ $update->posted_at->setTimezone($tz)->format('j M') }}</time>@if($update->pinned) · <strong>Pinned</strong>@endif</p>
-                    @if($update->headline)<h3>{{ $update->headline }}</h3>@endif
-                    <div class="article-body small">{!! app(\App\Services\Content\ContentRenderer::class)->render($update->body) !!}</div>
+                    {{-- An address readers may not see is cut from the headline and the Markdown, and any link left to such an
+                         address is shown as plain text (ReaderText; follow-up review of PR 62, item 2). --}}
+                    @if($update->headline)<h3>{{ $readerText->note($update->headline, \App\Services\Newsroom\ReaderText::WITHHELD_HEADLINE) }}</h3>@endif
+                    <div class="article-body small">{!! $readerText->unlinkHtml(app(\App\Services\Content\ContentRenderer::class)->render($readerText->note($update->body, \App\Services\Newsroom\ReaderText::WITHHELD_UPDATE))) !!}</div>
                     <p class="muted">{{ $update->author->name }}</p>
                 </article>
             @empty

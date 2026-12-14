@@ -6,6 +6,7 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Media;
 use App\Models\Setting;
+use App\Services\Newsroom\ReaderText;
 use App\Support\Podcast;
 
 /**
@@ -104,6 +105,9 @@ class SchemaBuilder
             $node['image'] = $image;
         }
 
+        // Live updates and a fact check's verdict carry the cuts the page makes (ReaderText: never a movement website's
+        // address, nor the page of a source readers see unlinked; follow-up review of PR 62, items 1 and 2).
+        $reader = ReaderText::forSources($article->sourceRecords);
         if ($article->kind === ArticleKind::Live) {
             $node['coverageStartTime'] = $published->toAtomString();
             if ($article->live_ended_at) {
@@ -111,7 +115,7 @@ class SchemaBuilder
             }
             $node['liveBlogUpdate'] = $article->liveUpdates->take(50)->map(fn ($u) => [
                 '@type' => 'BlogPosting',
-                'headline' => mb_substr($u->headline ?: strip_tags($u->body), 0, 110),
+                'headline' => mb_substr($u->headline ? $reader->note($u->headline, ReaderText::WITHHELD_HEADLINE) : strip_tags($reader->note($u->body, ReaderText::WITHHELD_UPDATE)), 0, 110),
                 'datePublished' => $u->posted_at->toAtomString(),
                 'url' => $article->url().'#update-'.$u->id,
             ])->values()->all();
@@ -128,15 +132,15 @@ class SchemaBuilder
             $graph[] = array_filter([
                 '@type' => 'ClaimReview',
                 'url' => $article->url(),
-                'claimReviewed' => $check->claim,
+                'claimReviewed' => $reader->note($check->claim),
                 'datePublished' => $published->toDateString(),
                 'author' => ['@id' => url('/').'#publisher'],
                 'reviewRating' => $rating,
                 'itemReviewed' => array_filter([
                     '@type' => 'Claim',
-                    'author' => ['@type' => 'Thing', 'name' => $check->claimant],
+                    'author' => ['@type' => 'Thing', 'name' => $reader->note($check->claimant)],
                     'datePublished' => $check->claim_date?->toDateString(),
-                    'appearance' => $check->claim_url ? ['@type' => 'CreativeWork', 'url' => $check->claim_url] : null,
+                    'appearance' => $reader->mayLink($check->claim_url) ? ['@type' => 'CreativeWork', 'url' => $check->claim_url] : null,
                 ]),
             ]);
         }

@@ -458,11 +458,14 @@ final class MovementChecks
      * finding 2): any subdomain ("news.ipob.org"), after HTML entities are decoded ("ipob&#46;org"), Markdown backslash
      * escapes removed ("ipob\.org"), invisible characters and combining marks removed ("ip&#x34F;ob.org", "ipób.org"),
      * the ideographic and small full stops read as dots ("ipob。org") and defanged forms read as dots ("ipob[.]org",
-     * "ipob(.)org", "ipob{.}org", "ipob dot org").
+     * "ipob(.)org", "ipob{.}org", "ipob dot org"), and a dot written with spaces ("ipob . org", "ipob .org", "ipob. org",
+     * but not the sentence break "IPOB. Org"). $alsoInWord adds characters an address may not be followed by (ReaderText
+     * passes "_" for pages: "watch?v=abc_2" is not "watch?v=abc"). A regex failure counts as naming the address, so text
+     * never passes unchecked.
      *
      * @param  list<string>  $domains
      */
-    public static function namedAddress(string $text, array $domains): ?string
+    public static function namedAddress(string $text, array $domains, string $alsoInWord = ''): ?string
     {
         $text = TextChecks::clean($text);
         for ($i = 0; $i < 3; $i++) {
@@ -472,19 +475,23 @@ final class MovementChecks
             }
             $text = $decoded;
         }
-        $text = TextChecks::clean((string) preg_replace('/\\\\(?=[\p{P}\p{S}])/u', '', $text));
+        $text = TextChecks::clean(preg_replace('/\\\\(?=[\p{P}\p{S}])/u', '', $text) ?? $text);
         $decomposed = \Normalizer::normalize($text, \Normalizer::FORM_KD);
         $text = is_string($decomposed) ? $decomposed : $text;
         // Combining marks and default-ignorable code points (Unicode DerivedCoreProperties) that display as nothing.
-        $text = (string) preg_replace('/[\p{Mn}\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}'
-            .'\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}]/u', '', $text);
+        $text = preg_replace('/[\p{Mn}\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}'
+            .'\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}]/u', '', $text) ?? $text;
         $text = str_replace(["\u{3002}", "\u{FF61}", "\u{FE52}"], '.', $text);
-        $text = (string) preg_replace('/\s*(?:\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\})\s*|\s+dot\s+/iu', '.', $text);
+        $text = preg_replace('/\s*(?:\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\})\s*|\s+dot\s+/iu', '.', $text) ?? $text;
+        // A dot with a space before it ("ipob . org", "ipob .org"), or after it before a small letter ("ipob. org"), joins
+        // the address; a full stop before a capital ("IPOB. Org") is a sentence break and stays one.
+        $text = preg_replace('/(?<=[\p{L}\p{N}])(?:\s+\.\s*|\.\s+(?=\p{Ll}))(?=[\p{L}\p{N}])/u', '.', $text) ?? $text;
+        $after = '(?![\p{L}\p{N}'.preg_quote($alsoInWord, '/').'-])';
         foreach ($domains as $domain) {
             if (trim($domain) === '') {
                 continue;
             }
-            if (preg_match('/(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}-]+\.)*'.preg_quote($domain, '/').'(?![\p{L}\p{N}-])/iu', $text) === 1) {
+            if (preg_match('/(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}-]+\.)*'.preg_quote($domain, '/').$after.'/iu', $text) !== 0) {
                 return $domain;
             }
         }

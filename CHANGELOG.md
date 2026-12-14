@@ -1,5 +1,16 @@
 # Changelog
 
+## Not released: fact checks, live updates and other spellings never carry a movement's address (branch `claude/mv10-claim-live-mirror-gaps`, 2026-12-14)
+
+- **Why**: the final review of PR 62 found four more places where a movement website's address (MV-10) could reach readers. All four were there before PR 62. The owner said "Yes, fix them".
+- **Fact checks**: the "where the claim was made" link may not be on a movement's website, name one anywhere in its address ("?via=ipob.org"), or be the page of a source readers see unlinked. The claim, "who made the claim" and the explanation are checked the same way. A link saved before is shown as "the page where the claim was made is not linked" and is left out of the page's ClaimReview data; the text is cut ("[address not shown]").
+- **Live updates**: the headline and text are checked when posted. An older update is cut where it is shown, any link left to such an address becomes plain text, and the page's live-blog data carries the same cuts. An update that cannot be cut cleanly is replaced by one line saying it is not shown.
+- **One page, however it is written**: a source at "m.facebook.com/ipob/posts/2" is now the same page as "facebook.com/...", "www.", "web." and "mbasic." forms, and "/x/../" is read as a browser reads it. A title naming the page with a port or "%2F" is withheld on the page.
+- **No link to a page shown unlinked**: a second source (a media report, say) may not be given the address of a page the story already shows unlinked; one stored before is shown unlinked, with the neutral line.
+- **Smaller fixes**: "ipob . org", "ipob .org" and "ipob. org" count as the address ("IPOB. Org..." does not); a page picked by its query ("youtube.com/watch?v=...") is that one page, picked by the parameter that names it (not the playlist it is in), and no longer cuts every YouTube link; staff and the newsroom are told "the address of a source ... readers see unlinked", not "a movement's website", for a page known by its query; a note withheld in full now says "This note is not shown" instead of "Part of this note".
+- **Tests**: new `tests/Feature/ReaderTextFollowUpTest.php` (12), each failing on the code before this change. No database change. Not deployed.
+- **Rollback**: revert the pull request's merge commit and release. No migration.
+
 ## Not released: search visibility versus distribution, and traceable unlinked sources (branch `claude/noindex-and-sources-24de9d`, owner instructions of 2026-12-13)
 
 - **"Don't show in Google" is only about search.** A story marked so stays out of `sitemap.xml`, its shards, `news-sitemap.xml` and the new `/feed-index.xml`, and its page says `noindex`, as before. It now stays in the reader feed `/feed.xml` and the podcast feed `/podcast/feed.xml` (it used to drop out of both) and, as before, in Related Reporting. Drafts, stories in review, scheduled for later, embargoed or archived appear in none of them. `robots.txt` still lists only the two sitemaps. **Owner action:** in Google Search Console, check whether `/feed.xml` is submitted as a sitemap; if so remove it and, if you want a feed there, submit `/feed-index.xml`.

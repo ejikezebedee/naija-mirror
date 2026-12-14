@@ -41,8 +41,9 @@ class ArticleExtrasController
         ]);
         // A correction is published at once and is permanent: never a movement website's address, nor the address of a
         // source of the story readers see unlinked (round 8 of PR 62; the newsroom's correction route checks the same).
-        if (($named = ReaderText::forSources($article->sourceRecords()->get())->named($data['note'])) !== null) {
-            throw ValidationException::withMessages(['note' => 'This note is shown to readers, but it names '.self::termLabel($named).'. Leave the address out.']);
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        if (($named = $reader->named($data['note'])) !== null) {
+            throw ValidationException::withMessages(['note' => 'This note is shown to readers, but it names '.$reader->label($named).'. Leave the address out.']);
         }
 
         $correction = Correction::create($data + ['article_id' => $article->id, 'user_id' => $request->user()->id, 'published_at' => now()]);
@@ -97,8 +98,15 @@ class ArticleExtrasController
         $reader = ReaderText::forSources([$candidate, ...$existing]);
         foreach (['title' => 'The title', 'publisher' => '"Publisher or originator"'] as $field => $label) {
             if (filled($data[$field] ?? null) && ($named = $reader->named((string) $data[$field])) !== null) {
-                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.self::termLabel($named).'. Leave the address out.']);
+                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.$reader->label($named).'. Leave the address out.']);
             }
+        }
+        // The page of a source the story already shows unlinked is never a link either, whatever this source is (follow-up
+        // review of PR 62, item 4: a media report given the address of the movement's post). The page would show it
+        // unlinked anyway (ArticleSource::isShownUnlinked); refusing it tells the editor why.
+        if (filled($data['url'] ?? null) && ! $candidate->unlinkedOnItsOwn($movementDomains) && $candidate->isShownUnlinked([$candidate, ...$existing], $movementDomains)) {
+            $page = ReaderText::forSources($existing)->named((string) $data['url']);
+            throw ValidationException::withMessages(['url' => 'This is the address of a source of this story that readers see unlinked'.($page !== null ? ' ('.$page.')' : '').', so it is never shown as a link. Leave the address out: readers can find the page from the details of that source.']);
         }
         if (filled($data['public_url'] ?? null) && ($problem = PublicCopy::problem((string) $data['public_url'], $data['url'] ?? null, $movementDomains)) !== null) {
             throw ValidationException::withMessages(['public_url' => 'This public copy cannot be linked: '.$problem.'.']);
@@ -109,7 +117,7 @@ class ArticleExtrasController
         if (filled($data['outlet'] ?? null)) {
             $outlet = (string) $data['outlet'];
             $why = TextChecks::plainTextProblem($outlet)
-                ?? (($named = $reader->named($outlet)) !== null ? 'it names '.self::termLabel($named) : null)
+                ?? (($named = $reader->named($outlet)) !== null ? 'it names '.$reader->label($named) : null)
                 ?? (TextChecks::wordCount($outlet) > (int) config('newsroom_api.gates.outlet_max_words') ? 'it is longer than '.(int) config('newsroom_api.gates.outlet_max_words').' words' : null)
                 ?? (DeskSections::watchedIn($outlet) !== [] ? 'it names a movement; leave it empty when the statement is on the movement\'s own website' : null);
             if ($why !== null) {
@@ -197,14 +205,6 @@ class ArticleExtrasController
         }
 
         return $named;
-    }
-
-    /** How a term ReaderText found is named to staff: a movement's website, or the page of a source readers see unlinked. */
-    private static function termLabel(string $term): string
-    {
-        return str_contains($term, '/')
-            ? 'the address of a source of this story that readers see unlinked ('.$term.')'
-            : 'the address of a movement\'s website ('.$term.')';
     }
 
     /** @param  list<string>  $withheld */
@@ -303,6 +303,22 @@ class ArticleExtrasController
             'rating' => ['required', Rule::enum(FactCheckRating::class)],
             'rating_explanation' => ['required', 'string', 'max:3000'],
         ]);
+        // The verdict box is shown to readers and put in the page's ClaimReview data: its text never names a movement
+        // website's address or the page of a source readers see unlinked, and "where the claim was made" is a link, so it
+        // is never on such a website or page, nor names one in its path or query (follow-up review of PR 62, item 1;
+        // ReaderText, the one check for text readers see, also applied when the verdict is shown).
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        foreach (['claim' => 'The claim', 'claimant' => '"Who made the claim"', 'rating_explanation' => 'The explanation'] as $field => $label) {
+            if (($named = $reader->named((string) $data[$field])) !== null) {
+                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.$reader->label($named).'. Leave the address out.']);
+            }
+        }
+        if (filled($data['claim_url'] ?? null) && ! $reader->mayLink((string) $data['claim_url'])) {
+            $named = $reader->named((string) $data['claim_url']);
+            throw ValidationException::withMessages(['claim_url' => 'This address is shown to readers as a link ("where the claim was made"), but it '
+                .($named !== null ? 'names '.$reader->label($named) : 'names a movement\'s website in its path, query or name')
+                .'. We never link to it: leave it empty; readers are told who made the claim and when.']);
+        }
 
         // Any change to the verdict invalidates an earlier sign-off.
         $check = FactCheck::query()->updateOrCreate(['article_id' => $article->id], $data + ['checked_by' => null, 'checked_at' => null]);
@@ -338,6 +354,15 @@ class ArticleExtrasController
             'body' => ['required', 'string', 'max:10000'],
             'pinned' => ['nullable', 'boolean'],
         ]);
+        // An update is published at once, its links are live and its headline goes into the page's data: never a movement
+        // website's address, nor the page of a source readers see unlinked (follow-up review of PR 62, item 2; ReaderText,
+        // also applied when the update is shown).
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        foreach (['headline' => 'The headline', 'body' => 'The update'] as $field => $label) {
+            if (filled($data[$field] ?? null) && ($named = $reader->named((string) $data[$field])) !== null) {
+                throw ValidationException::withMessages([$field => $label.' is shown to readers, but it names '.$reader->label($named).'. Leave the address out, and do not link to it.']);
+            }
+        }
 
         $update = LiveUpdate::create([
             'article_id' => $article->id,
