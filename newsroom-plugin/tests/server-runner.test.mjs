@@ -405,6 +405,17 @@ test('SR-8: one runner per desk: a live lock refuses the second run (exit 3)', a
   assert.equal(deskLock.holder(lockFile), 0);
 });
 
+test('SR-8b: a lock folder that cannot be made (state is a plain file) refuses the run cleanly, with nothing started', async () => {
+  const s = setup();
+  fs.writeFileSync(path.join(s.dataRoot, 'state'), 'not a folder');
+  const { exec, calls } = fakeExec();
+  const r = await runDesk({ ...s, exec });
+  assert.equal(r.exit, 2);
+  assert.equal(r.result, 'not-started');
+  assert.equal(calls.length, 0);
+  assert.match(r.problems[0], /lock folder .*state.*locks could not be made/);
+});
+
 test('SR-9: the newsroom keys\' expiry from the saved status raises an alert 14 days ahead', async () => {
   const soon = new Date(Date.now() + 5 * 86400000).toISOString();
   const s = setup();

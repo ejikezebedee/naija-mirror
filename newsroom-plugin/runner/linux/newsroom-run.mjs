@@ -55,6 +55,9 @@ import { fileURLToPath } from 'node:url';
 import { testSignInProblem, testCreditProblem, stageText } from './stage-output.mjs';
 import * as deskLock from './desk-lock.mjs';
 import { openStageFolder, sealStageFolder } from './stage-folder.mjs';
+import { loadProviderConfig, validateProviderConfig } from '../providers/config.mjs';
+import { makeProvider } from '../providers/index.mjs';
+import { usageFromOutput, emptyUsage, addUsage, readDay, recordDay, capReached, remaining, hasCaps } from '../providers/usage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = 'server-runner 1';
@@ -220,6 +223,11 @@ export function readSecret(dir, name, strict) {
   checkPrivate(file, st, 'the secret file', strict);
   if (st.size > 4096) throw new Error(`${name} in the secrets folder is too large to be a key`);
   return fs.readFileSync(file, 'utf8').trim();
+}
+
+// The newsroom keys installed in the secrets folder (whichever exist), so a provider key file holding one is refused.
+export function newsroomKeys(dir, strict) {
+  return ['research', 'verify', 'publish'].map((role) => readSecret(dir, `${role}.token`, strict)).filter(Boolean);
 }
 
 export function readToken(dir, role, strict) {
@@ -635,11 +643,28 @@ export async function runDesk(input = {}) {
   // be root-only), but it is refused with a paid variable too.
   const paid = paidAccessProblems(o.env ?? process.env, o.secretsDir);
   if (paid.length > 0) { paid.slice(1).forEach((p) => err(p)); return refuse(paid[0]); }
+  // Which AI provider the stages use (docs/newsroom/AI-PROVIDERS.md). No providers.json: claude-code, exactly as before.
+  const prov = o.providerConfig !== undefined ? { ...validateProviderConfig(o.providerConfig), source: 'given' } : loadProviderConfig(o.configDir);
+  if (prov.errors.length > 0) return refuse(`The AI provider settings (${prov.source}) are not usable: ${prov.errors.join('; ')}`);
+  const cfg = prov.config;
+  if (cfg.provider === 'codex-cli' && ids) return refuse('Provider codex-cli uses the owner\'s own Codex sign-in and runs only on his PC, not in the server box');
+  const provider = makeProvider(cfg, { plugin: o.plugin, settings: path.join(o.plugin, 'runner', 'run-settings.json'), claudeCmd: o.claudeCmd ?? ['claude'], nodeCmd: o.nodeCmd ?? process.execPath });
+  const read = { claudeToken: () => readClaudeToken(o.secretsDir, strict), secret: (n) => readSecret(o.secretsDir, n, strict), newsroomKeys: () => newsroomKeys(o.secretsDir, strict) };
   let token = null;
+  let otherCredential = null;
   try {
     secretsDirOk(o.secretsDir, strict);
-    if (!finish || readSecret(o.secretsDir, CLAUDE_TOKEN_FILE, strict) !== null) token = readClaudeToken(o.secretsDir, strict);
+    if (provider.usesClaude) {
+      if (!finish || readSecret(o.secretsDir, CLAUDE_TOKEN_FILE, strict) !== null) token = readClaudeToken(o.secretsDir, strict);
+    } else if (!finish) {
+      otherCredential = provider.credential(read, o.env ?? process.env);
+    }
   } catch (e) { return refuse(e.message); }
+  // Caps (usage.mjs): checked before every AI stage, for this run and for the day (all desks). With claude-code and no
+  // caps set, nothing is counted or written: the run is exactly as before.
+  const tracking = !provider.usesClaude || hasCaps(cfg.caps);
+  let runUsage = emptyUsage();
+  let dayUsage = emptyUsage();
 
   // Root's own files are written with umask 022 (only their owner may write them), and so are the runner's (its steps
   // inherit this mask); a stage gets 007 for its own write folder.
@@ -649,7 +674,13 @@ export async function runDesk(input = {}) {
     return refuse(`The ${deskName} desk's folders are not laid out safely: ${layout.join('; ')} (see SERVER-RUNNER.md, "Folders")`);
   }
 
-  if (!deskLock.acquire(lockFile)) {
+  // A lock folder that cannot be made or used (for example state/ is a plain file) refuses the run with a plain
+  // reason instead of an uncaught error (found while testing PR 77).
+  let locked;
+  try { locked = deskLock.acquire(lockFile); } catch (e) {
+    return refuse(`The runner's lock folder ${path.dirname(lockFile)} could not be made or used (${e.code ?? e.message}); check that every folder on that path is a folder`);
+  }
+  if (!locked) {
     err(`Desk ${deskName} already has a runner working (process ${deskLock.holder(lockFile)}). Nothing was started.`);
     return { exit: 3 };
   }
@@ -657,12 +688,10 @@ export async function runDesk(input = {}) {
   const runDir = path.join(desk, 'run', date);
   const logFile = path.join(desk, 'newsroom-runs.log');
   const runnerJs = path.join(o.plugin, 'bin', 'nm-run.mjs');
-  const settings = path.join(o.plugin, 'runner', 'run-settings.json');
-  const secrets = new Set(token ? [token.value] : []);
+  const secrets = new Set([...(token ? [token.value] : []), ...(otherCredential?.secretValues ?? [])]);
   const problems = [];
   const label = finish ? `${beat ? `beat ${beat} ` : ''}finish-only ` : beat ? `beat ${beat} ` : '';
   const node = o.nodeCmd ?? process.execPath;
-  const claude = o.claudeCmd ?? ['claude'];
   const base = baseEnv(o.env ?? process.env);
   // Every runner step gets the beat, so nm-run.mjs holds a beat run to its share of the day (beatShare()), as
   // newsroom.ps1 -Beat does on the PC.
@@ -673,7 +702,7 @@ export async function runDesk(input = {}) {
   let stopReason = null;
   let unstoppable = null;
   let summary = null;
-  let credentialKind = token ? token.kind : null;
+  let credentialKind = token ? token.kind : otherCredential ? otherCredential.kind : null;
   let keyExpires = null;
   const endRun = (why) => { if (!stopReason) stopReason = why; stopRun.abort(); };
   const onAbort = () => endRun('the container is shutting down');
@@ -848,13 +877,48 @@ export async function runDesk(input = {}) {
     return out.split(/\r?\n/).map((l) => l.trim()).filter((l) => LIST_LINE.test(l));
   }
 
+  // The caps of providers/usage.mjs, before an AI stage starts: the day's record is read again (another desk may have
+  // used some), and a reached cap stops the run (withdraw and the report still run). Inside the stage turn, so no other
+  // desk's stage adds to the record meanwhile.
+  function checkCaps(command) {
+    if (!tracking) return;
+    const day = readDay(o.dataRoot, date);
+    if (day.problem) { problem(day.problem); throw new Error(day.problem); }
+    dayUsage = day.usage;
+    const why = capReached(cfg.caps, runUsage, dayUsage);
+    if (!why) return;
+    log(`!!!! COST CAP: ${why}. The AI stage ${command} and every later AI stage of this run are not started.`);
+    problem(`cost or token cap reached (${why}): the AI stage ${command} was not started`);
+    throw new Error(`cap reached: ${why}`);
+  }
+  // What one stage used, added to the run and the day (providers/usage.mjs). A stage that reports nothing (it was
+  // stopped, crashed or timed out) or says its counts are incomplete (a model request whose use is unknown) is charged
+  // its whole share of the caps (budget, what was left when it started), or its own counts if they are higher, so a
+  // killed or failed stage is never free (security review of 2026-12-14, review of PR 77).
+  function countUsage(command, out, budget) {
+    let u = usageFromOutput(out);
+    let note = u.estimated ? ' (estimated: the model server gave no counts)' : '';
+    if (!u.reported) {
+      const partial = u.tokens > 0 || u.usd > 0;
+      const tokens = Math.max(u.tokens, budget?.tokens ?? 0);
+      u = { input: tokens, output: 0, tokens, usd: Math.max(u.usd, budget?.usd ?? 0), reported: false };
+      note = partial ? ' (the stage\'s counts were incomplete, so its whole share of the caps was counted)' : ' (the stage reported no usage, so its whole share of the caps was counted)';
+    }
+    runUsage = addUsage(runUsage, u);
+    try { dayUsage = recordDay(o.dataRoot, date, deskName, provider.name, u); } catch (e) { problem(`the day's usage record could not be written: ${e.message}`); throw e; }
+    log(`usage of stage ${command}: ${u.tokens} tokens${u.usd ? `, $${u.usd.toFixed(4)}` : ''}${note}; run ${runUsage.tokens} tokens, day ${dayUsage.tokens} tokens (${provider.name})`);
+  }
+
   // One AI stage, inside its turn (stage() below).
   async function stageInTurn(command, writeFolder, args, readRoots) {
-    // Read again for every stage (the owner may have renewed it); still root-only and still a subscription token.
-    const credential = readClaudeToken(o.secretsDir, strict);
-    secrets.add(credential.value);
+    // Read again for every stage (the owner may have renewed it); still root-only and, for claude-code, still a
+    // subscription token (providers/index.mjs).
+    const credential = provider.credential(read, o.env ?? process.env);
+    credential.secretValues.forEach((v) => secrets.add(v));
     credentialKind = credential.kind;
     const writeRoot = await writeFolderFor(writeFolder);
+    const budget = remaining(cfg.caps, runUsage, dayUsage);
+    const inv = provider.invocation({ command, args, budget });
     // Built from nothing: no newsroom key, no API key, nothing of the runner's own environment.
     const env = {
       ...base,
@@ -862,23 +926,28 @@ export async function runDesk(input = {}) {
       NM_DESK: desk,
       NM_PLUGIN_ROOT: o.plugin,
       NM_WRITE_ROOT: writeRoot,
-      [credential.env]: credential.value,
+      ...credential.env,
       DISABLE_AUTOUPDATER: '1',
       DISABLE_TELEMETRY: '1',
       DISABLE_ERROR_REPORTING: '1',
+      ...inv.env,
     };
     if (readRoots.length > 0) env.NM_READ_ROOTS = readRoots.join(';');
-    const prompt = `/naija-mirror-newsroom:${command} ${args}`;
-    const argv = [...claude.slice(1), '-p', prompt, '--output-format', 'json', '--plugin-dir', o.plugin, '--settings', settings,
-      '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk'];
-    const r = await exec(claude[0], argv, { env, cwd: desk, ...asStage, timeoutMs: o.stageTimeoutMs, signal: stopRun.signal, kind: 'stage', step: command });
+    const r = await exec(inv.cmd, inv.argv, { env, cwd: desk, ...asStage, timeoutMs: o.stageTimeoutMs, signal: stopRun.signal, kind: 'stage', step: command });
     const { code, out } = r;
     log(`stage ${command} ${args} (exit ${code})\n${stageText(out)}`);
-    checkStopped(`AI stage ${command}`, r);
-    // Taken back before anything else, also after a failed stage: the stage has really ended (runProcess waited), and
-    // now every other process of the stage user is stopped too (a seal with one still alive is refused).
-    await stopStageUser(`after the AI stage ${command}`);
-    await sealFolder(writeFolder);
+    // The usage is counted after the folder is taken back (a failed usage write must not leave it open), and also
+    // when the run was stopped meanwhile; the first failure is the one raised.
+    let failure = null;
+    try {
+      checkStopped(`AI stage ${command}`, r);
+      // Taken back before anything else, also after a failed stage: the stage has really ended (runProcess waited), and
+      // now every other process of the stage user is stopped too (a seal with one still alive is refused).
+      await stopStageUser(`after the AI stage ${command}`);
+      await sealFolder(writeFolder);
+    } catch (e) { failure = e; }
+    if (tracking) { try { countUsage(command, out, budget); } catch (e) { failure ??= e; } }
+    if (failure) throw failure;
     return { code, out };
   }
 
@@ -889,19 +958,30 @@ export async function runDesk(input = {}) {
     checkGoing();
     const { code, out } = await stageTurn(async () => {
       checkGoing();
+      checkCaps(command);
       await stopStageUser(`before the AI stage ${command}`);
       return stageInTurn(command, writeFolder, args, readRoots);
     });
     // Only the CLI's own output is examined, never the model's text (review R2-24).
     if (testSignInProblem(out, code)) {
-      log('!!!! SIGN-IN PROBLEM: the owner\'s Claude subscription token was refused or has expired. The owner renews it (deploy/newsroom-runner/OWNER-STEPS.md, "Renewing the token").');
-      problem('Claude sign-in refused (subscription token): the owner renews the token on the server (OWNER-STEPS.md)');
-      throw new Error('Claude sign-in problem');
+      if (provider.usesClaude) {
+        log('!!!! SIGN-IN PROBLEM: the owner\'s Claude subscription token was refused or has expired. The owner renews it (deploy/newsroom-runner/OWNER-STEPS.md, "Renewing the token").');
+        problem('Claude sign-in refused (subscription token): the owner renews the token on the server (OWNER-STEPS.md)');
+        throw new Error('Claude sign-in problem');
+      }
+      log(`!!!! SIGN-IN PROBLEM: the AI provider ${provider.name} refused its key or sign-in (docs/newsroom/AI-PROVIDERS.md).`);
+      problem(`AI provider ${provider.name}: sign-in or key refused`);
+      throw new Error(`${provider.name} sign-in problem`);
     }
     if (testCreditProblem(out, code)) {
-      log('!!!! CLAUDE USAGE LIMIT: the subscription token works but the plan\'s usage limit is reached (shared with the owner\'s own Claude use). The next run tries again.');
-      problem('Claude subscription usage limit reached: the run stopped; the next run tries again');
-      throw new Error('Claude usage limit reached');
+      if (provider.usesClaude) {
+        log('!!!! CLAUDE USAGE LIMIT: the subscription token works but the plan\'s usage limit is reached (shared with the owner\'s own Claude use). The next run tries again.');
+        problem('Claude subscription usage limit reached: the run stopped; the next run tries again');
+        throw new Error('Claude usage limit reached');
+      }
+      log(`!!!! USAGE LIMIT: the AI provider ${provider.name} says its usage limit or quota is reached. The next run tries again.`);
+      problem(`AI provider ${provider.name}: usage limit or quota reached; the run stopped`);
+      throw new Error(`${provider.name} usage limit reached`);
     }
     // Any other failure (time limit, out of memory, a crash of the CLI) is an alert too, so a newsroom that quietly
     // produces nothing every day is noticed (review of 2026-12-12). The run goes on, as on the PC.
@@ -960,6 +1040,8 @@ export async function runDesk(input = {}) {
   }
 
   log(`==== newsroom v2 ${label}run for ${date} started (server runner, ${VERSION})`);
+  if (!provider.usesClaude) log(`AI provider: ${provider.label} (providers.json); caps ${JSON.stringify(cfg.caps)}`);
+  else if (tracking) log(`caps for the AI stages: ${JSON.stringify(cfg.caps)}`);
   const runStart = now();
   const runLimit = finish || !o.maxRunMs ? null : setTimeout(() => {
     log(`!!!! TIME LIMIT: the run has taken ${Math.round(o.maxRunMs / 3600000)} hours; the step going now is stopped, then unpublished stories are taken back and the log is written.`);
@@ -1091,6 +1173,8 @@ export async function runDesk(input = {}) {
       started_at: startedAt.toISOString(), started_epoch: Math.floor(startedAt / 1000),
       ended_at: endedAt.toISOString(), ended_epoch: Math.floor(endedAt / 1000),
       claude_credential: credentialKind, newsroom_keys_expire: keyExpires,
+      ...(provider.usesClaude ? {} : { ai_provider: provider.name }),
+      ...(tracking ? { usage: { run: runUsage, day: dayUsage } } : {}),
     });
     o.signal?.removeEventListener('abort', onAbort);
     deskLock.release(lockFile);
@@ -1195,6 +1279,12 @@ async function selfCheckIn(o, { turn, holder = 0 }) {
   }
   line(fs.existsSync(path.join(o.plugin, 'bin', 'nm-run.mjs')) && fs.existsSync(path.join(o.plugin, 'hooks', 'guard.mjs')), `plugin at ${o.plugin}`);
   line(true, `beat desks ${beatsSupported(o.plugin) ? 'available' : 'not in this plugin version yet'}`);
+  // The AI provider (docs/newsroom/AI-PROVIDERS.md): providers.json, or claude-code when there is none.
+  const prov = o.providerConfig !== undefined ? { ...validateProviderConfig(o.providerConfig), source: 'given' } : loadProviderConfig(o.configDir);
+  if (prov.errors.length > 0) line(false, `AI provider settings (${prov.source}): ${prov.errors.join('; ')}`);
+  const provider = makeProvider(prov.errors.length ? validateProviderConfig({}).config : prov.config, { plugin: o.plugin, settings: path.join(o.plugin, 'runner', 'run-settings.json'), claudeCmd: o.claudeCmd ?? ['claude'], nodeCmd: o.nodeCmd ?? process.execPath });
+  if (prov.errors.length === 0) line(!(provider.name === 'codex-cli' && ids), `AI provider: ${provider.label}${prov.source === 'built-in' ? ' (built-in default, no providers.json)' : ` (${prov.source})`}${provider.name === 'codex-cli' && ids ? ': codex-cli runs only on the owner\'s PC' : ''}`);
+  if (!provider.usesClaude) line(true, `caps: ${JSON.stringify(prov.config.caps)}`);
   const claude = o.claudeCmd ?? ['claude'];
   if (!turn) line(false, `an AI stage is running now (process ${holder}): the checks run as the AI stage user were skipped; run the self-test again when it has ended`);
   const v = !turn ? null : await exec(claude[0], [...claude.slice(1), '--version'], { env: { ...baseEnv(o.env ?? process.env), HOME: path.join(o.dataRoot, 'stage-home'), DISABLE_AUTOUPDATER: '1' }, cwd: o.dataRoot, ...(ids ? { uid: ids.stageUid, gid: ids.gid } : {}), timeoutMs: 60000 });
@@ -1205,7 +1295,15 @@ async function selfCheckIn(o, { turn, holder = 0 }) {
     for (const r of Object.keys(TOKEN_ENV)) {
       try { const t = readToken(o.secretsDir, r, strict); line(true, `${r} key present (${t.length} characters)`); } catch (e) { line(false, e.message); }
     }
-    try { const c = readClaudeToken(o.secretsDir, strict); line(true, `Claude subscription token present (${c.file}, ${c.value.length} characters; made by the owner with claude setup-token)`); } catch (e) { line(false, e.message); }
+    try { const c = readClaudeToken(o.secretsDir, strict); line(true, `Claude subscription token present (${c.file}, ${c.value.length} characters; made by the owner with claude setup-token)`); } catch (e) {
+      if (provider.usesClaude) line(false, e.message); else line(true, `Claude subscription token not installed (not needed while the provider is ${provider.name})`);
+    }
+    if (!provider.usesClaude) {
+      try {
+        const c = provider.credential({ claudeToken: () => readClaudeToken(o.secretsDir, strict), secret: (n) => readSecret(o.secretsDir, n, strict), newsroomKeys: () => newsroomKeys(o.secretsDir, strict) }, o.env ?? process.env);
+        line(true, `${provider.name} credential: ${c.kind}${c.secretValues.length ? ` (${c.secretValues[0].length} characters)` : ''}`);
+      } catch (e) { line(false, `${provider.name} credential: ${e.message}`); }
+    }
     if (ids) {
       const targets = [o.secretsDir, ...fs.readdirSync(o.secretsDir).map((f) => path.join(o.secretsDir, f))];
       for (const [who, uid] of [['runner', ids.runnerUid], ...(turn ? [['stage', ids.stageUid]] : [])]) {
@@ -1229,7 +1327,17 @@ async function selfCheckIn(o, { turn, holder = 0 }) {
       const r = await exec(o.nodeCmd ?? process.execPath, ['--input-type=module', '-e', code], { env: { ...baseEnv(o.env ?? process.env), NM_API_BASE: o.apiBase, NM_TOKEN_RESEARCH: token }, cwd: '/', ...(ids ? { uid: ids.runnerUid, gid: ids.gid } : {}), timeoutMs: 120000 });
       line(r.code === 0, `newsroom API: ${oneLine(redact(r.out, [token]), 160)}`);
     } catch (e) { line(false, `newsroom API: ${e.message}`); }
-    try {
+    if (provider.name === 'openai-compatible' && prov.errors.length === 0) {
+      try {
+        const c = provider.credential({ claudeToken: () => null, secret: (n) => readSecret(o.secretsDir, n, strict), newsroomKeys: () => newsroomKeys(o.secretsDir, strict) }, o.env ?? process.env);
+        const p = prov.config.openai_compatible;
+        const { openAiCompatible } = await import('../agent/models.mjs');
+        const m = (o.modelFactory ?? openAiCompatible)({ baseUrl: p.base_url, model: p.model, key: c.env.NM_OPENAI_COMPATIBLE_KEY ?? null, timeoutMs: 120000, retryWaitsMs: [] });
+        const r = await m.turn({ messages: [{ role: 'user', content: 'Reply with the single word OK.' }], tools: [] });
+        line(true, `${provider.name} answered (${r.usage.input + r.usage.output} tokens)`);
+      } catch (e) { line(false, `${provider.name}: ${oneLine(e.message, 160)}`); }
+    }
+    if (provider.usesClaude) try {
       if (paid.length > 0) throw new Error('not asked: pay-per-use access is present (see the FAIL lines above)');
       if (!turn) throw new Error('not asked: an AI stage is running now (see above)');
       const c = readClaudeToken(o.secretsDir, strict);
