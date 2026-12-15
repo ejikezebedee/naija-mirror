@@ -10,6 +10,8 @@ const channel = process.env.E2E_CHANNEL || undefined;
 module.exports = defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.js/,
+  // Signs in the throw-away e2e advertiser once, when it has been seeded (advertiser.spec.js).
+  globalSetup: require.resolve('./global-setup.js'),
   timeout: 30000,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

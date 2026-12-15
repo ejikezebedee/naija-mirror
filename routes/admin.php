@@ -80,6 +80,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
         ->whereIn('action', ['submit', 'approve', 'reject', 'pause', 'resume', 'end'])->name('ads.transition');
     Route::get('/ads/campaigns/{campaign}/report.csv', [Admin\AdController::class, 'export'])->name('ads.export');
     Route::post('/ads/campaigns/{campaign}/creatives', [Admin\AdController::class, 'storeCreative'])->name('ads.creatives.store');
+    Route::get('/ads/creatives/{creative}/preview', [Admin\AdController::class, 'previewCreative'])->name('ads.creatives.preview');
     Route::post('/ads/creatives/{creative}/{decision}', [Admin\AdController::class, 'decideCreative'])->whereIn('decision', ['approve', 'reject'])->name('ads.creatives.decide');
     Route::post('/ads/advertisers', [Admin\AdController::class, 'storeAdvertiser'])->name('ads.advertisers.store');
     Route::put('/ads/advertisers/{advertiser}', [Admin\AdController::class, 'updateAdvertiser'])->name('ads.advertisers.update');
@@ -87,6 +88,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/ads/invoices', [Admin\AdController::class, 'storeInvoice'])->name('ads.invoices.store');
     Route::get('/ads/invoices/{invoice}', [Admin\AdController::class, 'invoice'])->name('ads.invoice');
     Route::post('/ads/invoices/{invoice}/{action}', [Admin\AdController::class, 'invoiceStatus'])->whereIn('action', ['issue', 'paid', 'void'])->name('ads.invoices.status');
+    // Advertiser portal accounts, sponsored-article requests and revenue (advertiser portal, 2026-12-14)
+    Route::post('/ads/advertisers/{advertiser}/invitations', [Admin\AdvertiserAccountController::class, 'invite'])->middleware('throttle:20,1')->name('ads.advertisers.invite');
+    Route::post('/ads/advertiser-invitations/{invitation}/revoke', [Admin\AdvertiserAccountController::class, 'revoke'])->name('ads.advertisers.invitations.revoke');
+    Route::post('/ads/advertisers/{advertiser}/members/{user}/remove', [Admin\AdvertiserAccountController::class, 'remove'])->name('ads.advertisers.members.remove');
+    Route::post('/ads/advertisers/{advertiser}/members/{user}/restore', [Admin\AdvertiserAccountController::class, 'restore'])->name('ads.advertisers.members.restore');
+    Route::get('/ads/sponsored', [Admin\SponsoredRequestController::class, 'index'])->name('ads.sponsored');
+    Route::post('/ads/sponsored/{sponsored}/draft', [Admin\SponsoredRequestController::class, 'draft'])->name('ads.sponsored.draft');
+    Route::post('/ads/sponsored/{sponsored}/decline', [Admin\SponsoredRequestController::class, 'decline'])->name('ads.sponsored.decline');
+    Route::get('/ads/revenue', [Admin\AdRevenueController::class, 'index'])->name('ads.revenue');
 
     // Standards: complaints, legal register, retention schedule
     Route::get('/complaints', [Admin\ComplianceController::class, 'complaints'])->name('complaints');

@@ -482,6 +482,8 @@ class ArticleController
         // Placement and distribution flags are editorial decisions: authors cannot change them.
         if ($request->user()->canAccessFor('articles.edit-any', (int) ($data['category_id'] ?? $article?->category_id) ?: null)) {
             $data['featured'] = $request->boolean('featured');
+            // Saving the editor with the box ticked renews the homepage lead (HomePage rule 5; ArticleWorkflow).
+            $data['featured_renew'] = $data['featured'];
             $data['indexable'] = $request->boolean('indexable');
             $data['comments_enabled'] = $request->boolean('comments_enabled');
         } else {
