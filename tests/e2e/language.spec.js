@@ -21,3 +21,18 @@ test('automatic language, plain text, persistent override and original', async (
   await page.selectOption('#edition-language','auto');
   await expect(page.locator('html')).toHaveAttribute('lang','de');
 });
+
+test('unverified money amounts remain original and a known index decline keeps its direction', async ({page}) => {
+  await page.route('**/edition/language', r=>r.fulfill({json:{language:'en'}}));
+  await page.route('**/edition/text', r=>r.fulfill({json:{translations:r.request().postDataJSON().texts.map(()=> 'Untrusted rendering')}}));
+  await page.goto('/reader');
+  await page.evaluate(()=>{
+    document.querySelector('.reader-panel h1').textContent='Nigerian equities fall as NGX All-Share Index slips 0.25% to 225,958.05';
+    document.querySelector('.reader-panel p').textContent='The budget is N13.84 trillion.';
+  });
+  await page.selectOption('#edition-language','fr');
+  await expect(page.locator('.reader-panel h1')).toContainText('baisse de 0,25 %');
+  await expect(page.locator('.reader-panel p').first()).toHaveText('The budget is N13.84 trillion.');
+  await page.locator('#mirror-languages button').click();
+  await expect(page.locator('.reader-panel h1')).toContainText('slips 0.25%');
+});
