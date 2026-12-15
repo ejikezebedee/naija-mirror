@@ -26,13 +26,14 @@ class PasswordReauth
     public function verify(User $user, string $password, string $field): void
     {
         $key = self::key($user);
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
+        // Counted before the check, so requests sent at the same moment cannot each slip under the limit; a right
+        // password clears the count.
+        if (RateLimiter::hit($key, self::DECAY_SECONDS) > self::MAX_ATTEMPTS) {
             $this->audit->record('auth.password_confirm_locked', $user, ['field' => $field], $user);
             $minutes = max(1, (int) ceil(RateLimiter::availableIn($key) / 60));
             throw ValidationException::withMessages([$field => 'Too many wrong passwords. Try again in '.$minutes.' minute'.($minutes === 1 ? '' : 's').'.']);
         }
         if (! Hash::check($password, (string) $user->password)) {
-            RateLimiter::hit($key, self::DECAY_SECONDS);
             $this->audit->record('auth.password_confirm_failed', $user, ['field' => $field], $user);
             throw ValidationException::withMessages([$field => 'That is not your current password.']);
         }

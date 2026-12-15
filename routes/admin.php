@@ -19,7 +19,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     // Own account and MFA
     Route::get('/account', [Admin\AccountController::class, 'edit'])->name('account');
     Route::put('/account', [Admin\AccountController::class, 'update'])->name('account.update');
-    Route::post('/account/password', [Admin\AccountController::class, 'password'])->name('account.password');
+    Route::post('/account/password', [Admin\AccountController::class, 'password'])->middleware('throttle:10,1')->name('account.password');
     Route::post('/account/sign-out-everywhere', [Admin\AccountController::class, 'revokeSessions'])->name('account.revoke');
     Route::post('/account/passkeys/options', [Admin\PasskeyController::class, 'options'])->middleware('throttle:20,1')->name('passkeys.options');
     Route::post('/account/passkeys', [Admin\PasskeyController::class, 'store'])->middleware('throttle:20,1')->name('passkeys.store');
