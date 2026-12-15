@@ -349,7 +349,7 @@ test('SR-6: the post-verify round is skipped after 18 hours, as on the PC', asyn
 });
 
 test('SR-7: beat desks: same allowlist, own folder beside the main desk, no movements or corrections', async () => {
-  assert.deepEqual(BEATS, ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo']);
+  assert.deepEqual(BEATS, ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo', 'oceania', 'science', 'accountability']);
   const s = { ...setup(), plugin: beatPlugin() };
   const { exec, calls } = fakeExec({ lists: FULL_LISTS });
   const r = await runDesk({ ...s, exec, beat: 'europe-mideast' });

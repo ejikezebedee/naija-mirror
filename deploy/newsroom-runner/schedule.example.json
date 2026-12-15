@@ -10,6 +10,9 @@
     { "desk": "africa", "at": "09:00", "enabled": false },
     { "desk": "europe-mideast", "at": "09:01", "enabled": false },
     { "desk": "asia", "at": "11:00", "enabled": false },
-    { "desk": "americas", "at": "13:00", "enabled": false }
+    { "desk": "americas", "at": "13:00", "enabled": false },
+    { "desk": "oceania", "at": "09:02", "enabled": false },
+    { "desk": "science", "at": "11:01", "enabled": false },
+    { "desk": "accountability", "at": "13:01", "enabled": false }
   ]
 }

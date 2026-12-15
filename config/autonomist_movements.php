@@ -139,6 +139,12 @@ return [
     // territories in or near Africa). The others are African countries, plus Western Sahara.
     'outside_africa' => ['france', 'portugal', 'spain', 'united-kingdom', 'yemen'],
 
+    // Groups that never get a per-country movement story list (/autonomist-movements/<slug>), although the place has a
+    // country page since worldwide coverage (2026-12-14): their movements concern overseas territories (Reunion,
+    // Mayotte, Madeira, the Canary Islands, the Chagos Archipelago), not the country itself, so a list called
+    // "Autonomist Movements: Spain" would mislabel them. The address stays a 404, as it was before Europe was covered.
+    'no_country_list' => ['france', 'portugal', 'spain', 'united-kingdom'],
+
     'countries' => [
         'algeria' => [
             'name' => 'Algeria',

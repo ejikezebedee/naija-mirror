@@ -54,7 +54,7 @@ done
 # Each desk switched on in the timetable must have started within 26 hours, once the timetable has been on that long.
 if [ "$enabled" = true ] && [ -f "$hb" ] && [ "$since" -gt 0 ] && [ $((NOW - since)) -gt "$DAY" ]; then
   jq -r '.desks_scheduled[]?.desk // empty' "$hb" 2>/dev/null | clean | while IFS= read -r desk; do
-    case "$desk" in main|africa|asia|americas|europe-mideast|nigeria|igbo) ;; *) continue ;; esac
+    case "$desk" in main|africa|asia|americas|europe-mideast|nigeria|igbo|oceania|science|accountability) ;; *) continue ;; esac
     f="$S/desk-$desk.json"
     started=0
     [ -f "$f" ] && started=$(jq -r '.started_epoch // 0' "$f" 2>/dev/null || echo 0)
