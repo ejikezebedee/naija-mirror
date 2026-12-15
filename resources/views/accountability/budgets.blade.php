@@ -39,7 +39,7 @@
                         <td>{{ $line->fiscal_year }}</td><td>{{ $A::STATES[$line->state] ?? $line->state }}</td>
                         <td>{{ $A::naira($line->approved_ngn) }}</td><td>{{ $A::naira($line->released_ngn) }}</td>
                         <td>{{ $A::naira($line->spent_ngn) }}@if(($pct = $A::percent($line->spent_ngn, $line->approved_ngn)) !== null)<br><span class="muted">{{ $pct }}%</span>@endif</td>
-                        <td>@if($line->official_url)<a href="{{ $line->official_url }}" rel="noopener noreferrer external">Document</a>@elseif($line->sources->first()?->url)<a href="{{ $line->sources->first()->url }}" rel="noopener noreferrer external">{{ $line->sources->first()->source_name }}</a>@else{{ $line->sources->first()?->source_name ?? '—' }}@endif</td>
+                        <td>@if($line->official_url){{ \App\Services\Newsroom\StaffPageText::link($line->official_url, 'Document') }}@elseif($line->sources->first()?->url){{ \App\Services\Newsroom\StaffPageText::link($line->sources->first()->url, $line->sources->first()->source_name) }}@else{{ $line->sources->first()?->source_name ?? '—' }}@endif</td>
                     </tr>
                 @endforeach
                 </tbody>

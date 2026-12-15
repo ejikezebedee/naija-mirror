@@ -1,5 +1,14 @@
 # Changelog
 
+## Not released: SEO release follow-ups, politics links and addresses (branch `claude/seo-followups`, 2026-12-15)
+
+- **Political database, accountability and data pages follow MV-10.** An address staff typed for a record (a figure's, party's, institution's or office's official website, a record's sources, an election result's or bill event's source, the accountability centre's promise, project, budget and evidence links, a dataset's source) is a link only when the site's list allows it, the same list staff profile links and staff-typed pages use. A movement's website, one marked as a movement's on any story, or the page of a source a story shows unlinked becomes plain words, and an address shown as text becomes "[address not shown]". This gap was on main before the SEO release too.
+- **One hop from a trailing slash (URL-1).** `/news/<earlier-slug>/`, `/article/<slug>/`, `/rss.xml/`, a politics sub-section's `/sections/<slug>/`, a state or country topic's `/topics/<slug>/` and a merged author's page now go straight to the final address, with the query kept. A page reached this way is not counted as a reading.
+- **State topic paging (URL-2).** `/topics/<state>?page=N` forwards to page N of the state page only when that page exists; otherwise it is a 404 at once.
+- **Podcast and the sitemap.** `/podcast` is in `sitemaps/pages.xml` only while it may be indexed (it has a public episode), like the other empty pages.
+- **Tests:** new `tests/Feature/SeoAddressFollowUpsTest.php` (4) and `tests/Feature/Politics/PoliticsMovementLinksTest.php` (3), written first; 6 of the 7 failed before the change (the seventh guards that a forward is not a reading).
+- **Rollback:** revert the merge commit. No database change.
+
 ## Not released: staff-typed page text follows MV-10 (branch `claude/seo-release`, 2026-12-15)
 
 - **What changes for readers:** the About, Editorial policy, Privacy notice and Corrections policy pages, whose text staff type in Admin → Settings, never link to a movement's website or to the page of a source a story shows unlinked, and never show such an address. A link becomes its plain words, an address in the text becomes "[address not shown]", and a paragraph that still names one (for example written across bold or italics) is replaced by the usual withheld note. Ordinary links are unchanged. The check is the site's list, the same one staff profile links use (the known movement websites, every website marked as a movement's on any story, every page shown unlinked), and it runs each time the page is shown, so a website marked later is covered at once.

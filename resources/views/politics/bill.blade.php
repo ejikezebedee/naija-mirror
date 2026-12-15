@@ -29,7 +29,7 @@
                 <p class="pol-when"><time datetime="{{ $event->occurred_on->toDateString() }}">{{ $event->occurred_on->format('j F Y') }}</time></p>
                 <h3>{{ $event->stageLabel() }}</h3>
                 @if($event->description)<p class="preserve">{{ $event->description }}</p>@endif
-                <p class="muted">Source: @if($event->source_url)<a href="{{ $event->source_url }}" rel="noopener noreferrer external">{{ $event->source_name }}</a>@else{{ $event->source_name }}@endif</p>
+                <p class="muted">Source: {{ \App\Services\Newsroom\StaffPageText::link($event->source_url, $event->source_name) }}</p>
             </li>
             @if($loop->last)</ol>@endif
         @empty

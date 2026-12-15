@@ -33,7 +33,7 @@
             <td><span class="acc-status acc-{{ $p->project_status }}">{{ $p->statusLabel() }}</span>@if($p->isOverdue())<br><span class="acc-late">Past promised date</span>@endif</td>
             <td>@if($p->latestUpdate)<time datetime="{{ $p->latestUpdate->happened_on->toDateString() }}">{{ $p->latestUpdate->happened_on->format('j M Y') }}</time><br>{{ \Illuminate\Support\Str::limit($p->latestUpdate->title, 90) }}
                 @else<span class="muted">None yet</span>@endif</td>
-            <td>@if($p->official_url)<a href="{{ $p->official_url }}" rel="noopener noreferrer external">Official record<span class="sr"> for {{ $p->title }}</span></a>@else<a href="{{ $p->url() }}#pol-provenance-title">Sources<span class="sr"> for {{ $p->title }}</span></a>@endif</td>
+            <td>@if(\App\Services\Newsroom\StaffPageText::mayLink($p->official_url))<a href="{{ $p->official_url }}" rel="noopener noreferrer external">Official record<span class="sr"> for {{ $p->title }}</span></a>@else<a href="{{ $p->url() }}#pol-provenance-title">Sources<span class="sr"> for {{ $p->title }}</span></a>@endif</td>
         </tr>
     @endforeach
     </tbody>
