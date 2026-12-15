@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Advertiser;
 
 use App\Services\AuditLogger;
+use App\Services\NewsroomNotifier;
 use App\Services\Security\Totp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use Illuminate\View\View;
  */
 class SecurityController
 {
-    public function __construct(private readonly Totp $totp, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly Totp $totp, private readonly AuditLogger $audit, private readonly NewsroomNotifier $notifier) {}
 
     public function show(Request $request): View
     {
@@ -37,12 +38,9 @@ class SecurityController
 
     public function confirm(Request $request): RedirectResponse
     {
-        $rules = ['code' => ['required', 'string', 'max:12']];
-        if ($request->user()->hasMfa()) {
-            // Replacing an authenticator needs the password, so a hijacked session cannot swap it.
-            $rules['current_password'] = ['required', 'current_password'];
-        }
-        $data = $request->validate($rules);
+        // Replacing an existing authenticator needs the password typed again first: the route's
+        // RequirePasswordToReplaceMfa (SEC-M1), so a hijacked session cannot swap it.
+        $data = $request->validate(['code' => ['required', 'string', 'max:12']]);
         $secret = (string) $request->session()->get('mfa.pending_secret');
         $step = $secret !== '' ? $this->totp->match($secret, $data['code']) : null;
         if ($step === null) {
@@ -56,6 +54,9 @@ class SecurityController
         $request->session()->forget('mfa.pending_secret');
         $request->session()->put('mfa.recovery_codes', $plain);
         $this->audit->record($wasEnrolled ? 'mfa.replaced' : 'mfa.enrolled', $user, [], $user);
+        $this->notifier->security($user, $wasEnrolled
+            ? 'Your authenticator app was replaced. If this was not you, change your password now and ask an administrator to reset your two-step sign-in.'
+            : 'Two-step sign-in was turned on for your account.', route('advertiser.security'));
 
         return redirect()->route('advertiser.security')->with('message', 'Two-step verification is on. Store your recovery codes somewhere safe now; they are shown only once.');
     }
@@ -64,11 +65,12 @@ class SecurityController
     {
         $user = $request->user();
         abort_unless($user->hasMfa(), 403);
-        $request->validate(['password' => ['required', 'current_password']]);
+        // The password was typed again on the confirmation page (route middleware password.confirm, SEC-M1).
         [$plain, $hashes] = $this->totp->makeRecoveryCodes();
         $user->forceFill(['mfa_recovery_codes' => $hashes])->save();
         $request->session()->put('mfa.recovery_codes', $plain);
         $this->audit->record('mfa.recovery_regenerated', $user, [], $user);
+        $this->notifier->security($user, 'New recovery codes were made for your account; the old ones no longer work. If this was not you, change your password now.', route('advertiser.security'));
 
         return redirect()->route('advertiser.security')->with('message', 'New recovery codes generated. Previous codes no longer work.');
     }

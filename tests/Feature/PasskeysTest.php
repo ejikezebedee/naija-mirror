@@ -203,7 +203,8 @@ class PasskeysTest extends TestCase
 
         // An administrator's two-step reset (lost device) removes the person's passkeys too.
         $second = $this->enrol($editor, $this->authenticator(), 'Phone');
-        $this->signIn($admin)->post('/admin/staff/'.$editor->id.'/reset-mfa')->assertRedirect();
+        // (After typing the password again, SEC-M1.)
+        $this->signIn($admin)->withSession(['auth.password_confirmed_at' => time()])->post('/admin/staff/'.$editor->id.'/reset-mfa')->assertRedirect();
         $this->assertNull($second->fresh());
         $this->assertEquals(1, AuditLog::query()->where('event', 'mfa.reset')->latest('id')->first()->context['passkeys_removed']);
 

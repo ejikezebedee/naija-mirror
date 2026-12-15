@@ -22,7 +22,6 @@
         <form method="post" action="{{ route('advertiser.security.confirm') }}">
             @csrf
             <label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
-            @if($enrolled)<label>Current password<input type="password" name="current_password" required autocomplete="current-password"></label>@endif
             <button class="primary">{{ $enrolled ? 'Replace authenticator' : 'Turn on two-step verification' }}</button>
         </form>
     </div>
@@ -31,7 +30,6 @@
             @csrf
             <h2>Recovery codes</h2>
             <p>{{ $remainingRecovery }} unused recovery code(s) remain.</p>
-            <label>Current password<input type="password" name="password" required autocomplete="current-password"></label>
             <button>Generate new recovery codes</button>
         </form>
     @endif

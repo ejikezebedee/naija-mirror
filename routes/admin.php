@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\Auth\ConfirmPasswordController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -23,9 +24,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/account/passkeys/options', [Admin\PasskeyController::class, 'options'])->middleware('throttle:20,1')->name('passkeys.options');
     Route::post('/account/passkeys', [Admin\PasskeyController::class, 'store'])->middleware('throttle:20,1')->name('passkeys.store');
     Route::delete('/account/passkeys/{passkey}', [Admin\PasskeyController::class, 'destroy'])->name('passkeys.destroy');
-    Route::get('/account/mfa', [Admin\MfaController::class, 'setup'])->name('mfa.setup');
-    Route::post('/account/mfa', [Admin\MfaController::class, 'confirm'])->name('mfa.confirm');
-    Route::post('/account/mfa/recovery-codes', [Admin\MfaController::class, 'regenerate'])->name('mfa.recovery');
+    // Replacing an authenticator, renewing recovery codes or resetting someone's two-step sign-in needs the password
+    // typed again within 15 minutes (SEC-M1). First enrolment is not asked (RequirePasswordToReplaceMfa).
+    Route::get('/account/mfa', [Admin\MfaController::class, 'setup'])->middleware(ConfirmPasswordController::REPLACE_MIDDLEWARE)->name('mfa.setup');
+    Route::post('/account/mfa', [Admin\MfaController::class, 'confirm'])->middleware(ConfirmPasswordController::REPLACE_MIDDLEWARE)->name('mfa.confirm');
+    Route::post('/account/mfa/recovery-codes', [Admin\MfaController::class, 'regenerate'])->middleware(ConfirmPasswordController::MIDDLEWARE)->name('mfa.recovery');
 
     // Articles and workflow
     Route::get('/articles', [Admin\ArticleController::class, 'index'])->name('articles');
@@ -215,7 +218,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/staff/invitations/{invitation}/revoke', [Admin\StaffController::class, 'revokeInvitation'])->name('staff.invitations.revoke');
     Route::put('/staff/{user}', [Admin\StaffController::class, 'update'])->name('staff.update');
     Route::post('/staff/{user}/sign-out', [Admin\StaffController::class, 'revokeSessions'])->name('staff.revoke');
-    Route::post('/staff/{user}/reset-mfa', [Admin\StaffController::class, 'resetMfa'])->name('staff.reset-mfa');
+    Route::post('/staff/{user}/reset-mfa', [Admin\StaffController::class, 'resetMfa'])->middleware(ConfirmPasswordController::MIDDLEWARE)->name('staff.reset-mfa');
 
     // The automated newsroom (owner and administrators): switch, limits, pause, packages, tokens, unpublishing.
     Route::get('/newsroom-desk', [Admin\NewsroomDeskController::class, 'index'])->name('newsroom-desk.index');
