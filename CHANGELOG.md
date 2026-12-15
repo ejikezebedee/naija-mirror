@@ -47,6 +47,16 @@
 - **Tests:** `tests/Feature/SeoAuditCommandTest.php` (14). An independent review before opening found that checked pages counted as story views and that some report lines could print an outside address; both are fixed and tested.
 - **Rollback:** revert the merge commit. No database change.
 
+## Not released: SEO programme, Search Console detail and PageSpeed readings, built but off (branch `claude/seo-google-data`, 2026-12-14)
+
+- **Search words, devices and countries.** Once the owner connects Google, the daily import also brings Search Console figures by search words, device and country, and the status Google reports for each submitted sitemap. They appear on Admin → Analytics (section 3b), with a CSV export. The page explains that Google leaves out rare searches.
+- **Page speed readings.** A new **Google PageSpeed Insights** box on Admin → Integrations (owner only) takes an API key, stored encrypted and never shown again or written to the audit log. Once a key is saved, `seo:pagespeed` measures the home page, the newest story and the busiest section every Monday. Real-visitor (field) and simulated (lab) numbers are shown apart. Only this site's own https pages can be sent; any other address is refused, and requests are limited to 6 a minute.
+- **Nothing is switched on.** No Google connection, key or paid service is activated. The exact owner steps are in `docs/seo/GOOGLE-INTEGRATION.md`.
+- **Data:** additive migration `2026_12_14_000300_search_console_detail_and_pagespeed` (three new tables). Rollback drops them; nothing existing changes.
+- **Review fixes (2026-12-14).** The owner steps now say to set the Google app to **In production** (or Internal on a Workspace account): an External app left in Testing gets sign-ins that expire after 7 days, which would have stopped the daily sync every week. A refused PageSpeed reading (wrong key, API not enabled, quota used up) now shows its reason on the Integrations page, and the next good reading clears it; Google's own message is not kept, since it can repeat the key. Imported Search Console rows older than 16 months (`GOOGLE_DATA_RETENTION_MONTHS`) are deleted by the existing `analytics:prune`. One duplicate database index was dropped from the new migration (not yet on production).
+- **Tests:** `tests/Feature/GoogleSeoDataTest.php` (10). Google is simulated with `Http::fake`; this is not evidence of a live connection.
+- **Rollback:** an older image simply ignores the three new tables, so reverting the merge commit is enough. To also remove the tables, first run `php artisan migrate:rollback --step=1` on this release.
+
 ## Not released: fact checks, live updates and other spellings never carry a movement's address (branch `claude/mv10-claim-live-mirror-gaps`, 2026-12-14)
 
 - **Why**: the final review of PR 62 found four more places where a movement website's address (MV-10) could reach readers. All four were there before PR 62. The owner said "Yes, fix them".

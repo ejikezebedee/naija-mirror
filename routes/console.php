@@ -121,7 +121,8 @@ Artisan::command('analytics:sync', function () {
 
         return 0;
     }
-    foreach (['search_console' => 3, 'ga4' => 1] as $provider => $lag) {
+    // Search Console data is final after about three days; GA4 after one. The sitemap status is read whole each time.
+    foreach (['search_console' => 3, 'search_console_queries' => 3, 'search_console_sitemaps' => 0, 'ga4' => 1] as $provider => $lag) {
         $through = Integration::for($provider)->data_through;
         $start = $through ? $through->copy()->subDays(3)->toDateString() : now()->subDays(config('services.google.backfill_days'))->toDateString();
         SyncGoogleData::dispatch($provider, $start, now()->subDays($lag)->toDateString());
@@ -129,14 +130,54 @@ Artisan::command('analytics:sync', function () {
     $this->info('Sync jobs queued.');
 
     return 0;
-})->purpose('Queue incremental Search Console and GA4 imports');
+})->purpose('Queue incremental Search Console (pages, queries, sitemap status) and GA4 imports');
+
+Artisan::command('seo:pagespeed {--url=* : pages to measure (this site only); default: home, newest story, busiest section} {--strategy=mobile : mobile or desktop}', function (\App\Services\Google\PageSpeedClient $pagespeed) {
+    if (! $pagespeed->isConfigured()) {
+        $this->line('No PageSpeed API key saved (Integrations page); nothing to do.');
+
+        return 0;
+    }
+    $urls = array_values(array_filter((array) $this->option('url')));
+    if ($urls === []) {
+        $story = \App\Models\Article::query()->indexable()->latest('publish_at')->first();
+        $section = \App\Models\Category::query()->whereNull('parent_id')
+            ->withCount(['articles' => fn ($q) => $q->indexable()])->orderByDesc('articles_count')->first();
+        $urls = array_values(array_filter([url('/'), $story?->url(), $section?->articles_count ? $section->url() : null]));
+    }
+    $failed = 0;
+    // At most as many pages as the per-minute limit allows, so a run never trips its own limit.
+    foreach (array_slice(array_unique($urls), 0, \App\Services\Google\PageSpeedClient::PER_MINUTE) as $url) {
+        try {
+            $row = $pagespeed->measure($url, (string) $this->option('strategy'));
+            $this->line(sprintf('%s (%s): field %s LCP %s ms, INP %s ms, CLS %s; lab score %s, LCP %s ms.', $url, $row['strategy'], $row['field_scope'],
+                $row['field_lcp_ms'] ?? '-', $row['field_inp_ms'] ?? '-', $row['field_cls'] ?? '-', $row['lab_score'] ?? '-', $row['lab_lcp_ms'] ?? '-'));
+        } catch (\Throwable $e) {
+            $failed++;
+            $this->error($url.': '.$e->getMessage());
+        }
+    }
+
+    return $failed > 0 ? 1 : 0;
+})->purpose('Measure pages of this site with Google PageSpeed Insights (needs the owner\'s API key; off without it)');
 
 Artisan::command('analytics:prune', function () {
     \App\Services\Analytics\Tracker::prune();
     $this->info('Deleted expired visitor salts, daily marks and old "on the site now" rows.');
 
+    // Imported Search Console figures are kept as long as Search Console keeps its own (16 months by default).
+    $months = (int) config('services.google.retention_months', 16);
+    if ($months > 0) {
+        $before = now()->subMonthsNoOverflow($months)->toDateString();
+        $deleted = 0;
+        foreach (['search_console_daily', 'search_console_queries'] as $table) {
+            $deleted += \Illuminate\Support\Facades\DB::table($table)->where('date', '<', $before)->delete();
+        }
+        $deleted > 0 && $this->info("Deleted {$deleted} Search Console rows from before {$before}.");
+    }
+
     return 0;
-})->purpose('Delete the short-lived data reader analytics needs for one day');
+})->purpose('Delete the short-lived data reader analytics needs for one day, and Search Console rows past their retention');
 
 Artisan::command('analytics:geoip-update', function () {
     try {
@@ -248,6 +289,9 @@ Schedule::command('analytics:sync')->dailyAt('06:15');
 // Read-only SEO report, saved to storage/app/private/seo/reports and shown on Admin → SEO reports;
 // renders pages inside the app at a quiet hour.
 Schedule::command('seo:audit --limit=300')->dailyAt('05:10')->withoutOverlapping();
+
+// Weekly Core Web Vitals reading; runs only once the owner has saved a PageSpeed API key.
+Schedule::command('seo:pagespeed')->weeklyOn(1, '05:40')->when(fn () => app(\App\Services\Google\PageSpeedClient::class)->isConfigured());
 Schedule::command('analytics:prune')->everyTenMinutes();
 Schedule::command('newsletter:recover')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('accountability:prune-reports')->dailyAt('03:25');

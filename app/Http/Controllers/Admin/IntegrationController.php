@@ -6,10 +6,12 @@ use App\Jobs\SyncGoogleData;
 use App\Models\Integration;
 use App\Services\AuditLogger;
 use App\Services\Google\GoogleClient;
+use App\Services\Google\PageSpeedClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
@@ -31,6 +33,9 @@ class IntegrationController
             'google' => Integration::for('google'),
             'searchConsole' => Integration::for('search_console'),
             'ga4' => Integration::for('ga4'),
+            'scQueries' => Integration::for('search_console_queries'),
+            'scSitemaps' => Integration::for('search_console_sitemaps'),
+            'pagespeed' => PageSpeedClient::integration(),
             'scProperty' => config('services.google.search_console_property'),
             'ga4Property' => config('services.google.ga4_property_id'),
             'runs' => DB::table('integration_runs')->latest('id')->limit(15)->get(),
@@ -88,7 +93,7 @@ class IntegrationController
         abort_unless(Integration::for('google')->isConnected(), 409, 'Google is not connected.');
 
         // Search Console data is final after ~2-3 days; GA4 has processing delay too.
-        $end = now()->subDays($provider === 'search_console' ? 3 : 1)->toDateString();
+        $end = now()->subDays(['search_console' => 3, 'search_console_queries' => 3, 'search_console_sitemaps' => 0][$provider] ?? 1)->toDateString();
         $existing = Integration::for($provider)->data_through;
         $start = $existing ? $existing->copy()->subDays(3)->toDateString() : now()->subDays(config('services.google.backfill_days'))->toDateString();
 
@@ -114,5 +119,33 @@ class IntegrationController
         $this->audit->record('integration.disconnected', 'Google');
 
         return back()->with('message', 'Google disconnected and the token revoked. Imported historical data is kept.');
+    }
+
+    /** Save the owner's PageSpeed Insights API key (encrypted; never shown again or written to the audit log). */
+    public function savePageSpeedKey(Request $request): RedirectResponse
+    {
+        Gate::authorize('integrations.manage');
+        // Not $request->validate(): a refused key must not be flashed back into the session as old input.
+        $validator = Validator::make($request->only('api_key'), ['api_key' => ['required', 'string', 'regex:/^[A-Za-z0-9_\-]{20,100}$/']]);
+        if ($validator->fails()) {
+            return back()->withErrors($validator);
+        }
+        $key = (string) $validator->validated()['api_key'];
+        PageSpeedClient::integration()->fill([
+            'status' => 'connected', 'credentials' => ['api_key' => $key], 'connected_by' => $request->user()->id,
+            'connected_at' => now(), 'last_error' => null,
+        ])->save();
+        $this->audit->record('integration.connected', 'PageSpeed Insights', ['key' => 'saved (not recorded)']);
+
+        return back()->with('message', 'PageSpeed API key saved (encrypted). The weekly reading runs on Mondays; run "php artisan seo:pagespeed" for one now.');
+    }
+
+    public function removePageSpeedKey(): RedirectResponse
+    {
+        Gate::authorize('integrations.manage');
+        PageSpeedClient::integration()->fill(['status' => 'disconnected', 'credentials' => null])->save();
+        $this->audit->record('integration.disconnected', 'PageSpeed Insights');
+
+        return back()->with('message', 'PageSpeed API key removed. Earlier readings are kept.');
     }
 }

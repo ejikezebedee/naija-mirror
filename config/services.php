@@ -13,6 +13,9 @@ return [
         'search_console_property' => env('GOOGLE_SEARCH_CONSOLE_PROPERTY'),
         'ga4_property_id' => env('GOOGLE_GA4_PROPERTY_ID'),
         'backfill_days' => (int) env('GOOGLE_BACKFILL_DAYS', 90),
+        // Imported Search Console rows older than this are deleted by analytics:prune (Search Console itself keeps 16
+        // months). 0 keeps them for ever.
+        'retention_months' => (int) env('GOOGLE_DATA_RETENTION_MONTHS', 16),
     ],
 
     /*
