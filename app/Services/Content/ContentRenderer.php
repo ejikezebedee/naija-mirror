@@ -44,12 +44,12 @@ class ContentRenderer
         }
 
         $paid = $article->kind === \App\Enums\ArticleKind::Sponsored || $article->affiliate_links;
-        $key = 'article-html:n1:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '').$this->cache->version();
+        $key = 'article-html:n2:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '').$this->cache->version();
 
         return Cache::remember($key, now()->addHours(6), fn () => $this->render($body, $paid));
     }
 
-    /** @param bool $paidLinks mark external links nofollow (sponsored content, affiliate links) */
+    /** @param bool $paidLinks mark external links as paid: rel="sponsored nofollow" (sponsored content, affiliate links) */
     public function render(string $markdown, bool $paidLinks = false): string
     {
         $media = $this->resolveMedia($markdown);
@@ -73,7 +73,11 @@ class ContentRenderer
         $environment->addRenderer(Image::class, new Renderers\MediaImageRenderer($media), 10);
         $environment->addRenderer(Paragraph::class, new Renderers\FigureParagraphRenderer($media, $this->resolveCharts($markdown) + $this->resolveVideos($markdown)), 10);
 
-        return trim((new MarkdownConverter($environment))->convert($markdown)->getContent());
+        $html = trim((new MarkdownConverter($environment))->convert($markdown)->getContent());
+
+        // Only external links get "nofollow", and only when paid, so this marks exactly the paid links as rel="sponsored"
+        // (Google's attribute for paid links), keeping nofollow for other search engines.
+        return $paidLinks ? str_replace('rel="nofollow ', 'rel="sponsored nofollow ', $html) : $html;
     }
 
     /** Plain text for search, word counts and meta descriptions. */

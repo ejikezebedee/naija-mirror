@@ -19,7 +19,7 @@ The Windows scheduled task "Naija Mirror newsroom" runs `newsroom-plugin\runner\
 | second chance (only when needed) | runner program, research key; Claude (revise, then a new verify process per story) | once per story per run: a story the verifier refused for listed problems is fixed by a reporter from its sources, checked by the site, submitted as a new story, checked by a **new** verifier (folder `run\<date>\verify-r2\<id>`) and published if it passes | give a story a second chance twice in a run; reuse the first verdict; send an unchanged story again; go past today's limit; run at all when publishing stopped, the desk is off or paused, or there is no room left today |
 | corrections | Claude (separate process) | propose corrections for the desk's own stories of the last 7 days | as for research |
 | correction check | Claude, **one separate process per proposal** | open the story and every source the proposal cites, write pass or fail | as for research; it cannot change the proposal |
-| corrections | runner program, publish key | file only proposals whose check passed: at most 5 corrections and 1 retraction a day (all runs of that day together) | touch stories written by people |
+| corrections | runner program, publish key | file only proposals whose check passed: at most 5 corrections a day (all runs of that day together); every checked retraction takes the story down, and the site adds at most 1 retraction note a day | touch stories written by people |
 | withdraw | runner program, research key | take back every story submitted in this run that was not published (and any of an earlier run that day whose withdrawal failed) | — |
 | report | runner program | append the day's results to `NEWSROOM-LOG.md` | — |
 

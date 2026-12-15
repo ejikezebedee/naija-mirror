@@ -45,6 +45,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  *
  * @method static Builder<static> visible()
  * @method static Builder<static> indexable()
+ * @method static Builder<static> bylined()
  */
 class Article extends Model
 {
@@ -149,6 +150,15 @@ class Article extends Model
     public function isPodcast(): bool
     {
         return $this->kind === ArticleKind::Podcast;
+    }
+
+    /**
+     * Paid content carries no journalist's byline: it is credited to its sponsor ("Paid for by X"), never linked to an
+     * author page, never listed under a journalist and never described as a Person in schema.
+     */
+    public function isSponsored(): bool
+    {
+        return $this->kind === ArticleKind::Sponsored;
     }
 
     public function tags(): BelongsToMany
@@ -261,6 +271,12 @@ class Article extends Model
             ->whereNotNull('publish_at')
             ->where('publish_at', '<=', $now)
             ->where(fn (Builder $q) => $q->whereNull('embargo_until')->orWhere('embargo_until', '<=', $now));
+    }
+
+    /** Stories that carry a staff byline (everything except paid content): the ones author pages and lists may name. */
+    public function scopeBylined(Builder $query): Builder
+    {
+        return $query->where('kind', '!=', ArticleKind::Sponsored->value);
     }
 
     public function scopeIndexable(Builder $query): Builder
