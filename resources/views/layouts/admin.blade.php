@@ -50,7 +50,7 @@
             @if(Route::has('admin.politics.index') && ($u->canAccess('politics.manage') || $u->canAccess('politics.verify')))
                 <a href="{{ route('admin.politics.index') }}" @if(request()->routeIs('admin.politics.*')) aria-current="page" @endif>Political database</a>
             @endif
-            @if($u->canAccess('analytics.view') || $u->canAccess('seo.manage') || $u->canAccess('audience.manage') || $u->canAccess('comments.moderate') || $u->canAccess('ads.manage') || $u->canAccess('ads.invoices') || $u->canAccess('enquiries.manage'))
+            @if($u->canAccess('analytics.view') || $u->canAccess('seo.manage') || $u->canAccess('audience.manage') || $u->canAccess('comments.moderate') || $u->canAccess('ads.manage') || $u->canAccess('ads.invoices') || $u->canAccess('ads.sponsored') || $u->canAccess('ads.revenue') || $u->canAccess('enquiries.manage'))
                 <span class="nav-group">Audience &amp; search</span>
             @endif
             @can('analytics.view')<a href="{{ route('admin.analytics') }}" @if(request()->routeIs('admin.analytics')) aria-current="page" @endif>Audience analytics</a>@endcan
@@ -62,9 +62,14 @@
             @can('audience.manage')<a href="{{ route('admin.newsletter') }}" @if(request()->routeIs('admin.newsletter', 'admin.newsletter.export')) aria-current="page" @endif>Newsletter subscribers</a>@endcan
             @can('newsletter.send')<a href="{{ route('admin.newsletter.campaigns') }}" @if(request()->routeIs('admin.newsletter.campaign*', 'admin.newsletter.preview')) aria-current="page" @endif>Newsletter issues</a>@endcan
             @can('comments.moderate')<a href="{{ route('admin.comments') }}" @if(request()->routeIs('admin.comments')) aria-current="page" @endif>Reader comments</a>@endcan
-            @can('ads.manage')<a href="{{ route('admin.ads') }}" @if(request()->routeIs('admin.ads*') && ! request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Advertising</a>@endcan
+            @can('ads.manage')<a href="{{ route('admin.ads') }}" @if(request()->routeIs('admin.ads*') && ! request()->routeIs('admin.ads.invoice*', 'admin.ads.sponsored*', 'admin.ads.revenue')) aria-current="page" @endif>Advertising</a>@endcan
             @can('ads.invoices')<a href="{{ route('admin.ads.invoices') }}" @if(request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Invoices</a>@endcan
             @can('ads.manage')<a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>House ads</a>@endcan
+            @can('ads.sponsored')
+                @php($openSponsored = \App\Models\SponsoredRequest::query()->where('status', 'submitted')->count())
+                <a href="{{ route('admin.ads.sponsored') }}" @if(request()->routeIs('admin.ads.sponsored*')) aria-current="page" @endif>Sponsored requests @if($openSponsored)<span class="pill">{{ $openSponsored }}</span>@endif</a>
+            @endcan
+            @can('ads.revenue')<a href="{{ route('admin.ads.revenue') }}" @if(request()->routeIs('admin.ads.revenue')) aria-current="page" @endif>Ad revenue</a>@endcan
             @can('complaints.manage')
                 @php($openComplaints = \App\Models\Complaint::query()->whereIn('status', ['received', 'investigating'])->count() + \App\Models\Complaint::query()->where('appeal_status', 'pending')->count())
                 <a href="{{ route('admin.complaints') }}" @if(request()->routeIs('admin.complaints*')) aria-current="page" @endif>Complaints @if($openComplaints)<span class="pill">{{ $openComplaints }}</span>@endif</a>

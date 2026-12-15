@@ -95,17 +95,19 @@ class SystemAccountTest extends TestCase
         $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
         $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
 
-        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->publishSecret)
-            ->assertCreated()->assertJsonPath('correction.type', 'correction')->assertJsonPath('desk_paused', false);
-        $this->assertSame(1, $article->corrections()->count());
-        $this->get(route('article', $article->slug))->assertOk()->assertSee('An earlier version gave the wrong meeting day.');
-
-        // Restore: roll back to the first snapshot, as a new revision (status and address unchanged).
+        // Restore: roll back to the first snapshot, as a new revision (status and address unchanged). Done before the
+        // correction: since PR 79 (PR79-4) a restore may not go back past the story's latest correction
+        // (DeskSwitchCorrectionsTest covers that refusal).
         $restored = $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)->assertOk();
         $this->assertGreaterThan($article->revision, $restored->json('article.revision'));
         $this->assertSame('published', $restored->json('article.status'));
         $this->assertTrue(AuditLog::query()->where('event', 'article.restored')->exists());
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.restored')->exists());
+
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->publishSecret)
+            ->assertCreated()->assertJsonPath('correction.type', 'correction')->assertJsonPath('desk_paused', false);
+        $this->assertSame(1, $article->corrections()->count());
+        $this->get(route('article', $article->slug))->assertOk()->assertSee('An earlier version gave the wrong meeting day.');
 
         $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'Duplicate of an earlier story.'], $this->publishSecret)
             ->assertOk()->assertJsonPath('article.status', 'archived')->assertJsonPath('desk_paused', false);

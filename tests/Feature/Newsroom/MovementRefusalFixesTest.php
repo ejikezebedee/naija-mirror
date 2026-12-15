@@ -162,10 +162,10 @@ class MovementRefusalFixesTest extends TestCase
     public function test_a_place_the_site_does_not_cover_is_left_out_with_a_warning(): void
     {
         $this->fakeWeb();
-        $with = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['algeria', 'germany']]), $this->researchSecret)->assertOk()->json();
+        $with = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['algeria', 'england']]), $this->researchSecret)->assertOk()->json();
         $this->assertTrue($with['ok'], implode(' | ', $with['reasons']));
         $this->assertCount(1, $with['warnings']);
-        $this->assertStringContainsString('"germany" is not a place the site covers', $with['warnings'][0]);
+        $this->assertStringContainsString('"england" is not a place the site covers', $with['warnings'][0]);
         $only = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['algeria']]), $this->researchSecret)->assertOk()->json();
         $this->assertSame($only['content_hash'], $with['content_hash']);
         $this->assertSame([], $only['warnings']);
@@ -174,13 +174,13 @@ class MovementRefusalFixesTest extends TestCase
         $spelled = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['Western Sahara', 'morocco']]), $this->researchSecret)->assertOk()->json();
         $slugs = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['western-sahara', 'morocco']]), $this->researchSecret)->assertOk()->json();
         $this->assertSame($slugs['content_hash'], $spelled['content_hash']);
-        $none = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['spain']]), $this->researchSecret)->assertOk()->json();
+        $none = $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['catalonia']]), $this->researchSecret)->assertOk()->json();
         $plain = $this->api('POST', '/packages/check', $this->validPackage(), $this->researchSecret)->assertOk()->json();
         $this->assertSame($plain['content_hash'], $none['content_hash']);
 
         // The submission answers the same warning; other shape errors are still refused.
-        $submitted = $this->api('POST', '/packages', $this->validPackage(['countries' => ['algeria', 'germany']]), $this->researchSecret)->assertCreated();
-        $this->assertStringContainsString('germany', (string) $submitted->json('warnings.0'));
+        $submitted = $this->api('POST', '/packages', $this->validPackage(['countries' => ['algeria', 'england']]), $this->researchSecret)->assertCreated();
+        $this->assertStringContainsString('england', (string) $submitted->json('warnings.0'));
         $this->api('POST', '/packages/check', $this->validPackage(['countries' => ['algeria', 'algeria']]), $this->researchSecret)->assertStatus(422);
         $this->api('POST', '/packages/check', $this->validPackage(['countries' => [12]]), $this->researchSecret)->assertStatus(422);
     }

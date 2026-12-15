@@ -4,9 +4,10 @@ namespace App\Models;
 
 use App\Services\Newsroom\DeskSections;
 use App\Services\Newsroom\IndependentOutlets;
-use App\Services\Newsroom\MovementChecks;
 use App\Services\Newsroom\PublicCopy;
+use App\Services\Newsroom\ReaderText;
 use App\Services\Newsroom\RegistrableDomain;
+use App\Services\Newsroom\SiteUnlinkedPages;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -31,18 +32,23 @@ class ArticleSource extends Model
     }
 
     /**
-     * Which websites are a movement's decides which addresses structured data may carry (App\Services\Seo\MovementUrlGuard
-     * keeps that list in ContentCache under the content version). So adding, changing or removing a marked source, or a
-     * mark itself, bumps the version, also for a story that is not public yet.
+     * After a source is saved or deleted:
+     * - the site's set of pages shown unlinked (profile links are checked against it) is worked out again
+     *   (SiteUnlinkedPages);
+     * - which websites are a movement's decides which addresses structured data may carry (App\Services\Seo\MovementUrlGuard
+     *   keeps that list in ContentCache under the content version). So adding, changing or removing a marked source, or a
+     *   mark itself, bumps the version, also for a story that is not public yet.
      */
     protected static function booted(): void
     {
         static::saved(function (self $source): void {
+            SiteUnlinkedPages::changed();
             if ($source->on_movement_site === true || $source->wasChanged('on_movement_site')) {
                 app(\App\Services\ContentCache::class)->bump();
             }
         });
         static::deleted(function (self $source): void {
+            SiteUnlinkedPages::changed();
             if ($source->on_movement_site === true) {
                 app(\App\Services\ContentCache::class)->bump();
             }
@@ -106,13 +112,151 @@ class ArticleSource extends Model
      */
     public function isShownUnlinked(iterable $siblings = [], ?array $movementDomains = null): bool
     {
-        if ($this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []) {
+        $movementDomains ??= self::movementDomainsIn($siblings);
+        if ($this->unlinkedOnItsOwn($movementDomains)) {
             return true;
         }
+        // A link to a page another source of the story keeps unlinked (a media report given the address of the movement's
+        // post at https://m.facebook.com/ipob/posts/2, say) would undo that: it is shown unlinked too, with the neutral note
+        // (follow-up review of PR 62, item 4). The same page in any of its written forms (ReaderText::pagesOf), and pages
+        // under a source unlinked that way too (sixth review of PR 64): shownUnlinkedPagesIn().
+        return filled($this->url) && self::onUnlinkedPage((string) $this->url, $siblings, $movementDomains);
+    }
 
-        $movementDomains ??= self::movementDomainsIn($siblings);
+    /** How many times unlinkedOnItsOwn() worked its answer out in this process, so a test can bound the work of a page. @internal */
+    public static int $ownChecks = 0;
 
-        return $this->onMovementWebsite($movementDomains) || $this->addressNamesMovementSite($movementDomains);
+    /** How many sources listFingerprint() read in this process, so a test can bound the work of a page. @internal */
+    public static int $listReads = 0;
+
+    /**
+     * What a list of a story's sources is worked out from (which sources, and the columns the unlinked rules read, as
+     * stored, without the model's casts: seventh review of PR 64, F6, where reading them through the model for every
+     * source of every list made /corrections take 11 seconds), and the movement list.
+     *
+     * @param  list<ArticleSource>  $list
+     */
+    public static function listFingerprint(array $list): string
+    {
+        self::$listReads += count($list);
+        $rows = [config('autonomist_movements.movement_domains'), config('autonomist_movements.watch')];
+        foreach ($list as $source) {
+            $a = $source->getAttributes();
+            $rows[] = [spl_object_id($source), $a['url'] ?? null, $a['on_movement_site'] ?? null, $a['movement_mark_by'] ?? null, $a['source_type'] ?? null, $a['publisher'] ?? null];
+        }
+
+        return md5((string) json_encode($rows));
+    }
+
+    /** unlinkedOnItsOwn() answers, per source and what they were worked out from. @var \WeakMap<ArticleSource, array{0: string, 1: bool}>|null */
+    private static ?\WeakMap $ownAnswers = null;
+
+    /** @var \WeakMap<object, array{0: string, 1: array<string, string>}>|null */
+    private static ?\WeakMap $unlinkedPages = null;
+
+    /**
+     * Whether $url is, in any of its written forms (ReaderText::pagesOf), the page of one of $siblings shown unlinked on
+     * its own: a linked source or a public copy there would undo that (follow-up review of PR 62, item 4 and P2).
+     *
+     * @param  iterable<ArticleSource>  $siblings
+     * @param  list<string>  $movementDomains  movementDomainsIn($siblings)
+     */
+    public static function onUnlinkedPage(string $url, iterable $siblings, array $movementDomains): bool
+    {
+        return self::unlinkedPageOf($url, $siblings, $movementDomains) !== null;
+    }
+
+    /**
+     * The page (its first written form) of one of $siblings shown unlinked on its own that $url is, or is under
+     * ("twitter.com/ipobusa/status/1" is under the account "twitter.com/ipobusa"), in any written form
+     * (ReaderText::pageOfUrl, the rule text and profile links use too); null when it is none.
+     *
+     * @param  iterable<ArticleSource>  $siblings
+     * @param  list<string>  $movementDomains  movementDomainsIn($siblings)
+     */
+    public static function unlinkedPageOf(string $url, iterable $siblings, array $movementDomains): ?string
+    {
+        return ReaderText::pageOfUrl($url, self::shownUnlinkedPagesIn($siblings, $movementDomains));
+    }
+
+    /**
+     * The pages (every written form, each with the first written form of its source's page) of every source of a story
+     * that readers see unlinked: the one set the story page, text and links (ReaderText::forSources), a linked source, a
+     * public copy and the site list for profile links (SiteUnlinkedPages) all use.
+     *
+     * Worked out as a fixed point (sixth review of PR 64): the sources unlinked on their own, then every source whose
+     * address is, or is under, one of their pages, then every source on one of those sources' pages, until none is added.
+     * A media report at "twitter.com/ipobusa/status/1", under the unlinked account "twitter.com/ipobusa", is unlinked, so
+     * its other spellings ("x.com/i/status/1", which names no account) are kept unlinked too.
+     *
+     * Worked out once per list of sources: a page asks for each source (follow-up review of PR 62, R2: a story with 60
+     * sources took six seconds). A list that is an object (a story's collection) keeps its answer while its sources are
+     * unchanged.
+     *
+     * @param  iterable<ArticleSource>  $siblings
+     * @param  list<string>  $movementDomains  movementDomainsIn($siblings)
+     * @return array<string, string>
+     */
+    public static function shownUnlinkedPagesIn(iterable $siblings, array $movementDomains): array
+    {
+        $list = is_array($siblings) ? array_values($siblings) : iterator_to_array($siblings, false);
+        $fingerprint = implode('|', $movementDomains)."\n".self::listFingerprint($list);
+        if (is_object($siblings) && ($known = (self::$unlinkedPages ??= new \WeakMap)[$siblings] ?? null) !== null && $known[0] === $fingerprint) {
+            return $known[1];
+        }
+        $waiting = [];
+        $urls = [];
+        foreach ($list as $sibling) {
+            if (! filled($sibling->url)) {
+                continue;
+            }
+            if ($sibling->unlinkedOnItsOwn($movementDomains)) {
+                $urls[] = (string) $sibling->url;
+            } else {
+                $waiting[] = (string) $sibling->url;
+            }
+        }
+        $pages = ReaderText::pageSetOf($urls);
+        do {
+            $added = [];
+            foreach ($waiting as $i => $url) {
+                if (ReaderText::pageOfUrl($url, $pages) !== null) {
+                    $added[] = $url;
+                    unset($waiting[$i]);
+                }
+            }
+            $pages += ReaderText::pageSetOf($added);
+        } while ($added !== []);
+        if (is_object($siblings)) {
+            self::$unlinkedPages[$siblings] = [$fingerprint, $pages];
+        }
+
+        return $pages;
+    }
+
+    /**
+     * Whether this source is shown unlinked for what it is, whatever the story's other sources link to: a movement's
+     * statement, a marked source, a publisher naming a watched movement, a page on a movement's website, or an address
+     * naming one (isShownUnlinked()).
+     *
+     * @param  list<string>  $movementDomains  movementDomainsIn() of the story's sources
+     */
+    public function unlinkedOnItsOwn(array $movementDomains): bool
+    {
+        // Worked out once per source for one page (third review of PR 64, F3), again when the source, the story's movement
+        // websites or the movement list change.
+        $from = implode('|', $movementDomains)."\n".$this->url."\n".var_export($this->on_movement_site, true).' '.$this->source_type."\n".$this->publisher
+            ."\n".json_encode([config('autonomist_movements.movement_domains'), config('autonomist_movements.watch')]);
+        $known = (self::$ownAnswers ??= new \WeakMap)[$this] ?? null;
+        if ($known !== null && $known[0] === $from) {
+            return $known[1];
+        }
+        self::$ownChecks++;
+        $answer = $this->isMovementStatement() || $this->on_movement_site === true || DeskSections::watchedIn((string) $this->publisher) !== []
+            || $this->onMovementWebsite($movementDomains) || $this->addressNamesMovementSite($movementDomains);
+        self::$ownAnswers[$this] = [$from, $answer];
+
+        return $answer;
     }
 
     /**
@@ -226,20 +370,16 @@ class ArticleSource extends Model
 
     /**
      * The title, publisher or "carried by" name as readers may see it, or null when it is empty or names one of $addresses
-     * (final review of 49161a7). Each is checked when it is saved, but a website can be marked as a movement's later, and
+     * (final review of 49161a7): movement websites, and pages of sources readers see unlinked (ReaderText::terms()). Each is checked when it is saved, but a website can be marked as a movement's later, and
      * a story that is public keeps its sources; so it is checked again whenever it is shown, as publicCopyUrl() is.
      *
      * @param  'title'|'publisher'|'outlet'  $field
-     * @param  list<string>  $addresses  readerAddresses() of the story
+     * @param  list<string>  $addresses  ReaderText::terms() or readerAddresses() of the story
      */
     public function readerText(string $field, array $addresses): ?string
     {
-        $value = (string) $this->getAttribute($field);
-        if (trim($value) === '') {
-            return null;
-        }
-
-        return MovementChecks::namedAddress($value, $addresses) === null ? $value : null;
+        // ReaderText's own check, so a page written with a port, a trailing dot or "%2F" is read as the page it is.
+        return ReaderText::ofTerms($addresses)->shown((string) $this->getAttribute($field));
     }
 
     /**
@@ -434,9 +574,15 @@ class ArticleSource extends Model
         if (blank($this->public_url)) {
             return null;
         }
-        $domains = array_values(array_unique([...($movementDomains ?? self::movementDomainsIn($siblings)), ...self::movementDomainsIn([$this])]));
+        $movementDomains ??= self::movementDomainsIn($siblings);
+        $domains = array_values(array_unique([...$movementDomains, ...self::movementDomainsIn([$this])]));
 
-        return PublicCopy::problem((string) $this->public_url, $this->url, $domains) === null ? (string) $this->public_url : null;
+        if (PublicCopy::problem((string) $this->public_url, $this->url, $domains) !== null) {
+            return null;
+        }
+
+        // Never the page of another source readers see unlinked (follow-up review of PR 62, P2).
+        return self::onUnlinkedPage((string) $this->public_url, $siblings, $movementDomains) ? null : (string) $this->public_url;
     }
 
     /** The website of an address as readers see it ("vanguardngr.com"), for the public copy's link text. */
