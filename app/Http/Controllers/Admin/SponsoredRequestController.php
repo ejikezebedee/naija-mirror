@@ -78,16 +78,17 @@ class SponsoredRequestController
     }
 
     /**
-     * Plain text as Markdown that cannot add formatting of its own: links, pictures, code and emphasis characters are
-     * escaped anywhere, and heading, quote, list and rule markers at the start of a line. Numbered lists stay.
+     * Plain text as Markdown that cannot add formatting of its own: links, pictures, code, emphasis, heading and quote
+     * characters are escaped anywhere, and list and rule markers at the start of a line, including after any number of
+     * numbered-list prefixes ("1. - item", "1. 2) + item"). Numbered lists stay.
      */
     public static function escapeMarkdown(string $text): string
     {
         // CommonMark also ends a line at a lone CR; normalise first so every line start below is seen.
         $text = preg_replace('/\r\n?/', "\n", $text) ?? '';
-        $text = preg_replace('/([\\\\`*_\[\]<])/', '\\\\$1', $text) ?? '';
+        $text = preg_replace('/([\\\\`*_\[\]<#>])/', '\\\\$1', $text) ?? '';
 
-        return preg_replace('/^(\s*)([#>+=-])/m', '$1\\\\$2', $text) ?? '';
+        return preg_replace('/^(\s*(?:\d{1,9}[.)]\s+)*)([+=-])/m', '$1\\\\$2', $text) ?? '';
     }
 
     public function decline(Request $request, SponsoredRequest $sponsored): RedirectResponse

@@ -2,6 +2,7 @@
 
 namespace App\Services\Media;
 
+use App\Enums\Role;
 use App\Models\Media;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -98,7 +99,8 @@ class MediaIngestor
 
     /**
      * The library image (staged or approved) with exactly the same bytes as this upload, if any; with $uploaders, only
-     * one uploaded by those accounts.
+     * one uploaded by those accounts. Without $uploaders (the newsroom's own lookup), images uploaded by advertiser
+     * accounts never count: their artwork is reviewed apart and must not stand in for, or block, a newsroom copy.
      *
      * @param  list<int>|null  $uploaders
      */
@@ -108,7 +110,9 @@ class MediaIngestor
 
         return $sha === false ? null : Media::query()->where('sha256', $sha)
             ->whereIn('status', [Media::STAGING, Media::APPROVED])
-            ->when($uploaders !== null, fn ($q) => $q->whereIn('uploaded_by', $uploaders))->oldest('id')->first();
+            ->when($uploaders !== null, fn ($q) => $q->whereIn('uploaded_by', $uploaders))
+            ->when($uploaders === null, fn ($q) => $q->whereNotIn('uploaded_by', User::query()->where('role', Role::Advertiser)->select('id')))
+            ->oldest('id')->first();
     }
 
     private function decode(string $path, string $mime): GdImage

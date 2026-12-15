@@ -622,6 +622,55 @@ class AdvertiserPortalTest extends TestCase
         $this->assertSame([$creative->media_id], $campaign->creatives()->pluck('media_id')->unique()->values()->all());
     }
 
+    public function test_the_pages_sitemap_leaves_out_an_author_whose_only_story_is_sponsored(): void
+    {
+        $editor = $this->staff(Role::Editor, ['name' => 'Ada Reporter']);
+        $this->publishedSponsoredArticle($editor, $this->advertiser());
+        $this->get($editor->publicUrl())->assertNotFound();
+
+        config(['site.indexable' => true]);
+        $this->get('/sitemaps/pages.xml')->assertOk()->assertSee(route('home'), false)
+            ->assertDontSee($editor->publicUrl(), false);
+    }
+
+    public function test_advertiser_text_cannot_hide_formatting_behind_a_numbered_list(): void
+    {
+        $renderer = app(\App\Services\Content\ContentRenderer::class);
+        $render = fn (string $text): string => $renderer->render(\App\Http\Controllers\Admin\SponsoredRequestController::escapeMarkdown($text), true);
+
+        foreach (["1. # Big heading", "2) > quoted", "1. - nested", "1. + nested", "1. 1. # deep", "3. 2) > deeper", "1. Item\n   - nested below"] as $input) {
+            $html = $render($input);
+            $this->assertDoesNotMatchRegularExpression('#<(h[1-6]|blockquote|ul)[ >]#', $html, "no heading, quote or bullet list from: {$input}");
+        }
+        // Ordinary prose keeps its punctuation untouched, and a plain numbered list still works.
+        $this->assertSame("A well-known plan, 2-3 years.", \App\Http\Controllers\Admin\SponsoredRequestController::escapeMarkdown('A well-known plan, 2-3 years.'));
+        $this->assertStringContainsString('<ol>', $render("1. First\n2. Second"));
+    }
+
+    public function test_an_advertisers_staged_image_never_shadows_the_newsroom_library(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $this->signIn($member)->post('/advertiser/campaigns', $this->booking())->assertSessionHasNoErrors();
+        $campaign = AdCampaign::query()->latest('id')->firstOrFail();
+
+        $image = UploadedFile::fake()->image('artwork.png', 600, 500);
+        $bytes = (string) file_get_contents($image->getRealPath());
+        $this->upload($member, $campaign->id, ['file' => $image])->assertSessionHasNoErrors();
+        $staged = $campaign->creatives()->firstOrFail()->media;
+        $this->assertSame(Media::STAGING, $staged->status);
+
+        $ingestor = app(\App\Services\Media\MediaIngestor::class);
+        $copy = UploadedFile::fake()->createWithContent('photo.png', $bytes);
+        $this->assertNull($ingestor->existingCopy($copy), 'the newsroom lookup (used for article covers) never finds an advertiser\'s upload');
+
+        $journalist = $this->staff(Role::Editor);
+        $media = $ingestor->ingest(UploadedFile::fake()->createWithContent('photo.png', $bytes), $journalist, ['alt' => 'Newsroom copy']);
+        $this->assertNotSame($staged->id, $media->id, 'a journalist gets a copy of their own, not "already in the library"');
+        $this->assertSame($journalist->id, (int) $media->uploaded_by);
+        $this->assertSame(Media::STAGING, $staged->fresh()->status, 'the advertiser\'s copy is untouched');
+    }
+
     public function test_removed_portal_access_can_be_given_back(): void
     {
         $advertiser = $this->advertiser();
