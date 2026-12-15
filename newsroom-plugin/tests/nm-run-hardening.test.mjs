@@ -17,12 +17,12 @@ function setup({ remaining = 10, enabled = true, paused = false, minGap = 120 } 
   const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-run2-'));
   const d = run.dirs(desk, DATE);
   const calls = [];
-  const script = { publish: [], submit: [], withdraw: [], media: [], story: [], checkHash: null, status: { desk: { enabled, paused, paused_reason: null, remaining_today: remaining, daily_limit: 30, min_gap_seconds: minGap } } };
+  const script = { publish: [], submit: [], withdraw: [], media: [], story: [], revisions: {}, checkHash: null, status: { desk: { enabled, paused, paused_reason: null, remaining_today: remaining, daily_limit: 30, min_gap_seconds: minGap } } };
   let nextPackage = 100; let nextMedia = 500;
   const api = async ({ role, method, path: p, body = null }) => {
     calls.push({ role, method, path: p, body: body ? JSON.parse(body) : null, raw: body });
     if (p === '/status') return { status: 200, ok: true, body: script.status };
-    if (p.startsWith('/stories?')) return { status: 200, ok: true, body: { stories: [{ id: 41, ai_generated: true, url: 'https://x/41' }, { id: 44, ai_generated: true, url: 'https://x/44' }, { id: 45, ai_generated: true, url: 'https://x/45' }, { id: 46, ai_generated: true, url: 'https://x/46' }, { id: 47, ai_generated: true, url: 'https://x/47' }, { id: 48, ai_generated: true, url: 'https://x/48' }, { id: 49, ai_generated: true, url: 'https://x/49' }] } };
+    if (p.startsWith('/stories?')) return { status: 200, ok: true, body: { stories: [41, 44, 45, 46, 47, 48, 49].map((id) => ({ id, ai_generated: true, url: `https://x/${id}`, ...(script.revisions[id] ? { revision: script.revisions[id] } : {}) })) } };
     if (p === '/media') return script.media.shift() ?? { status: 201, ok: true, body: { media: { id: nextMedia++, status: 'approved', approved: true } } };
     if (p === '/packages/check') return { status: 200, ok: true, body: { ok: true, reasons: [], ...(script.checkHash ? { content_hash: script.checkHash } : {}) } };
     if (p === '/packages') {
@@ -212,21 +212,96 @@ test('NM-SEC-01: a switched-off or paused desk, or the server\'s daily limit, le
   write(t.d, 'corrections', 'corr-44.json', { action: 'correction', note, sources: ['https://a.example/x'] });
   write(t.d, 'corrections', 'corr-45.json', { action: 'retraction', note, sources: ['https://a.example/x'] });
   for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
-  // The desk was paused (for example by a retraction earlier in the run): nothing more is tried in this run.
+  // The desk was paused (for example by a retraction earlier in the run): no more corrections are tried in this run,
+  // and each says so (PR 79 review, PR79-3). A retraction still is: taking a story down is never refused by the desk.
   t.script.story.push({ status: 423, code: 'desk_paused' });
   await run.corrections({ d: t.d, api: t.api });
-  assert.equal(t.calls.filter((c) => /\/stories\/\d+\//.test(c.path)).length, 1);
+  assert.deepEqual(t.calls.filter((c) => /\/stories\/\d+\//.test(c.path)).map((c) => c.path), ['/stories/41/corrections', '/stories/45/unpublish']);
   let s = run.loadState(t.d);
-  for (const f of ['corr-41.json', 'corr-44.json', 'corr-45.json']) assert.notEqual(s.corrections[f].done, true, f);
+  for (const f of ['corr-41.json', 'corr-44.json']) assert.notEqual(s.corrections[f].done, true, f);
   assert.match(s.corrections['corr-41.json'].outcome, /not filed yet: desk_paused/);
-  // A later run the same day, after the owner resumed the desk: the server's correction limit refuses one, the others go.
+  assert.match(s.corrections['corr-44.json'].outcome, /not filed yet: not tried in this run \(the site answered desk_paused\)/);
+  assert.equal(s.corrections['corr-45.json'].outcome, 'filed');
+  // A later run the same day, after the owner resumed the desk: the server's correction limit refuses one, the other goes.
   t.script.story.push({ status: 429, code: 'correction_daily_limit' });
   await run.corrections({ d: t.d, api: t.api });
   s = run.loadState(t.d);
   assert.notEqual(s.corrections['corr-41.json'].done, true);
   assert.match(s.corrections['corr-41.json'].outcome, /not filed yet: correction_daily_limit/);
   assert.equal(s.corrections['corr-44.json'].outcome, 'filed');
-  assert.equal(s.corrections['corr-45.json'].outcome, 'filed');
+});
+
+test('PR79-2: a correction names the story revision its check read; a story changed since waits for a fresh check', async () => {
+  const t = setup();
+  t.script.revisions[41] = 3;
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'corrections', 'corr-41.json', { action: 'correction', note: 'An earlier version of this report said 70 people died. It was 72.', sources: ['https://a.example/x'] });
+  const first = run.correctionsToCheck({ d: t.d });
+  for (const x of first) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 409, code: 'conflict' });
+  await run.corrections({ d: t.d, api: t.api });
+  const sent = t.calls.filter((c) => c.path === '/stories/41/corrections');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body.revision, 3);
+  let s = run.loadState(t.d);
+  assert.notEqual(s.corrections['corr-41.json'].done, true);
+  assert.match(s.corrections['corr-41.json'].outcome, /story changed after the check/);
+  // The next run sees revision 4: the old check does not cover it, so nothing is filed until a new check passes.
+  t.script.revisions[41] = 4;
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  const second = run.correctionsToCheck({ d: t.d });
+  assert.equal(second.length, 1);
+  assert.notEqual(second[0].folder, first[0].folder);
+  await run.corrections({ d: t.d, api: t.api });
+  assert.equal(t.calls.filter((c) => c.path === '/stories/41/corrections').length, 1);
+  s = run.loadState(t.d);
+  assert.match(s.corrections['corr-41.json'].outcome, /no independent check/);
+});
+
+test('PR79-1: a retraction past the day\'s first is still sent, so the story goes down (the site skips only the note)', async () => {
+  const t = setup();
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  for (const id of [45, 46]) write(t.d, 'corrections', `corr-${id}.json`, { action: 'retraction', note: 'This report is retracted: the figures were wrong.', sources: ['https://a.example/x'] });
+  for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 201, ok: true, body: {} }, { status: 200, ok: true, body: { article: { status: 'archived' }, desk_paused: true, retraction_filed: false } });
+  await run.corrections({ d: t.d, api: t.api });
+  assert.deepEqual(t.calls.filter((c) => c.path.endsWith('/unpublish')).map((c) => c.path), ['/stories/45/unpublish', '/stories/46/unpublish']);
+  assert.match(run.loadState(t.d).corrections['corr-46.json'].outcome, /taken down, but the site did not add the retraction note/);
+});
+
+test('PR79-5: a retraction answered "busy" stays open for a later run', async () => {
+  const t = setup();
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'corrections', 'corr-45.json', { action: 'retraction', note: 'This report is retracted: the figures were wrong.', sources: ['https://a.example/x'] });
+  for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 503, code: 'busy' });
+  await run.corrections({ d: t.d, api: t.api });
+  let e = run.loadState(t.d).corrections['corr-45.json'];
+  assert.notEqual(e.done, true);
+  assert.match(e.outcome, /not filed yet: busy/);
+  await run.corrections({ d: t.d, api: t.api });
+  e = run.loadState(t.d).corrections['corr-45.json'];
+  assert.equal(e.outcome, 'filed');
+  assert.equal(t.calls.filter((c) => c.path.endsWith('/unpublish')).length, 2);
+});
+
+test('PR79-3: a correction still open when its day ends is reported as dropped, once, in the next day\'s log', async () => {
+  const t = setup();
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  write(t.d, 'corrections', 'corr-41.json', { action: 'correction', note: 'An earlier version of this report said 70 people died. It was 72.', sources: ['https://a.example/x'] });
+  for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 423, code: 'desk_paused' });
+  await run.corrections({ d: t.d, api: t.api });
+  assert.match(run.loadState(t.d).corrections['corr-41.json'].outcome, /dropped, .* if the day ends first/);
+  const next = '2026-12-12';
+  const d2 = run.dirs(t.desk, next);
+  await run.preflight({ d: d2, api: t.api, now: new Date('2026-12-12T07:00:00Z') });
+  run.report({ d: d2, desk: t.desk, date: next });
+  run.report({ d: d2, desk: t.desk, date: next });
+  const log = fs.readFileSync(path.join(t.desk, 'NEWSROOM-LOG.md'), 'utf8');
+  const dropped = log.split('\n').filter((l) => l.startsWith('- [CORRECTION DROPPED]'));
+  assert.equal(dropped.length, 1);
+  assert.match(dropped[0], /corr-41\.json.*story 41.*2026-12-11.*desk_paused/);
 });
 
 test('NM-SEC-01: a retraction whose note the site could not add is logged as such', async () => {

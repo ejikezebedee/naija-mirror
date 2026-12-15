@@ -70,7 +70,7 @@ The server fetches source pages and Commons files whose addresses come from a ma
 * **Kill switch.** Admin → Newsroom desk (database setting `newsroom.ai_enabled`, which wins over `NEWSROOM_AI_ENABLED`, default `false`). When off, every publication is refused (423), and so are corrections and restores (security audit 2026-12, NM-SEC-01; before that fix they were still accepted). Unpublish stays possible.
 * **Limits.** Daily limit (default 30) and minimum gap (default 120 s) between publications, read fresh from the database on every call.
 * **Withdraw.** Every package of a run that was not published is withdrawn at the end of the run.
-* **Take-down.** Unpublish (page answers 410), restore an earlier revision, corrections. These work only on the desk's own AI stories, and unpublish and restore stop once a person has edited the story.
+* **Take-down.** Unpublish (page answers 410), restore an earlier revision, corrections. These work only on the desk's own AI stories, and unpublish and restore stop once a person has edited the story. Unpublish is never refused by the desk state or a daily limit (past the retraction limit the story goes down without its note and the desk pauses). Restores have a daily limit (`NEWSROOM_AI_RESTORE_DAILY_LIMIT`, default 5) and may not go back past the story's latest correction (PR 79 review).
 * **Rate limits.** 60 requests a minute per token; 20 failed sign-ins a minute per address (a valid token is never blocked by this). Refused, revoked or expired tokens in use are audited and sent to the security log.
 
 ### 2.6 Prompt injection

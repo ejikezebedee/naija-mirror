@@ -123,21 +123,36 @@ class DeskSwitchCorrectionsTest extends TestCase
         $this->assertSame(0, Correction::query()->count());
     }
 
-    /** A retraction whose note cannot be filed (another correction holds the lock) still takes the story down and pauses the desk. */
-    public function test_a_retraction_whose_note_is_not_filed_still_pauses_the_desk(): void
+    /**
+     * A retraction whose note cannot be filed because another correction holds the lock: the story is down at once and
+     * the desk is paused (fail closed), and the answer is a retryable 503 that frees the Idempotency-Key (PR 79 review,
+     * PR79-5), so the runner's retry with the same key files the note. Repeating the call is safe: an archived story is
+     * not archived twice.
+     */
+    public function test_a_retraction_whose_note_is_busy_takes_the_story_down_pauses_and_can_be_retried(): void
     {
         $article = $this->publishedStory();
+        $body = ['reason' => 'The figures were wrong; story retracted.', 'retraction' => true];
         $held = Cache::lock('newsroom-corrections', 30);
         $this->assertTrue($held->get());
-        $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'The figures were wrong; story retracted.', 'retraction' => true], $this->publishSecret)
-            ->assertOk()->assertJsonPath('article.status', 'archived')->assertJsonPath('retraction_filed', false)->assertJsonPath('desk_paused', true);
+        $this->api('POST', '/stories/'.$article->id.'/unpublish', $body, $this->publishSecret, 'retract-busy')
+            ->assertStatus(503)->assertJsonPath('error.code', 'busy');
         $held->release();
+        $this->assertSame('archived', $article->fresh()?->status->value);
         $this->assertSame(0, Correction::query()->count());
         $this->assertStringContainsString('#'.$article->id, (string) app(NewsroomDesk::class)->pausedReason());
         $this->assertTrue(AuditLog::query()->where('event', 'newsroom.retraction_not_filed')->exists());
+
+        $this->api('POST', '/stories/'.$article->id.'/unpublish', $body, $this->publishSecret, 'retract-busy')
+            ->assertOk()->assertJsonPath('article.status', 'archived')->assertJsonMissingPath('retraction_filed');
+        $this->assertSame(1, Correction::query()->where('type', 'retraction')->count());
     }
 
-    public function test_the_server_enforces_one_retraction_a_day_by_either_route(): void
+    /**
+     * PR 79 review, PR79-1: at the daily retraction limit a retraction by unpublish still takes the story down (the safe
+     * direction) and pauses the desk; only the note is not filed (200, retraction_filed: false).
+     */
+    public function test_the_server_enforces_one_retraction_note_a_day_by_either_route_but_still_takes_the_story_down(): void
     {
         $article = $this->publishedStory();
         $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'retraction', 'note' => 'This story is retracted: the figures were wrong.'], $this->publishSecret)
@@ -148,12 +163,60 @@ class DeskSwitchCorrectionsTest extends TestCase
         $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'retraction', 'note' => 'A second retraction on the same day.'], $this->publishSecret)
             ->assertStatus(429)->assertJsonPath('error.code', 'retraction_daily_limit');
         $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'A second retraction on the same day.', 'retraction' => true], $this->publishSecret)
-            ->assertStatus(429)->assertJsonPath('error.code', 'retraction_daily_limit');
+            ->assertOk()->assertJsonPath('article.status', 'archived')->assertJsonPath('retraction_filed', false)->assertJsonPath('desk_paused', true);
         $this->assertSame(1, Correction::query()->where('type', 'retraction')->count());
-        $this->assertSame('published', $article->fresh()?->status->value);
+        $this->assertSame('archived', $article->fresh()?->status->value);
+        $this->assertStringContainsString('retraction_daily_limit', (string) app(NewsroomDesk::class)->pausedReason());
+        $this->assertTrue(AuditLog::query()->where('event', 'newsroom.retraction_not_filed')->exists());
+    }
 
-        // A plain take-down (no retraction note) is never limited.
-        $this->api('POST', '/stories/'.$article->id.'/unpublish', ['reason' => 'Duplicate of an earlier story.'], $this->publishSecret)
-            ->assertOk()->assertJsonPath('article.status', 'archived');
+    /**
+     * PR 79 review, PR79-2: a correction carries the story revision its check read; if the story changed since (an
+     * editor's change during a pause, say), the server refuses it with 409 so it is checked again.
+     */
+    public function test_a_correction_for_a_story_changed_since_its_check_is_refused(): void
+    {
+        $article = $this->publishedStory();
+        $checked = (int) $article->revision;
+        // SIMULATION: the story's revision moves on, as an edit would make it.
+        Article::query()->whereKey($article->id)->update(['revision' => $checked + 1]);
+        $note = ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'];
+
+        $this->api('POST', '/stories/'.$article->id.'/corrections', $note + ['revision' => $checked], $this->publishSecret)
+            ->assertStatus(409)->assertJsonPath('error.code', 'conflict');
+        $this->assertSame(0, Correction::query()->count());
+        $this->api('POST', '/stories/'.$article->id.'/corrections', $note + ['revision' => $checked + 1], $this->publishSecret)
+            ->assertCreated();
+    }
+
+    /** PR 79 review, PR79-4: a restore may not bring back text from before the story's latest correction. */
+    public function test_a_restore_cannot_bring_back_text_from_before_a_correction(): void
+    {
+        $article = $this->publishedStory();
+        $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
+        $this->travel(1)->minutes();
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->publishSecret)
+            ->assertCreated();
+        $this->travel(1)->minutes();
+
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)
+            ->assertStatus(409)->assertJsonPath('error.code', 'restore_before_correction');
+        $this->assertFalse(AuditLog::query()->where('event', 'newsroom.restored')->exists());
+    }
+
+    /** PR 79 review, PR79-4: restores have a daily limit of their own (default 5). */
+    public function test_the_server_enforces_a_daily_restore_limit(): void
+    {
+        $article = $this->publishedStory();
+        $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
+        foreach (range(1, 5) as $i) {
+            $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)->assertOk();
+        }
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)
+            ->assertStatus(429)->assertJsonPath('error.code', 'restore_daily_limit');
+        $this->assertSame(5, AuditLog::query()->where('event', 'newsroom.restored')->count());
+
+        $this->travel(1)->days();
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)->assertOk();
     }
 }

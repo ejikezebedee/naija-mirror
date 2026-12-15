@@ -104,7 +104,7 @@ class NewsroomController
         $articles = Article::query()->where('created_at', '>=', $since)
             ->where(fn ($q) => $q->where('user_id', $desk->id)->orWhere(fn ($v) => $v->visible()))
             ->when($request->filled('ai'), fn ($q) => $q->where('ai_generated', $request->boolean('ai')))
-            ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until']);
+            ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until', 'revision']);
         $sources = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])->groupBy('article_id');
 
         return response()->json(['since' => $since->toIso8601String(), 'stories' => $articles->map(fn (Article $a) => [
@@ -113,6 +113,8 @@ class NewsroomController
             'slug' => $a->slug,
             'status' => $a->status->value,
             'ai_generated' => $a->ai_generated,
+            // PR 79 review, PR79-2: a correction names the revision its check read (POST /stories/{id}/corrections).
+            'revision' => $a->revision,
             'url' => $a->isVisible() ? $a->url() : null,
             'created_at' => $a->created_at?->toIso8601String(),
             'source_urls' => ($sources[$a->id] ?? collect())->pluck('url')->values()->all(),
@@ -391,7 +393,11 @@ class NewsroomController
         $data = $request->validate([
             'type' => ['required', Rule::in(array_keys(Correction::TYPES))],
             'note' => ['required', 'string', 'min:10', 'max:3000'],
+            // PR 79 review, PR79-2: the story revision the correction's check read; 409 when the story changed since.
+            'revision' => ['nullable', 'integer', 'min:1'],
         ]);
+        $checkedRevision = isset($data['revision']) ? (int) $data['revision'] : null;
+        unset($data['revision']);
         [$article, $refusal] = $this->ownStory($request, $id, 'manageCorrections');
         if ($refusal !== null) {
             return $refusal;
@@ -405,10 +411,11 @@ class NewsroomController
 
         $publishedAt = now();
         try {
-            $correction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($data, $article, $request, $publishedAt) {
+            $correction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($data, $article, $request, $publishedAt, $checkedRevision) {
                 // PR 79 review: checked again once the lock is held, so a pause set by a retraction filed while this
                 // request waited (or the owner switching the desk off meanwhile) stops it too.
                 $block = $this->desk->storyChangeBlock()
+                    ?? self::revisionBlock($checkedRevision, (int) Article::query()->whereKey($article->id)->value('revision'))
                     ?? $this->desk->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
 
                 return $block ?? Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
@@ -469,12 +476,9 @@ class NewsroomController
         }
         $desk = $this->user($request);
         $token = $this->token($request);
-        // NM-SEC-01: a take-down is never limited, but a retraction note counts towards the server's daily limit. The
-        // limit is checked before the story is archived, so a refused retraction leaves the story as it was.
-        if ($request->boolean('retraction') && ($block = $this->desk->correctionLimitBlock((int) $desk->id, true)) !== null) {
-            return self::deskBlocked($block);
-        }
-
+        // NM-SEC-01, PR 79 review PR79-1: a take-down is never limited or refused by the desk state; only the retraction
+        // note counts towards the server's daily limit. At the limit the story still goes down and the desk is paused
+        // (below); only the note is not filed.
         if ($article->status !== ArticleStatus::Archived) {
             $input = $this->workflow->currentInput($article);
             $input['status'] = ArticleStatus::Archived->value;
@@ -493,12 +497,21 @@ class NewsroomController
                 $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
             } else {
                 // The story is down either way (that already happened and is audited); only the note was not filed: the
-                // limit was reached by a parallel request since the check above, or another correction held the lock.
+                // daily retraction limit is reached, or another correction held the lock.
                 $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'], $desk);
                 $retractionNotFiled = true;
                 // Fail closed: a retraction stops the desk until the owner resumes it whether or not its note was filed
                 // (a filed note pauses it through the Correction model hook).
                 $this->desk->pause('retraction requested on AI story #'.$article->id.' (note not filed: '.($retraction['code'] ?? 'busy').')');
+                if ($retraction === null) {
+                    // PR 79 review, PR79-5: a busy lock is "not now": a retryable 503 that frees the Idempotency-Key, so
+                    // the runner's retry with the same key files the note. Repeating the call is safe: the story is
+                    // already archived, so the retry only files the note.
+                    $this->cache->bump();
+                    NewsroomIdempotency::markNothingWritten($request);
+
+                    return AuthenticateNewsroomToken::error(503, 'busy', 'The story is down and the desk is paused; another correction held the lock, so the retraction note was not filed yet. Send the same request again shortly.');
+                }
             }
         }
         $this->cache->bump();
@@ -523,10 +536,36 @@ class NewsroomController
         if ($revision === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such revision of this story.');
         }
-        $article = $this->workflow->restore($this->user($request), $article, $revision, $article->revision);
-        $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $this->user($request));
+        $desk = $this->user($request);
+        try {
+            // PR 79 review, PR79-4: restores are counted and serialised like corrections. The desk state is checked again
+            // once the lock is held; a restore may not bring back text from before the story's latest correction (that
+            // would put back what the correction disowned); and there is a daily limit (newsroom_api.restore_daily_limit).
+            $restored = Cache::lock('newsroom-restores', 10)->block(5, function () use ($article, $revision, $desk, $request) {
+                $latestCorrection = Correction::query()->where('article_id', $article->id)->max('created_at');
+                $block = $this->desk->storyChangeBlock()
+                    ?? ($latestCorrection !== null && $revision->created_at !== null && $revision->created_at->lt(Carbon::parse((string) $latestCorrection))
+                        ? ['code' => 'restore_before_correction', 'message' => 'That revision is older than the story\'s latest correction, so restoring it would bring back corrected text.', 'retry_after' => null]
+                        : null)
+                    ?? $this->desk->restoreLimitBlock((int) $desk->id);
+                if ($block !== null) {
+                    return $block;
+                }
+                $article = $this->workflow->restore($desk, $article, $revision, $article->revision);
+                $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $desk);
 
-        return response()->json(['article' => $this->articleJson($article)]);
+                return $article;
+            });
+        } catch (LockTimeoutException) {
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'Another restore is in progress; try again shortly.');
+        }
+        if (is_array($restored)) {
+            return self::deskBlocked($restored);
+        }
+
+        return response()->json(['article' => $this->articleJson($restored)]);
     }
 
     /**
@@ -710,12 +749,31 @@ class NewsroomController
      */
     private static function deskBlocked(array $block): JsonResponse
     {
-        $response = AuthenticateNewsroomToken::error(str_ends_with($block['code'], '_limit') ? 429 : 423, $block['code'], $block['message']);
+        $status = match (true) {
+            in_array($block['code'], ['conflict', 'restore_before_correction'], true) => 409,
+            str_ends_with($block['code'], '_limit') => 429,
+            default => 423,
+        };
+        $response = AuthenticateNewsroomToken::error($status, $block['code'], $block['message']);
         if ($block['retry_after'] !== null) {
             $response->headers->set('Retry-After', (string) $block['retry_after']);
         }
 
         return $response;
+    }
+
+    /**
+     * PR 79 review, PR79-2: a 409 when the caller names the revision its check read and the story has moved on since.
+     *
+     * @return array{code: string, message: string, retry_after: int|null}|null
+     */
+    private static function revisionBlock(?int $checked, int $current): ?array
+    {
+        if ($checked === null || $checked === $current) {
+            return null;
+        }
+
+        return ['code' => 'conflict', 'message' => 'The story changed after it was checked (revision '.$current.', not '.$checked.'). Check it again first.', 'retry_after' => null];
     }
 
     private function ownStory(Request $request, int $id, string $ability, bool $untouched = false): array

@@ -37,7 +37,7 @@ export const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const CORRECTION_TYPES = ['correction', 'clarification', 'update'];
 export const LIMITS = {
   maxCorrectionsPerDay: 5,
-  maxRetractionsPerDay: 1,
+  maxRetractionsPerDay: 1,       // retraction NOTES a day: kept by the site (PR79-1: a retraction's take-down is never held back)
   extraCandidates: 5,            // packages checked per run: today's remaining room + this
   maxImagesPerRun: 200,          // Commons imports per run date, whatever the research stage wrote (owner, 2026-12-13: remove every blockage)
   maxGapWaitSeconds: 900,        // a minimum-gap wait always accepted ...
@@ -863,10 +863,11 @@ export function readCorrection(file, allowedIds) {
   return null;
 }
 
+// The AI stories of the run's list: story id => the revision the list saw (null when the site did not say).
 const allowedStories = (d) => {
   const listed = readObj(path.join(d.runner, 'recent-ai-stories.json'));
   const stories = Array.isArray(listed?.stories) ? listed.stories : [];
-  return new Set(stories.filter((s) => isObj(s) && s.ai_generated).map((s) => Number(s.id)));
+  return new Map(stories.filter((s) => isObj(s) && s.ai_generated).map((s) => [Number(s.id), Number.isInteger(s.revision) && s.revision > 0 ? s.revision : null]));
 };
 
 // Freeze each new proposal from the corrections stage (runner/corrections/corr-<id>.json) and list the ones that need
@@ -883,6 +884,10 @@ export function correctionsToCheck({ d }) {
     if (prev?.done) continue;
     const c = readCorrection(path.join(d.corrections, f), allowed);
     if (!c) { state.corrections[f] = { done: true, outcome: 'ignored: invalid or not an AI story from the last 7 days' }; continue; }
+    // PR 79 review, PR79-2: the frozen proposal names the story revision of this run's list, so it is part of what the
+    // check covers (its folder name) and the site refuses the correction (409) if the story changed after it.
+    const revision = allowed.get(c.id);
+    if (revision) c.revision = revision;
     const text = JSON.stringify(c);
     const sha = sha256(text);
     fs.writeFileSync(path.join(frozenDir, f), text);
@@ -910,14 +915,21 @@ export function readCorrectionCheck(file, frozen) {
   return { pass: v.verdict === 'pass' && problems.length === 0, problems };
 }
 
+// A proposal left open ("not now") keeps state for its run date only (run/<date>/runner/state.json); the next day's
+// log lists each one still open then as dropped (PR 79 review, PR79-3; see droppedCorrections), and the corrections
+// stage proposes it again if it is still needed.
+const OPEN = 'not filed yet:';
+const OPEN_TAIL = '; dropped, with a line in the next day\'s log, if the day ends first';
+
 // File the corrections and retractions whose independent check passed, within the limits for the whole run date
 // (review R2-78): what earlier runs of the same day filed counts.
 export async function corrections({ d, api }) {
   const state = loadState(d);
   const entries = Object.entries(state.corrections).filter(([, c]) => isObj(c));
   let filed = entries.filter(([, c]) => c.filed && c.action !== 'retraction').length;
-  let retracted = entries.filter(([, c]) => c.filed && c.action === 'retraction').length;
   const out = [];
+  // Set once the site answers that the desk is switched off or paused: no further correction is tried in this run.
+  let deskStop = null;
   for (const [f, e] of entries.sort(([a], [b]) => a.localeCompare(b))) {
     if (e.done || !e.frozen_sha256) continue;
     const text = readText(path.join(d.runner, 'corrections', f));
@@ -928,25 +940,33 @@ export async function corrections({ d, api }) {
     if (!check.pass) { e.done = true; e.outcome = `not filed: the independent check failed — ${check.problems.slice(0, 3).join(' | ')}`; out.push([f, e.outcome]); continue; }
     let r;
     if (c.action === 'retraction') {
-      if (retracted >= LIMITS.maxRetractionsPerDay) { e.outcome = 'not filed: one retraction a day'; out.push([f, e.outcome]); continue; }
+      // PR 79 review, PR79-1: no count of the runner's own stops a retraction. Taking the story down is the safe
+      // direction; the site files at most its daily number of retraction notes, and past it takes the story down,
+      // skips only the note and pauses the desk (retraction_filed: false).
       r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/unpublish`, body: JSON.stringify({ reason: c.note, retraction: true }) });
-      if (r.ok) retracted++;
     } else {
+      if (deskStop) { e.outcome = `${OPEN} not tried in this run (the site answered ${deskStop})${OPEN_TAIL}`; out.push([f, `${c.action} on story ${c.id}: ${e.outcome}`]); continue; }
       if (filed >= LIMITS.maxCorrectionsPerDay) { e.outcome = `not filed: at most ${LIMITS.maxCorrectionsPerDay} corrections a day`; out.push([f, e.outcome]); continue; }
-      r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/corrections`, body: JSON.stringify({ type: c.action, note: c.note }) });
+      // PR79-2: the revision the check covers; the site answers 409 conflict if the story changed since.
+      r = await api({ role: 'publish', method: 'POST', path: `/stories/${c.id}/corrections`, body: JSON.stringify({ type: c.action, note: c.note, ...(Number.isInteger(c.revision) ? { revision: c.revision } : {}) }) });
       if (r.ok) filed++;
     }
     // Security audit 2026-12, NM-SEC-01: the site refuses corrections while the desk is switched off or paused (423) and
     // keeps its own daily limits (429). Those say "not now", not "never": the proposal stays open for a later run of the
-    // same day. A switched-off or paused desk refuses every later one too, so this run stops filing.
+    // same day. A switched-off or paused desk refuses every later correction too, so no more are tried in this run.
     const code = r?.body?.error?.code ?? '';
     const deskOff = r.status === 423 && ['desk_disabled', 'desk_paused'].includes(code);
-    if (deskOff || (r.status === 429 && /_daily_limit$/.test(code))) {
+    // PR79-2: the story changed after the check. The next run freezes the proposal with the new revision, so it needs
+    // a new check before it can be filed. PR79-5: "busy" (and an answer that says nothing was done) is "not now" too.
+    const notNow = deskOff || (r.status === 429 && /_daily_limit$/.test(code)) || (r.status === 409 && code === 'conflict') || nothingDone(r);
+    if (notNow) {
       e.filed = false;
-      e.outcome = `not filed yet: ${code} (tried again on a later run today)`;
+      e.outcome = code === 'conflict'
+        ? `${OPEN} the story changed after the check, so a later run checks it again${OPEN_TAIL}`
+        : `${OPEN} ${code || errorOf(r)}, tried again by a later run today${OPEN_TAIL}`;
       saveState(d, state);
       out.push([f, `${c.action} on story ${c.id}: ${e.outcome}`]);
-      if (deskOff) break;
+      if (deskOff) deskStop = code;
       continue;
     }
     e.filed = Boolean(r.ok);
@@ -981,6 +1001,18 @@ function injectionNotes(d) {
   };
   for (const dir of [d.work, d.verify, d['verify-r2'], d.corrections, d['corrections-check']]) scan(dir, 1);
   return [...seen];
+}
+
+// PR 79 review, PR79-3: the latest run date before `date` and its correction proposals that were still open (checked
+// or waiting, never filed or refused for good) when that day ended. Reads files only.
+export function droppedCorrections(desk, date) {
+  let dates = [];
+  try { dates = fs.readdirSync(path.join(desk, 'run')).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && x < date).sort(); } catch { return { date: null, rows: [] }; }
+  const prev = dates.at(-1);
+  if (!prev) return { date: null, rows: [] };
+  const s = readObj(path.join(desk, 'run', prev, 'runner', 'state.json'));
+  const corr = isObj(s?.corrections) ? s.corrections : {};
+  return { date: prev, rows: Object.entries(corr).filter(([, c]) => isObj(c) && !c.done && c.frozen_sha256).sort(([a], [b]) => a.localeCompare(b)) };
 }
 
 export function report({ d, desk, date }) {
@@ -1028,6 +1060,16 @@ export function report({ d, desk, date }) {
     lines.push(`- [DROPPED] ${oneLine(dr.working_title ?? f, 160)} — ${oneLine(dr.reason ?? '', 300)}`);
   }
   for (const [f, c] of Object.entries(state.corrections)) if (isObj(c)) lines.push(`- [CORRECTIONS] ${oneLine(f, 60)}: ${oneLine(c.action ?? '', 20)} ${oneLine(c.outcome, 400)}`);
+  // PR 79 review, PR79-3: proposals still open when the latest earlier run date ended are dropped; said once, here.
+  const prev = droppedCorrections(desk, date);
+  const reported = Array.isArray(state.dropped_reported) ? state.dropped_reported : [];
+  if (prev.date && !reported.includes(prev.date)) {
+    for (const [f, c] of prev.rows) {
+      lines.push(`- [CORRECTION DROPPED] ${oneLine(f, 60)} (${oneLine(c.action ?? '?', 20)} on story ${oneLine(c.story_id ?? '?', 20)}) from ${prev.date}: never filed (last outcome: ${oneLine(c.outcome, 300)}); the corrections stage proposes it again if it is still needed`);
+    }
+    state.dropped_reported = [...reported, prev.date];
+    saveState(d, state);
+  }
   for (const u of injectionNotes(d)) lines.push(`- [INJECTION SEEN] ${u}`);
   if (state.stopped) lines.push(`- Publishing stopped early: ${oneLine(state.stopped, 400)}`);
   lines.push(`\nSummary: ${counts.published} published, ${counts.other} not published.`);

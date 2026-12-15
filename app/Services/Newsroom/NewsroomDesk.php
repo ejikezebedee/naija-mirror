@@ -2,6 +2,7 @@
 
 namespace App\Services\Newsroom;
 
+use App\Models\AuditLog;
 use App\Models\Correction;
 use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
@@ -159,6 +160,28 @@ class NewsroomDesk
         return [
             'code' => $retraction ? 'retraction_daily_limit' : 'correction_daily_limit',
             'message' => $retraction ? 'The daily limit of '.$limit.' retractions is reached.' : 'The daily limit of '.$limit.' corrections is reached.',
+            'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay())),
+        ];
+    }
+
+    /**
+     * Null when the desk may restore one more story today; otherwise why not (PR 79 review, PR79-4). Counted from the
+     * restores the system account made since midnight, app time (audit event newsroom.restored).
+     *
+     * @return array{code: string, message: string, retry_after: int|null}|null
+     */
+    public function restoreLimitBlock(int $deskUserId): ?array
+    {
+        $limit = max(0, (int) config('newsroom_api.restore_daily_limit', 5));
+        $done = AuditLog::query()->where('event', 'newsroom.restored')->where('user_id', $deskUserId)
+            ->where('created_at', '>=', now()->startOfDay()->utc()->format('Y-m-d H:i:s'))->count();
+        if ($done < $limit) {
+            return null;
+        }
+
+        return [
+            'code' => 'restore_daily_limit',
+            'message' => 'The daily limit of '.$limit.' restores is reached.',
             'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay())),
         ];
     }
