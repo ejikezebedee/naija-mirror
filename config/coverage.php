@@ -15,7 +15,7 @@
 
 return [
 
-    // Region slug => the category (section) slug that carries its stories.
+    // Region slug => the category (section) slug that carries its stories. Europe and Oceania share the World section.
     'regions' => [
         'africa' => [
             'name' => 'Africa',
@@ -71,6 +71,46 @@ return [
                     'turks-and-caicos-islands', 'anguilla', 'montserrat', 'aruba', 'curacao', 'sint-maarten', 'bonaire', 'saba',
                     'sint-eustatius', 'guadeloupe', 'martinique', 'saint-martin', 'saint-barthelemy', 'saint-pierre-and-miquelon',
                     'french-guiana', 'falkland-islands', 'south-georgia-and-south-sandwich-islands',
+                ],
+            ],
+        ],
+        'europe' => [
+            'name' => 'Europe',
+            'section' => 'world',
+            // Worldwide coverage (2026-12-14): Europe by UN geoscheme sub-region. Russia stays under Asia (the owner's
+            // list of 2026-12-11), Cyprus under Western Asia. Stories go to the World section.
+            'groups' => [
+                'Northern Europe' => [
+                    'denmark', 'estonia', 'finland', 'iceland', 'ireland', 'latvia', 'lithuania', 'norway', 'sweden',
+                    'united-kingdom',
+                ],
+                'Western Europe' => [
+                    'austria', 'belgium', 'france', 'germany', 'liechtenstein', 'luxembourg', 'monaco', 'netherlands',
+                    'switzerland',
+                ],
+                'Southern Europe' => [
+                    'albania', 'andorra', 'bosnia-and-herzegovina', 'croatia', 'greece', 'italy', 'kosovo', 'malta',
+                    'montenegro', 'north-macedonia', 'portugal', 'san-marino', 'serbia', 'slovenia', 'spain',
+                    'vatican-city',
+                ],
+                'Eastern Europe' => [
+                    'belarus', 'bulgaria', 'czechia', 'hungary', 'moldova', 'poland', 'romania', 'slovakia', 'ukraine',
+                ],
+            ],
+        ],
+        'oceania' => [
+            'name' => 'Australia, New Zealand and the Pacific',
+            'section' => 'world',
+            // Worldwide coverage (2026-12-14): Australia, New Zealand and the Pacific islands, by UN geoscheme
+            // sub-region, including the territories that have their own news outlets. Stories go to the World section.
+            'groups' => [
+                'Australia and New Zealand' => ['australia', 'new-zealand'],
+                'Melanesia' => ['fiji', 'papua-new-guinea', 'solomon-islands', 'vanuatu', 'new-caledonia'],
+                'Micronesia' => [
+                    'kiribati', 'marshall-islands', 'micronesia', 'nauru', 'palau', 'guam', 'northern-mariana-islands',
+                ],
+                'Polynesia' => [
+                    'samoa', 'tonga', 'tuvalu', 'cook-islands', 'niue', 'french-polynesia', 'american-samoa',
                 ],
             ],
         ],
@@ -246,6 +286,72 @@ return [
         'french-guiana' => ['name' => 'French Guiana', 'note' => 'An overseas region of France.'],
         'falkland-islands' => ['name' => 'Falkland Islands (Islas Malvinas)', 'note' => 'A British Overseas Territory; claimed by Argentina.'],
         'south-georgia-and-south-sandwich-islands' => ['name' => 'South Georgia and the South Sandwich Islands', 'note' => 'A British Overseas Territory; claimed by Argentina.'],
+        // Worldwide coverage (2026-12-14).
+        'denmark' => ['name' => 'Denmark'],
+        'estonia' => ['name' => 'Estonia'],
+        'finland' => ['name' => 'Finland'],
+        'iceland' => ['name' => 'Iceland'],
+        'ireland' => ['name' => 'Ireland'],
+        'latvia' => ['name' => 'Latvia'],
+        'lithuania' => ['name' => 'Lithuania'],
+        'norway' => ['name' => 'Norway'],
+        'sweden' => ['name' => 'Sweden'],
+        'united-kingdom' => ['name' => 'United Kingdom'],
+        'austria' => ['name' => 'Austria'],
+        'belgium' => ['name' => 'Belgium'],
+        'france' => ['name' => 'France'],
+        'germany' => ['name' => 'Germany'],
+        'liechtenstein' => ['name' => 'Liechtenstein'],
+        'luxembourg' => ['name' => 'Luxembourg'],
+        'monaco' => ['name' => 'Monaco'],
+        'netherlands' => ['name' => 'Netherlands'],
+        'switzerland' => ['name' => 'Switzerland'],
+        'albania' => ['name' => 'Albania'],
+        'andorra' => ['name' => 'Andorra'],
+        'bosnia-and-herzegovina' => ['name' => 'Bosnia and Herzegovina'],
+        'croatia' => ['name' => 'Croatia'],
+        'greece' => ['name' => 'Greece'],
+        'italy' => ['name' => 'Italy'],
+        'kosovo' => ['name' => 'Kosovo', 'note' => 'Its independence, declared in 2008, is recognised by some countries and not by others, including Serbia.'],
+        'malta' => ['name' => 'Malta'],
+        'montenegro' => ['name' => 'Montenegro'],
+        'north-macedonia' => ['name' => 'North Macedonia'],
+        'portugal' => ['name' => 'Portugal'],
+        'san-marino' => ['name' => 'San Marino'],
+        'serbia' => ['name' => 'Serbia'],
+        'slovenia' => ['name' => 'Slovenia'],
+        'spain' => ['name' => 'Spain'],
+        'vatican-city' => ['name' => 'Vatican City', 'note' => 'The territory of the Holy See.'],
+        'belarus' => ['name' => 'Belarus'],
+        'bulgaria' => ['name' => 'Bulgaria'],
+        'czechia' => ['name' => 'Czechia'],
+        'hungary' => ['name' => 'Hungary'],
+        'moldova' => ['name' => 'Moldova'],
+        'poland' => ['name' => 'Poland'],
+        'romania' => ['name' => 'Romania'],
+        'slovakia' => ['name' => 'Slovakia'],
+        'ukraine' => ['name' => 'Ukraine'],
+        'australia' => ['name' => 'Australia'],
+        'new-zealand' => ['name' => 'New Zealand'],
+        'fiji' => ['name' => 'Fiji'],
+        'papua-new-guinea' => ['name' => 'Papua New Guinea'],
+        'solomon-islands' => ['name' => 'Solomon Islands'],
+        'vanuatu' => ['name' => 'Vanuatu'],
+        'new-caledonia' => ['name' => 'New Caledonia', 'note' => 'A French territory with special status.'],
+        'kiribati' => ['name' => 'Kiribati'],
+        'marshall-islands' => ['name' => 'Marshall Islands'],
+        'micronesia' => ['name' => 'Federated States of Micronesia'],
+        'nauru' => ['name' => 'Nauru'],
+        'palau' => ['name' => 'Palau'],
+        'guam' => ['name' => 'Guam', 'note' => 'A territory of the United States.'],
+        'northern-mariana-islands' => ['name' => 'Northern Mariana Islands', 'note' => 'A commonwealth in political union with the United States.'],
+        'samoa' => ['name' => 'Samoa'],
+        'tonga' => ['name' => 'Tonga'],
+        'tuvalu' => ['name' => 'Tuvalu'],
+        'cook-islands' => ['name' => 'Cook Islands', 'note' => 'Self-governing in free association with New Zealand.'],
+        'niue' => ['name' => 'Niue', 'note' => 'Self-governing in free association with New Zealand.'],
+        'french-polynesia' => ['name' => 'French Polynesia', 'note' => 'An overseas collectivity of France.'],
+        'american-samoa' => ['name' => 'American Samoa', 'note' => 'A territory of the United States.'],
     ],
 
 ];

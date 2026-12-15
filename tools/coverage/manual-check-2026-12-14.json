@@ -1,0 +1,512 @@
+[
+ {
+  "url": "https://www.franceinfo.fr/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "the address https://www.francetvinfo.fr/ redirected here on 2026-12-14 (home page check) and this page's title, \"franceinfo - Actualités en temps réel et info en direct\", names the outlet"
+ },
+ {
+  "url": "https://www.irpimedia.eu/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "the address https://irpimedia.irpi.eu/ redirected here on 2026-12-14 (home page check) and this page's title, \"IrpiMedia - Periodico indipendente di giornalismo d’inchiesta\", names the outlet"
+ },
+ {
+  "url": "https://www.teaonews.co.nz/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "the address https://www.teaomaori.news/ redirected here on 2026-12-14 (home page check) and this page's title, \"Te Ao Māori News\", names the outlet"
+ },
+ {
+  "url": "https://www.icelandreview.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "opened in the built-in browser: title \"Iceland Review | Iceland’s News, Culture & Travel Magazine\", site name \"Iceland Review\""
+ },
+ {
+  "url": "https://www.sueddeutsche.de/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Aktuelle Nachrichten und Kommentare - SZ.de\", site name \"Süddeutsche.de\" (the paper's own short names)"
+ },
+ {
+  "url": "https://n1info.ba/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page site name \"N1 Bosna i Hercegovina\" (the outlet's name in Bosnian)"
+ },
+ {
+  "url": "https://irl.mk/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"ИРЛ - ИСТРАЖУВАЧКА РЕПОРТЕРСКА ЛАБОРАТОРИЈА МАКЕДОНИЈА\" (Investigative Reporting Lab Macedonia, in Macedonian)"
+ },
+ {
+  "url": "https://n1info.rs/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page site name \"N1 Info RS\" and title \"... | N1\""
+ },
+ {
+  "url": "https://nashaniva.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Наша Ніва: першая беларуская газета\" (Nasha Niva, in Belarusian)"
+ },
+ {
+  "url": "https://www.slidstvo.info/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title and site name \"Слідство.Інфо\" (Slidstvo.Info, in Ukrainian)"
+ },
+ {
+  "url": "https://www.kommersant.ru/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page site name \"Коммерсантъ\" (Kommersant, in Russian)"
+ },
+ {
+  "url": "https://belsat.eu/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Навіны Беларусі. Белсат онлайн | Белсат\" (Belsat, in Belarusian)"
+ },
+ {
+  "url": "https://www.esa.int/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page site name \"ESA\" (the agency's own abbreviation)"
+ },
+ {
+  "url": "https://www.thebureauinvestigates.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Homepage | TBIJ\", site name \"TBIJ\" (the Bureau's own abbreviation)"
+ },
+ {
+  "url": "https://find-and-update.company-information.service.gov.uk/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Search the register - Find and update company information - GOV.UK\" (the UK government's Companies House service)"
+ },
+ {
+  "url": "https://www.afreximbank.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"African Export-Import Bank - African Export-Import Bank - Transforming ...\""
+ },
+ {
+  "url": "https://www.courtecowas.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Community Court of Justice - Cour De Justice De La Communaute ...\" (the ECOWAS Court's formal name)"
+ },
+ {
+  "url": "https://foreignaffairs.gov.ng/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Ministry of Foreign Affairs\" on the Nigerian government domain gov.ng"
+ },
+ {
+  "url": "https://rsf.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "home page title \"Homepage | RSF\" (Reporters Without Borders' own abbreviation)"
+ },
+ {
+  "url": "https://www.pravda.com.ua/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Ukrainska Pravda news\" limited to pravda.com.ua returned the outlet's own pages (its English news pages dated 2026-12-14); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://suspilne.media/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Suspilne news Ukraine public broadcaster\" limited to suspilne.media returned the outlet's own pages (\"Suspilne Ukraine\" corporate pages that name suspilne.media as its website); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.publico.pt/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Público jornal notícias\" limited to publico.pt returned the outlet's own pages (home page titled \"PÚBLICO\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://dennikn.sk/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Denník N správy\" limited to dennikn.sk returned the outlet's own pages (pages titled \"Minúta po minúte, rýchle správy Denníka N\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://spectator.sme.sk/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"The Slovak Spectator news\" limited to spectator.sme.sk returned the outlet's own pages (home page titled \"Spectator.sme.sk - The Slovak Spectator\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://news.zerkalo.io/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Zerkalo Belarus news\" limited to news.zerkalo.io returned the outlet's own pages (stories dated 2026-12-14 and the site titled \"Zerkalo.io\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.bta.bg/en",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"BTA Bulgarian News Agency\" limited to bta.bg returned the outlet's own pages (home page titled \"Bulgarian News Agency\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.zdg.md/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Ziarul de Gardă investigatie\" limited to zdg.md returned the outlet's own pages (home page titled \"Homepage - Ziarul de Gardă\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://kallxo.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Kallxo BIRN Kosovo\" limited to kallxo.com returned the outlet's own pages (pages titled \"BIRN Kosova - Raporto Korrupsionin! KALLXO.com\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.koha.net/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Koha lajme Kosova\" limited to koha.net returned the outlet's own pages (pages titled \"... - KOHA.net\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.sme.sk/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"SME správy Slovensko\" limited to sme.sk returned the outlet's own pages (pages titled \"SME.sk\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.romania-insider.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Romania Insider news\" limited to romania-insider.com returned the outlet's own pages (home page titled \"Romania Insider — English-language news from Romania\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.ipn.md/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"IPN agenția de presă Moldova\" limited to ipn.md returned the outlet's own pages (pages titled \"IPN: Agenție de presă\" and its About page); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.republik.ch/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Republik Magazin\" limited to republik.ch returned the outlet's own pages (its About page \"Das sind wir\" and manifesto); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.science.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Science journal AAAS research articles\" limited to science.org returned the outlet's own pages (pages titled \"Science\" and \"Science Journal\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.thelancet.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"The Lancet journal\" limited to thelancet.com returned the outlet's own pages (page titled \"The Lancet: Journal Homepage\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://plos.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"PLOS open access publisher\" limited to plos.org returned the outlet's own pages (home page titled \"Leading the future of open science publishing - PLOS\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://elifesciences.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"eLife reviewed preprints\" limited to elifesciences.org returned the outlet's own pages (its pages on Reviewed Preprints and peer review at eLife); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.nature.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Nature journal news\" limited to nature.com returned the outlet's own pages (home page titled \"Nature\" and its news pages); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.ipcc.ch/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"IPCC reports climate change\" limited to ipcc.ch returned the outlet's own pages (home page titled \"IPCC — Intergovernmental Panel on Climate Change\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.sciencenews.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Science News Society for Science\" limited to sciencenews.org returned the outlet's own pages (its page \"About Science News\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.thenewhumanitarian.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"The New Humanitarian\" limited to thenewhumanitarian.org returned the outlet's own pages (home page titled \"The New Humanitarian\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.imf.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"IMF press release\" limited to imf.org returned the outlet's own pages (IMF press releases dated October to November 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.oecd.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"OECD economic outlook\" limited to oecd.org returned the outlet's own pages (OECD Economic Outlook pages of December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.afdb.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"African Development Bank press release\" limited to afdb.org returned the outlet's own pages (its press releases dated December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.theafricareport.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"The Africa Report politics business\" limited to theafricareport.com returned the outlet's own pages (pages titled \"... | The Africa Report\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://african.business/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"African Business magazine\" limited to african.business returned the outlet's own pages (home page titled \"African Business - News, Analysis & Insights from Across Africa\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.devex.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Devex global development news\" limited to devex.com returned the outlet's own pages (home page titled \"Devex\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.courtlistener.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"CourtListener Free Law Project\" limited to courtlistener.com returned the outlet's own pages (home page titled \"Non-Profit Free Legal Search Engine and Alert System\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.ohchr.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"OHCHR UN Human Rights Office press release\" limited to ohchr.org returned the outlet's own pages (its press releases dated December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.fatf-gafi.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"FATF Financial Action Task Force\" limited to fatf-gafi.org returned the outlet's own pages (its pages \"Who we are\" and \"The FATF\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://eur-lex.europa.eu/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"EUR-Lex access to European Union law\" limited to eur-lex.europa.eu returned the outlet's own pages (home page titled \"EU law - EUR-Lex\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://reliefweb.int/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"ReliefWeb humanitarian updates OCHA\" limited to reliefweb.int returned the outlet's own pages (its \"Updates\" listing and OCHA reports of December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.europarl.europa.eu/news/en",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"European Parliament press room news\" limited to europarl.europa.eu returned the outlet's own pages (page titled \"Press room\" and releases of December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.coe.int/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Council of Europe newsroom\" limited to coe.int returned the outlet's own pages (page titled \"Newsroom - Portal - The Council of Europe\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://eurasianet.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Eurasianet news Central Asia Caucasus\" limited to eurasianet.org returned the outlet's own pages (its Central Asia and Caucasus section pages); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://gijn.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Global Investigative Journalism Network GIJN\" limited to gijn.org returned the outlet's own pages (home page titled \"Global Investigative Journalism Network\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.transparency.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Transparency International Corruption Perceptions Index\" limited to transparency.org returned the outlet's own pages (its Corruption Perceptions Index pages); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.connectas.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"CONNECTAS periodismo investigación\" limited to connectas.org returned the outlet's own pages (pages titled \"CONNECTAS - About Us\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://infoamazonia.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"InfoAmazonia\" limited to infoamazonia.org returned the outlet's own pages (home page titled \"Home - InfoAmazonia\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.crikey.com.au/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Crikey independent news Australia\" limited to crikey.com.au returned the outlet's own pages (home page titled \"Crikey - an independent Australian source for news and analysis\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://nit.com.au/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"National Indigenous Times news\" limited to nit.com.au returned the outlet's own pages (home page titled \"National Indigenous Times\" and stories dated 2026-12-14); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.themarshallproject.org/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"The Marshall Project criminal justice\" limited to themarshallproject.org returned the outlet's own pages (its page \"About The Marshall Project\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://alaskabeacon.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Alaska Beacon news\" limited to alaskabeacon.com returned the outlet's own pages (stories dated 2026-12-14 and pages titled \"News • Alaska Beacon\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.dailypost.vu/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Vanuatu Daily Post news\" limited to dailypost.vu returned the outlet's own pages (home page titled \"Vanuatu Daily Post\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.samoanews.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Samoa News American Samoa\" limited to samoanews.com returned the outlet's own pages (pages titled \"Samoa News - Latest and Breaking ... from Pago Pago, American Samoa\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.radio1.pf/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Radio1 Tahiti actualités Polynésie\" limited to radio1.pf returned the outlet's own pages (pages titled \"... - Radio1 Tahiti\" dated December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.thenational.com.pg/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"The National Papua New Guinea newspaper\" limited to thenational.com.pg returned the outlet's own pages (home page titled \"The National\" and its About Us page); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.tntv.pf/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"TNTV Tahiti Nui Télévision\" limited to tntv.pf returned the outlet's own pages (pages titled \"TNTV Tahiti Nui Télévision • Direct, Replay, Actualité de Polynésie\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://nunatsiaq.com/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Nunatsiaq News Nunavut\" limited to nunatsiaq.com returned the outlet's own pages (its About page (Nortext Publishing, Iqaluit)); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://ecowas.int/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"ECOWAS Commission press release\" limited to ecowas.int returned the outlet's own pages (its press releases dated December 2026); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.vaterland.li/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Liechtensteiner Vaterland Nachrichten\" limited to vaterland.li returned the outlet's own pages (pages titled \"Vaterland online - Liechtensteiner Vaterland\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.reportersunited.gr/",
+  "confirmed": true,
+  "checked_on": "2026-12-14",
+  "evidence": "web search for \"Reporters United έρευνα\" limited to reportersunited.gr returned the outlet's own pages (pages titled \"... - R•U - Reporters United\"); the home page itself refused an automated request"
+ },
+ {
+  "url": "https://www.ekathimerini.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://elpais.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://expresso.pt/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://www.wort.lu/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://www.newscientist.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://www.liberation.fr/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://news.sky.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://www.guampdn.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "url": "https://www.saipantribune.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the home page did not answer, and a web search found no story newer than December 2024: the site looks inactive"
+ },
+ {
+  "url": "https://www.kpress.info/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the address now serves an unrelated page (\"KPress | Commercial Property Records Field Manual\"), not the Kaselehlie Press"
+ },
+ {
+  "url": "https://www.euractiv.com/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the address redirected to another website (rapporteur.com) that refused the request; not checked further"
+ },
+ {
+  "url": "https://www.monacomatin.mc/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the address now redirects to nicematin.com/monaco; not added under a different website unchecked"
+ },
+ {
+  "url": "https://www.volksblatt.li/",
+  "confirmed": false,
+  "checked_on": "2026-12-14",
+  "evidence": "the site's security certificate had expired on 2026-12-14"
+ }
+]

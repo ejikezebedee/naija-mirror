@@ -29,7 +29,7 @@
                 @if($category->isPolitics())<a href="{{ route('politics.data') }}" class="topic-data">Political database</a>@endif
             </nav>
         @endif
-        {{-- Region sections (Africa, Asia, Americas): a country filter (config/coverage.php). --}}
+        {{-- Region sections (Africa, Asia, Americas; World for Europe and the Pacific): a country filter (config/coverage.php). --}}
         @php($regionPlaces = \App\Support\Coverage::placesForCategory($category))
         @if($regionPlaces !== [])
             <details class="country-filter">

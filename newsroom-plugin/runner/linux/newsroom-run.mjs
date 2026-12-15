@@ -59,7 +59,7 @@ import { openStageFolder, sealStageFolder } from './stage-folder.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = 'server-runner 1';
 // The beat desks of branch feature/newsroom-beats (beat-lock.ps1), same names, same order.
-export const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo'];
+export const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo', 'oceania', 'science', 'accountability'];
 // The post-verify round starts only while this much of the run's time is left (as newsroom.ps1).
 export const ROUND_LATEST_HOUR = 18;
 export const TOKEN_ENV = { research: 'NM_TOKEN_RESEARCH', verify: 'NM_TOKEN_VERIFY', publish: 'NM_TOKEN_PUBLISH' };

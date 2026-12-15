@@ -6,7 +6,7 @@
 # open without delete sharing, so Windows itself refuses to delete it while that runner lives. A lock left behind by a
 # runner that died is stale: its process is gone (Get-Process), or the PID now belongs to another program.
 
-$NewsroomBeats = @("africa", "asia", "americas", "europe-mideast", "nigeria", "igbo")
+$NewsroomBeats = @("africa", "asia", "americas", "europe-mideast", "nigeria", "igbo", "oceania", "science", "accountability")
 
 function Test-BeatName([string]$Name) { return ($NewsroomBeats -ccontains $Name) }
 
