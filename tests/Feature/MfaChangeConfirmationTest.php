@@ -165,6 +165,13 @@ class MfaChangeConfirmationTest extends TestCase
         $this->post('/advertiser/security/recovery-codes')->assertRedirect(route('advertiser.security'));
         $this->assertCount(8, $member->fresh()->mfa_recovery_codes);
         Notification::assertSentTo($member, NewsroomNotice::class, fn (NewsroomNotice $n) => $n->kind === 'security' && str_contains($n->url, '/advertiser/security'));
+
+        // The email speaks to anyone (an advertiser has no newsroom) and does not offer an opt-out it cannot honour.
+        $mail = (new NewsroomNotice('security', 'Your recovery codes were renewed.', route('advertiser.security')))->toMail($member);
+        $text = strtolower($mail->subject.' '.implode(' ', $mail->introLines).' '.$mail->actionText.' '.implode(' ', $mail->outroLines));
+        $this->assertStringNotContainsString('newsroom', $text);
+        $this->assertStringNotContainsString('switch these emails off', $text);
+        $this->assertStringContainsString('your recovery codes were renewed.', $text);
     }
 
     public function test_the_confirmation_page_needs_a_signed_in_account(): void

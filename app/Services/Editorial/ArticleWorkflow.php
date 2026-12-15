@@ -442,9 +442,12 @@ class ArticleWorkflow
                 $check = $original?->factCheck;
                 if ($check === null || ! $check->isSignedOff()) {
                     $errors['kind'] = 'A fact check needs a completed, signed-off verdict before publication.';
-                } elseif ((int) $check->checked_by === (int) $original->user_id
-                    || ($check->saved_by !== null && (int) $check->saved_by === (int) $check->checked_by)) {
-                    // A second person (SEC-M2): a row written around signOffFactCheck is refused here too.
+                } elseif ((! $alreadyPublic || $check->saved_by !== null)
+                    && ((int) $check->checked_by === (int) $original->user_id
+                        || ($check->saved_by !== null && (int) $check->saved_by === (int) $check->checked_by))) {
+                    // A second person (SEC-M2): a row written around signOffFactCheck is refused here too. A verdict
+                    // signed before this rule (no saved_by) on a story that is already public keeps working, so the
+                    // story stays editable (PR88-1); it is checked again if the story is ever published anew.
                     $errors['kind'] = 'The verdict must be signed off by someone other than the person who saved it and the story\'s author. Save it again and ask a colleague to sign it off.';
                 }
             }

@@ -204,6 +204,36 @@ class FactCheckSecondPersonTest extends TestCase
         $this->assertFalse($a->fresh()->status->isPublicState());
     }
 
+    public function test_a_fact_check_published_before_this_rule_can_still_be_edited(): void
+    {
+        // PR88-1: on main, single-editor mode let an editor sign off their own fact check (checked_by = author, no
+        // saved_by). Such a story stays editable: the rule applies to verdicts saved since, and to a first publication.
+        $editor = $this->staff(Role::Editor);
+        $second = $this->staff(Role::Editor);
+        $a = $this->article($editor, null, ['status' => 'published', 'kind' => 'fact-check', 'published_at' => now()]);
+        FactCheck::query()->create(['article_id' => $a->id] + self::VERDICT + ['checked_by' => $editor->id, 'checked_at' => now()]);
+        $workflow = app(ArticleWorkflow::class);
+
+        $workflow->update($editor, $a->fresh(), ['title' => 'Fixed headline typo'] + $workflow->currentInput($a->fresh()), $a->fresh()->revision);
+        $this->assertSame('Fixed headline typo', $a->fresh()->title);
+
+        $this->signIn($second)->put('/admin/articles/'.$a->id, $this->form($a->fresh(), ['title' => 'Second editor headline']))
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('Second editor headline', $a->fresh()->title);
+        $this->assertTrue($a->fresh()->status->isPublicState());
+        $this->assertTrue(FactCheck::first()->isSignedOff());
+    }
+
+    public function test_a_self_signed_legacy_verdict_still_blocks_a_first_publication(): void
+    {
+        $editor = $this->staff(Role::Editor);
+        $a = $this->article($editor, null, ['status' => 'review', 'kind' => 'fact-check']);
+        FactCheck::query()->create(['article_id' => $a->id] + self::VERDICT + ['checked_by' => $editor->id, 'checked_at' => now()]);
+
+        $this->signIn($editor)->put('/admin/articles/'.$a->id, $this->form($a->fresh(), ['status' => 'published']))->assertSessionHasErrors('kind');
+        $this->assertFalse($a->fresh()->status->isPublicState());
+    }
+
     public function test_the_automated_newsroom_never_publishes_fact_check_stories(): void
     {
         // The scope of the second-person rule: the automated desk's story kinds exclude fact checks, so its automatic

@@ -5,17 +5,17 @@
 - **What changes for staff and advertisers:** to replace an authenticator app, make new recovery codes, or (for an
   administrator) reset someone's two-step sign-in, you type your password again first; it is remembered for 15
   minutes. Five wrong passwords lock the check for 15 minutes. You get an email each time your two-step sign-in or
-  password changes. (SEC-M1)
+  password changes; the email is worded for staff and advertisers alike. (SEC-M1)
 - **What changes in the newsroom:** a fact-check verdict is shown to readers only after a second person, not the one
   who saved it and not the story's author, signs it off, for exactly the verdict they saw. On a published fact check
-  only an editor can change the verdict, and the change needs a new sign-off. The automated newsroom does not write
-  fact checks, so its publishing is unchanged. (SEC-M2)
+  only an editor can change the verdict, and the change needs a new sign-off. Fact checks published before this
+  change stay editable. The automated newsroom does not write fact checks, so its publishing is unchanged. (SEC-M2)
 - **Behind the scenes:** the CI workflow's actions are pinned to fixed commits, and the production image build has its
   own build cache. (SEC-M3)
 - **Code:** `ConfirmPasswordController`, `RequirePasswordToReplaceMfa`, `PasswordReauth`; `ArticleWorkflow::saveFactCheck`,
   `signOffFactCheck`, `mayEditFactCheck`; migration `2026_12_15_000200_fact_checks_saved_by` (one nullable column).
   Details and scope: `docs/security/AUDIT-2026-12.md` section 6.
-- **Tests:** new `MfaChangeConfirmationTest` (9), `FactCheckSecondPersonTest` (10), `WorkflowPinningTest` (4), each
+- **Tests:** new `MfaChangeConfirmationTest` (9), `FactCheckSecondPersonTest` (12), `WorkflowPinningTest` (4), each
   written first and seen failing. `AuthTest`, `PasskeysTest`, `WorkflowTest`, `PageCacheTest` follow the new steps
   (password confirmation, verdict fingerprint) with unchanged assertions.
 - **Rollback:** revert the merge commit; the added column can stay.
