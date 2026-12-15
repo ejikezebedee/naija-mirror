@@ -50,9 +50,10 @@ class CommentController
             throw $this->refuse($article, 'Comments on this story are closed.');
         }
 
+        $readerHash = $request->session()->get('reader_hash');
         $data = $request->validateWithBag('comment', [
             'display_name' => ['required', 'string', 'min:2', 'max:'.(int) config('comments.name_max', 60), 'not_regex:'.self::NAME_PATTERN],
-            'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            'email' => $readerHash ? ['exclude'] : ['required', 'string', 'email:rfc', 'max:255'],
             'body' => ['required', 'string', 'min:'.(int) config('comments.body_min', 5), 'max:'.(int) config('comments.body_max', 2000)],
             'guidelines' => ['accepted'],
             'parent_id' => ['nullable', 'integer', Rule::exists('comments', 'id')
@@ -84,7 +85,7 @@ class CommentController
             default => null,
         };
 
-        $emailHash = $this->guard->emailHash($data['email']);
+        $emailHash = $readerHash ?? $this->guard->emailHash($data['email']);
         $ipHash = $this->guard->ipHash($request->ip());
         $netHash = $this->guard->netHash($request->ip());
 
@@ -150,6 +151,11 @@ class CommentController
             'net_hash' => $netHash,
             'body_hash' => $bodyHash,
         ]);
+
+        if ($readerHash && $request->session()->get('reader_name') !== $name) {
+            \Illuminate\Support\Facades\DB::table('reader_profiles')->where('email_hash', $readerHash)->update(['display_name' => $name]);
+            $request->session()->put('reader_name', $name);
+        }
 
         return $comment->status === Comment::APPROVED
             ? redirect()->to($article->url().'#comment-'.$comment->id)->with('comment', 'Thank you. Your comment is published.')

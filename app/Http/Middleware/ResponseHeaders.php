@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ResponseHeaders
 {
-    private const PRIVATE_PATHS = ['admin', 'admin/*', 'login', 'login/*', 'invitations/*', 'newsletter/*', 'preview/*'];
+    private const PRIVATE_PATHS = ['admin', 'admin/*', 'login', 'login/*', 'reader', 'reader/*', 'invitations/*', 'newsletter/*', 'preview/*'];
 
     public function handle(Request $request, Closure $next): Response
     {

@@ -157,7 +157,7 @@ class CacheAnonymousPages
         if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
             return false;
         }
-        if ($request->user() !== null || ! $request->hasSession()) {
+        if ($request->user() !== null || ! $request->hasSession() || $request->session()->has('reader_hash')) {
             return false;
         }
         $session = $request->session();
@@ -208,7 +208,7 @@ class CacheAnonymousPages
         $session = $request->session();
 
         // Still a reader who is not signed in, and the page added no one-time message of its own.
-        return $request->user() === null && empty($session->get('_flash.new')) && ! $session->has('errors');
+        return $request->user() === null && ! $session->has('reader_hash') && empty($session->get('_flash.new')) && ! $session->has('errors');
     }
 
     /**

@@ -64,6 +64,15 @@ class FrontPageLayoutTest extends TestCase
 
         $html = $this->get('/')->assertOk()->getContent();
 
+        $this->assertStringContainsString('href="#block-politics"', $html);
+        $this->assertStringContainsString('href="#block-africa"', $html);
+        $this->assertStringNotContainsString('href="#block-business"', $html);
+        $this->assertStringContainsString('href="#ranked-title">Latest</a>', $html);
+        preg_match_all('/href="#((?:block-|editorial-)[^"]+|ranked-title|more-title|home-desk-title|edition-index)"/', $html, $targets);
+        foreach ($targets[1] as $target) {
+            $this->assertSame(1, substr_count($html, 'id="'.$target.'"'), $target);
+        }
+
         // Lead block: the newest story as lead (h2), three beside it: from three sections where it can (rule 4), here
         // Politics and Law, then the newest Africa story because there is no third section.
         $top = $this->block($html, '<section class="news-block news-block-top"[^>]*>');

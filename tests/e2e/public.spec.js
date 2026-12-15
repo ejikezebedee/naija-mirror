@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 
 /** Pages checked for WCAG 2.2 A/AA rules that axe can detect automatically (not a full audit). */
-const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page', '/podcast',
+const pages = ['/', '/reader', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page', '/podcast',
   // Editorial sections (register item ENG-07): one open (the seeded analysis stories), one not open yet; the sections index;
   // a story page with its related reporting (ENG-08).
   '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/sections', '/news/demo-politics'];
@@ -49,7 +49,7 @@ test('skip link is the first focusable element and moves focus to main', async (
 });
 
 test('no horizontal overflow on any key page', async ({ page }) => {
-  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast', '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/news/demo-politics']) {
+  for (const path of ['/', '/reader', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast', '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/news/demo-politics']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(0);
@@ -157,4 +157,16 @@ test('editorial sections pass axe colour contrast in dark mode', async ({ page }
     const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
     expect(results.violations.map((v) => v.id), path).toEqual([]);
   }
+});
+
+test('reader entry is visible on mobile and desktop and keeps the newsroom separate', async ({ page }) => {
+  await page.goto('/');
+  const login = page.locator('.site-header .reader-link');
+  await expect(login).toBeVisible();
+  await login.click();
+  await expect(page).toHaveURL(/\/reader$/);
+  await expect(page.locator('#reader-email')).toBeVisible();
+  await expect(page.locator('form[action$="/reader/code"]')).toHaveCount(1);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.getByRole('link', {name:'Continue reading'})).toBeVisible();
 });

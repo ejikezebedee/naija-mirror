@@ -20,6 +20,12 @@
             @if($controller['email'])<a href="mailto:{{ $controller['email'] }}">{{ $controller['email'] }}</a>, or @endif
             our <a href="{{ route('contact', ['category' => 'privacy']) }}">contact form</a> (choose “Privacy request”).</p>
     </section>
+    <section class="article-body">
+        <h2>Reader sign-in</h2>
+        <p>Reading is free without an account. If you choose to sign in, we use your email address to send a single-use code that expires after ten minutes. A session cookie keeps you signed in on this browser.</p>
+        <p>Your reader profile stores a one-way identifier derived from your email, the date you joined and the last display name you submitted with a comment. Approved comments and their display names are public. Signing in does not subscribe you to a newsletter.</p>
+        <p>To request removal of your reader profile, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>.</p>
+    </section>
     @include('pages.partials.visitor-stats')
     @if($html)
         <div class="article-body">{!! $html !!}</div>
