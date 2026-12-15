@@ -54,6 +54,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { mo
     const r = await runStage({
       command, args: rest.join(' '), plugin: roots.plugin, roots, model: model ?? modelFromEnv(env),
       maxTurns: num(env.NM_PROVIDER_MAX_TURNS) ?? 80,
+      maxOutput: num(env.NM_PROVIDER_MAX_OUTPUT_TOKENS) ?? 8192,
       budget: { tokens: num(env.NM_STAGE_TOKEN_BUDGET), usd: num(env.NM_STAGE_USD_BUDGET) },
       prices, secrets, fetchOpts: { maxChars: num(env.NM_FETCH_MAX_CHARS) ?? 40000 },
       onUsage: (u) => { usage = u; },

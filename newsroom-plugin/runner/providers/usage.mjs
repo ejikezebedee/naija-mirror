@@ -36,12 +36,21 @@ export const ledgerFile = (dataRoot, date) => path.join(dataRoot, 'state', 'usag
 // that exists but cannot be read safely is reported (the caller stops: an unknown total is not under the cap).
 export function readDay(dataRoot, date) {
   const file = ledgerFile(dataRoot, date);
-  // The folder first: below a plain file, Linux answers ENOTDIR and Windows ENOENT, so without this check a usage
-  // "folder" that is not one would read as an empty day on Windows only (found by the Linux CI run of PR 77).
-  try {
-    if (!fs.lstatSync(path.dirname(file)).isDirectory()) return { usage: null, problem: `the day's usage record cannot be read (${path.dirname(file)} is not a folder)` };
-  } catch (e) {
-    if (e.code !== 'ENOENT') return { usage: null, problem: `the day's usage record ${file} cannot be read (${e.code ?? e.message})` };
+  // The folders first, up to the data folder: below a plain file, Linux answers ENOTDIR and Windows ENOENT, so without
+  // this a usage "folder" (or state folder) that is not one would read as an empty day on Windows only (found by the
+  // Linux CI run of PR 77; review round 3). The first folder that exists must be a folder.
+  const top = path.resolve(dataRoot);
+  for (let d = path.dirname(file); ; d = path.dirname(d)) {
+    let st = null;
+    try { st = fs.lstatSync(d); } catch (e) {
+      // ENOENT (Windows) or ENOTDIR (Linux): this folder is missing or below a plain file; look further up.
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') return { usage: null, problem: `the day's usage record ${file} cannot be read (${e.code ?? e.message})` };
+    }
+    if (st) {
+      if (!st.isDirectory()) return { usage: null, problem: `the day's usage record cannot be read (${d} is not a folder)` };
+      break;
+    }
+    if (path.resolve(d) === top || path.dirname(d) === d) break;
   }
   let fd;
   try {

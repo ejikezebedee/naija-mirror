@@ -65,7 +65,7 @@ export function loadProviderConfig(configDir) {
 export function defaults() {
   return {
     provider: DEFAULT_PROVIDER,
-    openai_compatible: { enabled: false, base_url: null, model: null, billing: 'local', key_file: null, price_usd_per_million_tokens: null, max_turns: 80, request_timeout_seconds: 600, fetch_max_chars: 40000, max_tokens_param: 'max_tokens' },
+    openai_compatible: { enabled: false, base_url: null, model: null, billing: 'local', key_file: null, price_usd_per_million_tokens: null, max_turns: 80, request_timeout_seconds: 600, fetch_max_chars: 40000, max_tokens_param: 'max_tokens', max_output_tokens: 8192 },
     codex_cli: { enabled: false, model: null, codex_home: null, max_turns: 80 },
     caps: { run_tokens: null, day_tokens: null, run_usd: null, day_usd: null },
   };
@@ -91,8 +91,10 @@ export function validateProviderConfig(raw) {
       else config[name][k] = v[k];
     }
   };
-  section('openai_compatible');
-  section('codex_cli', ['command']);
+  // Only the chosen provider's section is read and checked: an unused section changes nothing, so a typo there never
+  // stops a run (the default Claude path above all; review of PR 77, round 3).
+  if (config.provider === 'openai-compatible') section('openai_compatible');
+  if (config.provider === 'codex-cli') section('codex_cli', ['command']);
   const caps = raw.caps ?? {};
   if (typeof caps !== 'object' || Array.isArray(caps)) errors.push('caps must be an object');
   else {
@@ -122,6 +124,7 @@ export function validateProviderConfig(raw) {
     if (p.key_file !== null && p.key_file !== undefined && (typeof p.key_file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,71}\.key$/.test(p.key_file) || /api[_-]?key|auth[_-]?token|token/i.test(p.key_file))) {
       errors.push('openai_compatible.key_file must be a plain file name ending in .key in the secrets folder, for example openai_compatible.key (never a .token file or the Claude token)');
     }
+    if (!posInt(p.max_output_tokens) || p.max_output_tokens > 1000000) errors.push('openai_compatible.max_output_tokens must be a whole number from 1 to 1000000 (the most the model may write in one answer; default 8192)');
     if (!['max_tokens', 'max_completion_tokens'].includes(p.max_tokens_param)) errors.push('openai_compatible.max_tokens_param must be "max_tokens" (most servers) or "max_completion_tokens" (OpenAI\'s newer models)');
     if (!posInt(p.max_turns) || p.max_turns > 400) errors.push('openai_compatible.max_turns must be a whole number from 1 to 400');
     if (!posInt(p.request_timeout_seconds) || p.request_timeout_seconds > 3600) errors.push('openai_compatible.request_timeout_seconds must be a whole number from 1 to 3600');

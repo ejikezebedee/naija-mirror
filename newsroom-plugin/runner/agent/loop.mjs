@@ -46,12 +46,17 @@ function systemPrompt({ roots, plugin, agent = null, skills = [], agents = [] })
 
 // Runs one stage. model: { turn({messages, tools}) } (models.mjs, or a fake in tests). Returns { text, turns, usage,
 // tools } or throws ModelError / BudgetReached.
-// A rough token count (about four characters a token) for a turn whose server gave none: what was sent and what came
-// back. Used only so the caps never count such a turn as free.
-export function estimateUsage(messages, r) {
-  const sent = messages.reduce((n, m) => n + JSON.stringify(m).length, 0);
-  const back = String(r?.text ?? '').length + JSON.stringify(r?.toolCalls ?? []).length;
-  return { input: Math.ceil(sent / 4), output: Math.ceil(back / 4) };
+// A token estimate on the high side: UTF-8 bytes divided by three. English text is about four characters a token, so
+// this over-counts it a little; text in another script (Arabic, Chinese, Amharic ...) is about a token a character and
+// two to three bytes a character, so it is not under-counted (review of PR 77, round 3).
+export function estimateTokens(value) {
+  return Math.ceil(Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value ?? ''), 'utf8') / 3);
+}
+
+// The tokens of a turn whose server gave none: what was sent and what came back. Used only so the caps never count
+// such a turn as free.
+export function estimateUsage(messages, r, tools = []) {
+  return { input: estimateTokens(messages) + (tools.length ? estimateTokens(tools) : 0), output: estimateTokens(String(r?.text ?? '')) + estimateTokens(r?.toolCalls ?? []) };
 }
 
 // A stage or agent that used all its turns while still calling tools: its work is unfinished, so this is not a final
@@ -59,7 +64,7 @@ export function estimateUsage(messages, r) {
 // told and goes on.
 export class TurnLimitReached extends Error {}
 
-export async function runStage({ command, args, plugin, roots, model, maxTurns = 80, budget = { tokens: null, usd: null }, prices = null, secrets = [], fetchOpts = {}, log = () => {}, onUsage = () => {} }) {
+export async function runStage({ command, args, plugin, roots, model, maxTurns = 80, maxOutput = null, budget = { tokens: null, usd: null }, prices = null, secrets = [], fetchOpts = {}, log = () => {}, onUsage = () => {} }) {
   // incomplete: a request's use is unknown (a provider error after the request was sent, or a retried request that got
   // no answer); the runner then charges the stage its whole share of the caps (newsroom-run.mjs countUsage).
   const usage = { input: 0, output: 0, tokens: 0, usd: 0, estimated: false, incomplete: false };
@@ -69,19 +74,22 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
     if (prices) usage.usd += (u.input * prices.input + u.output * prices.output) / 1e6;
     onUsage({ ...usage });
   };
-  // What the next request may use (PR77-3): the stage's share left, less the estimated size of what will be sent
-  // (about three characters a token, on the high side), in tokens and, with prices, in money. A request that cannot
-  // fit is not sent; one that fits is told the most it may write (max_tokens). Without caps there is no limit.
+  // What the next request may use (PR77-3): the stage's share left, less the estimated size of what will be sent (the
+  // messages and the tool descriptions, estimateTokens), in tokens and, with prices, in money. A request that cannot
+  // fit is not sent; one that fits is told the most it may write (max_tokens), never more than maxOutput (the model's
+  // own output limit, openai_compatible.max_output_tokens: a server refuses a larger max_tokens). Without caps and
+  // without maxOutput there is no limit.
   const MIN_OUTPUT = 256;
-  const room = (messages) => {
-    const sent = Math.ceil(messages.reduce((n, m) => n + JSON.stringify(m).length, 0) / 3);
+  const room = (messages, tools) => {
+    const sent = estimateTokens(messages) + estimateTokens(tools);
     let out = Infinity;
     if (budget.tokens !== null && budget.tokens !== undefined) out = Math.min(out, budget.tokens - usage.tokens - sent);
     if (budget.usd !== null && budget.usd !== undefined && prices) {
       const usdLeft = budget.usd - usage.usd - (sent * prices.input) / 1e6;
       out = Math.min(out, usdLeft < 0 ? -1 : prices.output > 0 ? (usdLeft * 1e6) / prices.output : Infinity);
     }
-    return { sent, out: out === Infinity ? Infinity : Math.floor(out) };
+    const limit = out === Infinity ? Infinity : Math.floor(out);
+    return { sent, out: limit, send: Math.min(limit, maxOutput ?? Infinity) };
   };
   const overBudget = () => (budget.tokens !== null && budget.tokens !== undefined && usage.tokens >= budget.tokens)
     || (budget.usd !== null && budget.usd !== undefined && usage.usd >= budget.usd);
@@ -93,15 +101,15 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
     const messages = [{ role: 'system', content: system }, { role: 'user', content: task }];
     for (let turn = 1; turn <= maxTurns; turn++) {
       if (overBudget()) throw new BudgetReached(`the stage reached its share of the token or money cap after ${usage.tokens} tokens`);
-      const fit = room(messages);
+      const fit = room(messages, tools);
       if (fit.out < MIN_OUTPUT) throw new BudgetReached(`the stage's share of the token or money cap cannot fit another model request (about ${fit.sent} tokens to send; ${usage.tokens} tokens used)`);
       let r;
-      try { r = await model.turn({ messages, tools, ...(fit.out === Infinity ? {} : { maxTokens: fit.out }) }); } catch (e) {
-        if (e instanceof ModelError && e.kind === 'provider') { usage.incomplete = true; onUsage({ ...usage }); }
+      try { r = await model.turn({ messages, tools, ...(fit.send === Infinity ? {} : { maxTokens: fit.send }) }); } catch (e) {
+        if (e instanceof ModelError && e.uncertain) { usage.incomplete = true; onUsage({ ...usage }); }
         throw e;
       }
-      if (r.lostAttempts > 0) usage.incomplete = true;
-      if (validUsage(r.usage)) charge(r.usage); else { usage.estimated = true; charge(estimateUsage(messages, r)); }
+      if (r.uncertainAttempts > 0) usage.incomplete = true;
+      if (validUsage(r.usage)) charge(r.usage); else { usage.estimated = true; charge(estimateUsage(messages, r, tools)); }
       const calls = r.toolCalls ?? [];
       messages.push(r.raw ?? { role: 'assistant', content: r.text ?? '', ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}) });
       if (calls.length === 0) return r.text ?? '';

@@ -10,8 +10,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
+// uncertain: the request may have been processed (and billed) without the runner learning its counts: an attempt that
+// got no answer or a 5xx answer, before this error or as this error. The loop then reports the stage's counts as
+// incomplete, and the runner charges the stage its whole share. A request the server answered with a refusal (a 4xx:
+// nothing was generated) is not uncertain (review of PR 77, round 3).
 export class ModelError extends Error {
-  constructor(kind, message) { super(message); this.kind = kind; }
+  constructor(kind, message, { uncertain = false } = {}) { super(message); this.kind = kind; this.uncertain = uncertain; }
 }
 
 const toOpenAiTools = (tools) => tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
@@ -34,27 +38,31 @@ export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 60000
     async turn({ messages, tools, maxTokens }) {
       const limit = Number.isInteger(maxTokens) && maxTokens > 0 ? { [maxTokensParam === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens']: maxTokens } : {};
       const body = JSON.stringify({ model, messages, ...(tools.length ? { tools: toOpenAiTools(tools), tool_choice: 'auto' } : {}), ...limit });
-      // A request that got no answer (time limit, lost connection) may still have been processed and billed: such
-      // attempts are counted (lostAttempts), so the loop can report the stage's usage as incomplete (review of PR 77).
-      let lostAttempts = 0;
+      // A request that got no answer (time limit, lost connection) or a 5xx answer (a gateway may have passed it on) may
+      // still have been processed and billed: such attempts are counted (uncertainAttempts), and every result or error
+      // of this turn carries them, so the loop reports the stage's usage as incomplete (review of PR 77).
+      let uncertainAttempts = 0;
+      const fail = (kind, message, uncertain = false) => new ModelError(kind, message, { uncertain: uncertain || uncertainAttempts > 0 });
       for (let attempt = 0; ; attempt++) {
         let res; let text;
         try {
           res = await fetchFn(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }, body, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
           text = await res.text();
         } catch (e) {
-          lostAttempts++;
+          uncertainAttempts++;
           if (attempt < retryWaitsMs.length) { await sleep(retryWaitsMs[attempt]); continue; }
-          throw new ModelError('provider', `the model server did not answer (${e.name === 'TimeoutError' ? 'time limit' : e.cause?.code ?? e.message})`);
+          throw fail('provider', `the model server did not answer (${e.name === 'TimeoutError' ? 'time limit' : e.cause?.code ?? e.message})`);
         }
-        if (res.status === 401 || res.status === 403) throw new ModelError('sign-in', `Failed to authenticate with the model server (HTTP ${res.status}): the key was refused`);
-        if (res.status === 402 || (res.status === 429 && /quota|billing|credit|limit exceeded/i.test(text))) throw new ModelError('limit', `usage limit reached at the model server (HTTP ${res.status})`);
+        if (res.status === 401 || res.status === 403) throw fail('sign-in', `Failed to authenticate with the model server (HTTP ${res.status}): the key was refused`);
+        if (res.status === 402 || (res.status === 429 && /quota|billing|credit|limit exceeded/i.test(text))) throw fail('limit', `usage limit reached at the model server (HTTP ${res.status})`);
+        if (res.status >= 500) uncertainAttempts++;
         if ((res.status === 429 || res.status >= 500) && attempt < retryWaitsMs.length) { await sleep(retryWaitsMs[attempt]); continue; }
-        if (!res.ok) throw new ModelError('provider', `the model server answered HTTP ${res.status}`);
+        if (!res.ok) throw fail('provider', `the model server answered HTTP ${res.status}`);
+        // A 200 answer that cannot be read was processed: its use is unknown.
         let data;
-        try { data = JSON.parse(text); } catch { throw new ModelError('provider', 'the model server did not answer with JSON'); }
+        try { data = JSON.parse(text); } catch { throw fail('provider', 'the model server did not answer with JSON', true); }
         const msg = data?.choices?.[0]?.message;
-        if (!msg) throw new ModelError('provider', 'the model server\'s answer has no message');
+        if (!msg) throw fail('provider', 'the model server\'s answer has no message', true);
         const toolCalls = (msg.tool_calls ?? []).map((c, i) => {
           let input = {};
           try { input = typeof c.function?.arguments === 'string' ? JSON.parse(c.function.arguments || '{}') : (c.function?.arguments ?? {}); } catch { input = { __unreadable: String(c.function?.arguments).slice(0, 200) }; }
@@ -68,7 +76,7 @@ export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 60000
           text: typeof msg.content === 'string' ? msg.content : '',
           toolCalls,
           raw: msg,
-          lostAttempts,
+          uncertainAttempts,
           usage: counted ? { input: u.prompt_tokens, output: u.completion_tokens } : null,
         };
       }
@@ -144,14 +152,14 @@ export function codexModel({ model = null, codexCmd = ['codex'], env = {}, timeo
         const r = await run(codexCmd, codexArgv({ dir: work, schemaFile, outFile, model }), { env, input: renderTranscript(messages, tools), timeoutMs });
         const events = r.out.split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
         const own = events.find((e) => /^item\./.test(String(e.type)) && e.item && !CODEX_ITEMS_OK.has(String(e.item.type)));
-        if (own) throw new ModelError('provider', `Codex used a tool of its own (${String(own.item.type).slice(0, 40)}); refused, only the newsroom tools are allowed`);
+        if (own) throw new ModelError('provider', `Codex used a tool of its own (${String(own.item.type).slice(0, 40)}); refused, only the newsroom tools are allowed`, { uncertain: true });
         const failure = events.find((e) => e.type === 'error' || e.type === 'turn.failed');
         const why = `${failure?.message ?? failure?.error?.message ?? ''}\n${r.err}`;
         if (/not logged in|login|unauthori[sz]ed|401|sign in/i.test(why) && (r.code !== 0 || failure)) throw new ModelError('sign-in', 'Failed to authenticate: Codex is not signed in (the owner runs codex login)');
         if (/usage limit|rate limit|quota/i.test(why) && (r.code !== 0 || failure)) throw new ModelError('limit', 'usage limit reached on the owner\'s Codex plan');
-        if (r.code !== 0 || failure) throw new ModelError('provider', `codex exec failed (exit ${r.code})`);
+        if (r.code !== 0 || failure) throw new ModelError('provider', `codex exec failed (exit ${r.code})`, { uncertain: true });
         let answer;
-        try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { throw new ModelError('provider', 'Codex did not give a JSON answer'); }
+        try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { throw new ModelError('provider', 'Codex did not give a JSON answer', { uncertain: true }); }
         const done = events.filter((e) => e.type === 'turn.completed' && e.usage).map((e) => e.usage);
         const usage = done.length && done.every((u) => validCount(u.input_tokens) && validCount(u.output_tokens))
           ? done.reduce((a, u) => ({ input: a.input + u.input_tokens, output: a.output + u.output_tokens }), { input: 0, output: 0 }) : null;

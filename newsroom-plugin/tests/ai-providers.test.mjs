@@ -14,7 +14,7 @@ import { testSignInProblem, testCreditProblem } from '../runner/linux/stage-outp
 import { validateProviderConfig, loadProviderConfig, isLocalUrl, describe } from '../runner/providers/config.mjs';
 import { makeProvider, claudeArgv, AGENT_JS } from '../runner/providers/index.mjs';
 import { usageFromOutput, capReached, remaining, recordDay, readDay, emptyUsage } from '../runner/providers/usage.mjs';
-import { runStage, STAGE_TOOLS, trim, estimateUsage } from '../runner/agent/loop.mjs';
+import { runStage, STAGE_TOOLS, trim, estimateUsage, estimateTokens } from '../runner/agent/loop.mjs';
 import { gate, carriesSecret, privateAddress, webFetchTool, htmlToText, globRegex, globTool, grepTool, slowPattern } from '../runner/agent/tools.mjs';
 import { openAiCompatible, codexModel, codexArgv, ModelError, CODEX_OWN_TOOLS_OFF } from '../runner/agent/models.mjs';
 import { main as agentMain } from '../runner/agent/stage-agent.mjs';
@@ -333,10 +333,10 @@ test('AP-6: the stage stops at its budget and at its turn limit', async () => {
   const roots = stageRoots();
   const loop = () => ({ calls: [call('TodoWrite', { todos: [] })], usage: { input: 400, output: 200 } });
   const model = scripted(Array.from({ length: 50 }, loop));
-  // About 3,500 tokens of instructions go with every request: with 5,000 tokens a few turns run, then the next request
-  // no longer fits what is left and is not sent (PR77-3).
-  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 5000, usd: null } }), /share of the token or money cap cannot fit another model request/);
-  assert.ok(model.seen.length >= 2 && model.seen.length < 5, `${model.seen.length} requests`);
+  // About 4,700 tokens of instructions and tool descriptions go with every request: with 7,000 tokens a few turns run,
+  // then the next request no longer fits what is left and is not sent (PR77-3).
+  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 7000, usd: null } }), /share of the token or money cap cannot fit another model request/);
+  assert.ok(model.seen.length >= 2 && model.seen.length < 6, `${model.seen.length} requests`);
   const tiny = scripted(Array.from({ length: 50 }, loop));
   await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: tiny, budget: { tokens: 1500, usd: null } }), /cannot fit another model request/);
   assert.equal(tiny.seen.length, 0, 'a first request larger than the whole share is never sent');
@@ -601,7 +601,7 @@ test('AP-17: a turn without token counts is estimated, never free; the stage rep
   const r = await runStage({ command: 'research', args: DATE, plugin, roots, model });
   assert.ok(r.usage.estimated);
   assert.ok(r.usage.output >= 1000 && r.usage.input > 100, JSON.stringify(r.usage));
-  assert.deepEqual(estimateUsage([{ role: 'user', content: 'abcd' }], { text: 'abcdefgh', toolCalls: [] }), { input: Math.ceil(JSON.stringify({ role: 'user', content: 'abcd' }).length / 4), output: Math.ceil((8 + 2) / 4) });
+  assert.deepEqual(estimateUsage([{ role: 'user', content: 'abcd' }], { text: 'abcdefgh', toolCalls: [] }), { input: estimateTokens([{ role: 'user', content: 'abcd' }]), output: estimateTokens('abcdefgh') + estimateTokens([]) });
   const printed = [];
   await agentMain(['research', DATE], { NM_DESK: roots.desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: roots.write, NM_PROVIDER: 'openai-compatible' }, { model, print: (t) => printed.push(t) });
   const out = JSON.parse(printed.join(''));
@@ -677,7 +677,7 @@ test('AP-19: a request whose use is unknown (provider error, or a retried reques
   assert.equal(r1.usage.incomplete, true);
   assert.equal(r1.usage.tokens, 55);
   // A provider error on the first turn: the stage prints its (zero) counts marked incomplete.
-  const failing = { turn: async () => { throw new ModelError('provider', 'the model server did not answer (time limit)'); } };
+  const failing = { turn: async () => { throw new ModelError('provider', 'the model server did not answer (time limit)', { uncertain: true }); } };
   const printed = [];
   await agentMain(['research', DATE], { NM_DESK: roots.desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: roots.write, NM_PROVIDER: 'openai-compatible' }, { model: failing, print: (t) => printed.push(t) });
   const out = printed.join('');
@@ -822,6 +822,88 @@ test('AP-25 (PR77-7): an unknown setting inside openai_compatible or codex_cli i
   const e1 = validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_turn: 10 } }).errors.join(' ');
   assert.match(e1, /unknown setting "openai_compatible.max_turn"/);
   assert.match(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, extra_headers: { a: 'b' } } }).errors.join(' '), /openai_compatible.extra_headers/);
-  assert.match(validateProviderConfig({ provider: 'claude-code', codex_cli: { enable: true } }).errors.join(' '), /unknown setting "codex_cli.enable"/);
+  assert.match(validateProviderConfig({ provider: 'codex-cli', codex_cli: { enable: true } }).errors.join(' '), /unknown setting "codex_cli.enable"/);
   assert.deepEqual(validateProviderConfig(LOCAL_OC).errors, []);
+});
+
+// Round 3 of the review of PR 77 (adversarial verifier, forwarded 2026-12-15): R3-1 to R3-5
+
+const answer = (status, body) => ({ status, ok: status < 400, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+const okAnswer = () => answer(200, { choices: [{ message: { role: 'assistant', content: 'done' } }], usage: { prompt_tokens: 10, completion_tokens: 2 } });
+const timeout = () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); };
+const seq = (...steps) => { let i = 0; return async () => { const st = steps[Math.min(i++, steps.length - 1)]; return st(); }; };
+const ocTurn = (fetchFn) => openAiCompatible({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', fetchFn, retryWaitsMs: [1, 1] }).turn({ messages: [{ role: 'user', content: 'x' }], tools: [] });
+
+test('AP-26 (R3-1): the output limit sent is capped (max_output_tokens, default 8192); an answered 4xx is not uncertain use', async () => {
+  const roots = stageRoots();
+  const seen = [];
+  const model = { turn: async ({ maxTokens }) => { seen.push(maxTokens); return { text: 'done', toolCalls: [], usage: { input: 10, output: 2 } }; } };
+  await runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 2e6, usd: null }, maxOutput: 8192 });
+  assert.equal(seen[0], 8192);
+  const env = { NM_DESK: roots.desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: roots.write, NM_PROVIDER: 'openai-compatible', NM_STAGE_TOKEN_BUDGET: '2000000' };
+  await agentMain(['research', DATE], env, { model, print: () => {} });
+  assert.equal(seen[1], 8192, 'the default when the runner gives none');
+  await agentMain(['research', DATE], { ...env, NM_PROVIDER_MAX_OUTPUT_TOKENS: '4000' }, { model, print: () => {} });
+  assert.equal(seen[2], 4000);
+  await agentMain(['research', DATE], { ...env, NM_STAGE_TOKEN_BUDGET: '7000' }, { model, print: () => {} });
+  assert.ok(seen[3] < 7000 && seen[3] > 0, 'a smaller share still wins');
+  assert.equal(validateProviderConfig(LOCAL_OC).config.openai_compatible.max_output_tokens, 8192);
+  assert.match(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_output_tokens: 0 } }).errors.join(' '), /max_output_tokens/);
+  const inv = makeProvider(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_output_tokens: 16000 } }).config, { plugin, settings: 's', nodeCmd: 'node' }).invocation({ command: 'research', args: DATE, budget: { tokens: 100, usd: null } });
+  assert.equal(inv.env.NM_PROVIDER_MAX_OUTPUT_TOKENS, '16000');
+  // A 400 the server answered (nothing generated): a plain provider failure, not uncertain use.
+  await assert.rejects(ocTurn(seq(() => answer(400, '{"error":"max_tokens too large"}'))), (e) => e instanceof ModelError && e.kind === 'provider' && e.uncertain === false);
+  const printed = [];
+  await agentMain(['research', DATE], env, { model: { turn: () => ocTurn(seq(() => answer(400, '{}'))) }, print: (t) => printed.push(t) });
+  const out = JSON.parse(printed.join(''));
+  assert.equal(out.subtype, 'error_provider');
+  assert.equal(out.usage_incomplete, undefined);
+  assert.equal(usageFromOutput(printed.join('')).reported, true);
+});
+
+test('AP-27 (R3-2): a lost or 5xx attempt makes the use uncertain whatever the request ends in (limit, sign-in, success); a refused 429 does not', async () => {
+  await assert.rejects(ocTurn(seq(timeout, () => answer(402, '{}'))), (e) => e.kind === 'limit' && e.uncertain === true);
+  await assert.rejects(ocTurn(seq(timeout, () => answer(401, '{}'))), (e) => e.kind === 'sign-in' && e.uncertain === true);
+  await assert.rejects(ocTurn(seq(() => answer(402, '{}'))), (e) => e.kind === 'limit' && e.uncertain === false);
+  await assert.rejects(ocTurn(seq(() => answer(500, 'x'), () => answer(502, 'x'), () => answer(504, 'x'))), (e) => e.kind === 'provider' && e.uncertain === true);
+  assert.equal((await ocTurn(seq(() => answer(502, 'bad gateway'), okAnswer))).uncertainAttempts, 1);
+  assert.equal((await ocTurn(seq(() => answer(429, 'slow down'), okAnswer))).uncertainAttempts, 0);
+  const roots = stageRoots();
+  const env = { NM_DESK: roots.desk, NM_PLUGIN_ROOT: plugin, NM_WRITE_ROOT: roots.write, NM_PROVIDER: 'openai-compatible' };
+  const printed = [];
+  await agentMain(['research', DATE], env, { model: { turn: () => ocTurn(seq(timeout, () => answer(402, '{}'))) }, print: (t) => printed.push(t) });
+  const out = JSON.parse(printed.join(''));
+  assert.equal(out.subtype, 'error_limit');
+  assert.equal(out.usage_incomplete, true);
+  assert.equal(usageFromOutput(printed.join('')).reported, false, 'the runner charges the whole share');
+  const r = await runStage({ command: 'research', args: DATE, plugin, roots, model: { turn: () => ocTurn(seq(() => answer(504, 'x'), okAnswer)) } });
+  assert.equal(r.usage.incomplete, true);
+});
+
+test('AP-28 (R3-3): the request estimate counts the tools and UTF-8 bytes (non-Latin text is about a token a character)', async () => {
+  assert.equal(estimateTokens('abc'), 1);
+  assert.ok(estimateTokens('漢'.repeat(3000)) >= 3000, 'CJK');
+  assert.ok(estimateTokens('é'.repeat(3000)) >= 2000, 'accented Latin');
+  const roots = stageRoots();
+  let got;
+  const model = { turn: async ({ messages, tools, maxTokens }) => { got = JSON.parse(JSON.stringify({ messages, tools, maxTokens })); return { text: 'done', toolCalls: [], usage: { input: 1, output: 1 } }; } };
+  await runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 50000, usd: null } });
+  assert.equal(got.maxTokens, 50000 - estimateTokens(got.messages) - estimateTokens(got.tools));
+  assert.ok(estimateTokens(got.tools) > 800, 'the tool descriptions are counted');
+});
+
+test('AP-29 (R3-4): a usage record below any plain file up to the data folder cannot be read, on Linux and Windows alike', async () => {
+  const s = setup({ providers: LOCAL_OC });
+  fs.writeFileSync(path.join(s.dataRoot, 'state'), 'not a folder');
+  assert.match(readDay(s.dataRoot, DATE).problem, /usage record cannot be read \(.*state is not a folder\)/);
+  assert.equal(readDay(s.dataRoot, DATE).usage, null);
+  // (The runner itself stops even earlier in this case: it cannot make its lock folder state/locks.)
+  assert.deepEqual(readDay(tmp('nm-empty-'), DATE).usage, emptyUsage(), 'a data folder with nothing yet is an empty day');
+});
+
+test('AP-30 (R3-5): only the chosen provider\'s section is checked for unknown settings; Claude never stops over an unused section', () => {
+  assert.deepEqual(validateProviderConfig({ provider: 'claude-code', openai_compatible: { max_turn: 1, extra_headers: {} }, codex_cli: { enable: true } }).errors, []);
+  assert.deepEqual(validateProviderConfig({ openai_compatible: { enabeld: true } }).errors, [], 'no file provider = claude-code');
+  assert.deepEqual(validateProviderConfig({ ...LOCAL_OC, codex_cli: { enable: true } }).errors, []);
+  assert.match(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_turn: 1 } }).errors.join(' '), /unknown setting "openai_compatible.max_turn"/);
 });

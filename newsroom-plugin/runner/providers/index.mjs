@@ -81,6 +81,7 @@ export function makeProvider(config, { plugin, settings, claudeCmd = ['claude'],
             NM_PROVIDER_TIMEOUT_S: String(p.request_timeout_seconds),
             NM_FETCH_MAX_CHARS: String(p.fetch_max_chars),
             NM_PROVIDER_MAX_TOKENS_PARAM: p.max_tokens_param ?? 'max_tokens',
+            NM_PROVIDER_MAX_OUTPUT_TOKENS: String(p.max_output_tokens ?? 8192),
             ...(p.billing === 'metered' ? { NM_PRICE_IN: String(p.price_usd_per_million_tokens.input), NM_PRICE_OUT: String(p.price_usd_per_million_tokens.output) } : {}),
           },
         };

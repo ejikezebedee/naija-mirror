@@ -128,6 +128,7 @@ test on your PC that proves Codex cannot run a command, then a small code change
 | `openai_compatible.price_usd_per_million_tokens` | `{ "input": ..., "output": ... }`, required for `metered` |
 | `openai_compatible.max_turns`, `codex_cli.max_turns` | most model answers per step and per agent (default 80); a step that uses them all while still working fails (it never counts as finished), and an agent that does tells its step its work is unfinished |
 | `openai_compatible.request_timeout_seconds` | how long one model answer may take (default 600) |
+| `openai_compatible.max_output_tokens` | the most the model may write in one answer (default 8192). Set it to the model's own output limit: a server refuses a request that asks for more |
 | `openai_compatible.max_tokens_param` | the name under which the most a model answer may write is sent: `max_tokens` (default; Ollama, LM Studio and most servers) or `max_completion_tokens` (OpenAI's newer models) |
 | `openai_compatible.fetch_max_chars` | how much of a web page the model is shown (default 40,000 characters) |
 | `codex_cli.model`, `codex_cli.codex_home`, `codex_cli.command` | Codex's model (default: its own), its sign-in folder, and how to start it (for when Codex is unlocked) |
@@ -168,7 +169,7 @@ the story if it fails; nothing the AI does can skip it.
 | Scheduled publishing | runner: one daily run per desk at a set time, never twice a day; website: daily limit and minimum gap between stories | `runner/linux/scheduler.mjs`; `NewsroomDesk::publishBlock`; `PublishFlowTest::test_daily_limit_and_minimum_gap_hold_publication` |
 | Corrections monitoring | runner: a corrections step every run, then a separate AI check of each proposal; website: corrections only to the desk's own stories, with their own key | `commands/corrections.md`, `check-correction.md`; `SystemAccountTest::test_corrections_unpublish_and_restore_of_its_own_story` |
 | Emergency kill switch | website: Admin, Newsroom desk, switch off; also an automatic pause after five refusals in a row. Stops the server and the PC alike, whatever the provider | `NewsroomDesk::publishBlock`; `PublishFlowTest::test_switched_off_or_paused_desk_holds_the_package_and_it_can_be_published_later`, `test_five_refusals_in_a_row_pause_the_desk_and_resume_resets` |
-| Per-run and per-day cost and token caps | runner (**new**): checked before every AI step; a reached cap stops the run, takes back unpublished stories and emails you. For the other providers each model request inside a step is limited too: a request whose estimated size no longer fits what is left of the step's share is not sent, and the model server is told the most it may write (`max_tokens`). A cap can still be passed by the difference between the runner's estimate and the server's own count, or by a server that ignores the limit; the next check then stops the step. A step that reports no use (stopped, crashed, timed out), or whose model request failed or was retried after getting no answer (it may still have been billed), is charged its whole share; a model server that gives no counts is estimated. None of these is ever free | `runner/providers/usage.mjs`, `newsroom-run.mjs`, `agent/loop.mjs`; `ai-providers.test.mjs` AP-3, AP-6, AP-11, AP-17, AP-18, AP-19, AP-22 |
+| Per-run and per-day cost and token caps | runner (**new**): checked before every AI step; a reached cap stops the run, takes back unpublished stories and emails you. For the other providers each model request inside a step is limited too: a request whose estimated size no longer fits what is left of the step's share is not sent, and the model server is told the most it may write (`max_tokens`, never more than `max_output_tokens`). The estimate counts the instructions, the conversation and the tool descriptions, at a third of their size in bytes, so text in Arabic, Chinese or other scripts is not under-counted. A cap can still be passed by the difference between the runner's estimate and the server's own count, or by a server that ignores the limit; the next check then stops the step. A step that reports no use (stopped, crashed, timed out), or whose model request got no answer or a server error (5xx) at any attempt, even if a later attempt worked or it then ended in a quota or sign-in refusal (it may still have been billed), is charged its whole share; a request the server simply refused (another 4xx, nothing written) is not; a model server that gives no counts is estimated. None of these is ever free | `runner/providers/usage.mjs`, `newsroom-run.mjs`, `agent/loop.mjs`; `ai-providers.test.mjs` AP-3, AP-6, AP-11, AP-17, AP-18, AP-19, AP-22, AP-26 to AP-29 |
 
 No new website (PHP) code was needed: every control on the list already existed on the website except the caps, which
 belong in the runner because only the runner knows what the AI used.
@@ -211,7 +212,7 @@ Tested on this PC (Windows), 2026-12-14:
   website and pretend Claude: the same 26 programs started in the same order, the same 9 AI steps, identical command
   lines, folders and environments, the same run log, status file and result, and no usage record written.
   SIMULATION of Claude and the website.
-* **New tests** `newsroom-plugin/tests/ai-providers.test.mjs` (35 tests, all pass): the settings rules, Claude's exact
+* **New tests** `newsroom-plugin/tests/ai-providers.test.mjs` (40 tests, all pass): the settings rules, Claude's exact
   command and environment, the caps (run, day, all desks), the new providers' environment and key handling, the guard on
   every tool call (writes, shell, secret files, private addresses, the newsroom API, keys in requests), agents' own tool
   lists, budget and turn limits, the model clients' handling of keys, refusals and quotas, Codex locked, searches that
@@ -226,8 +227,13 @@ Tested on this PC (Windows), 2026-12-14:
   negative token count to lower the counted use. A full Claude review with a separate checker then confirmed four
   more, also fixed: one model request could pass the caps by a whole answer (requests are now limited, see the caps
   row), a newsroom key could be named as the provider's key file and sent to the model server (now refused by name and
-  value), web addresses written as reserved IP numbers were fetched, and unknown settings were silently ignored. These are AI reviews, not an independent human review.
-* **All runner and plugin tests:** 276 tests, 265 pass, 11 skipped (Linux-only checks, the same 11 as before), 0 fail on Windows; on Linux (WSL Ubuntu) 276, 263 pass, 13 skipped, 0 fail.
+  value), web addresses written as reserved IP numbers were fetched, and unknown settings were silently ignored. A third round
+  confirmed five more, also fixed: the output limit sent was the whole share (servers refuse that; now at most
+  `max_output_tokens`), some failed attempts were still free (now any lost or 5xx attempt counts), the estimate left
+  out the tool descriptions and under-counted other scripts, a usage record below a higher plain file read as empty on
+  Windows, and a typo in an unused provider's settings stopped even Claude runs (now only the chosen provider's
+  settings are checked). These are AI reviews, not an independent human review.
+* **All runner and plugin tests:** 281 tests, 270 pass, 11 skipped (Linux-only checks, the same 11 as before), 0 fail on Windows; on Linux (WSL Ubuntu) 281, 268 pass, 13 skipped, 0 fail.
 * **Website tests and Larastan:** Larastan reports no errors and needed no new baseline entries. The website's 823 tests
   ran on this PC: 817 pass, 5 skipped, and 1 error in `PodcastTest`, a test that runs in a separate PHP process and fails
   here only because this PC's PHP set-up loads some modules twice and prints warnings (no PHP code changed). The
