@@ -139,6 +139,11 @@ class AdvertisingManagerTest extends TestCase
         $this->assertSame(1, (int) DB::table('ad_stats_daily')->sum('impressions'));
 
         $token = AdServer::token($creative->id, 'article-inline');
+        // A click from a network that never had the advert on screen is forwarded but not billed.
+        $this->withServerVariables(['REMOTE_ADDR' => '41.58.9.9'])->withHeaders(['User-Agent' => self::PHONE])
+            ->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
+        $this->assertSame(0, (int) DB::table('ad_stats_daily')->sum('clicks'), 'a click without a viewable impression is not billed');
+        $this->withServerVariables(['REMOTE_ADDR' => '102.89.1.10']);
         $this->withHeaders(['User-Agent' => self::PHONE])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
         $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (iPhone) Safari/604.1'])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');
         $this->withHeaders(['User-Agent' => 'Googlebot/2.1'])->get("/ad/{$creative->id}/article-inline/{$token}")->assertRedirect('https://bank.example/offer');

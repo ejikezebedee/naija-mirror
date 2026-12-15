@@ -70,6 +70,9 @@ class ArticleWorkflow
             'word_count' => $this->wordCount($candidate),
         ];
         $attributes = array_merge($attributes, $this->scheduleFields(null, $candidate, $status));
+        if ($candidate->featured && $this->choosesLead($actor)) {
+            $attributes['featured_at'] = now();
+        }
 
         $save = fn (array $attributes) => DB::transaction(function () use ($actor, $attributes, $tagIds) {
             $article = Article::create($attributes);
@@ -123,6 +126,11 @@ class ArticleWorkflow
             $changes[$field] = $candidate->getAttributes()[$field] ?? $value;
         }
         $changes = array_merge($changes, $this->scheduleFields($article, $candidate, $candidate->status));
+        // The homepage lead's 24 hours (HomePage rule 5) start when a person turns "featured" on, or saves the story
+        // again from the editor with it ticked (featured_renew). Bulk actions, AI re-saves and corrections do not renew it.
+        if ($candidate->featured && $this->choosesLead($actor) && (! $article->featured || ! empty($input['featured_renew']))) {
+            $changes['featured_at'] = now();
+        }
         // Someone who edits other people's stories only on their desks may not move such a story to a section
         // outside those desks (it would land on another desk without its editors deciding).
         if ((int) $candidate->category_id !== (int) $article->category_id && (int) $article->user_id !== (int) $actor->id
@@ -386,6 +394,15 @@ class ArticleWorkflow
             $errors['status'] = 'Only editors can archive articles.';
         }
 
+        // Paid content is always labelled with who paid for it (App\Support\Disclosure), whichever screen or API wrote
+        // it; and the automated newsroom never writes paid content.
+        if ($candidate->kind === ArticleKind::Sponsored && blank($candidate->sponsor)) {
+            $errors['sponsor'] = 'Sponsored content needs the sponsor\'s name; readers are always told who paid for it.';
+        }
+        if ($candidate->kind === ArticleKind::Sponsored && $actor->role === Role::AiDesk) {
+            $errors['kind'] = 'The automated newsroom does not write sponsored content.';
+        }
+
         if ($to->isPublicState()) {
             if (! $this->holds($actor, 'articles.publish', $section, $original)) {
                 $errors['status'] = $actor->role->canOnDesk('articles.publish')
@@ -517,6 +534,12 @@ class ArticleWorkflow
             'revision' => $article->revision,
             'event' => $event,
         ]);
+    }
+
+    /** Only a person can choose the homepage lead; the automated newsroom never starts or renews it. */
+    private function choosesLead(?User $actor): bool
+    {
+        return $actor !== null && $actor->role !== Role::AiDesk;
     }
 
     private function wordCount(Article $article): int

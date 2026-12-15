@@ -1,0 +1,86 @@
+[
+ {
+  "name": "Sky News",
+  "url": "https://news.sky.com/",
+  "target": "place:united-kingdom",
+  "why": "home page check: HTTP 403; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "The Herald",
+  "url": "https://www.heraldscotland.com/",
+  "target": "place:united-kingdom",
+  "why": "home page check: HTTP 403; not confirmed by hand"
+ },
+ {
+  "name": "Libération",
+  "url": "https://www.liberation.fr/",
+  "target": "place:france",
+  "why": "home page check: HTTP 403; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "Liechtensteiner Volksblatt",
+  "url": "https://www.volksblatt.li/",
+  "target": "place:liechtenstein",
+  "why": "home page check: CERT_HAS_EXPIRED; the site's security certificate had expired on 2026-12-14"
+ },
+ {
+  "name": "Luxemburger Wort",
+  "url": "https://www.wort.lu/",
+  "target": "place:luxembourg",
+  "why": "home page check: HTTP 403; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "Monaco-Matin",
+  "url": "https://www.monacomatin.mc/",
+  "target": "place:monaco",
+  "why": "home page check: HTTP 406, moved to https://www.nicematin.com/monaco; the address now redirects to nicematin.com/monaco; not added under a different website unchecked"
+ },
+ {
+  "name": "eKathimerini",
+  "url": "https://www.ekathimerini.com/",
+  "target": "place:greece",
+  "why": "home page check: HTTP 403; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "Expresso",
+  "url": "https://expresso.pt/",
+  "target": "place:portugal",
+  "why": "home page check: HTTP 403; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "El País",
+  "url": "https://elpais.com/",
+  "target": "place:spain",
+  "why": "home page check: HTTP 403; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "The Kaselehlie Press",
+  "url": "https://www.kpress.info/",
+  "target": "place:micronesia",
+  "why": "home page check: HTTP 200, title \"KPress | Commercial Property Records Field Manual\"; the address now serves an unrelated page (\"KPress | Commercial Property Records Field Manual\"), not the Kaselehlie Press"
+ },
+ {
+  "name": "Pacific Daily News",
+  "url": "https://www.guampdn.com/",
+  "target": "place:guam",
+  "why": "home page check: HTTP 200, title \"guampdn.com | Leading Guam in the digital news era. Oldest and most trusted source. Serving you since 1950.\"; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "Saipan Tribune",
+  "url": "https://www.saipantribune.com/",
+  "target": "place:northern-mariana-islands",
+  "why": "home page check: UND_ERR_CONNECT_TIMEOUT; the home page did not answer, and a web search found no story newer than December 2024: the site looks inactive"
+ },
+ {
+  "name": "New Scientist",
+  "url": "https://www.newscientist.com/",
+  "target": "subject:science-technology",
+  "why": "home page check: HTTP 406; the site refuses Anthropic's web tools (web search reported the domain as not accessible to its user agent), so the newsroom's desks could never open it"
+ },
+ {
+  "name": "Euractiv",
+  "url": "https://www.euractiv.com/",
+  "target": "subject:regional-newsrooms",
+  "why": "home page check: HTTP 403, moved to https://www.rapporteur.com/; the address redirected to another website (rapporteur.com) that refused the request; not checked further"
+ }
+]

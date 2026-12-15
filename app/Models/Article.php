@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $revision
  * @property int $word_count
  * @property bool $featured
+ * @property \Illuminate\Support\Carbon|null $featured_at
  * @property bool $indexable
  * @property bool $comments_enabled
  * @property \Illuminate\Support\Carbon|null $publish_at
@@ -45,6 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  *
  * @method static Builder<static> visible()
  * @method static Builder<static> indexable()
+ * @method static Builder<static> bylined()
  */
 class Article extends Model
 {
@@ -93,7 +95,7 @@ class Article extends Model
 
     protected $fillable = [
         'category_id', 'user_id', 'title', 'slug', 'excerpt', 'body', 'body_format', 'sources', 'correction', 'kind',
-        'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
+        'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'featured_at', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
         'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source',
@@ -109,6 +111,7 @@ class Article extends Model
             'revision' => 'integer',
             'word_count' => 'integer',
             'featured' => 'boolean',
+            'featured_at' => 'datetime',
             'indexable' => 'boolean',
             'comments_enabled' => 'boolean',
             'affiliate_links' => 'boolean',
@@ -149,6 +152,15 @@ class Article extends Model
     public function isPodcast(): bool
     {
         return $this->kind === ArticleKind::Podcast;
+    }
+
+    /**
+     * Paid content carries no journalist's byline: it is credited to its sponsor ("Paid for by X"), never linked to an
+     * author page, never listed under a journalist and never described as a Person in schema.
+     */
+    public function isSponsored(): bool
+    {
+        return $this->kind === ArticleKind::Sponsored;
     }
 
     public function tags(): BelongsToMany
@@ -261,6 +273,12 @@ class Article extends Model
             ->whereNotNull('publish_at')
             ->where('publish_at', '<=', $now)
             ->where(fn (Builder $q) => $q->whereNull('embargo_until')->orWhere('embargo_until', '<=', $now));
+    }
+
+    /** Stories that carry a staff byline (everything except paid content): the ones author pages and lists may name. */
+    public function scopeBylined(Builder $query): Builder
+    {
+        return $query->where('kind', '!=', ArticleKind::Sponsored->value);
     }
 
     public function scopeIndexable(Builder $query): Builder
