@@ -1,6 +1,6 @@
 # SEO programme: final engineering report
 
-Programme: "Enterprise SEO, Editorial Authority & Organic Growth Engineering Programme" (owner's PDF), phases 1 to 15. Report date: 2026-12-14. Live site at the time of writing: image `sha-ff125949a93c` (PR 62). **None of the work below is deployed.** All of it is in pull requests waiting for the coordinating session to merge and release. Review: each PR was checked by its author and then by the coordinating session's independent AI review workflow, whose findings were fixed in follow-up commits on the same branches. There are no GitHub review approvals and no review by a person.
+Programme: "Enterprise SEO, Editorial Authority & Organic Growth Engineering Programme" (owner's PDF), phases 1 to 15. Report date: 2026-12-14. Live site at the time of writing: image `sha-ff125949a93c` (PR 62). PR 73 (sitemap shards capped at 50,000 addresses; About and Editorial policy left out of the sitemap while their text is empty) was merged into main on 2026-12-14 and main was merged into every SEO branch, keeping its behaviour; once PR 73 is released, the live and rollback tags change (read them from the deploy log). **None of the work below is deployed.** All of it is in pull requests waiting for the coordinating session to merge and release. Review: each PR was checked by its author and then by the coordinating session's independent AI review workflow, whose findings were fixed in follow-up commits on the same branches. There are no GitHub review approvals and no review by a person.
 
 Each measurement below says how it was obtained. "Not measured" means exactly that.
 
@@ -67,13 +67,14 @@ SEO-009 (`/search` is blocked in robots.txt) and SEO-011 (`/?page=2` shows the h
 
 | PR | Branch | Head | What it does | Issues | CI |
 |---|---|---|---|---|---|
-| 65 | `claude/seo-indexing-directives` | `1ea883b8` | One robots value (`max-image-preview:large`) for every indexable page; empty pages noindex and out of the sitemap; trailing-slash 301; feed per section; baseline audit and crawler | 001–004 | 10/10 green |
-| 66 | `claude/seo-structured-data` | `e9589be6` | WebPage, CollectionPage, PodcastSeries and BreadcrumbList on every page type; `MovementUrlGuard` on every structured-data URL | 007, 008 | 10/10 green |
-| 67 | `claude/seo-editor-panel` | `7ff7855b` | Search result preview and "Search checks" in the editor (Must fix / Recommendation / Note); advice only, never holds an automatic story | 014 | 10/10 green |
-| 68 | `claude/seo-automation` | `c9de61f2` | `seo:audit` and seven `seo:*` checks, rendered inside the app (no network), daily at 05:10, JSON and Markdown reports; competitor analysis | 012, 021 | 10/10 green |
-| 69 | `claude/seo-google-data` | `63cc51c7` | Search Console by query, device and country; sitemap status; PageSpeed readings (field and lab kept apart). Built, off until the owner acts | 016 | 10/10 green |
-| 70 | `claude/seo-centre` | `730c27df` | Admin → SEO reports: history, filters, CSV/JSON/Markdown downloads, queued "Run checks now" (stacked on 68) | 013 | 10/10 green |
-| 71 | `claude/seo-nigerian-states` | `36068cab` | The 36 states and the FCT on the existing topics, noindex until 3 stories allowed in Google (the sitemap's count) | phase 8 | 10/10 green |
+| 65 | `claude/seo-indexing-directives` | `b1341f6e` | One robots value (`max-image-preview:large`) for every indexable page; empty pages noindex and out of the sitemap; trailing-slash 301; feed per section; baseline audit and crawler | 001–004 | 10/10 green |
+| 66 | `claude/seo-structured-data` | `7004bf5e` | WebPage, CollectionPage, PodcastSeries and BreadcrumbList on every page type; `MovementUrlGuard` on every structured-data URL | 007, 008 | 10/10 green |
+| 67 | `claude/seo-editor-panel` | `3d161b7e` | Search result preview and "Search checks" in the editor (Must fix / Recommendation / Note); advice only, never holds an automatic story | 014 | 10/10 green |
+| 68 | `claude/seo-automation` | `a0ee9d0a` | `seo:audit` and seven `seo:*` checks, rendered inside the app (no network), daily at 05:10, JSON and Markdown reports; competitor analysis | 012, 021 | 10/10 green |
+| 69 | `claude/seo-google-data` | `4601ef5a` | Search Console by query, device and country; sitemap status; PageSpeed readings (field and lab kept apart). Built, off until the owner acts | 016 | 10/10 green |
+| 70 | `claude/seo-centre` | `141e4746` | Admin → SEO reports: history, filters, CSV/JSON/Markdown downloads, queued "Run checks now" (stacked on 68) | 013 | 10/10 green |
+| 71 | `claude/seo-nigerian-states` | `9958c099` | The 36 states and the FCT on the existing topics, noindex until 3 stories allowed in Google (the sitemap's count) | phase 8 | 10/10 green |
+| 75 | `claude/seo-discover-images` | `a8aff5bd` | Follow-up for the owner's new brief: accurate "last changed" dates (sitemap, index, `article:modified_time`), approved photos in a story's text in the image sitemap, "Google Discover readiness" on the SEO page | Discover, image SEO, dashboard | CI_75 |
 
 Phase by phase: `docs/seo/IMPLEMENTATION-PLAN.md`. Machine-readable progress record: `docs/seo/PROGRESS.json`.
 
@@ -88,7 +89,7 @@ Phase by phase: `docs/seo/IMPLEMENTATION-PLAN.md`. Machine-readable progress rec
 
 Details: `docs/seo/TEST-EVIDENCE.md`.
 
-- Each PR adds feature tests: 14 + 9 + 8 + 14 + 10 + 8 + 8 = 71 new tests (counts on the final heads, after the review fixes).
+- Each PR adds feature tests: 14 + 9 + 8 + 14 + 10 + 8 + 8 = 71 new tests (counts on the final heads, after the review fixes), plus 5 in PR 75: 76 in all.
 - Local full suite on each PR's final head: 831 to 845 tests (per PR in `TEST-EVIDENCE.md`). The only failure is the known `PodcastTest` getid3 error, which happens only on this machine and passes in CI.
 - CI (SQLite, MariaDB, migration round-trip, Playwright E2E): 10/10 green on PRs 65 to 71.
 - Google tests are **simulation** (`Http::fake`), not a live connection.

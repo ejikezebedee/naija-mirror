@@ -8,7 +8,7 @@
   {
    "number": 65,
    "branch": "claude/seo-indexing-directives",
-   "head": "1ea883b821aba5224b8c3f2e99d4e32af8c93f31",
+   "head": "b1341f6e186e83eebbc43b2790e8f41bb49e5043",
    "issues": [
     "SEO-001",
     "SEO-002",
@@ -20,13 +20,13 @@
     2,
     6
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
   },
   {
    "number": 66,
    "branch": "claude/seo-structured-data",
-   "head": "e9589be6f5602a1ed0ccec139aad1475ad67954d",
+   "head": "7004bf5e86fae24a9ae6bd3280d217a6c375e179",
    "issues": [
     "SEO-007",
     "SEO-008"
@@ -34,13 +34,13 @@
    "phases": [
     3
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
   },
   {
    "number": 67,
    "branch": "claude/seo-editor-panel",
-   "head": "7ff7855b9d043971b4fb5bb86a1a9a3ac1a20fbe",
+   "head": "3d161b7eb1c57c90974ada7994a3e28185c6e3a6",
    "issues": [
     "SEO-014"
    ],
@@ -48,13 +48,13 @@
     5,
     6
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
   },
   {
    "number": 68,
    "branch": "claude/seo-automation",
-   "head": "c9de61f28f01685595a069a31c62ffcbd3c16676",
+   "head": "a0ee9d0afe5d89be22bcd4e3bde84037a65f3c6c",
    "issues": [
     "SEO-012",
     "SEO-021"
@@ -64,13 +64,13 @@
     10,
     13
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
   },
   {
    "number": 69,
    "branch": "claude/seo-google-data",
-   "head": "63cc51c7b5c9be1e2682ab5737ff0f7de09d67aa",
+   "head": "4601ef5a3dd84a1f9406ee5d8a8109d8d9eeda08",
    "issues": [
     "SEO-016"
    ],
@@ -78,32 +78,46 @@
     11,
     12
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
   },
   {
    "number": 70,
    "branch": "claude/seo-centre",
-   "head": "730c27df76ef7e53402eae67c8c772471b35083a",
+   "head": "141e4746d294898ae4ca36c4656d4a6ef0953b46",
    "issues": [
     "SEO-013"
    ],
    "phases": [
     4
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
   },
   {
    "number": 71,
    "branch": "claude/seo-nigerian-states",
-   "head": "36068cabedb88576fc2771ee3fa4f153540cd395",
+   "head": "9958c099d217b2157ac13bad73472ab7aa4826ac",
    "issues": [],
    "phases": [
     8
    ],
-   "ci": "green",
+   "ci": "CI_PENDING",
    "merged": false
+  },
+  {
+   "number": 75,
+   "branch": "claude/seo-discover-images",
+   "head": "a8aff5bd2fad200752b76599e59265733391d424",
+   "issues": [],
+   "phases": [
+    2,
+    4,
+    6
+   ],
+   "ci": "CI_PENDING",
+   "merged": false,
+   "note": "Follow-up for the owner's brief of 2026-12-14: Discover readiness, image sitemap body photos, accurate modified dates"
   }
  ],
  "issues": {
@@ -192,5 +206,8 @@
   "save a PageSpeed Insights API key",
   "submit sitemaps in Search Console; check /feed.xml is not submitted as a sitemap",
   "AI-crawler policy in robots.txt, only if wanted"
+ ],
+ "main_includes": [
+  "PR 73 (merged 2026-12-14, merge commit 6d91e181f455b69d529e364f3d0660133b3e93c5), merged into every SEO branch"
  ]
 }

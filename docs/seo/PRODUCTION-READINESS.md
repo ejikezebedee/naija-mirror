@@ -15,7 +15,7 @@ It is not NOT READY, because each PR is tested and green in CI, every finding of
 
 | Check | Result | Evidence |
 |---|---|---|
-| Each PR's own tests | pass (71 new tests) | `TEST-EVIDENCE.md`, PR bodies |
+| Each PR's own tests | pass (71 new tests, plus 5 in PR 75) | `TEST-EVIDENCE.md`, PR bodies |
 | Full suite on each PR's final head (local, SQLite) | pass, except the known machine-only `PodcastTest` error | `TEST-EVIDENCE.md` |
 | CI (PHP 8.3 and 8.4 on SQLite and MariaDB, migration round-trip, Playwright + axe) | 10/10 green on 65–71 | GitHub checks |
 | Static analysis | phpstan: no errors on every branch | PR bodies |
