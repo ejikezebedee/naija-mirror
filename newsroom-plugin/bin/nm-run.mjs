@@ -46,7 +46,7 @@ export const LIMITS = {
   beatExtraCandidates: 3,        // beat desks: packages checked per beat run: the beat's share + this
 };
 // Beat desks (task NB, owner's request of 2026-12-12): newsroom.ps1 -Beat <beat> passes --beat <beat> to every step.
-export const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo'];
+export const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo', 'oceania', 'science', 'accountability'];
 // How many stories one beat run may submit: half of what the site can still publish today (rounded up), never more
 // than LIMITS.beatMaxStories. So one beat never takes the whole day from the other desks while 2 or more are left.
 // Fixed per run at preflight (state.beat_share), so stories published during the run do not shrink it again.
