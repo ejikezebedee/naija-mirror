@@ -21,7 +21,7 @@ final class PublicCopy
     public const REDIRECTORS = [
         'bit.ly', 'bitly.com', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'rb.gy', 'buff.ly', 'lnkd.in', 'shorturl.at',
         'cutt.ly', 'rebrand.ly', 't.ly', 'tiny.cc', 'v.gd', 'bl.ink', 'short.io', 'shorte.st', 'adf.ly', 'trib.al', 'dlvr.it',
-        'fb.me', 'l.facebook.com', 'lm.facebook.com', 'youtu.be', 'wp.me', 'amzn.to', 'href.li', 'linktr.ee', 'shorturl.com',
+        'fb.me', 'fb.watch', 'fb.gg', 'l.facebook.com', 'lm.facebook.com', 'l.instagram.com', 'youtu.be', 'wp.me', 'amzn.to', 'href.li', 'linktr.ee', 'shorturl.com',
     ];
 
     /**

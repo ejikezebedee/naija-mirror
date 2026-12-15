@@ -20,7 +20,8 @@ const verdicts = (v) => review.outlets.filter((o) => o.verdict === v);
 test('the review covers the 132 merged outlets: 73 approve, 40 caution, 14 hold, 5 reject', () => {
   assert.equal(review.outlets.length, 132);
   assert.deepEqual(['approve', 'approve_with_caution', 'hold', 'reject'].map((v) => verdicts(v).length), [73, 40, 14, 5]);
-  assert.deepEqual(registry.counts, { places: 172, outlets: 667, unconfirmed: registry.counts.unconfirmed, hold: 14 });
+  // The worldwide-coverage list of 2026-12-14 added places, outlets and subjects (worldwide-coverage.test.mjs) and no hold.
+  assert.equal(registry.counts.hold, 14);
 });
 
 test('rejected outlets are removed from the registry', () => {
@@ -64,7 +65,7 @@ test('heldSources finds a held outlet by website, subdomain or name, and never a
   assert.deepEqual(heldSources(pkg([{ url: 'https://news.taiwannews.com.tw/a', outlet: 'x' }])), ['Taiwan News (Taiwan)']);
   assert.deepEqual(heldSources(pkg([{ url: 'https://example.org/a', outlet: 'Ma\u2019an News Agency' }])), ["Ma'an News Agency (Palestine)"], 'punctuation and accents do not hide a held name');
   assert.deepEqual(heldSources(pkg([{ url: 'https://example.org/a', outlet: "Ma'an News Agency" }])), ["Ma'an News Agency (Palestine)"]);
-  const caution = all.filter((o) => o.quality === 'caution');
+  const caution = all.filter((o) => o.quality === 'caution' && o.quality_reviewed === '2026-12-13');
   assert.equal(caution.length, 40);
   for (const o of caution) assert.deepEqual(heldSources(pkg([{ url: o.url, outlet: o.name }])), [], `${o.name}: caution is not hold`);
   assert.deepEqual(heldSources(pkg([{ url: 'https://www.premiumtimesng.com/news/x', outlet: 'Premium Times' }])), []);

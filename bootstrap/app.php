@@ -21,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => route('login'));
-        $middleware->redirectUsersTo(fn () => route('admin.dashboard'));
+        $middleware->redirectUsersTo(fn (\Illuminate\Http\Request $request) => \App\Http\Controllers\Auth\LoginController::homeFor($request->user()));
 
         // Before routing: /index.php/... is redirected (301) to the same address without /index.php,
         // so no link built with an /index.php base URL can reach a page, feed or the content cache.
@@ -42,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'editorial' => EditorialAccess::class,
+            'advertiser' => \App\Http\Middleware\AdvertiserAccess::class,
             'mfa' => EnsureMfaVerified::class,
             'page-cache' => CacheAnonymousPages::class,
         ]);

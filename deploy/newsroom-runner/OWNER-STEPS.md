@@ -105,6 +105,21 @@ docker exec newsroom-runner newsroom-run --check
 The line `ok   Claude subscription token present (...)` must appear, and
 `ok   no API key or other pay-per-use Claude access ...`. The check shows only the token's length, never the token.
 
+**If the runner was installed before 2026-12-14:** the check also looks for the folders of the three beat desks added
+that day (oceania, science, accountability). A server installed earlier does not have them, because Docker copies the
+image's folders only into a new data volume. Then the check reports those folders as missing and ends with a failure,
+even though the token lines above are fine and the other desks are not affected. Make the folders once (a change on
+the server, so only with your approval; docs/newsroom/SERVER-RUNNER.md explains it), then run the check again:
+
+The runner container may not change file owners, so make the folders from the server itself (the data volume's folder):
+
+```bash
+B=$(docker volume inspect -f '{{.Mountpoint}}' naija-mirror-newsroom-runner_newsroom-data)/desks/beats
+for d in oceania science accountability; do install -d -o root -g root -m 755 $B/$d && install -d -o 10001 -g 10000 -m 755 $B/$d/run && { [ -e $B/$d/NEWSROOM-LOG.md ] || install -o 10001 -g 10000 -m 644 /dev/null $B/$d/NEWSROOM-LOG.md; }; done
+```
+
+(Done on the live server on 2026-12-15; the earlier `docker exec` form of this command failed with "Operation not permitted".)
+
 ## Renewing the token
 
 About once a year, or when an email says "Claude sign-in refused":

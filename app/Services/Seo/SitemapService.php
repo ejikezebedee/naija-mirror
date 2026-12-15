@@ -134,7 +134,8 @@ class SitemapService
             }
         }
         // One entry per public profile: accounts merged into another profile (NewsroomByline) are listed as that profile.
-        $profiles = User::query()->with('profileUser')->whereHas('articles', fn ($q) => $q->indexable())->orderBy('id')->get()
+        // Sponsored stories carry the sponsor, not a byline, so they never put an author page in the sitemap (it 404s).
+        $profiles = User::query()->with('profileUser')->whereHas('articles', fn ($q) => $q->indexable()->bylined())->orderBy('id')->get()
             ->map(fn (User $author) => $author->publicUrl())->unique()->values();
         foreach ($profiles as $url) {
             yield ['loc' => $url];

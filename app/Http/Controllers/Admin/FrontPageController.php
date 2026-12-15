@@ -35,6 +35,9 @@ class FrontPageController
         $topLevel = Category::query()->whereNull('parent_id')->orderBy('position')->get();
         $order = HomePage::configuredSections();
         $sections = $topLevel->sortBy(fn (Category $c) => ($i = array_search($c->slug, $order, true)) === false ? 1000 + $c->position : $i)->values();
+        // How long each choice still holds (HomePage rule 5): the screen says "until ..., then automatic".
+        $chosenAt = HomePage::chosenAt();
+        $leadStory = $curation['lead_id'] ? Article::query()->visible()->find($curation['lead_id']) : null;
 
         return view('admin.frontpage.edit', [
             'recent' => $recent,
@@ -46,6 +49,9 @@ class FrontPageController
             'hidden' => $curation['hidden_sections'],
             'preview' => app(HomePage::class)->build(),
             'lastChange' => Setting::lastChange('home.top_ids') ?? Setting::lastChange('home.lead_id'),
+            'leadStory' => $leadStory,
+            'leadUntil' => $leadStory ? HomePage::choiceUntil($leadStory->publish_at, $chosenAt['lead']) : null,
+            'pinsUntil' => $curation['top_ids'] !== [] || $curation['desk_ids'] !== [] ? HomePage::choiceUntil(null, $chosenAt['top'] ?? $chosenAt['desk']) : null,
         ]);
     }
 
@@ -95,6 +101,9 @@ class FrontPageController
             Setting::put('home.sections', implode("\n", array_values(array_diff($order, $hidden))), $userId);
         }
         Setting::put('home.hidden_sections', $hidden, $userId);
+        // Saving the screen renews the choices (HomePage rule 5), even when they did not change: put() leaves the time
+        // alone when the value is the same.
+        Setting::query()->whereIn('key', ['home.lead_id', 'home.top_ids', 'home.desk_ids'])->update(['updated_at' => now(), 'updated_by' => $userId]);
         $this->audit->record('homepage.updated', null, ['lead' => $lead, 'top' => count($top), 'desk' => count($desk), 'hidden' => count($hidden)], $request->user());
         $this->cache->bump();
 

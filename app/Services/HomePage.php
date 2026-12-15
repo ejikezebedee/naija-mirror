@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Support\Coverage;
 use App\Support\IgboSection;
 use App\Support\Podcast;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,12 @@ use Illuminate\Support\Facades\DB;
  *     stories about Nigeria or the South-East (self::homeDesk). International coverage keeps its places below.
  *  4. The stories beside the lead, when not pinned: newest first, but no two from the same section and not the lead's
  *     section, so one busy desk cannot fill the top of the page. When there are not enough sections, the newest fill in.
+ *  5. Choices expire (owner's complaint of 2026-12-15: one story led for three days while the newsroom published about
+ *     18 a morning). The chosen lead, a featured story and the pinned top and "Nigeria & South East" stories are
+ *     honoured for HOME_LEAD_MAX_HOURS (config site.home_lead_max_hours, default 24) after the later of the story's
+ *     publication and the moment the choice was made: the Front page save for the screen's choices, featured_at (a
+ *     person turned "featured" on or saved the story again with it ticked) for "featured". After that rules 2 to 4 fill the place. Nothing is deleted: the setting and the flag stay,
+ *     and saving them again renews them.
  */
 class HomePage
 {
@@ -73,19 +80,24 @@ class HomePage
         $this->shown = [];
 
         $live = $this->take($this->articles()->where('kind', ArticleKind::Live->value)->whereNull('live_ended_at')->limit(3)->get());
-        // Editors' choices (Homepage builder) come first; a choice that is no longer public is skipped.
+        // Editors' choices (Homepage builder) come first; a choice that is no longer public, or no longer fresh (rule 5),
+        // is skipped.
         $curation = self::curation();
-        $lead = ($curation['lead_id'] ? $this->articles()->whereKey($curation['lead_id'])->whereNotIn('id', $this->shown)->first() : null)
-            ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)->first()
+        $chosenAt = self::chosenAt();
+        $chosenLead = $curation['lead_id'] ? $this->articles()->whereKey($curation['lead_id'])->whereNotIn('id', $this->shown)->first() : null;
+        $cutoff = now()->subHours(self::choiceHours());
+        $lead = ($chosenLead && self::isFresh($chosenLead->publish_at, $chosenAt['lead']) ? $chosenLead : null)
+            ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)
+                ->where(fn (Builder $q) => $q->where('publish_at', '>=', $cutoff)->orWhere('featured_at', '>=', $cutoff))->first()
             ?? self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', now()->subHours(self::HOME_DESK_LEAD_HOURS))->first()
             ?? $this->articles()->whereNotIn('id', $this->shown)->first();
         if ($lead) {
             $this->shown[] = $lead->id;
         }
-        $pinned = $this->take($this->chosen($curation['top_ids']));
+        $pinned = $this->take($this->chosen($curation['top_ids'], $chosenAt['top']));
         // Nigeria & South East (rule 3): taken before the automatic top stories, so the newest home stories sit in their
         // own row and the top stories beside the lead stay open to every desk, international included.
-        $deskPicks = $this->take($this->chosen($curation['desk_ids'])->take(self::HOME_DESK_SIZE));
+        $deskPicks = $this->take($this->chosen($curation['desk_ids'], $chosenAt['desk'])->take(self::HOME_DESK_SIZE));
         $homeDesk = $deskPicks->concat($this->take(self::homeDesk($this->articles())->whereNotIn('id', $this->shown)
             ->limit(max(0, self::HOME_DESK_SIZE - $deskPicks->count()))->get()));
         // The top stories: editors' picks first, then the side list spread across sections (rule 4), then the newest.
@@ -149,15 +161,71 @@ class HomePage
     }
 
     /**
-     * Stories an editor chose, in the editor's order; a choice that is no longer public (or already shown) is skipped.
+     * Stories an editor chose, in the editor's order; a choice that is no longer public (or already shown), or no longer
+     * fresh (rule 5), is skipped.
      *
      * @param  list<int>  $ids
      * @return Collection<int, Article>
      */
-    private function chosen(array $ids): Collection
+    private function chosen(array $ids, ?CarbonInterface $chosenAt): Collection
     {
         return $ids === [] ? collect() : $this->articles()->whereKey($ids)->whereNotIn('id', $this->shown)->get()
+            ->filter(fn (Article $a) => self::isFresh($a->publish_at, $chosenAt))
             ->sortBy(fn (Article $a) => array_search($a->id, $ids, true))->values();
+    }
+
+    /** How many hours an editor's choice holds (rule 5): HOME_LEAD_MAX_HOURS, at least one. */
+    public static function choiceHours(): int
+    {
+        return max(1, (int) config('site.home_lead_max_hours', 24));
+    }
+
+    /**
+     * When a choice stops being honoured (rule 5): choiceHours() after the later of the story's publication and the
+     * moment it was chosen. Null when neither time is known.
+     */
+    public static function choiceUntil(?CarbonInterface $publishAt, ?CarbonInterface $chosenAt): ?CarbonInterface
+    {
+        $from = $publishAt && $chosenAt ? ($publishAt->greaterThan($chosenAt) ? $publishAt : $chosenAt) : ($publishAt ?? $chosenAt);
+
+        return $from?->copy()->addHours(self::choiceHours());
+    }
+
+    public static function isFresh(?CarbonInterface $publishAt, ?CarbonInterface $chosenAt): bool
+    {
+        $until = self::choiceUntil($publishAt, $chosenAt);
+
+        return $until !== null && $until->isFuture();
+    }
+
+    /**
+     * Until when a featured story may lead (rule 5): measured from its publication or from when a person last chose it
+     * (featured_at), the later. Not updated_at: automatic writes (AI corrections and re-saves, scheduled publication)
+     * move that too, and would quietly bring a stale lead back.
+     */
+    public static function featuredUntil(Article $article): ?CarbonInterface
+    {
+        return self::choiceUntil($article->publish_at, $article->featured_at);
+    }
+
+    /**
+     * When the editors last saved the lead, the pinned top stories and the "Nigeria & South East" picks (the Front page
+     * screen renews all three on every save).
+     *
+     * @return array{lead: ?CarbonInterface, top: ?CarbonInterface, desk: ?CarbonInterface}
+     */
+    public static function chosenAt(): array
+    {
+        $times = Setting::query()->whereIn('key', ['home.lead_id', 'home.top_ids', 'home.desk_ids'])->pluck('updated_at', 'key');
+        $at = fn (string $key): ?CarbonInterface => ($time = $times->get($key)) instanceof CarbonInterface ? $time : null;
+
+        return ['lead' => $at('home.lead_id'), 'top' => $at('home.top_ids'), 'desk' => $at('home.desk_ids')];
+    }
+
+    /** A time for the newsroom screens, in the site's display time zone ("16 Dec, 09:15 WAT"). */
+    public static function displayTime(CarbonInterface $time): string
+    {
+        return $time->copy()->setTimezone((string) config('site.display_timezone'))->format('j M, H:i').' '.config('site.display_timezone_label');
     }
 
     /**

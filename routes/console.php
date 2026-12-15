@@ -227,7 +227,17 @@ Artisan::command('seo:generate-report {--limit=200}', function () {
     return $this->call('seo:audit', ['--limit' => $this->option('limit')]);
 })->purpose('Run every SEO check and write the JSON and Markdown report (same as seo:audit)');
 
+Artisan::command('newsroom:warm-unlinked-pages', function () {
+    $site = \App\Services\Newsroom\SiteUnlinkedPages::get();
+    $this->info(count($site['pages']).' unlinked page form(s) on the site list; '.\App\Services\Newsroom\SiteUnlinkedPages::$storiesWorkedOut.' story(ies) worked out again.');
+
+    return 0;
+})->purpose('Keep the site-wide list of pages shown unlinked (staff profile links) worked out, so a reader never waits for it');
+
 Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
+// After a release with new rules (SiteUnlinkedPages::RULES_VERSION) the list is worked out here within a minute, not by the
+// first reader of an author page (final gate of PR 64, G64-3). When nothing changed this only reads the stored list.
+Schedule::command('newsroom:warm-unlinked-pages')->everyMinute()->withoutOverlapping();
 // Repairs anything a failed sync missed (renamed sections and topics, a search outage).
 Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
 Schedule::command('audit:verify')->dailyAt('02:30');
