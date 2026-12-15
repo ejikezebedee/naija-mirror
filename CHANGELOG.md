@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released: fresh homepage lead (branch `claude/magical-germain-aef8aa`, owner's complaint of 2026-12-15)
+
+- **The lead no longer sticks.** A three-day-old story ("Nigeria Immigration Service confirms a 2025 cyberattack ...") kept the top place while the newsroom published about 18 stories a morning, because a lead chosen on the Front page screen and a story ticked "Lead story on the homepage" never expired. Now the chosen lead, a featured story, the pinned top stories and the "Nigeria & South East" picks hold for `HOME_LEAD_MAX_HOURS` (default 24) after the later of the story's publication and the choice (the Front page save; for "featured", the story's last save). After that the automatic rules fill the place: the newest Nigeria or South-East story of the last day, else the newest story. Nothing is deleted: the choice and the tick stay, and saving again renews them for another 24 hours.
+- **Editors see it.** The Front page screen says "Lead until 16 Dec, 09:15 WAT, then automatic" (or that the choice has expired and the lead is automatic now), the same for the pinned stories, and the rules box says choices hold 24 hours. The article editor says the same under the "Lead story on the homepage" box.
+- **Tests:** new `tests/Feature/FrontPageFreshnessTest.php` (7). No migration; rollback: revert the merge commit and release.
+
 ## Not released: AI providers for the newsroom (branch `claude/optimistic-lichterman-939268`, owner brief of 2026-12-14)
 
 - **Nothing changes by default.** The newsroom still uses Claude Code with the owner's subscription. A before/after dry run of the full main-desk run (commit `ff12594` against this branch, pretend Claude and website) starts the same 26 programs, with identical command lines, folders and environments, and writes the same log and status.
