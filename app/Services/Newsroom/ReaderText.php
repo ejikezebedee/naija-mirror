@@ -89,13 +89,21 @@ final class ReaderText
     private const HOST_ALIASES = ['fb.com' => 'facebook.com', 'instagr.am' => 'instagram.com', 'telegram.me' => 't.me', 'telegram.dog' => 't.me', 'x.com' => 'twitter.com'];
 
     /**
-     * Short links whose page nobody can read from the address (seventh review of PR 64, F4), with the platform they lead
-     * into: beside a page of that platform kept unlinked, such a link could be that page. A shortener of any website
-     * (PublicCopy::REDIRECTORS) could lead to any page kept unlinked (''). youtu.be is read (platformForms()), and a
-     * redirect that carries its target (l.facebook.com/l.php?u=...) is read by its target (addressChain()).
+     * Short links whose page nobody can read from the address and that only ever lead into one platform (seventh review
+     * of PR 64, F4): beside a page of that platform kept unlinked, such a link could be that page. A shortener or link
+     * wrapper that may lead to any website (bit.ly, linktr.ee, lnkd.in, t.co, l.facebook.com: PublicCopy::REDIRECTORS) is
+     * not here and is allowed as a link (eighth review, R7-3: the site always has some page kept unlinked, so refusing
+     * those hid every staff link on them); a wrapper that carries its target is read by its target (addressesOf()), and
+     * youtu.be is read (platformForms()).
      */
-    private const SHORT_LINK_PLATFORMS = ['fb.watch' => 'facebook.com', 'fb.me' => 'facebook.com', 'fb.gg' => 'facebook.com', 'l.facebook.com' => 'facebook.com',
-        'lm.facebook.com' => 'facebook.com', 'l.instagram.com' => 'instagram.com', 't.co' => 'twitter.com'];
+    private const SHORT_LINK_PLATFORMS = ['fb.watch' => 'facebook.com', 'fb.me' => 'facebook.com', 'fb.gg' => 'facebook.com',
+        'vm.tiktok.com' => 'tiktok.com', 'vt.tiktok.com' => 'tiktok.com'];
+
+    /** At most this many addresses are read out of one address (addressesOf()); one that carries more is never linked. */
+    private const MOST_ADDRESSES = 16;
+
+    /** Archives whose address carries the page in its path after a prefix (archiveTarget()). */
+    private const ARCHIVE_HOSTS = ['archive.ph', 'archive.today', 'archive.is', 'archive.li', 'archive.vn', 'archive.md', 'archive.fo'];
 
     /**
      * Query parameters that only track a visit and never pick the page ("?utm_source=...", "?fbclid=...", "?si=..."). Short
@@ -604,7 +612,7 @@ final class ReaderText
     {
         $pages = [];
         foreach (self::addressesNamedIn(self::deobfuscate($text)) as $address) {
-            foreach (self::addressChain($address) as $carried) {
+            foreach (self::addressesOf($address) as $carried) {
                 array_push($pages, ...self::pagesOf($carried));
             }
         }
@@ -631,41 +639,188 @@ final class ReaderText
         return $addresses;
     }
 
+    /** addressesOf() answers already worked out in this process, by address (at most 1000). @var array<string, array{0: list<string>, 1: bool}> */
+    private static array $closures = [];
+
     /**
-     * An address and every address it carries, to any depth up to three (seventh review of PR 64, F1 and F2): a redirect
-     * leads to the address in its query ("google.com/url?q=https://www.facebook.com/ipob/posts/2",
-     * "l.facebook.com/l.php?u=https%3A%2F%2F...", "youtube.com/redirect?q=..."), and so may any page that carries an
-     * address in its query, path or fragment. Each is percent-decoded and read as deobfuscate() reads text.
+     * Every address $url can lead to: itself and every address it carries, followed until nothing new turns up (eighth
+     * review of PR 64, R7-1, R7-2, R7-4 and R7-5; at most MOST_ADDRESSES). The one reading of an address for both sides:
+     * the pages kept unlinked (pageSetOf()) and the address checked against them (pageOfUrl(), pageIn()).
+     *
+     * - A redirect leads to the address in its query ("google.com/url?q=https://www.facebook.com/ipob/posts/2&sa=D",
+     *   "l.facebook.com/l.php?u=https%3A%2F%2F...", nested any number of times), and so may any address in a query
+     *   value, the path, the fragment or the user name, percent-decoded and read as deobfuscate() reads text.
+     * - An archive or cache copy leads to the address in its path, with the query and fragment that follow it
+     *   ("web.archive.org/web/2024/https://www.youtube.com/watch?v=ID", "archive.ph/https://...",
+     *   "www-vanguardngr-com.cdn.ampproject.org/c/s/www.vanguardngr.com/?p=48211"; archiveTarget()): PHP reads the "?v=ID"
+     *   as the outer address's query.
+     * - Each address is read as a browser reads it (normalAddress()): the host percent-decoded, in lower case, with
+     *   punycode read as the letters it stands for and look-alike letters folded, and a "#!/" address as its page.
      *
      * @return list<string>
      */
-    private static function addressChain(string $url, int $depth = 0): array
+    public static function addressesOf(string $url): array
     {
-        $chain = [$url];
-        $parts = parse_url($url);
-        if ($depth >= 3 || ! is_array($parts)) {
-            return $chain;
+        return self::closure($url)[0];
+    }
+
+    /** @return array{0: list<string>, 1: bool} the addresses, and whether there were more than MOST_ADDRESSES */
+    private static function closure(string $url): array
+    {
+        if (isset(self::$closures[$url])) {
+            return self::$closures[$url];
         }
-        // Each query value on its own, so an address ends where its parameter does ("q=https://.../posts/2&sa=D").
+        if (count(self::$closures) >= 1000) {
+            self::$closures = [];
+        }
+        $seen = [];
+        $queue = [self::normalAddress($url)];
+        $more = false;
+        while ($queue !== []) {
+            $address = array_shift($queue);
+            if (isset($seen[$address])) {
+                continue;
+            }
+            if (count($seen) >= self::MOST_ADDRESSES) {
+                $more = true;
+                break;
+            }
+            $seen[$address] = true;
+            foreach (self::carriedBy($address) as $carried) {
+                $carried = self::normalAddress($carried);
+                if (! isset($seen[$carried])) {
+                    $queue[] = $carried;
+                }
+            }
+        }
+
+        return self::$closures[$url] = [array_keys($seen), $more];
+    }
+
+    /**
+     * The addresses an address carries one step down (addressesOf() follows them on): the page an archive or cache copy
+     * is of (archiveTarget()), and each address in its user name, path, fragment and each query value on its own, so an
+     * address ends where its parameter does ("q=https://.../posts/2&sa=D").
+     *
+     * @return list<string>
+     */
+    private static function carriedBy(string $address): array
+    {
+        $parts = parse_url($address);
+        if (! is_array($parts)) {
+            return [];
+        }
+        $carried = [];
+        if (($target = self::archiveTarget($address, $parts)) !== null) {
+            $carried[] = $target;
+        }
         $pieces = [($parts['user'] ?? '').' '.($parts['pass'] ?? ''), $parts['path'] ?? '', $parts['fragment'] ?? ''];
         foreach (explode('&', $parts['query'] ?? '') as $parameter) {
             $pieces[] = str_contains($parameter, '=') ? substr($parameter, (int) strpos($parameter, '=') + 1) : $parameter;
         }
         foreach ($pieces as $piece) {
-            if ($piece === '' || trim($piece) === '') {
-                continue;
-            }
-            foreach (self::addressesNamedIn(self::deobfuscate(self::decoded(str_replace('+', ' ', $piece)))) as $carried) {
-                array_push($chain, ...self::addressChain($carried, $depth + 1));
+            if (trim($piece) !== '') {
+                array_push($carried, ...self::addressesNamedIn(self::deobfuscate(self::fullyDecoded(str_replace('+', ' ', $piece)))));
             }
         }
 
-        return array_values(array_unique($chain));
+        return array_values(array_unique($carried));
     }
 
     /**
-     * The page kept unlinked a short link may be (SHORT_LINK_PLATFORMS), named for staff, or null when $url is no short
-     * link or no page of its platform is kept unlinked.
+     * The page an archive or cache copy is of, rebuilt from the rest of its address (path, query and fragment), or null:
+     * any address written in the path ("web.archive.org/web/2024id_/https://...", "archive.ph/2024.12.01/https://...",
+     * "example.com/https%3A%2F%2F..."), a Wayback or archive.today copy written without the scheme
+     * ("web.archive.org/web/2024/vanguardngr.com/?p=1"), and an AMP cache copy ("....cdn.ampproject.org/c/s/host/path").
+     *
+     * @param  array<string, int|string>  $parts  parse_url($address)
+     */
+    private static function archiveTarget(string $address, array $parts): ?string
+    {
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        // What follows the scheme and host: the path, query and fragment as written.
+        if ($host === '' || preg_match('~^[a-z][a-z0-9+.\-]*://[^/?#]*(.*)$~is', $address, $m) !== 1) {
+            return null;
+        }
+        $rest = $m[1];
+        $pathLength = strcspn($rest, '?#');
+        if (preg_match('~(?:https?|ftp)(?::|%3a)(?:/|%2f)~i', substr($rest, 0, $pathLength), $scheme, PREG_OFFSET_CAPTURE) === 1) {
+            return self::fullyDecoded(substr($rest, (int) $scheme[0][1]));
+        }
+        $tail = null;
+        if (RegistrableDomain::hostMatches($host, 'archive.org') && preg_match('~^/web/[^/]*/(.+)$~s', $rest, $w) === 1) {
+            $tail = $w[1];
+        } elseif (in_array(RegistrableDomain::of($host) ?? $host, self::ARCHIVE_HOSTS, true)
+            && preg_match('~^/(?:(?:o/\w+|newest|oldest|timegate|\d[\d.\-]*)/)?(.+)$~s', $rest, $w) === 1) {
+            $tail = $w[1];
+        } elseif (str_ends_with($host, '.ampproject.org') && preg_match('~^/[cvi]/(?:s/)?(.+)$~s', $rest, $w) === 1) {
+            $tail = $w[1];
+        }
+        // A host with a dot, then a path, query or the end ("vanguardngr.com/?p=1"), not an archive's own id ("AbCdE").
+        if ($tail === null || preg_match('~^[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+\.?(?::\d+)?(?:[/?#]|$)~u', self::fullyDecoded($tail)) !== 1) {
+            return null;
+        }
+
+        return 'https://'.self::fullyDecoded($tail);
+    }
+
+    /**
+     * An address as a browser reads it, for addressesOf(): read as deobfuscate() reads text, with "https://" when it has
+     * no scheme ("https:/host" and "https:host" mended), the host percent-decoded ("%66acebook.com"), punycode read as
+     * the letters it stands for ("xn--bcher-kva.de" as "bücher.de", then folded as text is: one name for both spellings),
+     * in lower case, and a hashbang address ("twitter.com/#!/ipobusa") read as the page after it ("twitter.com/ipobusa").
+     */
+    private static function normalAddress(string $url): string
+    {
+        $url = self::deobfuscate(trim($url));
+        $url = (string) preg_replace('~^(https?|ftp):/*~i', '$1://', $url);
+        if (preg_match('~^[a-z][a-z0-9+.\-]*://~i', $url) !== 1) {
+            $url = 'https://'.ltrim($url, '/');
+        }
+        $parts = parse_url($url);
+        if (! is_array($parts) || ! isset($parts['host']) || $parts['host'] === '') {
+            return $url;
+        }
+        $host = self::fullyDecoded((string) $parts['host']);
+        if (str_contains(strtolower($host), 'xn--') && function_exists('idn_to_utf8')) {
+            $unicode = idn_to_utf8(strtolower($host), IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+            $host = is_string($unicode) && $unicode !== '' ? $unicode : $host;
+        }
+        $host = mb_strtolower(self::deobfuscate($host));
+        $path = (string) ($parts['path'] ?? '');
+        $query = isset($parts['query']) ? (string) $parts['query'] : null;
+        $fragment = isset($parts['fragment']) ? (string) $parts['fragment'] : null;
+        if ($fragment !== null && str_starts_with($fragment, '!') && in_array($path, ['', '/'], true)) {
+            // "#!/ipobusa/status/1?s=20": the page after the hashbang, with its own query.
+            $inner = substr($fragment, 1);
+            $path = '/'.ltrim((string) preg_replace('/[?#].*$/s', '', $inner), '/');
+            $innerQuery = parse_url('https://h/'.ltrim($inner, '/'), PHP_URL_QUERY);
+            $query = is_string($innerQuery) ? $innerQuery : $query;
+            $fragment = null;
+        }
+        $user = isset($parts['user']) ? $parts['user'].(isset($parts['pass']) ? ':'.$parts['pass'] : '').'@' : '';
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+        return strtolower((string) ($parts['scheme'] ?? 'https')).'://'.$user.$host.$port.$path.($query !== null ? '?'.$query : '').($fragment !== null ? '#'.$fragment : '');
+    }
+
+    /** A text percent-decoded until nothing changes (at most MOST_ADDRESSES times): wrappers nest any number of times. */
+    private static function fullyDecoded(string $text): string
+    {
+        for ($i = 0; $i < self::MOST_ADDRESSES && str_contains($text, '%'); $i++) {
+            $decoded = rawurldecode($text);
+            if ($decoded === $text) {
+                break;
+            }
+            $text = $decoded;
+        }
+
+        return $text;
+    }
+
+    /**
+     * The page kept unlinked a short link may be (SHORT_LINK_PLATFORMS: a shortener that only leads into one platform,
+     * beside a page of that platform kept unlinked), named for staff, or null.
      *
      * @param  array<string, string>  $set
      */
@@ -676,19 +831,17 @@ final class ReaderText
             return null;
         }
         $host = RegistrableDomain::normalHost(rtrim(strtolower($host), '.'));
-        // The host and each host it is under ("x.l.facebook.com", "l.facebook.com", "facebook.com"), looked up directly.
-        static $shorteners = null;
-        $shorteners ??= array_fill_keys(array_diff(PublicCopy::REDIRECTORS, ['youtu.be']), '');
+        // The host and each host it is under ("x.fb.watch", "fb.watch"), looked up directly.
         $platform = null;
         for ($name = $host; $platform === null && $name !== ''; $name = str_contains($name, '.') ? substr($name, (int) strpos($name, '.') + 1) : '') {
-            $platform = self::SHORT_LINK_PLATFORMS[$name] ?? $shorteners[$name] ?? null;
+            $platform = self::SHORT_LINK_PLATFORMS[$name] ?? null;
         }
         if ($platform === null) {
             return null;
         }
         foreach ($set as $page => $label) {
-            $pageHost = (string) preg_replace('~[/?#].*$~s', '', $page);
-            if ($platform === '' || (RegistrableDomain::of(self::canonicalHost($pageHost)) ?? self::canonicalHost($pageHost)) === $platform) {
+            $pageHost = self::canonicalHost((string) preg_replace('~[/?#].*$~s', '', $page));
+            if ((RegistrableDomain::of($pageHost) ?? $pageHost) === $platform) {
                 return $host.' (a short link that may lead to '.$label.')';
             }
         }
@@ -720,8 +873,9 @@ final class ReaderText
     }
 
     /**
-     * The pages of addresses kept unlinked, each written form with the first written form of its address, for pageIn()
-     * and pageOfUrl().
+     * The pages of addresses kept unlinked, for pageIn() and pageOfUrl(): every written form of every address each one
+     * leads to (addressesOf(): a movement's statement given as a redirect or an archive copy keeps the page it leads to
+     * unlinked; eighth review of PR 64, R7-2), each with the first written form of that address.
      *
      * @param  iterable<string>  $urls
      * @return array<string, string>
@@ -730,9 +884,11 @@ final class ReaderText
     {
         $set = [];
         foreach ($urls as $url) {
-            $forms = self::pagesOf((string) $url);
-            foreach ($forms as $form) {
-                $set[$form] ??= $forms[0];
+            foreach (self::addressesOf((string) $url) as $address) {
+                $forms = self::pagesOf($address);
+                foreach ($forms as $form) {
+                    $set[$form] ??= $forms[0];
+                }
             }
         }
 
@@ -764,8 +920,8 @@ final class ReaderText
 
     /**
      * The page kept unlinked (its first written form) that the address $url is, or is under, in any written form, or
-     * that an address it carries is (a redirect: addressChain()); a short link beside a page of its platform kept
-     * unlinked (shortLinkTo()); null when it is none.
+     * that an address it leads to is (addressesOf(): a redirect, an archive copy); a short link beside a page of its
+     * platform kept unlinked (shortLinkTo()); an address that carries more addresses than are read; null when it is none.
      *
      * @param  array<string, string>  $set  pageSetOf() of the pages kept unlinked
      */
@@ -774,7 +930,7 @@ final class ReaderText
         if ($set === [] || trim($url) === '') {
             return null;
         }
-        $chain = self::addressChain(self::deobfuscate(trim($url)));
+        [$chain, $more] = self::closure(trim($url));
         foreach ($chain as $address) {
             foreach (self::withPrefixes(self::pagesOf($address)) as $page) {
                 if (isset($set[$page])) {
@@ -786,6 +942,9 @@ final class ReaderText
             if (($short = self::shortLinkTo($address, $set)) !== null) {
                 return $short;
             }
+        }
+        if ($more) {
+            return (parse_url($chain[0] ?? '', PHP_URL_HOST) ?: 'an address').' (it carries more than '.self::MOST_ADDRESSES.' other addresses, too many to check)';
         }
 
         return null;

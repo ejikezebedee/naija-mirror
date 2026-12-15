@@ -184,11 +184,20 @@ title and the date are enough to search for it.
   story (`ArticleSource::shownUnlinkedPagesIn`), used by the story page, text and links, new sources, public copies and
   the site list: the sources unlinked for what they are, then every source at or under one of their pages, and so on
   until none is added (a report at an unlinked account's post keeps that post's other spellings unlinked). An address is
-  also read by every address it carries, to three levels (`ReaderText::addressChain`: a Google, Facebook or YouTube
-  redirect is the page it leads to), and a short link nobody can read (fb.watch, fb.me, t.co; any shortener in
-  `PublicCopy::REDIRECTORS`) counts as a page kept unlinked on its platform (any platform for a general shortener). Text is
-  read with spaced and look-alike slashes joined and look-alike letters of other alphabets read as Latin
-  (`MovementChecks::readableText`). A page ends before a dot followed by a letter ("facebook.com/ipob.usa" is another page),
+  read as every address it can lead to (`ReaderText::addressesOf`), on both sides: the sources kept unlinked and the
+  address checked against them. That is the address and every address it carries, followed until nothing new turns up
+  (at most 16; an address that carries more is never linked): a Google, Facebook or YouTube redirect, nested any number
+  of times, is the page it leads to; an archive or cache copy (web.archive.org, archive.ph and its other names, an AMP
+  cache, Google's cache) is the page it is of, query included ("web.archive.org/web/2024/https://www.youtube.com/watch?v=ID"
+  is that video). So a movement's statement given as a redirect or an archive copy keeps the page it leads to unlinked.
+  Each address is read as a browser reads it: the host percent-decoded ("%66acebook.com"), punycode read as its letters,
+  in lower case, and "twitter.com/#!/ipobusa" read as "twitter.com/ipobusa". A short link that only leads into one
+  platform (fb.watch, fb.me, fb.gg, vm.tiktok.com) counts as a page kept unlinked on that platform; a shortener or link
+  wrapper that may lead to any website (bit.ly, linktr.ee, lnkd.in, t.co, l.facebook.com) is allowed as a link, as before
+  this pull request (it is still refused as a public copy). Accepted over-block: any address carried in a source kept
+  unlinked is kept unlinked too, even a tracking parameter's ("?ref=..."). Text is read with spaced and look-alike
+  slashes joined, look-alike letters of other alphabets and small capitals read as Latin, and middle dots and other
+  dot-like signs read as dots (`MovementChecks::readableText`). A page ends before a dot followed by a letter ("facebook.com/ipob.usa" is another page),
   but not before a full stop. "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
   stop before a capital) is not.
 * **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
@@ -274,4 +283,4 @@ title and the date are enough to search for it.
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (48).
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (54).

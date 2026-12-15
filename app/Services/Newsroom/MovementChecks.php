@@ -42,7 +42,9 @@ final class MovementChecks
      * in an address (seventh review of PR 64, F5: "fаcebook.com" with a Cyrillic "а"). Used only to compare text with
      * addresses (readableText()), never to change what readers see.
      */
-    private const LOOK_ALIKES = ['а' => 'a', 'е' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x', 'і' => 'i', 'ј' => 'j', 'ѕ' => 's', 'ԁ' => 'd', 'ӏ' => 'l', 'һ' => 'h', 'ԛ' => 'q', 'ԝ' => 'w', 'к' => 'k', 'в' => 'b', 'м' => 'm', 'т' => 't', 'н' => 'h', 'ɡ' => 'g', 'А' => 'A', 'В' => 'B', 'Е' => 'E', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y', 'І' => 'I', 'Ј' => 'J', 'Ѕ' => 'S', 'Ԁ' => 'D', 'Ԛ' => 'Q', 'Ԝ' => 'W', 'α' => 'a', 'ο' => 'o', 'ρ' => 'p', 'ν' => 'v', 'ι' => 'i', 'κ' => 'k', 'υ' => 'u', 'χ' => 'x', 'τ' => 't', 'ε' => 'e', 'Α' => 'A', 'Β' => 'B', 'Ε' => 'E', 'Ζ' => 'Z', 'Η' => 'H', 'Ι' => 'I', 'Κ' => 'K', 'Μ' => 'M', 'Ν' => 'N', 'Ο' => 'O', 'Ρ' => 'P', 'Τ' => 'T', 'Υ' => 'Y', 'Χ' => 'X', 'օ' => 'o', 'ս' => 'u', 'հ' => 'h', 'ı' => 'i', 'ɑ' => 'a', 'ȷ' => 'j'];
+    private const LOOK_ALIKES = ['а' => 'a', 'е' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x', 'і' => 'i', 'ј' => 'j', 'ѕ' => 's', 'ԁ' => 'd', 'ӏ' => 'l', 'һ' => 'h', 'ԛ' => 'q', 'ԝ' => 'w', 'к' => 'k', 'в' => 'b', 'м' => 'm', 'т' => 't', 'н' => 'h', 'ɡ' => 'g', 'А' => 'A', 'В' => 'B', 'Е' => 'E', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y', 'І' => 'I', 'Ј' => 'J', 'Ѕ' => 'S', 'Ԁ' => 'D', 'Ԛ' => 'Q', 'Ԝ' => 'W', 'α' => 'a', 'ο' => 'o', 'ρ' => 'p', 'ν' => 'v', 'ι' => 'i', 'κ' => 'k', 'υ' => 'u', 'χ' => 'x', 'τ' => 't', 'ε' => 'e', 'Α' => 'A', 'Β' => 'B', 'Ε' => 'E', 'Ζ' => 'Z', 'Η' => 'H', 'Ι' => 'I', 'Κ' => 'K', 'Μ' => 'M', 'Ν' => 'N', 'Ο' => 'O', 'Ρ' => 'P', 'Τ' => 'T', 'Υ' => 'Y', 'Χ' => 'X', 'օ' => 'o', 'ս' => 'u', 'հ' => 'h', 'ı' => 'i', 'ɑ' => 'a', 'ȷ' => 'j',
+        // Latin letters that look like others, and small capitals (eighth review of PR 64, R7-6).
+        'ƅ' => 'b', 'Ƅ' => 'b', 'ᴏ' => 'o', 'ᴄ' => 'c', 'ᴜ' => 'u', 'ᴠ' => 'v', 'ᴡ' => 'w', 'ᴢ' => 'z', 'ꜱ' => 's', 'ᴋ' => 'k', 'ᴍ' => 'm', 'ᴛ' => 't', 'ᴀ' => 'a', 'ᴇ' => 'e'];
 
     /**
      * True attribution verbs: the words are someone's claim, not the desk's (review round 1, findings 5 and 7: verbs that
@@ -483,7 +485,8 @@ final class MovementChecks
         // Combining marks and default-ignorable code points (Unicode DerivedCoreProperties) that display as nothing.
         $text = preg_replace('/[\p{Mn}\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}'
             .'\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}]/u', '', $text) ?? $text;
-        $text = str_replace(["\u{3002}", "\u{FF61}", "\u{FE52}"], '.', $text);
+        // Full stops of other scripts and dot-like signs (middle dots, the bullet operator, Syriac stops; R7-6) read as dots.
+        $text = str_replace(["\u{3002}", "\u{FF61}", "\u{FE52}", "\u{00B7}", "\u{30FB}", "\u{FF65}", "\u{2219}", "\u{0701}", "\u{0702}", "\u{2E31}"], '.', $text);
         // Look-alike slashes (seventh review of PR 64, F5) and letters of other scripts that look like Latin ones in an
         // address ("fаcebook.com" with a Cyrillic "а"): read as the slash and letters they show.
         $text = str_replace(["\u{2215}", "\u{2044}", "\u{29F8}", "\u{2571}", "\u{27CB}", "\u{1735}"], '/', $text);

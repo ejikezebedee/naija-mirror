@@ -959,10 +959,11 @@ class ReaderTextFollowUpTest extends TestCase
         $this->assertTrue($sources->firstWhere('id', $clip->id)->isShownUnlinked($sources));
         $reader = ReaderText::forSources($sources);
         $this->assertFalse($reader->mayLink('https://fb.me/xyz'));
-        // A short link of another platform stays linkable.
+        // A short link of another platform stays linkable. t.co wraps a link to any website, as bit.ly does, so it stays
+        // linkable beside an unlinked Twitter page too (eighth review, R7-3, which replaces the seventh's strict rule).
         $this->assertTrue($reader->mayLink('https://t.co/AbC123'));
         $twitter = $this->storyCiting('https://twitter.com/ipobusa', 'short-link-twitter');
-        $this->assertFalse(ReaderText::forSources($twitter->sourceRecords()->get())->mayLink('https://t.co/AbC123'));
+        $this->assertTrue(ReaderText::forSources($twitter->sourceRecords()->get())->mayLink('https://t.co/AbC123'));
     }
 
     /** @return array<string, array{0: string}> */
@@ -1020,5 +1021,202 @@ class ReaderTextFollowUpTest extends TestCase
         $this->assertNotNull($reader->named('See facebook.com/ipob/posts/5. Then more.'));
         $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See facebook.com/ipob.usa today.'])->assertSessionHasNoErrors();
     }
-}
 
+    /**
+     * A candidate address that must be read as the unlinked page on every surface: never a profile link, never a second
+     * source, never a link, and shown unlinked when stored before.
+     */
+    private function assertReadAsTheUnlinkedPage(Article $article, string $candidate): void
+    {
+        $owner = $this->staff(Role::Owner);
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($candidate, 'Me'), 'profile link '.$candidate);
+        $this->assertFalse(ReaderText::forSources($article->sourceRecords()->get())->mayLink($candidate), 'link '.$candidate);
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Copy', 'url' => $candidate, 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        $copy = $article->sourceRecords()->create(['title' => 'Copy', 'url' => $candidate, 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 9]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $copy->id)->isShownUnlinked($sources), 'stored '.$candidate);
+        $this->assertStringNotContainsString('href="'.htmlspecialchars($candidate), $this->page($article));
+        $copy->delete();
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function archiveCopiesOfAQueryPage(): array
+    {
+        $video = 'https://www.youtube.com/watch?v=AbCdEf12345';
+        $post = 'https://www.vanguardngr.com/?p=48211';
+
+        return [
+            'wayback video' => [$video, 'https://web.archive.org/web/20241201000000/https://www.youtube.com/watch?v=AbCdEf12345'],
+            'wayback raw video' => [$video, 'https://web.archive.org/web/20241201000000id_/https://www.youtube.com/watch?v=AbCdEf12345'],
+            'archive.ph video' => [$video, 'https://archive.ph/https://www.youtube.com/watch?v=AbCdEf12345'],
+            'wayback query page' => [$post, 'https://web.archive.org/web/2024/https://vanguardngr.com/?p=48211'],
+            'wayback without scheme' => [$post, 'https://web.archive.org/web/2024/vanguardngr.com/?p=48211'],
+            'amp cache' => [$post, 'https://www-vanguardngr-com.cdn.ampproject.org/c/s/www.vanguardngr.com/?p=48211'],
+            'google cache' => [$post, 'https://webcache.googleusercontent.com/search?q=cache:https://www.vanguardngr.com/?p=48211'],
+        ];
+    }
+
+    #[DataProvider('archiveCopiesOfAQueryPage')]
+    public function test_an_archive_or_cache_copy_of_a_page_picked_by_its_query_is_that_page(string $unlinked, string $copy): void
+    {
+        // Eighth review, R7-1 (blocker): the query of an address carried in a path ("/web/2024/https://...watch?v=ID") is
+        // the outer address's query, so the carried address lost it and the copy stayed a link.
+        $article = $this->storyCiting($unlinked, 'archive-'.md5($copy));
+        $this->assertReadAsTheUnlinkedPage($article, $copy);
+        // A copy of another page stays linkable.
+        $other = str_replace(['AbCdEf12345', '48211'], ['ZyXwVu98765', '48212'], $copy);
+        $this->assertTrue(ReaderText::forSources($article->sourceRecords()->get())->mayLink($other), $other);
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem($other, 'Me'));
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function unlinkedSourcesThatLeadElsewhere(): array
+    {
+        return [
+            'google redirect' => ['https://www.google.com/url?q=https://www.facebook.com/ipob/posts/2&sa=D'],
+            'wayback copy' => ['https://web.archive.org/web/20241201000000/https://www.facebook.com/ipob/posts/2'],
+            'archive.ph copy' => ['https://archive.ph/https://m.facebook.com/ipob/posts/2'],
+        ];
+    }
+
+    #[DataProvider('unlinkedSourcesThatLeadElsewhere')]
+    public function test_the_page_an_unlinked_redirect_or_archive_copy_leads_to_is_kept_unlinked(string $unlinked): void
+    {
+        // Eighth review, R7-2 (blocker): only the candidate was read through its redirects and copies, not the unlinked
+        // source, so the post a movement's statement at a redirect leads to stayed linkable everywhere.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting($unlinked, 'leads-elsewhere-'.md5($unlinked));
+        $media = $article->sourceRecords()->create(['title' => 'Post', 'url' => 'https://www.facebook.com/ipob/posts/2', 'publisher' => 'Daily Report',
+            'source_type' => 'media', 'position' => 2]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $media->id)->isShownUnlinked($sources));
+        $media->delete();
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        $this->assertNotNull($reader->named('See facebook.com/ipob/posts/2 for it.'));
+        $this->assertFalse($reader->mayLink('https://www.facebook.com/ipob/posts/2'));
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem('https://www.facebook.com/ipob/posts/2', 'Me'));
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Copy', 'url' => 'https://m.facebook.com/ipob/posts/2', 'publisher' => 'Daily Report',
+            'source_type' => 'media'])->assertSessionHasErrors('url');
+        // Another post of the page stays linkable.
+        $this->assertTrue($reader->mayLink('https://www.facebook.com/ipob/posts/3'));
+    }
+
+    public function test_wrappers_nested_any_number_of_times_are_read_to_the_end(): void
+    {
+        // Eighth review, R7-4: four nested Google wrappers passed every surface (the chain stopped at three).
+        $article = $this->story('news', 'nested-four');
+        $wrap = function (string $address, int $times): string {
+            for ($i = 0; $i < $times; $i++) {
+                $address = 'https://www.google.com/url?q='.rawurlencode($address).'&sa=D';
+            }
+
+            return $address;
+        };
+        $this->assertReadAsTheUnlinkedPage($article, $wrap('https://www.facebook.com/ipob/posts/2', 4));
+        // As the unlinked source too.
+        $other = $this->storyCiting($wrap('https://www.facebook.com/ipob/posts/7', 4), 'nested-four-unlinked');
+        $this->assertFalse(ReaderText::forSources($other->sourceRecords()->get())->mayLink('https://www.facebook.com/ipob/posts/7'));
+        // More addresses than can be read: never linked.
+        $deep = 'https://punchng.com/x';
+        for ($i = 0; $i < 20; $i++) {
+            $deep = 'https://www.google.com/url?q='.rawurlencode($deep);
+        }
+        $this->assertFalse(ReaderText::forSources($article->sourceRecords()->get())->mayLink($deep));
+        $this->assertTrue(ReaderText::forSources($article->sourceRecords()->get())->mayLink('https://www.google.com/url?q='.rawurlencode('https://www.google.com/url?q='.rawurlencode('https://punchng.com/x'))));
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function encodedHosts(): array
+    {
+        return [
+            'encoded first letter' => ['https://m.facebook.com/ipob/posts/2', 'https://%66acebook.com/ipob/posts/2'],
+            'encoded inner letter' => ['https://m.facebook.com/ipob/posts/2', 'https://www.f%61cebook.com/ipob/posts/2'],
+            'encoded youtube' => ['https://www.youtube.com/watch?v=AbCdEf12345', 'https://%79outube.com/watch?v=AbCdEf12345'],
+            'upper case' => ['https://m.facebook.com/ipob/posts/2', 'https://WWW.FACEBOOK.COM/ipob/posts/2'],
+            'punycode' => ['https://bücher-ipob.de/statement', 'https://xn--bcher-ipob-9db.de/statement'],
+            'unicode for punycode' => ['https://xn--bcher-ipob-9db.de/statement', 'https://bücher-ipob.de/statement'],
+        ];
+    }
+
+    #[DataProvider('encodedHosts')]
+    public function test_a_percent_encoded_or_international_host_is_read_as_a_browser_reads_it(string $unlinked, string $candidate): void
+    {
+        // Eighth review, R7-5: "%66acebook.com" was not facebook.com, so rows the importer or the newsroom wrote that way
+        // were not shown unlinked, and a candidate written that way passed.
+        $article = $this->storyCiting($unlinked, 'encoded-host-'.md5($unlinked.$candidate));
+        $this->assertReadAsTheUnlinkedPage($article, $candidate);
+        // As the unlinked source written that way.
+        $reverse = $this->storyCiting($candidate, 'encoded-host-reverse-'.md5($unlinked.$candidate));
+        $plain = $reverse->sourceRecords()->create(['title' => 'Copy', 'url' => $unlinked, 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 2]);
+        $sources = $reverse->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $plain->id)->isShownUnlinked($sources));
+    }
+
+    public function test_general_short_links_are_profile_links_and_sources_again(): void
+    {
+        // Eighth review, R7-3 (regression against main): every link on a general shortener was refused beside any
+        // unlinked page, and the site always has one, so staff profile links on linktr.ee or bit.ly were dropped.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://www.facebook.com/ipob/videos/987654321', 'general-short-links');
+        $this->storyCiting('https://twitter.com/ipobusa', 'general-short-links-twitter');
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        $general = ['https://linktr.ee/writer', 'https://lnkd.in/abc123', 'https://bit.ly/3xYz', 'https://wp.me/p1-2', 'https://amzn.to/4abc', 'https://t.co/AbC123',
+            'https://l.facebook.com/l.php?u=https%3A%2F%2Fpunchng.com%2Fx'];
+        foreach ($general as $link) {
+            $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem($link, 'Me'), $link);
+            $this->assertTrue($reader->mayLink($link), $link);
+        }
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Report', 'url' => 'https://bit.ly/3xYz', 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasNoErrors();
+        $writer = $this->staff(Role::Author);
+        $writer->forceFill(['profile_links' => [['label' => 'All my links', 'url' => 'https://linktr.ee/writer'], ['label' => 'LinkedIn', 'url' => 'https://lnkd.in/abc123']]])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'general-short-links-writer']);
+        app(ContentCache::class)->bump();
+        $author = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+        $this->assertStringContainsString('href="https://linktr.ee/writer"', $author);
+        $this->assertStringContainsString('href="https://lnkd.in/abc123"', $author);
+        // A short link of the platform of an unlinked page is still refused.
+        foreach (['https://fb.watch/abcDEF/', 'https://fb.me/xyz'] as $link) {
+            $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($link, 'Me'), $link);
+            $this->assertFalse($reader->mayLink($link), $link);
+        }
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function moreLookAlikes(): array
+    {
+        return [
+            'latin tone six' => ["face\u{0185}ook.com/ipob/posts/2"],
+            'small capital o' => ["faceb\u{1D0F}\u{1D0F}k.com/ipob/posts/2"],
+            'middle dot' => ["facebook\u{00B7}com/ipob/posts/2"],
+            'katakana middle dot' => ["facebook\u{30FB}com/ipob/posts/2"],
+            'bullet operator' => ["facebook\u{2219}com/ipob/posts/2"],
+            'syriac full stop' => ["facebook\u{0701}com/ipob/posts/2"],
+            'movement address with a middle dot' => ["ipob\u{00B7}org"],
+        ];
+    }
+
+    #[DataProvider('moreLookAlikes')]
+    public function test_more_look_alike_letters_and_dots_are_read(string $written): void
+    {
+        // Eighth review, R7-6.
+        $article = $this->story('news', 'look-alike-'.md5($written));
+        $this->assertNotNull(ReaderText::forSources($article->sourceRecords()->get())->named('It is at '.$written.' now.'));
+    }
+
+    public function test_a_hashbang_address_is_the_page_after_it(): void
+    {
+        // Eighth review, R7-7: "twitter.com/#!/ipobusa" is the page twitter.com/ipobusa.
+        $article = $this->storyCiting('https://twitter.com/ipobusa', 'hashbang');
+        $this->assertReadAsTheUnlinkedPage($article, 'https://twitter.com/#!/ipobusa');
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        $this->assertNotNull($reader->named('See twitter.com/#!/ipobusa/status/5 today.'));
+        $this->assertFalse(ReaderText::forSources($this->story('news', 'hashbang-facebook')->sourceRecords()->get())->mayLink('https://www.facebook.com/#!/ipob/posts/2'));
+        // An unlinked source written that way keeps the page unlinked.
+        $old = $this->storyCiting('https://twitter.com/#!/ipobusa', 'hashbang-unlinked');
+        $this->assertFalse(ReaderText::forSources($old->sourceRecords()->get())->mayLink('https://twitter.com/ipobusa/status/1'));
+        // A fragment that is no hashbang is not a page.
+        $this->assertTrue($reader->mayLink('https://twitter.com/#ipobusa'));
+    }
+}
