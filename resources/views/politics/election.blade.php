@@ -41,7 +41,7 @@
                                     <td>{{ $row->vote_share !== null ? rtrim(rtrim($row->vote_share, '0'), '.').'%' : 'Not stated' }}</td>
                                     <td><span class="pol-status pol-status-{{ $row->result_status }}">{{ $row->statusLabel() }}</span></td>
                                     <td>{{ $row->is_winner ? 'Declared winner' : 'Not declared winner' }}@if($row->declared_at) <span class="muted">({{ $row->declared_at->format('j F Y') }})</span>@endif</td>
-                                    <td>@if($row->source_url)<a href="{{ $row->source_url }}" rel="noopener noreferrer external">{{ $row->source_name }}</a>@else{{ $row->source_name }}@endif<br><span class="muted">retrieved {{ $row->retrieved_at->format('j F Y') }}</span></td>
+                                    <td>{{ \App\Services\Newsroom\StaffPageText::link($row->source_url, $row->source_name) }}<br><span class="muted">retrieved {{ $row->retrieved_at->format('j F Y') }}</span></td>
                                 </tr>
                             @endforeach
                         </tbody>

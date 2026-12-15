@@ -10,7 +10,7 @@
                     @if($show === 'institution' && $office->institution?->isLive()) · <a href="{{ $office->institution->url() }}">{{ $office->institution->name }}</a>@endif
                     · {{ $office->period() }}
                     @if($office->verified_at)<span class="muted"> · verified {{ $office->verified_at->setTimezone(config('site.display_timezone'))->format('j M Y') }}</span>@endif
-                    @if($office->official_url)· <a href="{{ $office->official_url }}" rel="noopener" target="_blank">official record</a>@endif
+                    @if($office->official_url)· {{ \App\Services\Newsroom\StaffPageText::link($office->official_url, 'official record', 'rel="noopener" target="_blank"') }}@endif
                 </li>
             @endforeach
         </ul>
