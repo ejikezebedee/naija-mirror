@@ -16,7 +16,7 @@
 
     <section class="source-box" aria-labelledby="data-source">
         <h2 id="data-source">Source and method</h2>
-        <p><strong>Source:</strong> @if($dataset->source_url)<a href="{{ $dataset->source_url }}" rel="noopener noreferrer">{{ $dataset->source_name }}</a>@else{{ $dataset->source_name }}@endif</p>
+        <p><strong>Source:</strong> {{ \App\Services\Newsroom\StaffPageText::link($dataset->source_url, $dataset->source_name, 'rel="noopener noreferrer"') }}</p>
         @if($dataset->licence)<p><strong>Licence:</strong> {{ $dataset->licence }}</p>@endif
         @if($dataset->methodology)<p class="preserve">{{ $dataset->methodology }}</p>@endif
         <p><a class="primary" href="{{ route('data.csv', $dataset->slug) }}" download>Download the data (CSV)</a></p>

@@ -6,11 +6,11 @@
     @endif
     <ul>
         @if(filled($record->official_url ?? null))
-            <li>Official source: <a href="{{ $record->official_url }}" rel="noopener noreferrer external">{{ $record->official_url }}</a></li>
+            <li>Official source: {{ \App\Services\Newsroom\StaffPageText::link($record->official_url, $record->official_url) }}</li>
         @endif
         @foreach($record->sources as $source)
             <li>
-                @if($source->url)<a href="{{ $source->url }}" rel="noopener noreferrer external">{{ $source->source_name }}</a>@else{{ $source->source_name }}@endif
+                {{ \App\Services\Newsroom\StaffPageText::link($source->url, $source->source_name) }}
                 @if($source->document_title) &ndash; {{ $source->document_title }}@endif
                 &middot; retrieved <time datetime="{{ $source->retrieved_on->toDateString() }}">{{ $source->retrieved_on->format('j F Y') }}</time>
             </li>

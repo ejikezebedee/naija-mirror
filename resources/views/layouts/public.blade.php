@@ -27,7 +27,7 @@
     <div class="wrap">
         @foreach($breakingBar as $alert)
             <p><strong class="breaking-label breaking-{{ $alert['level'] }}">{{ $alert['label'] }}</strong>
-                @if($alert['url'])<a href="{{ $alert['url'] }}">{{ $alert['headline'] }}</a>@else{{ $alert['headline'] }}@endif</p>
+                @if(\App\Services\Newsroom\StaffPageText::mayLink($alert['url']))<a href="{{ $alert['url'] }}">{{ $alert['headline'] }}</a>@else{{ $alert['headline'] }}@endif</p>
         @endforeach
     </div>
 </div>

@@ -7,7 +7,7 @@
             <li><time datetime="{{ $update->happened_on->toDateString() }}">{{ $update->happened_on->format('j F Y') }}</time>
                 <strong>{{ $update->title }}</strong>
                 @if($update->note)<p class="preserve">{{ $update->note }}</p>@endif
-                @if($update->source_url)<a href="{{ $update->source_url }}" rel="noopener noreferrer external">Source</a>@endif</li>
+                @if($update->source_url){{ \App\Services\Newsroom\StaffPageText::link($update->source_url, 'Source') }}@endif</li>
         @endforeach
     </ol>
 </section>

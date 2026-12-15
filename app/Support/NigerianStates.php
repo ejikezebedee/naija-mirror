@@ -113,6 +113,18 @@ final class NigerianStates
     }
 
     /**
+     * How many pages the state page has: its public stories (Article::scopeVisible, as the page lists them) at the
+     * listing's page size, and at least one. A page beyond this is a 404 on the state page (ListingPaginator).
+     */
+    public static function pageCount(string $slug): int
+    {
+        $ids = self::tagIds($slug);
+        $total = $ids === [] ? 0 : Article::query()->visible()->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids))->count();
+
+        return max(1, (int) ceil($total / max(1, (int) config('site.per_page'))));
+    }
+
+    /**
      * Indexable stories per state (Article::scopeIndexable): one query for the topics and one grouped query for the counts,
      * however many states there are.
      *

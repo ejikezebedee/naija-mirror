@@ -29,7 +29,7 @@
         <section class="pol-section" aria-labelledby="acc-promise-title">
             <h2 id="acc-promise-title">What was promised</h2>
             <blockquote class="acc-quote"><p class="preserve">{{ $project->promise_text }}</p>
-                @if($project->promise_source_url)<footer><a href="{{ $project->promise_source_url }}" rel="noopener noreferrer external">Where this was said</a></footer>@endif
+                @if($project->promise_source_url)<footer>{{ \App\Services\Newsroom\StaffPageText::link($project->promise_source_url, 'Where this was said') }}</footer>@endif
             </blockquote>
         </section>
     @endif
@@ -38,7 +38,7 @@
         <h2 id="acc-money-title">Money</h2>
         @if($project->amountsVerified())
             @include('accountability.partials.money', ['budget' => $project->budget_ngn, 'released' => $project->released_ngn, 'spent' => $project->spent_ngn])
-            <p class="muted">Amounts as stated in <a href="{{ $project->amount_source_url }}" rel="noopener noreferrer external">this official document</a>. A dash means the document gives no figure.</p>
+            <p class="muted">Amounts as stated in {{ \App\Services\Newsroom\StaffPageText::link($project->amount_source_url, 'this official document') }}. A dash means the document gives no figure.</p>
         @else
             <p>Not verified. We show money figures only when we hold the official document that states them, such as a budget, a contract award or an audit report.</p>
         @endif

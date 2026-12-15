@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Redirect;
+use App\Services\Analytics\ArticleViewCounter;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,14 @@ use Throwable;
  * an entry for the path, the request is let through, the router answers it like "/old-story", and ResolveRedirects
  * answers from the table (after the trusted-host check, so its absolute Location is safe). Only if the plain address
  * turns out to be a live page is the usual 301 to it sent instead.
+ *
+ * An address the app itself forwards (an earlier slug of a story, /article/<slug>, a section shown elsewhere such as a
+ * politics sub-section, a topic that is a country or state page, a merged author profile, the fixed redirects such as
+ * /rss.xml) also goes to its final address in one hop (follow-up URL-1 of the SEO release): for those routes only, the
+ * request is let through and the app's own permanent redirect is sent on unchanged, so the slash address ends exactly
+ * where the same address without the slash ends, query included. That pass leaves nothing behind: no reading is counted
+ * (ArticleViewCounter is silenced), no session is kept (it runs on the array session driver) and the forward carries
+ * no cookie. When the plain address turns out to be a page, the usual 301 to it is sent instead.
  *
  * The redirect uses a relative Location, so it never depends on the Host header (this middleware runs before the
  * trusted-host check, like RedirectFrontControllerPaths). Leading slashes and backslashes are collapsed to one "/", so
@@ -51,12 +60,59 @@ class RedirectTrailingSlash
         $query = $queryAt === false ? '' : substr($requestUri, $queryAt + 1);
         $plain = new RedirectResponse($target.($query === '' ? '' : '?'.$query), 301);
 
-        if (! $this->inRedirectTable($path)) {
+        $table = $this->inRedirectTable($path);
+        if (! $table && ! $this->mayForward($request)) {
             return $plain;
         }
-        $response = $next($request);
+        $response = $table ? $next($request) : $this->withoutTrace(fn () => $next($request));
 
         return $response->isRedirection() || $response->getStatusCode() === 410 ? $response : $plain;
+    }
+
+    /** Routes whose plain address the app may forward elsewhere (see the class comment). */
+    private const FORWARDING_ROUTES = ['article', 'article.legacy', 'section', 'tag', 'author', 'section.feed'];
+
+    private function mayForward(Request $request): bool
+    {
+        try {
+            $route = app('router')->getRoutes()->match($request);
+        } catch (Throwable) {
+            return false;
+        }
+
+        return in_array($route->getName(), self::FORWARDING_ROUTES, true)
+            || str_contains($route->getActionName(), \Illuminate\Routing\RedirectController::class);
+    }
+
+    /**
+     * Run the app for a forward without leaving a trace: no story reading is counted (a page rendered here is answered
+     * with a redirect, not shown), no session is stored (the array driver keeps it in memory for this pass only) and the
+     * answer sets no cookie.
+     */
+    private function withoutTrace(Closure $pass): Response
+    {
+        $counter = app()->bound(ArticleViewCounter::class) ? app(ArticleViewCounter::class) : null;
+        app()->instance(ArticleViewCounter::class, new class extends ArticleViewCounter
+        {
+            public function count(int $articleId, bool $bot): void {}
+        });
+        $driver = config('session.driver');
+        config(['session.driver' => 'array']);
+        try {
+            $response = $pass();
+        } finally {
+            config(['session.driver' => $driver]);
+            if ($counter !== null) {
+                app()->instance(ArticleViewCounter::class, $counter);
+            } else {
+                app()->forgetInstance(ArticleViewCounter::class);
+            }
+        }
+        foreach ($response->headers->getCookies() as $cookie) {
+            $response->headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
+        }
+
+        return $response;
     }
 
     private function inRedirectTable(string $path): bool
