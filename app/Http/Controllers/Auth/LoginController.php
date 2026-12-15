@@ -55,7 +55,7 @@ class LoginController
         $dummyHash ??= Hash::make('timing-equaliser');
         $valid = Hash::check($data['password'], $user?->password ?? $dummyHash);
 
-        if (! $user || ! $valid || $user->is_system || ! $user->canAccess('newsroom.access')) {
+        if (! $user || ! $valid || ! self::maySignIn($user)) {
             RateLimiter::hit($throttleKey, config('newsroom.login_decay_seconds'));
             $this->audit->record('auth.failed', $user ?? 'Unknown account', ['reason' => $user ? ($valid ? 'no_access' : 'password') : 'unknown_email']);
 
@@ -146,7 +146,7 @@ class LoginController
         }
         try {
             $user = $this->passkeys->verify($data['credential'], $request->session(), 'login')->user;
-            if ($user->is_system || ! $user->canAccess('newsroom.access')) {
+            if (! self::maySignIn($user)) {
                 throw ValidationException::withMessages(['passkey' => 'This account has no newsroom access.']);
             }
         } catch (ValidationException $e) {
@@ -220,7 +220,23 @@ class LoginController
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
         $this->audit->record('auth.login', $user, ['method' => $method], $user);
 
-        return redirect()->intended(route('admin.dashboard'));
+        return redirect()->intended(self::homeFor($user));
+    }
+
+    /**
+     * Who may sign in here: newsroom staff, and people at an advertiser (the advertiser portal only; they hold no
+     * newsroom permission, so EditorialAccess still keeps them out of /admin). Never a system account.
+     */
+    public static function maySignIn(User $user): bool
+    {
+        return ! $user->is_system && ($user->canAccess('newsroom.access') || $user->canAccess('advertisers.portal'));
+    }
+
+    /** Where a signed-in person starts: the newsroom for staff, the advertiser portal for advertisers. */
+    public static function homeFor(?User $user): string
+    {
+        return $user !== null && ! $user->canAccess('newsroom.access') && $user->canAccess('advertisers.portal')
+            ? route('advertiser.dashboard') : route('admin.dashboard');
     }
 
     private function pendingUser(Request $request): ?User
@@ -231,6 +247,6 @@ class LoginController
         }
         $user = User::find($pending['id'] ?? 0);
 
-        return $user && $user->canAccess('newsroom.access') && $user->hasMfa() ? $user : null;
+        return $user && self::maySignIn($user) && $user->hasMfa() ? $user : null;
     }
 }

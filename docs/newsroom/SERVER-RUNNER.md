@@ -26,7 +26,7 @@ the server needs your approval first (see "What you approve").
 3. If something goes wrong, you get an email at newsroom@ from the server's existing health watch (the same one that
    tells you when the website is down). No new outside service is used.
 
-The beat desks (africa, asia, americas, europe-mideast, nigeria, igbo) can run on the server too, but they are switched
+The beat desks (africa, asia, americas, europe-mideast, nigeria, igbo, and since 2026-12-14 oceania, science and accountability) can run on the server too, but they are switched
 off until you decide (see "Beat desks").
 
 ## What it uses (no extra bill while your plan's extra usage is off)
@@ -266,7 +266,7 @@ been taken back), another desk waits for its own AI step, and the run log says s
 The runner program's steps (checking, filing, publishing) of two desks can still run at the same time. This is what
 lets the runner stop every process of the AI's user without stopping another desk's AI step.
 
-The image makes these folders for the main desk and all six beat desks. Before every run the runner checks them (a
+The image makes these folders for the main desk and all nine beat desks. Before every run the runner checks them (a
 folder that is a link, belongs to the wrong user or can be written by others stops the run before anything starts) and
 proves, as the AI's user, that it cannot write the desk, the runner's folders or the logs. The self-test
 (`newsroom-run --check`) shows the same checks. If a run says a desk's folders are "not laid out safely", do not change
@@ -274,7 +274,8 @@ them by hand: tell the agent.
 
 ## Beat desks
 
-The runner knows the same six beats as the PC (africa, asia, americas, europe-mideast, nigeria, igbo), each in its own
+The runner knows the same nine beats as the PC (africa, asia, americas, europe-mideast, nigeria, igbo, oceania, science,
+accountability), each in its own
 folder beside the main desk, with its own log and lock. Every step of a beat run tells the runner program its beat, so
 a beat can use only its share of the day's stories (at most half of what is left, never more than 10), as on the PC. A
 beat run needs the beat-desk version of the plugin (branch `feature/newsroom-beats`, with that share rule); with an
@@ -283,7 +284,21 @@ older plugin a beat run is refused and nothing starts. Movement stories and corr
 They are switched off in the timetable. To switch some on, copy `deploy/newsroom-runner/schedule.example.json` to
 `/root/newsroom-runner/config/schedule.json`, set `"enabled": true` for the beats you want and keep `max_parallel` at 2.
 Each beat desk uses roughly as much of your plan's allowance as one main-desk run (estimate), so every beat you switch
-on makes it likelier that your plan's usage limit is reached.
+on makes it likelier that your plan's usage limit is reached. The timetable starts at most 7 desks a day
+(`max_starts_per_day`); to run more than six beats beside the main desk, raise it (at most 14).
+
+**The three beats added on 2026-12-14 (oceania, science, accountability) on a server installed earlier:** Docker copies
+the image's folders only into a new data volume, so an existing volume has no folders for them. Until they are made,
+the self-test reports those three desks' folders as missing, and a run of one of them is refused before anything
+starts (the other desks are not affected). Before switching one on, make its folders once, as the image does, from the server itself, because the container may not change file
+owners (this is a change on the server: only with your approval; done on the live server on 2026-12-15):
+
+```sh
+B=$(docker volume inspect -f '{{.Mountpoint}}' naija-mirror-newsroom-runner_newsroom-data)/desks/beats
+for d in oceania science accountability; do install -d -o root -g root -m 755 $B/$d && install -d -o 10001 -g 10000 -m 755 $B/$d/run && { [ -e $B/$d/NEWSROOM-LOG.md ] || install -o 10001 -g 10000 -m 644 /dev/null $B/$d/NEWSROOM-LOG.md; }; done
+```
+
+Then run the self-test again.
 
 ## What is not done, and limits
 
@@ -329,6 +344,7 @@ on makes it likelier that your plan's usage limit is reached.
 | `newsroom-plugin/runner/linux/newsroom-run.mjs` | the run, step for step as `newsroom.ps1`; also the self-test |
 | `newsroom-plugin/runner/linux/scheduler.mjs` | the clock and the `newsroom-ctl` commands |
 | `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and usage-limit problems (as `stage-output.ps1`) |
+| `newsroom-plugin/runner/providers/`, `newsroom-plugin/runner/agent/` | the AI provider adapter (Claude by default; other providers off) and the caps on use: see `docs/newsroom/AI-PROVIDERS.md` |
 | `newsroom-plugin/runner/linux/desk-lock.mjs` | one run per desk at a time |
 | `newsroom-plugin/runner/linux/stage-folder.mjs` | opens an AI step's folder before the step and takes it back after it |
 | `deploy/newsroom-runner/Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml` | the box |

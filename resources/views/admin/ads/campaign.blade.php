@@ -5,7 +5,8 @@
 <div class="admin-heading">
     <div><div class="kicker">Commercial / Advertising</div><h1>{{ $campaign->exists ? $campaign->name : 'New campaign' }}</h1>
         @if($campaign->exists)<p><span class="pill">{{ $campaign->statusLabel() }}</span> {{ $campaign->advertiser->name }}@if($campaign->approver) · approved by {{ $campaign->approver->name }} on {{ $campaign->approved_at->format('j M Y') }}@endif
-            @if($campaign->rejection_reason)<br><strong>Rejected:</strong> {{ $campaign->rejection_reason }}@endif</p>@endif</div>
+            @if($campaign->rejection_reason)<br><strong>Rejected:</strong> {{ $campaign->rejection_reason }}@endif
+            @if($campaign->fromPortal())<br><strong>Booked by the advertiser in the portal.</strong>@if($campaign->rate_kobo === 0) Enter the agreed price (rate) and save before approving.@endif @endif</p>@endif</div>
     <a href="{{ route('admin.ads') }}">← All campaigns</a>
 </div>
 
@@ -62,7 +63,10 @@
             <label>Share of voice (weight 1–100 when several campaigns compete)<input type="number" name="weight" min="1" max="100" required value="{{ old('weight', $campaign->weight) }}"></label>
         </div>
     </div>
-    <label>Notes (order number, contact, special terms)<textarea name="notes" rows="2" maxlength="3000">{{ old('notes', $campaign->notes) }}</textarea></label>
+    @if($campaign->advertiser_notes)
+        <div class="notice" role="note"><strong>Notes from the advertiser</strong> (sent in the portal; only they can change them)<br><span class="preserve">{{ $campaign->advertiser_notes }}</span></div>
+    @endif
+    <label>Internal notes (order number, contact, special terms; never shown to the advertiser)<textarea name="notes" rows="2" maxlength="3000">{{ old('notes', $campaign->notes) }}</textarea></label>
     <button class="primary">{{ $campaign->exists ? 'Save booking' : 'Create campaign' }}</button>
     @if($campaign->exists && $campaign->status === 'approved')<p class="muted">Changing dates, places or targeting of an approved campaign sends it back for approval.</p>@endif
 </form>
@@ -73,12 +77,13 @@
     @forelse($campaign->creatives as $creative)
         @php($cs = $byCreative[$creative->id] ?? null)
         <div class="ads-creative">
-            <img src="{{ $creative->media->url(600) }}" alt="{{ $creative->media->alt }}" width="{{ min(300, \App\Models\AdCreative::dimensions($creative->size)[0]) }}" loading="lazy">
+            @php($staged = $creative->media->status === \App\Models\Media::STAGING)
+            @if($staged || $creative->media->isPublic())<img src="{{ $staged ? route('admin.ads.creatives.preview', $creative) : $creative->media->url(600) }}" alt="{{ $creative->media->alt }}" width="{{ min(300, \App\Models\AdCreative::dimensions($creative->size)[0]) }}" loading="lazy">@else<p class="muted">Image deleted when the advert was rejected.</p>@endif
             <div>
                 <p><strong>{{ $creative->name }}</strong> · {{ \App\Models\AdCreative::SIZES[$creative->size] ?? $creative->size }} · <span class="pill">{{ ucfirst($creative->status) }}</span></p>
                 <p class="muted">Links to {{ $creative->click_url }} · {{ number_format((int) ($cs->impressions ?? 0)) }} impressions · {{ number_format((int) ($cs->clicks ?? 0)) }} clicks</p>
                 @if($creative->rejection_reason)<p class="muted">Rejected: {{ $creative->rejection_reason }}</p>@endif
-                @if($canApprove && $creative->status !== 'approved')<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'approve']) }}">@csrf<button>Approve advert</button></form>@endif
+                @if($canApprove && $creative->status !== 'approved' && ($staged || $creative->media->isPublic()))<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'approve']) }}">@csrf<button>Approve advert</button></form>@endif
                 @if($canApprove && $creative->status !== 'rejected')<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'reject']) }}" class="filter">@csrf<input name="reason" maxlength="500" placeholder="Reason" aria-label="Reason for rejecting this advert"><button>Reject advert</button></form>@endif
             </div>
         </div>

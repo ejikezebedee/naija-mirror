@@ -12,7 +12,7 @@
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
     @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
-    @if($article->author)<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
+    @if($article->author && ! $article->isSponsored())<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
     @foreach($article->tags as $tag)<meta property="article:tag" content="{{ $tag->name }}">@endforeach
     @if($article->isPodcast() && $article->audio)
         <meta property="og:audio" content="{{ $article->audio->url() }}">
@@ -48,8 +48,13 @@
     <h1>{{ $article->title }}</h1>
     <p class="standfirst">{{ $article->excerpt }}</p>
     <div class="byline">
-        @php($byline = $article->author->publicProfile())
-        By <a href="{{ $byline->publicUrl() }}" rel="author">{{ $byline->name }}</a>@if($byline->job_title), {{ $byline->job_title }}@endif
+        @if($article->isSponsored())
+            {{-- Paid content: credited to the sponsor, never to a journalist (no byline link, no rel=author). --}}
+            Paid for by <strong>{{ $article->sponsor }}</strong>
+        @else
+            @php($byline = $article->author->publicProfile())
+            By <a href="{{ $byline->publicUrl() }}" rel="author">{{ $byline->name }}</a>@if($byline->job_title), {{ $byline->job_title }}@endif
+        @endif
         @if($published)
             · <time datetime="{{ $published->toAtomString() }}">{{ $published->setTimezone($tz)->format('j F Y, H:i') }} {{ $tzLabel }}</time>
         @else
@@ -88,9 +93,11 @@
     @if($article->factCheck && $article->factCheck->isSignedOff())
         <section class="verdict verdict-{{ $article->factCheck->rating->value }}" aria-labelledby="verdict-title">
             <h2 id="verdict-title">Our verdict: {{ $article->factCheck->rating->label() }}</h2>
-            <p><strong>Claim:</strong> “{{ $article->factCheck->claim }}” — {{ $article->factCheck->claimant }}@if($article->factCheck->claim_date), {{ $article->factCheck->claim_date->format('j F Y') }}@endif
-                @if($article->factCheck->claim_url) (<a href="{{ $article->factCheck->claim_url }}" rel="noopener nofollow">where the claim was made</a>)@endif</p>
-            <p class="preserve">{{ $article->factCheck->rating_explanation }}</p>
+            {{-- Never a movement website's address or link, nor the page of a source shown unlinked (ReaderText; follow-up
+                 review of PR 62, item 1): checked when the verdict is saved and again here. --}}
+            <p><strong>Claim:</strong> “{{ $readerText->note($article->factCheck->claim) }}” — {{ $readerText->note($article->factCheck->claimant) }}@if($article->factCheck->claim_date), {{ $article->factCheck->claim_date->format('j F Y') }}@endif
+                @if($article->factCheck->claim_url)@if($readerText->mayLink($article->factCheck->claim_url)) (<a href="{{ $article->factCheck->claim_url }}" rel="noopener nofollow">where the claim was made</a>)@else<span class="claim-unlinked"> (the page where the claim was made is not linked)</span>@endif @endif</p>
+            <p class="preserve">{{ $readerText->note($article->factCheck->rating_explanation) }}</p>
         </section>
     @endif
 
@@ -122,8 +129,11 @@
             @forelse($article->liveUpdates as $update)
                 <article class="live-update" id="update-{{ $update->id }}">
                     <p class="live-time"><time datetime="{{ $update->posted_at->toAtomString() }}">{{ $update->posted_at->setTimezone($tz)->format('H:i') }} {{ $tzLabel }}, {{ $update->posted_at->setTimezone($tz)->format('j M') }}</time>@if($update->pinned) · <strong>Pinned</strong>@endif</p>
-                    @if($update->headline)<h3>{{ $update->headline }}</h3>@endif
-                    <div class="article-body small">{!! app(\App\Services\Content\ContentRenderer::class)->render($update->body) !!}</div>
+                    {{-- An address readers may not see is cut from the headline; an update whose text names one, as written or as
+                         drawn, is withheld, and any link left to such an address is plain text (ReaderText::liveUpdateHtml;
+                         follow-up review of PR 62, item 2, P3 and N2). --}}
+                    @if($update->headline)<h3>{{ $readerText->note($update->headline, \App\Services\Newsroom\ReaderText::WITHHELD_HEADLINE) }}</h3>@endif
+                    <div class="article-body small">{!! $readerText->liveUpdateHtml($update->body) !!}</div>
                     <p class="muted">{{ $update->author->name }}</p>
                 </article>
             @empty

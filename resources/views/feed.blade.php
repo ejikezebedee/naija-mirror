@@ -14,7 +14,7 @@
 <guid isPermaLink="true">{{ $article->url() }}</guid>
 <description>{{ $article->excerpt }}</description>
 <category>{{ $article->category->name }}</category>
-<dc:creator>{{ $article->author->name }}</dc:creator>
+<dc:creator>{{ $article->isSponsored() ? $article->sponsor : $article->author->name }}</dc:creator>
 <pubDate>{{ ($article->first_published_at ?? $article->publish_at)->toRssString() }}</pubDate>
 </item>
 @endforeach

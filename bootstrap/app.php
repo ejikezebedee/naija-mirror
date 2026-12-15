@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => route('login'));
-        $middleware->redirectUsersTo(fn () => route('admin.dashboard'));
+        $middleware->redirectUsersTo(fn (\Illuminate\Http\Request $request) => \App\Http\Controllers\Auth\LoginController::homeFor($request->user()));
 
         // Before routing: "/news/x/" is redirected (301) to "/news/x", so every page has one address (SEO programme,
         // Phase 2). Prepended first, so it runs after the /index.php redirect below.
@@ -46,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'editorial' => EditorialAccess::class,
+            'advertiser' => \App\Http\Middleware\AdvertiserAccess::class,
             'mfa' => EnsureMfaVerified::class,
             'page-cache' => CacheAnonymousPages::class,
         ]);
