@@ -7,7 +7,6 @@ use App\Enums\FactCheckRating;
 use App\Models\Article;
 use App\Models\ArticleSource;
 use App\Models\Correction;
-use App\Models\FactCheck;
 use App\Models\LiveUpdate;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
@@ -299,7 +298,8 @@ class ArticleExtrasController
 
     public function saveFactCheck(Request $request, Article $article): RedirectResponse
     {
-        abort_unless($request->user()->can('update', $article) || $request->user()->canAccess('articles.fact-check'), 403);
+        // Who may change a verdict, and that a change needs a second person's sign-off: ArticleWorkflow (SEC-M2).
+        abort_unless($this->workflow->mayEditFactCheck($request->user(), $article), 403);
         abort_unless($article->kind === ArticleKind::FactCheck, 422, 'This article is not a fact check.');
 
         $data = $request->validate([
@@ -327,23 +327,16 @@ class ArticleExtrasController
                 .'. We never link to it: leave it empty; readers are told who made the claim and when.']);
         }
 
-        // Any change to the verdict invalidates an earlier sign-off.
-        $check = FactCheck::query()->updateOrCreate(['article_id' => $article->id], $data + ['checked_by' => null, 'checked_at' => null]);
-        $this->audit->record('article.fact_check_saved', $article, ['rating' => $check->rating->value]);
-        $this->bumpIfPublic($article);
+        // Any change to the verdict clears an earlier sign-off; readers see it once someone else signs it off.
+        $this->workflow->saveFactCheck($request->user(), $article, $data);
 
-        return back()->with('message', 'Fact-check verdict saved. It needs sign-off by a fact-checker or editor other than the author.');
+        return back()->with('message', 'Fact-check verdict saved. Readers see it once a fact-checker or editor other than you and the author signs it off.');
     }
 
     public function signOffFactCheck(Request $request, Article $article): RedirectResponse
     {
-        Gate::authorize('factCheck', $article);
-        $check = $article->factCheck;
-        abort_if($check === null, 422, 'There is no verdict to sign off.');
-
-        $check->update(['checked_by' => $request->user()->id, 'checked_at' => now()]);
-        $this->audit->record('article.fact_check_signed_off', $article, ['rating' => $check->rating->value]);
-        $this->bumpIfPublic($article);
+        $data = $request->validate(['verdict' => ['nullable', 'string', 'max:64']]);
+        $this->workflow->signOffFactCheck($request->user(), $article, $data['verdict'] ?? null);
 
         return back()->with('message', 'Verdict signed off.');
     }

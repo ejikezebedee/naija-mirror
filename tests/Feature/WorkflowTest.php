@@ -111,7 +111,8 @@ class WorkflowTest extends TestCase
 
         $this->signIn($author)->put('/admin/articles/'.$a->id.'/fact-check', ['claim' => 'A claim', 'claimant' => 'A speaker', 'rating' => 'false', 'rating_explanation' => 'Because evidence.'])->assertRedirect();
         $this->post('/admin/articles/'.$a->id.'/fact-check/sign-off')->assertForbidden();
-        $this->signIn($checker)->post('/admin/articles/'.$a->id.'/fact-check/sign-off')->assertRedirect();
+        // The sign-off names the verdict the checker was shown (SEC-M2).
+        $this->signIn($checker)->post('/admin/articles/'.$a->id.'/fact-check/sign-off', ['verdict' => FactCheck::first()->fingerprint()])->assertRedirect();
         $this->assertTrue(FactCheck::first()->isSignedOff());
 
         $this->signIn($editor)->put('/admin/articles/'.$a->id, $this->form($a->fresh(), ['status' => 'published']))->assertSessionHasNoErrors();

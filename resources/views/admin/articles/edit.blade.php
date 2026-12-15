@@ -363,12 +363,13 @@
         @if($check?->isSignedOff())
             <p class="pill pill-ok">Signed off by {{ $check->checker?->name }} on {{ $check->checked_at->format('Y-m-d H:i') }} UTC</p>
         @elseif($check)
-            <p class="pill pill-wait">Verdict saved, awaiting sign-off.</p>
+            <p class="pill pill-wait">Verdict saved{{ $check->saver ? ' by '.$check->saver->name : '' }}, awaiting sign-off by someone else.</p>
             @can('factCheck', $article)
-                <form method="post" action="{{ route('admin.factcheck.signoff', $article) }}" class="inline">@csrf<button class="primary">Sign off verdict</button></form>
+                <form method="post" action="{{ route('admin.factcheck.signoff', $article) }}" class="inline">@csrf<input type="hidden" name="verdict" value="{{ $check->fingerprint() }}"><button class="primary">Sign off verdict</button></form>
             @endcan
         @endif
-        @if($canEdit || auth()->user()->canAccess('articles.fact-check'))
+        @error('verdict')<p role="alert" class="error">{{ $message }}</p>@enderror
+        @if(app(\App\Services\Editorial\ArticleWorkflow::class)->mayEditFactCheck(auth()->user(), $article))
             <form method="post" action="{{ route('admin.factcheck.save', $article) }}" class="subform">
                 @csrf @method('PUT')
                 <label>Claim (quoted exactly)<textarea name="claim" rows="2" maxlength="2000" required>{{ old('claim', $check?->claim) }}</textarea></label>
@@ -377,7 +378,7 @@
                 <label>Where the claim appeared (URL)<input type="url" name="claim_url" maxlength="2048" value="{{ old('claim_url', $check?->claim_url) }}"></label>
                 <label>Rating<select name="rating">@foreach(\App\Enums\FactCheckRating::cases() as $r)<option value="{{ $r->value }}" @selected(old('rating', $check?->rating?->value) === $r->value)>{{ $r->label() }}</option>@endforeach</select></label>
                 <label>Explanation of the rating<textarea name="rating_explanation" rows="4" maxlength="3000" required>{{ old('rating_explanation', $check?->rating_explanation) }}</textarea></label>
-                <p class="muted">Saving changes clears any previous sign-off.</p>
+                <p class="muted">Saving changes clears any previous sign-off; readers see the verdict once a second person signs it off. You cannot sign off a verdict you saved.</p>
                 <button>Save verdict</button>
             </form>
         @endif

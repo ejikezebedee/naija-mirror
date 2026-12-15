@@ -9,6 +9,7 @@ use App\Jobs\SyncArticleSearch;
 use App\Models\Article;
 use App\Models\ArticleApproval;
 use App\Models\ArticleRevision;
+use App\Models\FactCheck;
 use App\Models\Media;
 use App\Models\PodcastAudio;
 use App\Models\User;
@@ -441,6 +442,10 @@ class ArticleWorkflow
                 $check = $original?->factCheck;
                 if ($check === null || ! $check->isSignedOff()) {
                     $errors['kind'] = 'A fact check needs a completed, signed-off verdict before publication.';
+                } elseif ((int) $check->checked_by === (int) $original->user_id
+                    || ($check->saved_by !== null && (int) $check->saved_by === (int) $check->checked_by)) {
+                    // A second person (SEC-M2): a row written around signOffFactCheck is refused here too.
+                    $errors['kind'] = 'The verdict must be signed off by someone other than the person who saved it and the story\'s author. Save it again and ask a colleague to sign it off.';
                 }
             }
 
@@ -525,6 +530,89 @@ class ArticleWorkflow
      * updates) so that every contributor to the approved content is known. The full content hash
      * (fields + tags + sources + live updates) is stored with the snapshot for contributor detection.
      */
+    /**
+     * Who may write a fact-check verdict (SEC-M2). Before publication: anyone who may edit the story, or a fact-checker.
+     * Once the story is public the verdict is what readers rely on, so only an editor of its section may change it.
+     */
+    public function mayEditFactCheck(User $actor, Article $article): bool
+    {
+        if ($article->status->isPublicState()) {
+            return $actor->canAccessFor('articles.edit-any', $article->category_id);
+        }
+
+        return Gate::forUser($actor)->allows('update', $article) || $actor->canAccess('articles.fact-check');
+    }
+
+    /**
+     * Saves a fact-check verdict (SEC-M2). Any change clears the earlier sign-off, so readers see no verdict until a
+     * second person signs the new one off; the person saving it is recorded and may not sign it off. The change is
+     * kept as a revision event ('fact_check_saved') and in the audit log.
+     *
+     * @param  array<string, mixed>  $verdict  validated FactCheck::VERDICT_FIELDS
+     */
+    public function saveFactCheck(User $actor, Article $article, array $verdict): FactCheck
+    {
+        if (! $this->mayEditFactCheck($actor, $article)) {
+            throw new AuthorizationException($article->status->isPublicState()
+                ? 'This fact check is published: only an editor of its section can change the verdict.'
+                : 'You cannot change this verdict.');
+        }
+        if ($article->kind !== ArticleKind::FactCheck) {
+            throw ValidationException::withMessages(['claim' => 'This article is not a fact check.']);
+        }
+
+        $check = DB::transaction(function () use ($actor, $article, $verdict): FactCheck {
+            $fields = array_intersect_key($verdict, array_flip(FactCheck::VERDICT_FIELDS)) + array_fill_keys(FactCheck::VERDICT_FIELDS, null);
+            $check = FactCheck::query()->updateOrCreate(['article_id' => $article->id],
+                $fields + ['saved_by' => $actor->id, 'checked_by' => null, 'checked_at' => null]);
+            $this->snapshot($actor, $article->fresh() ?? $article, 'fact_check_saved');
+            $this->audit->record('article.fact_check_saved', $article, ['rating' => $check->rating->value]);
+
+            return $check;
+        });
+        if ($article->status->isPublicState()) {
+            $this->cache->bump();
+        }
+
+        return $check;
+    }
+
+    /**
+     * Signs off a fact-check verdict: only by a second person (never its saver, never the story's author, whatever
+     * newsroom.independent_approval says), and only for the exact verdict they were shown ($fingerprint, from
+     * FactCheck::fingerprint() on their page). SEC-M2.
+     */
+    public function signOffFactCheck(User $actor, Article $article, ?string $fingerprint): FactCheck
+    {
+        Gate::forUser($actor)->authorize('factCheck', $article);
+
+        $check = DB::transaction(function () use ($actor, $article, $fingerprint): FactCheck {
+            $check = FactCheck::query()->where('article_id', $article->id)->lockForUpdate()->first();
+            if ($check === null) {
+                throw ValidationException::withMessages(['verdict' => 'There is no verdict to sign off.']);
+            }
+            if ($check->saved_by === null) {
+                throw ValidationException::withMessages(['verdict' => 'This verdict was saved before we recorded who saved it. Save it again (unchanged is fine), then someone else signs it off.']);
+            }
+            // Checked again under the lock: the verdict may have been saved by this person since the page was opened.
+            if ((int) $check->saved_by === (int) $actor->id || (int) $article->user_id === (int) $actor->id) {
+                throw new AuthorizationException('A verdict is signed off by a second person: not the person who saved it, nor the story\'s author.');
+            }
+            if ($fingerprint === null || ! hash_equals($check->fingerprint(), $fingerprint)) {
+                throw ValidationException::withMessages(['verdict' => 'The verdict changed after you opened this page. Reload, read it again, then sign it off.']);
+            }
+            $check->update(['checked_by' => $actor->id, 'checked_at' => now()]);
+            $this->audit->record('article.fact_check_signed_off', $article, ['rating' => $check->rating->value, 'saved_by' => $check->saved_by]);
+
+            return $check;
+        });
+        if ($article->status->isPublicState()) {
+            $this->cache->bump();
+        }
+
+        return $check;
+    }
+
     public function snapshot(?User $actor, Article $article, string $event): void
     {
         ArticleRevision::create([

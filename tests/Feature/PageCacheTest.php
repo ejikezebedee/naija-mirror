@@ -289,7 +289,7 @@ class PageCacheTest extends TestCase
         $before = $cache->version();
         $this->signIn($owner)->put('/admin/articles/'.$story->id.'/fact-check', ['claim' => 'A claim', 'claimant' => 'A speaker', 'rating' => 'false', 'rating_explanation' => 'Because evidence.'])->assertRedirect();
         $this->assertGreaterThan($before, $after = $cache->version(), 'saving a verdict');
-        $this->signIn($checker)->post('/admin/articles/'.$story->id.'/fact-check/sign-off')->assertRedirect();
+        $this->signIn($checker)->post('/admin/articles/'.$story->id.'/fact-check/sign-off', ['verdict' => \App\Models\FactCheck::query()->firstOrFail()->fingerprint()])->assertRedirect();
         $this->assertGreaterThan($after, $cache->version(), 'signing it off');
     }
 
