@@ -30,16 +30,19 @@ def apply(review_file):
     by_host = {host(o['url']): o for o in review['outlets']}
     registry = json.load(open(REGISTRY, encoding='utf-8'))
     seen, removed = set(), []
-    for place in registry['places']:
+    # Places' outlets and, since 14 December 2026, the subject lists' sources (registry['subjects']).
+    lists = [(place['name'], place, 'outlets') for place in registry['places']]
+    lists += [(subject['name'], subject, 'sources') for subject in registry.get('subjects', [])]
+    for name, holder, key in lists:
         kept = []
-        for outlet in place['outlets']:
+        for outlet in holder[key]:
             r = by_host.get(host(outlet['url']))
             if r is None:
                 kept.append(outlet)
                 continue
             seen.add(host(outlet['url']))
             if r['verdict'] == 'reject':
-                removed.append(f"{outlet['name']} ({place['name']})")
+                removed.append(f"{outlet['name']} ({name})")
                 continue
             for key in ('quality', 'quality_kind', 'quality_note', 'quality_reviewed'):
                 outlet.pop(key, None)
@@ -53,7 +56,7 @@ def apply(review_file):
             if r['verdict'] == 'hold':
                 outlet['status'] = 'hold'
             kept.append(outlet)
-        place['outlets'] = kept
+        holder[key] = kept
     missing = sorted(set(by_host) - seen - {host(o['url']) for o in review['outlets'] if o['verdict'] == 'reject'})
     if missing:
         sys.exit(f'reviewed outlets not in the registry: {missing}')
@@ -61,6 +64,9 @@ def apply(review_file):
     registry['counts'] = {'places': len(registry['places']), 'outlets': len(outlets),
                           'unconfirmed': sum(1 for o in outlets if o['status'] == 'unconfirmed'),
                           'hold': sum(1 for o in outlets if o['status'] == 'hold')}
+    if 'subjects' in registry:
+        registry['counts']['subjects'] = len(registry['subjects'])
+        registry['counts']['subject_sources'] = sum(len(x['sources']) for x in registry['subjects'])
     note = (f' Outlets with a "quality" field were reviewed on {date} (tools/coverage/outlet-review-{date}.json): "approved";'
             ' "caution" (a lead source: credit it and corroborate its claims; quality_note says why); "hold" (status "hold":'
             ' never a source for automatic publishing). Rejected outlets were removed.')

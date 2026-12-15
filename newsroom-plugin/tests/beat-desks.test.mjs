@@ -17,7 +17,7 @@ const { dirs } = nm;
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
-const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo'];
+const BEATS = ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo', 'oceania', 'science', 'accountability'];
 const DATE = '2026-12-12';
 
 // A main desk with two beat desks inside it, under a folder name with a space (as the owner's paths have).
@@ -234,7 +234,7 @@ test('nm-run (review of task NB): a package the site\'s check now refuses (anoth
   assert.equal(count(u, '/packages'), 1);
 });
 
-test('nm-run: --beat must be one of the six beats', () => {
+test('nm-run: --beat must be one of the nine beats', () => {
   const fresh = path.join(main, 'beats', 'igbo');
   fs.mkdirSync(fresh, { recursive: true });
   const env = { ...process.env, NM_TOKEN_RESEARCH: '', NM_TOKEN_VERIFY: '', NM_TOKEN_PUBLISH: '' };
@@ -242,7 +242,7 @@ test('nm-run: --beat must be one of the six beats', () => {
   for (const bad of ['mars', 'Africa', '../x', '']) {
     const r = cli(bad);
     assert.equal(r.status, 2, bad);
-    assert.match(r.stderr, /usage: .*--beat <africa\|asia\|americas\|europe-mideast\|nigeria\|igbo>/);
+    assert.match(r.stderr, /usage: .*--beat <africa\|asia\|americas\|europe-mideast\|nigeria\|igbo\|oceania\|science\|accountability>/);
   }
   assert.equal(cli('igbo').status, 0);
 });
@@ -343,7 +343,7 @@ test('newsroom.ps1 refuses an unknown beat before it creates or writes anything'
   for (const beat of ['europe', 'Africa', '..\\..\\x', 'africa;asia']) {
     const r = ps(runnerArgs(s, beat));
     assert.equal(r.status, 2, `${beat}: ${r.stdout}${r.stderr}`);
-    assert.match(r.stderr, /Unknown beat\. Allowed beats: africa, asia, americas, europe-mideast, nigeria, igbo\. Nothing was started\./);
+    assert.match(r.stderr, /Unknown beat\. Allowed beats: africa, asia, americas, europe-mideast, nigeria, igbo, oceania, science, accountability\. Nothing was started\./);
   }
   assert.deepEqual(fs.readdirSync(s.desk), ['NEWSROOM.md'], 'no beats folder, no log, nothing else');
   const launcher = ps(['-File', path.join(plugin, 'runner', 'newsroom-beats.ps1'), '-Beats', 'africa,mars', '-MainDesk', s.desk]);
