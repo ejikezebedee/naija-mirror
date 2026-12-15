@@ -41,18 +41,19 @@ class LaunchReadinessTest extends TestCase
             $this->published($editor, $sports, ['title' => "Sports story $i", 'slug' => "sports-$i", 'publish_at' => now()->subMinutes($i)]);
         }
         // Three older stories in a section without a front-page block: with no readership they fill "Latest".
-        $accountability = $this->category('accountability');
+        $law = $this->category('law'); // no front-page block, and in no editorial section (config/editorial_sections.php)
         foreach (range(1, 3) as $i) {
-            $this->published($editor, $accountability, ['title' => "Accountability story $i", 'slug' => "accountability-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
+            $this->published($editor, $law, ['title' => "Law story $i", 'slug' => "law-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
         }
 
         $data = app(HomePage::class)->build();
         // "Latest" (shown when there is no real readership) counts too: it never repeats a story from above. The newest
-        // Accountability story sits beside the lead (one story per section there, HomePage rule 4), the rest are Latest.
-        $this->assertSame('accountability-1', $data['briefing']->take(HomePage::TOP_SIDE)->pluck('slug')->last());
-        $this->assertSame(['accountability-2', 'accountability-3'], $data['latest']->pluck('slug')->all());
+        // Law story sits beside the lead (one story per section there, HomePage rule 4), the rest are Latest.
+        $this->assertSame('law-1', $data['briefing']->take(HomePage::TOP_SIDE)->pluck('slug')->last());
+        $this->assertSame(['law-2', 'law-3'], $data['latest']->pluck('slug')->all());
         $ids = collect([$data['lead']])->merge($data['briefing'])
-            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['latest'])->merge($data['more'])->pluck('id');
+            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['latest'])->merge($data['more'])
+            ->merge(collect($data['editorial'])->flatMap(fn ($e) => $e['articles']))->pluck('id');
         $this->assertSame($ids->count(), $ids->unique()->count(), 'no article appears twice');
         $this->assertSame(23, $ids->count(), 'every published article has a place');
 

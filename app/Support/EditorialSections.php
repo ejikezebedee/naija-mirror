@@ -6,12 +6,13 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Services\ContentCache;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Editorial sections (config/editorial_sections.php; register item ENG-07): standing pages at /sections/<slug> whose
  * stories are drawn by rule from the newsroom's published journalism (the rule language of the coverage hubs,
  * App\Support\Hubs). A section is OPEN once it has OPEN_AT published stories; only an open section is indexable and
- * appears in the header menu, on the front page, on story pages and in the sitemap. One rule, one place: isOpen().
+ * appears on the /sections page, on the front page, on story pages and in the sitemap. One rule, one place: isOpen().
  */
 final class EditorialSections
 {
@@ -56,16 +57,26 @@ final class EditorialSections
 
     /**
      * Published stories per section, counted once per content version (every publish, edit and unpublish starts a new
-     * one), so the menu, the front page and story pages agree with the section's own page.
+     * one), so /sections, the front page and story pages agree with the section's own page.
      *
      * @return array<string, int>
      */
     public static function counts(): array
     {
-        return app(ContentCache::class)->remember('editorial-sections:counts:v1', function () {
+        return app(ContentCache::class)->remember('editorial-sections:counts:v2', function () {
+            // One query for every section: a count sub-query per section, read back by its position.
+            $slugs = array_map('strval', array_keys(self::all()));
+            if ($slugs === []) {
+                return [];
+            }
+            $query = DB::query();
+            foreach ($slugs as $i => $slug) {
+                $query->selectSub(self::stories($slug)->toBase()->selectRaw('count(*)'), 'c'.$i);
+            }
+            $row = (array) $query->first();
             $counts = [];
-            foreach (array_keys(self::all()) as $slug) {
-                $counts[(string) $slug] = self::stories((string) $slug)->count();
+            foreach ($slugs as $i => $slug) {
+                $counts[$slug] = (int) ($row['c'.$i] ?? 0);
             }
 
             return $counts;

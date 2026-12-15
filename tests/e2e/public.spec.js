@@ -136,7 +136,7 @@ test('podcast hub links its feed and the feed is RSS', async ({ page, request })
 });
 
 test('an editorial section opens only with stories and stays out of search indexes until then', async ({ page }) => {
-  // Twelve seeded analysis stories: Beyond the Headlines is open and listed in the menu.
+  // Twelve seeded analysis stories: Beyond the Headlines is open and listed on /sections.
   await page.goto('/sections/beyond-the-headlines');
   await expect(page.locator('h1')).toHaveText('Beyond the Headlines');
   await expect(page.locator('[data-area="Section: Lead story"]')).toBeVisible();

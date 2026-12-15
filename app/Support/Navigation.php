@@ -26,7 +26,7 @@ final class Navigation
             return self::build();
         }
 
-        return app(\App\Services\ContentCache::class)->remember('nav:v5', fn () => self::build(), 300, 3600);
+        return app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => self::build(), 300, 3600);
     }
 
     /**
@@ -184,10 +184,6 @@ final class Navigation
         if (isset($item['country'])) {
             return Coverage::isCountry((string) $item['country']) ? route('country', $item['country']) : null;
         }
-        if (isset($item['editorial'])) {
-            // An editorial section is in the menu only once it has opened (EditorialSections::isOpen).
-            return EditorialSections::isOpen((string) $item['editorial']) ? EditorialSections::url((string) $item['editorial']) : null;
-        }
         $category = isset($item['section']) ? $bySlug->get($item['section']) : null;
         if ($category === null) {
             return null;
@@ -205,9 +201,6 @@ final class Navigation
     {
         if (isset($item['country'])) {
             return (string) Coverage::name((string) $item['country']);
-        }
-        if (isset($item['editorial'])) {
-            return (string) (EditorialSections::get((string) $item['editorial'])['title'] ?? '');
         }
 
         return (string) $bySlug->get($item['section'])?->name;

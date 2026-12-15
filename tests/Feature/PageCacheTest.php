@@ -428,7 +428,7 @@ class PageCacheTest extends TestCase
         $plain = $this->get('http://localhost/');
         $this->assertSame('hit', $this->state($plain));
         $this->assertStringNotContainsString('localhost:808', (string) $plain->getContent());
-        $menu = app(\App\Services\ContentCache::class)->remember('nav:v5', fn () => [], 300, 3600);
+        $menu = app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => [], 300, 3600);
         $this->assertNotEmpty($menu, 'one menu, kept for the site address');
         $this->assertStringNotContainsString(':808', json_encode($menu));
     }
@@ -446,7 +446,7 @@ class PageCacheTest extends TestCase
         $this->assertSame('hit', $this->state($plain));
         $this->assertStringNotContainsString(':8443', (string) $plain->getContent());
         // One menu, for the configured address; the port variant was built for that request alone.
-        $menu = app(\App\Services\ContentCache::class)->remember('nav:v5', fn () => [], 300, 3600);
+        $menu = app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => [], 300, 3600);
         $this->assertStringContainsString('https://thenaijamirror.com/sections', json_encode($menu, JSON_UNESCAPED_SLASHES));
         $this->assertStringNotContainsString(':8443', json_encode($menu));
     }

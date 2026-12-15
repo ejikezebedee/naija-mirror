@@ -52,6 +52,29 @@ class HomeEditorialBlocksTest extends TestCase
         $this->assertSame($ids->unique()->count(), $ids->count());
     }
 
+    public function test_a_section_block_takes_its_stories_before_the_latest_list_so_neither_repeats_the_other(): void
+    {
+        $author = $this->staff();
+        foreach (range(1, 14) as $i) {
+            $this->published($author, $this->section('health'), ['title' => 'Health news '.$i, 'publish_at' => now()->subMinutes($i)]);
+        }
+        // Older accountability reporting: Power & Accountability opens (3 stories) and sits above "Latest" on the page.
+        foreach (range(1, 4) as $i) {
+            $this->published($author, $this->section('accountability'), ['title' => 'Audit report '.$i, 'slug' => 'audit-'.$i, 'publish_at' => now()->subDays(2)->subMinutes($i)]);
+        }
+
+        $data = app(HomePage::class)->build();
+        $block = collect($data['editorial'])->firstWhere('slug', 'power-and-accountability');
+        $this->assertNotNull($block);
+        $inBlock = $block['articles']->pluck('slug')->all();
+        $this->assertNotEmpty($inBlock);
+        $this->assertSame([], array_values(array_intersect($inBlock, $data['latest']->pluck('slug')->all())));
+        $all = collect([$data['lead']])->merge($data['briefing'])->merge($data['latest'])->merge($data['more'])
+            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))
+            ->merge(collect($data['editorial'])->flatMap(fn ($e) => $e['articles']))->filter()->pluck('id');
+        $this->assertSame($all->count(), $all->unique()->count(), 'no story twice on the page');
+    }
+
     public function test_an_open_section_whose_stories_are_all_shown_above_has_no_block(): void
     {
         $author = $this->staff();

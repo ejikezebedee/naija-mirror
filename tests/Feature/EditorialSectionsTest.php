@@ -7,7 +7,6 @@ use App\Models\Category;
 use App\Models\Tag;
 use App\Services\ContentCache;
 use App\Support\EditorialSections;
-use App\Support\Navigation;
 use App\Support\Robots;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -57,9 +56,9 @@ class EditorialSectionsTest extends TestCase
         $this->assertSame(1, substr_count($page->getContent(), '<h1'));
         $this->assertFalse(EditorialSections::isOpen('science-and-innovation'));
 
-        // Not in the sitemap, the menu or the front page.
+        // Not in the sitemap, the list of sections or the front page.
         $this->assertStringNotContainsString('science-and-innovation', $this->get(route('sitemap.shard', 'pages'))->getContent());
-        $this->assertStringNotContainsString('science-and-innovation', json_encode(Navigation::build(), JSON_UNESCAPED_SLASHES));
+        $this->get('/sections')->assertOk()->assertDontSee(route('section', 'science-and-innovation'), false);
         $this->story('science', ['title' => 'Lone science story']);
         app(ContentCache::class)->bump();
         $this->get('/')->assertOk()->assertDontSee('Science &amp; Innovation', false);
@@ -92,9 +91,8 @@ class EditorialSectionsTest extends TestCase
             ->assertDontSee('Draft science story')->assertDontSee('Scheduled science story')
             ->assertDontSee('Sponsored science story')->assertDontSee('Naira steadies');
 
-        // Open: in the sitemap and the menu.
+        // Open: in the sitemap and the list of sections.
         $this->assertStringContainsString(route('section', 'science-and-innovation'), $this->get(route('sitemap.shard', 'pages'))->getContent());
-        $this->assertStringContainsString(route('section', 'science-and-innovation'), json_encode(Navigation::build(), JSON_UNESCAPED_SLASHES));
         $this->get('/sections')->assertOk()->assertSee(route('section', 'science-and-innovation'), false);
     }
 

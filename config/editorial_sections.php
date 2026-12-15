@@ -21,7 +21,7 @@
  * under-reported is an editorial judgement, so no rule guesses it.
  *
  * A section's slug must not be the slug of a section in the database: /sections/<slug> shows the database section first.
- * The order below is the order of the front page, the header menu and the /sections page.
+ * The order below is the order of the front page and the /sections page.
  */
 
 return [
