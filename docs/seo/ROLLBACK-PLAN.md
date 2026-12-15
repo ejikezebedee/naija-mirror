@@ -5,7 +5,7 @@ Every change can be undone in two ways:
 1. **Quickest:** run the release script with the previous image tag, staging first, then production:
    `ssh kvm4 /root/bin/naija-mirror-deploy <staging|production> sha-<12 hex>`.
    The previous tag is the one before this release in `/var/log/naija-mirror-deploy.log` on the server (at the time of
-   writing, live is `sha-ff125949a93c` and its rollback is `sha-21ec2d8ce9f9`; `docs/HANDOVER.md` is older and names
+   writing (2026-12-15), live is `sha-5de0754b46ba` and its rollback is `sha-a2435bc4b0b2`; `docs/HANDOVER.md` is older and names
    `sha-ff6df94be498`, so take the tag from the log). The script backs up the database first and stops if that fails.
 2. **Targeted:** revert one PR's merge commit on `main`, wait for CI and the image build, then release that image with
    the same script, staging first.

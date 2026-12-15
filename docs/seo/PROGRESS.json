@@ -1,6 +1,6 @@
 {
  "schema": "naija-mirror-seo-progress/1",
- "generated": "2026-12-14",
+ "generated": "2026-12-15",
  "note": "Implementation progress for the SEO programme. 'in_pr' means reviewed and CI-tested in that pull request, not merged or deployed. Issue details: docs/seo/issues.json (PR 65).",
  "verdict": "CONDITIONALLY READY",
  "deployed": false,
@@ -8,7 +8,7 @@
   {
    "number": 65,
    "branch": "claude/seo-indexing-directives",
-   "head": "b1341f6e186e83eebbc43b2790e8f41bb49e5043",
+   "head": "154726a98f513e9852a78635aa7ccb3302f97b49",
    "issues": [
     "SEO-001",
     "SEO-002",
@@ -20,13 +20,13 @@
     2,
     6
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 66,
    "branch": "claude/seo-structured-data",
-   "head": "7004bf5e86fae24a9ae6bd3280d217a6c375e179",
+   "head": "911934d011f951f7fa9e0c3e221d0072116b2e11",
    "issues": [
     "SEO-007",
     "SEO-008"
@@ -34,13 +34,13 @@
    "phases": [
     3
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 67,
    "branch": "claude/seo-editor-panel",
-   "head": "3d161b7eb1c57c90974ada7994a3e28185c6e3a6",
+   "head": "39190e4124b921fbcd2cc1af74721a5cb38ea1ff",
    "issues": [
     "SEO-014"
    ],
@@ -48,13 +48,13 @@
     5,
     6
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 68,
    "branch": "claude/seo-automation",
-   "head": "a0ee9d0afe5d89be22bcd4e3bde84037a65f3c6c",
+   "head": "c3955f2cb3e842d5068b12c1cdc664a61337010f",
    "issues": [
     "SEO-012",
     "SEO-021"
@@ -64,13 +64,13 @@
     10,
     13
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 69,
    "branch": "claude/seo-google-data",
-   "head": "4601ef5a3dd84a1f9406ee5d8a8109d8d9eeda08",
+   "head": "36baf723e8d7d366ac9e6c260763bc488e3510e8",
    "issues": [
     "SEO-016"
    ],
@@ -78,44 +78,44 @@
     11,
     12
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 70,
    "branch": "claude/seo-centre",
-   "head": "141e4746d294898ae4ca36c4656d4a6ef0953b46",
+   "head": "0d54a61caa10e847652b73e35344b8004a79051f",
    "issues": [
     "SEO-013"
    ],
    "phases": [
     4
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 71,
    "branch": "claude/seo-nigerian-states",
-   "head": "9958c099d217b2157ac13bad73472ab7aa4826ac",
+   "head": "526c681f80046d869e43c033211a9af92933eaa6",
    "issues": [],
    "phases": [
     8
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false
   },
   {
    "number": 75,
    "branch": "claude/seo-discover-images",
-   "head": "a8aff5bd2fad200752b76599e59265733391d424",
+   "head": "3f81797951ba0ecbeb1a3d20fadf3f61b4be64f6",
    "issues": [],
    "phases": [
     2,
     4,
     6
    ],
-   "ci": "CI_PENDING",
+   "ci": "green",
    "merged": false,
    "note": "Follow-up for the owner's brief of 2026-12-14: Discover readiness, image sitemap body photos, accurate modified dates"
   }
@@ -208,6 +208,7 @@
   "AI-crawler policy in robots.txt, only if wanted"
  ],
  "main_includes": [
-  "PR 73 (merged 2026-12-14, merge commit 6d91e181f455b69d529e364f3d0660133b3e93c5), merged into every SEO branch"
+  "PR 73 (merged 2026-12-14, merge commit 6d91e181f455b69d529e364f3d0660133b3e93c5)",
+  "PRs 76, 77, 78, 79, 82 and 64 (main at 5de0754, merged into every SEO branch on 2026-12-15)"
  ]
 }

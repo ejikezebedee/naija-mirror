@@ -4,18 +4,18 @@ All counts below were read from tool output on 2026-12-14. "Local" means this Wi
 
 ## Per pull request
 
-| PR | Head | New tests | Local full suite (on the head before main was merged in) | CI on the head |
+| PR | Head | New tests | Local full suite (on this head) | CI on the head |
 |---|---|---|---|---|
-| 65 indexing directives | `b1341f6e` | `SeoIndexingDirectivesTest` 11, `Politics/PoliticsIndexingTest` 3 | 837 tests, 12,512 assertions, 1 error, 5 skipped | 10/10 green |
-| 66 structured data | `7004bf5e` | `StructuredDataPagesTest` 9 | 832 tests, 12,506 assertions, 1 error, 5 skipped | 10/10 green |
-| 67 editor search checks | `3d161b7e` | `ArticleSeoInspectorTest` 8 | 831 tests, 12,452 assertions, 1 error, 5 skipped | 10/10 green |
-| 68 seo:* checks | `a0ee9d0a` | `SeoAuditCommandTest` 14 | 837 tests, 12,494 assertions, 1 error, 5 skipped, run before the last test-only edit of `SeoAuditCommandTest`, which was then re-run alone (14/14) | 10/10 green |
-| 69 Google data | `4601ef5a` | `GoogleSeoDataTest` 10 | 833 tests, 12,468 assertions, 1 error, 5 skipped | 10/10 green |
-| 70 SEO centre | `141e4746` | `SeoReportsCentreTest` 8 | 845 tests, 12,550 assertions, 1 error, 5 skipped (includes PR 68, merged in) | 10/10 green |
-| 71 Nigerian states | `9958c099` | `NigerianStatesTest` 8 | 831 tests, 12,558 assertions, 1 error, 5 skipped | 10/10 green |
-| 75 Discover and images | `a8aff5bd` | `SeoDiscoverImagesTest` 5 | 830 tests, 12,435 assertions, 1 error, 5 skipped (on this head) | CI_75 |
+| 65 indexing directives | `154726a9` | `SeoIndexingDirectivesTest` 11, `Politics/PoliticsIndexingTest` 3 | 1,006 tests, 15,109 assertions, 1 error, 5 skipped | 10/10 green |
+| 66 structured data | `911934d0` | `StructuredDataPagesTest` 9 | 1,001 tests, 15,103 assertions, 1 error, 5 skipped | 10/10 green |
+| 67 editor search checks | `39190e41` | `ArticleSeoInspectorTest` 8 | 1,000 tests, 15,049 assertions, 1 error, 5 skipped | 10/10 green |
+| 68 seo:* checks | `c3955f2c` | `SeoAuditCommandTest` 14 | 1,006 tests, 15,094 assertions, 1 error, 5 skipped | 10/10 green |
+| 69 Google data | `36baf723` | `GoogleSeoDataTest` 10 | 1,002 tests, 15,065 assertions, 1 error, 5 skipped | 10/10 green |
+| 70 SEO centre | `0d54a61c` | `SeoReportsCentreTest` 8 | 1,014 tests, 15,150 assertions, 1 error, 5 skipped | 10/10 green |
+| 71 Nigerian states | `526c681f` | `NigerianStatesTest` 8 | 1,000 tests, 15,155 assertions, 1 error, 5 skipped | 10/10 green |
+| 75 Discover and images | `3f817979` | `SeoDiscoverImagesTest` 5 | 997 tests, 15,024 assertions, 1 error, 5 skipped | 10/10 green |
 
-**After main (with PR 73) was merged in (2026-12-14).** Every branch merged main without a conflict; the heads above are the merge commits (PR 70 also merged PR 68's new head, with no change of content). On each, the branch's own tests plus `SeoAndPublicTest` (which carries PR 73's tests) were re-run locally: 65: 46 tests (with the sitemap tests), 66: 41, 67: 23, 68: 29, 69: 25, 70: 37 (with `SeoAuditCommandTest`), 71: 40 (with the sitemap tests), all passing; phpstan clean on 65 and 71, the two branches whose `SitemapService` merged with PR 73's. The full suite on the merged heads is CI's run, in the last column.
+**After main was merged in (2026-12-15).** Main at `5de0754` (PRs 73, 76, 77, 78, 79, 82 and 64) was merged into every branch with normal merge commits. Conflicts: `CHANGELOG.md` everywhere (both sides kept); `routes/console.php` in 68 and 70 (both command blocks kept); in 66, `ArticleSource::booted` (a saved or deleted source now tells PR 64's `SiteUnlinkedPages` and still bumps the content version for `MovementUrlGuard`), the ClaimReview `appearance` (shown only when both PR 64's `ReaderText::mayLink` and `MovementUrlGuard` allow it) and the author page's `sameAs` (exactly the links PR 64's `ProfileLinks::shown` keeps, as on main: adding `MovementUrlGuard` there read the sources again on each view, which PR 64's test forbids). In 68 (and so 70), `SeoAuditCommandTest` was updated: since PR 64 the author page leaves a movement profile link out, so the test now asserts that, and shows the link check on staff-saved About text instead. PR 70 also merged PR 68's new head. The full suite and phpstan were then run locally on every final head (table above); PR 72 itself, docs only, ran 992 tests, 14,989 assertions, 1 error, 5 skipped on `87bdb53`.
 
 In every local run, the one error is `PodcastTest::test_a_crafted_m4a_that_exhausted_memory_in_getid3_1_9_28_is_refused_with_a_plain_message`. It fails only on this machine and passes in CI. The 5 skips already existed.
 
