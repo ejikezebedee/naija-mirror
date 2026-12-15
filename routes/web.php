@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\InvitationController;
+use App\Http\Controllers\Auth\ConfirmPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Public\AccountabilityController;
 use App\Http\Controllers\Public\AdClickController;
@@ -160,6 +161,13 @@ Route::middleware('guest')->group(function () {
     Route::post('/invitations/{token}', [InvitationController::class, 'accept'])->where('token', '[A-Za-z0-9]{40,80}')->middleware('throttle:login');
 });
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
+// "Confirm your password" before a change to how someone signs in (SEC-M1). Not behind the 'mfa' or 'advertiser'
+// middleware: staff and advertiser accounts both use it. The password check itself is limited per account
+// (PasswordReauth); the throttle here only stops floods.
+Route::middleware('auth')->group(function () {
+    Route::get('/confirm-password', [ConfirmPasswordController::class, 'show'])->name('password.confirm');
+    Route::post('/confirm-password', [ConfirmPasswordController::class, 'store'])->middleware('throttle:20,1');
+});
 
 require __DIR__.'/admin.php';
 require __DIR__.'/advertiser.php';

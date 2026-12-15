@@ -43,6 +43,13 @@ class NewsroomNotice extends Notification implements ShouldQueue
 
     public function toMail(User $notifiable): MailMessage
     {
+        if ($this->kind === 'security') {
+            // Sent to staff and advertisers alike, and always sent (see via), so no newsroom wording and no opt-out line.
+            return (new MailMessage)->subject('Sign-in security: '.mb_substr($this->title, 0, 90))
+                ->line($this->title)->action('Review your sign-in settings', $this->url)
+                ->line('We email you about every change to how you sign in. If you did not make this change, change your password and contact us straight away.');
+        }
+
         return (new MailMessage)->subject((self::KINDS[$this->kind] ?? 'Newsroom').': '.mb_substr($this->title, 0, 90))
             ->line($this->title)->action('Open in the newsroom', $this->url)
             ->line('You can switch these emails off on your account page.');

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Services\AuditLogger;
+use App\Services\NewsroomNotifier;
+use App\Services\Security\PasswordReauth;
 use App\Services\Newsroom\ProfileLinks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +16,7 @@ use Illuminate\View\View;
 /** A staff member's own byline profile, password and sessions. */
 class AccountController
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly PasswordReauth $reauth, private readonly NewsroomNotifier $notifier) {}
 
     public function edit(Request $request): View
     {
@@ -70,16 +72,19 @@ class AccountController
     public function password(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'current_password' => ['required', 'current_password'],
+            'current_password' => ['required', 'string', 'max:200'],
             'password' => ['required', 'string', 'max:200', 'confirmed', Password::min(14)],
         ]);
 
         $user = $request->user();
+        // Limited per account, shared with the "confirm your password" page (SEC-M1).
+        $this->reauth->verify($user, $data['current_password'], 'current_password');
         // Changing the password ends every other session.
         $user->forceFill(['password' => $data['password'], 'session_epoch' => $user->session_epoch + 1])->save();
         $request->session()->regenerate();
         $request->session()->put('auth.epoch', $user->session_epoch);
         $this->audit->record('account.password_changed', $user);
+        $this->notifier->security($user, 'Your password was changed and your other sessions were signed out. If this was not you, reset your password now.');
 
         return back()->with('message', 'Password changed. Other sessions have been signed out.');
     }

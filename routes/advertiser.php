@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Advertiser;
+use App\Http\Controllers\Auth\ConfirmPasswordController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -19,9 +20,11 @@ Route::middleware('guest')->group(function () {
 Route::prefix('advertiser')->name('advertiser.')->middleware(['auth', 'advertiser'])->group(function () {
     Route::get('/', [Advertiser\DashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('/security', [Advertiser\SecurityController::class, 'show'])->name('security');
-    Route::post('/security', [Advertiser\SecurityController::class, 'confirm'])->middleware('throttle:10,1')->name('security.confirm');
-    Route::post('/security/recovery-codes', [Advertiser\SecurityController::class, 'regenerate'])->middleware('throttle:10,1')->name('security.recovery');
+    // As for staff (routes/admin.php): replacing the authenticator or renewing recovery codes needs the password typed
+    // again within 15 minutes (SEC-M1).
+    Route::get('/security', [Advertiser\SecurityController::class, 'show'])->middleware(ConfirmPasswordController::REPLACE_MIDDLEWARE)->name('security');
+    Route::post('/security', [Advertiser\SecurityController::class, 'confirm'])->middleware(['throttle:10,1', ConfirmPasswordController::REPLACE_MIDDLEWARE])->name('security.confirm');
+    Route::post('/security/recovery-codes', [Advertiser\SecurityController::class, 'regenerate'])->middleware(['throttle:10,1', ConfirmPasswordController::MIDDLEWARE])->name('security.recovery');
 
     Route::get('/campaigns/create', [Advertiser\CampaignController::class, 'create'])->name('campaigns.create');
     Route::post('/campaigns', [Advertiser\CampaignController::class, 'store'])->middleware('throttle:30,1')->name('campaigns.store');

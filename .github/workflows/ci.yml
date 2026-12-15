@@ -3,7 +3,8 @@ on: [push, pull_request]
 permissions:
   contents: read
 
-# Before production: pin each action below to a full commit SHA (see docs/DEPLOYMENT.md § Supply chain).
+# Actions are pinned to full commit SHAs (release in the trailing comment); update pins deliberately (SEC-M3,
+# docs/DEPLOYMENT.md § Supply chain). tests/Feature/WorkflowPinningTest.php fails on a moving tag.
 jobs:
   php:
     name: PHP ${{ matrix.php }} · ${{ matrix.db }}
@@ -26,8 +27,8 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           extensions: mbstring, dom, xml, curl, gd, exif, fileinfo, intl, pdo_sqlite, pdo_mysql, sodium, zip
@@ -68,13 +69,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: php
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
           extensions: mbstring, dom, xml, curl, gd, exif, fileinfo, intl, pdo_sqlite, sodium
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - run: composer install --no-interaction --prefer-dist --no-progress
@@ -101,7 +102,7 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:8000
           E2E_ADVERTISER_FILE: ${{ github.workspace }}/storage/framework/testing/e2e-advertiser.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-report

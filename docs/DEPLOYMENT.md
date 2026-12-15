@@ -147,4 +147,9 @@ Queue worker (systemd): `php artisan queue:work redis --sleep=3 --tries=3 --max-
 ## 12. Supply chain
 
 - `composer.lock` and `tests/e2e/package-lock.json` are committed; `composer audit` runs in CI.
-- Before production, pin GitHub Actions to commit SHAs (currently version tags) and enable Dependabot or Renovate.
+- Every GitHub Action in `.github/workflows/` is pinned to a full commit SHA with its release in a comment (SEC-M3);
+  `tests/Feature/WorkflowPinningTest.php` fails on a moving tag. To update one, look up the release's commit
+  (`git ls-remote --tags https://github.com/<owner>/<action>`) and change SHA and comment together. Dependabot or
+  Renovate could propose these updates; not enabled.
+- The production image build (`image.yml`) uses its own build-cache scope, `production-image`, which no other
+  workflow reads or writes (SEC-M3).

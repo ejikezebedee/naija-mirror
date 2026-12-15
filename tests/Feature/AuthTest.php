@@ -146,7 +146,8 @@ class AuthTest extends TestCase
         $this->signIn($admin)->post('/admin/staff/invitations', ['email' => 'x@example.invalid', 'role' => 'owner'])->assertSessionHasErrors('role');
         $this->put('/admin/staff/'.$owner->id, ['role' => 'editor', 'is_active' => 1])->assertForbidden();
         $this->post('/admin/staff/'.$owner->id.'/sign-out')->assertForbidden();
-        $this->post('/admin/staff/'.$owner->id.'/reset-mfa')->assertForbidden();
+        // (Resetting two-step sign-in asks for the password again first, SEC-M1; confirmed here, still refused.)
+        $this->withSession(['auth.password_confirmed_at' => time()])->post('/admin/staff/'.$owner->id.'/reset-mfa')->assertForbidden();
         $this->assertSame($owner->session_epoch, $owner->fresh()->session_epoch);
         $this->assertSame(Role::Owner, $owner->fresh()->role);
 

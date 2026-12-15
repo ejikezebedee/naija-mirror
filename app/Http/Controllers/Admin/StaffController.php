@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\StaffInvitation;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\NewsroomNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +21,7 @@ use Illuminate\View\View;
  */
 class StaffController
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly NewsroomNotifier $notifier) {}
 
     public function index(Request $request): View
     {
@@ -143,6 +144,7 @@ class StaffController
         // A reset is for a lost or stolen device: their passkeys go too.
         $removed = $user->passkeys()->delete();
         $this->audit->record('mfa.reset', $user, ['passkeys_removed' => $removed]);
+        $this->notifier->security($user, 'An administrator reset your two-step sign-in. You will set up your authenticator again at your next sign-in. If you did not ask for this, tell the editor in charge.');
 
         return back()->with('message', 'Two-step verification reset for '.$user->name.($removed ? ' and '.$removed.' passkey(s) removed' : '').'. They must enrol again at next sign-in.');
     }
