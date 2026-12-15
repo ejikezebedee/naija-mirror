@@ -18,7 +18,8 @@
 
 @if($lead)
     {{-- Front page as blocks (owner's request of 2026-12-12): lead block, a row of four cards, a row of five headlines,
-         then one block per section, the numbered list; the newsletter band is in the layout. --}}
+         then one block per section with the open editorial sections among them (HomePage rule 6), the numbered list; the
+         newsletter band is in the layout. --}}
     @php($side = $briefing->take(\App\Services\HomePage::TOP_SIDE))
     @php($cards = $briefing->slice(\App\Services\HomePage::TOP_SIDE, \App\Services\HomePage::TOP_CARDS))
     @php($headlines = $briefing->slice(\App\Services\HomePage::TOP_SIDE + \App\Services\HomePage::TOP_CARDS, \App\Services\HomePage::TOP_HEADLINES))
@@ -69,7 +70,10 @@
             @endif
         </section>
         @if($i === 1)@include('partials.placement', ['placement' => $midPlacement, 'slot' => 'home-mid'])@endif
+        {{-- Editorial sections (HomePage rule 6): after every second section block, the next open one with stories. --}}
+        @foreach($editorial as $block)@if($block['after'] === $i)@include('partials.editorial-block')@endif @endforeach
     @endforeach
+    @foreach($editorial as $block)@if($block['after'] === null)@include('partials.editorial-block')@endif @endforeach
 
     {{-- "Most read" only from real human readership (article_views, bots subtracted, at least three stories);
          otherwise the newest stories not already shown above, numbered by time and labelled "Latest". --}}

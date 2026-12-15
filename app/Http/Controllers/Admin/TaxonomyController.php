@@ -107,7 +107,10 @@ class TaxonomyController
 
     private function assertSlugAvailable(string $slug): void
     {
-        if ($slug === '' || in_array($slug, self::RESERVED_SLUGS, true) || Category::query()->where('slug', $slug)->exists()) {
+        // An editorial section's address (/sections/<slug>, config/editorial_sections.php) is reserved too: a new section
+        // of that name would take its page over.
+        $reserved = [...self::RESERVED_SLUGS, ...array_map('strval', array_keys(\App\Support\EditorialSections::all()))];
+        if ($slug === '' || in_array($slug, $reserved, true) || Category::query()->where('slug', $slug)->exists()) {
             throw ValidationException::withMessages(['slug' => 'This web address is reserved or already used.']);
         }
     }

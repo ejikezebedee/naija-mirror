@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\Content\ContentRenderer;
 use App\Support\Coverage;
+use App\Support\EditorialSections;
 use App\Support\Hubs;
 use App\Support\IgboSection;
 use App\Support\NigerianStates;
@@ -118,6 +119,15 @@ class SitemapService
             if (Hubs::indexable((string) $slug)) {
                 $latest = Hubs::stories((string) $slug)->where('indexable', true)->max('publish_at');
                 yield array_filter(['loc' => Hubs::url((string) $slug), 'lastmod' => $latest ? date(DATE_ATOM, strtotime($latest.' UTC')) : null]);
+            }
+        }
+        // Editorial sections (config/editorial_sections.php): listed exactly when they have opened (EditorialSections::isOpen,
+        // the rule the page's robots tag uses), dated by their latest indexable story. A database section of the same slug
+        // owns the address (SectionController::section) and is listed with the sections above.
+        foreach (EditorialSections::open() as $slug) {
+            if (! Category::query()->where('slug', $slug)->exists()) {
+                $latest = EditorialSections::stories($slug)->where('indexable', true)->max('publish_at');
+                yield array_filter(['loc' => EditorialSections::url($slug), 'lastmod' => $latest ? date(DATE_ATOM, strtotime($latest.' UTC')) : null]);
             }
         }
         // Topic pages are listed only when they have enough reporting to be useful (thin-page guard). Topics that

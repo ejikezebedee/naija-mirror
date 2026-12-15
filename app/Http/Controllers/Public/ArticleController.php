@@ -13,6 +13,7 @@ use App\Services\Analytics\BotDetector;
 use App\Services\Comments\CommentGuard;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
+use App\Services\Seo\RelatedStories;
 use App\Services\Seo\SchemaBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,20 +53,15 @@ class ArticleController
             $request->attributes->set(ArticleViewCounter::ATTRIBUTE, $article->id);
         }
 
-        $related = $this->cache->remember('related:'.$article->id, function () use ($article) {
-            $tagIds = $article->tags->pluck('id');
-            $base = fn () => Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->whereKeyNot($article->id)->latest('publish_at');
-            $byTag = $tagIds->isEmpty() ? collect() : $base()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $tagIds))->limit(4)->get();
-
-            return $byTag->concat($base()->where('category_id', $article->category_id)->whereNotIn('id', $byTag->pluck('id'))->limit(4 - $byTag->count())->get());
-        });
+        // Automatic internal links (register item ENG-08): up to two in the text, up to four under it, all different.
+        $links = app(RelatedStories::class)->for($article);
 
         $commentsOpen = $article->comments_enabled && Setting::get('features.comments', false);
 
         return view('article', $this->commentData($request, $article, $commentsOpen) + [
             'article' => $article,
-            'bodyHtml' => $this->renderer->renderArticle($article),
-            'related' => $related,
+            'bodyHtml' => $this->renderer->renderArticle($article, RelatedStories::asLinks($links['in_body'])),
+            'related' => $links['grid'],
             'schema' => $this->schema->article($article),
             'preview' => null,
             'placement' => $this->cache->remember('placement:article-inline', fn () => ['p' => AdPlacement::query()->with('media')->where('key', 'article-inline')->where('enabled', true)->first()], 300, 3600)['p'],

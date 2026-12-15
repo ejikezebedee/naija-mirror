@@ -7,8 +7,9 @@
  * sections in the database.
  *
  * Row 1 lists the main sections, in this order. Row 2 shows the `sub` links of the section the reader is in (on the
- * front page, the news regions). Each entry links to a `route`, a `section` (category slug) or a `country` (slug of
- * config/coverage.php); an entry whose target does not exist is left out. A `section` entry also shows that
+ * front page, the news regions). Each entry links to a `route`, a `section` (category slug), a `country` (slug of
+ * config/coverage.php) or an `editorial` section (slug of config/editorial_sections.php, shown only once it has
+ * opened); an entry whose target does not exist is left out. A `section` entry also shows that
  * section's own sub-sections from the database in row 2, after its `sub` links.
  *
  * No page may lose its place: every top-level section that is not named here is added to the row 2 of the last entry
@@ -59,6 +60,15 @@ return [
                 ['section' => 'science'],
                 ['section' => 'education'],
                 ['section' => 'entertainment'],
+                // Editorial sections (config/editorial_sections.php): each appears here only once it has opened.
+                ['editorial' => 'beyond-the-headlines'],
+                ['editorial' => 'global-watch'],
+                ['editorial' => 'the-unreported-world'],
+                ['editorial' => 'africa-unfiltered'],
+                ['editorial' => 'global-investigations'],
+                ['editorial' => 'power-and-accountability'],
+                ['editorial' => 'heritage-and-identity'],
+                ['editorial' => 'science-and-innovation'],
             ],
         ],
     ],

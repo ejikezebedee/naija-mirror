@@ -12,6 +12,7 @@ use App\Services\ContentCache;
 use App\Services\HomePage;
 use App\Services\Search\SearchIndex;
 use App\Services\Seo\SchemaBuilder;
+use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\ListingPaginator;
 use App\Support\Navigation;
@@ -28,7 +29,7 @@ class SectionController
     public function home(SchemaBuilder $schema): View
     {
         // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
-        $data = $this->cache->remember('home:v5', fn () => app(HomePage::class)->build());
+        $data = $this->cache->remember('home:v6', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
@@ -61,7 +62,11 @@ class SectionController
 
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse
     {
-        $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)->firstOrFail();
+        $category = Category::query()->with(['parent', 'children.parent'])->where('slug', $slug)->first();
+        if ($category === null) {
+            // No section of that name: an editorial section (config/editorial_sections.php), else 404.
+            return $this->editorial($request, $slug);
+        }
         if ($category->isPolitics() || $category->isPoliticsTopic() || $category->url() !== route('section', $category->slug)) {
             // The page number goes along, so page N of the old address lands on page N of the section's own address.
             $page = ListingPaginator::pageToForward($request);
@@ -74,6 +79,32 @@ class SectionController
         $extra = IgboSection::covers($category) ? ['subsectionFilter' => IgboSection::filter($category), 'emptyText' => 'No stories yet.'] : [];
 
         return $this->listing($request, $query, $category->name, $category, extra: $extra);
+    }
+
+    /**
+     * An editorial section (register item ENG-07): its stories by rule, newest first. Until it opens
+     * (EditorialSections::OPEN_AT stories) it is noindex and says its first stories are being prepared.
+     */
+    private function editorial(Request $request, string $slug): View
+    {
+        $section = EditorialSections::get($slug);
+        abort_if($section === null, 404);
+        $articles = $this->paginate($request, EditorialSections::stories($slug)->with(['category.parent', 'author', 'leadMedia', 'audio'])
+            ->orderByDesc('publish_at')->orderByDesc('id'));
+
+        return view('listing', [
+            'articles' => $articles,
+            'title' => $section['title'],
+            'description' => $section['description'],
+            'note' => $section['intro'],
+            'kicker' => 'Editorial sections',
+            'kickerUrl' => route('sections'),
+            'category' => null,
+            'noindex' => ! EditorialSections::isOpen($slug),
+            'isSearch' => false,
+            'emptyText' => 'The first stories for this section are being prepared. Each one appears here once it is published.',
+            'placement' => $this->placement('listing-inline'),
+        ]);
     }
 
     public function tag(Request $request, Tag $tag): View|\Illuminate\Http\RedirectResponse
