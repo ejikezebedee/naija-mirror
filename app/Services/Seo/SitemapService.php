@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Coverage;
 use App\Support\Hubs;
 use App\Support\IgboSection;
+use App\Support\NigerianStates;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
 
@@ -123,9 +124,12 @@ class SitemapService
         $countries = [];
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
             $country = Coverage::countryOfTag($tag);
+            $igbo = IgboSection::sectionOfTag($tag) !== null;
+            // A topic that stands for a Nigerian state is listed only as its state page, below.
+            $state = $country === null && ! $igbo ? NigerianStates::stateOfTag($tag) : null;
             if ($country !== null) {
                 $countries[$country] = true;
-            } elseif ($tag->articles_count >= 3 && IgboSection::sectionOfTag($tag) === null) {
+            } elseif ($state === null && ! $igbo && $tag->articles_count >= 3) {
                 yield ['loc' => $tag->url()];
             }
         }
@@ -133,6 +137,18 @@ class SitemapService
             if ($this->countryStories($country)->count() >= 3) {
                 yield ['loc' => route('country', $country)];
             }
+        }
+        // Nigeria's states and the FCT (config/nigeria.php): a state page is listed once it has three indexable stories,
+        // and the list of states once one state page is (the rule their robots tags use). One grouped count for all states.
+        $listedStates = 0;
+        foreach (NigerianStates::indexableCounts() as $state => $count) {
+            if ($count >= NigerianStates::THIN_UNDER) {
+                $listedStates++;
+                yield ['loc' => route('nigeria.state', $state)];
+            }
+        }
+        if ($listedStates > 0) {
+            yield ['loc' => route('nigeria.states')];
         }
         // One entry per public profile: accounts merged into another profile (NewsroomByline) are listed as that profile.
         // Sponsored stories carry the sponsor, not a byline, so they never put an author page in the sitemap (it 404s).

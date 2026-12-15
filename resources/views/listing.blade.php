@@ -63,6 +63,7 @@
     @elseif($description && ! $isSearch)
         <p>{{ $description }}</p>
         @if(! empty($note))<p class="muted">{{ $note }}</p>@endif
+        @if(! empty($statesUrl))<nav class="topic-nav" aria-label="Nigeria by state"><a href="{{ $statesUrl }}">News by state: the 36 states and the FCT</a></nav>@endif
     @endif
     @if($isSearch)
         <form action="{{ route('search') }}" method="get" role="search" class="inline-form search-large">

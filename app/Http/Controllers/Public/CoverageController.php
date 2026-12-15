@@ -8,6 +8,7 @@ use App\Models\Tag;
 use App\Services\ContentCache;
 use App\Support\Coverage;
 use App\Support\ListingPaginator;
+use App\Support\NigerianStates;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -48,7 +49,52 @@ class CoverageController
             'noindex' => $articles->total() < self::THIN_UNDER,
             'isSearch' => false,
             'placement' => null,
+            'statesUrl' => $slug === 'nigeria' ? route('nigeria.states') : null,
         ]);
+    }
+
+    /**
+     * One of Nigeria's 36 states or the FCT (config/nigeria.php): its public stories. Noindex until it has three
+     * indexable stories, the same count the sitemap uses, so the page is indexable exactly when it is listed there.
+     */
+    public function nigerianState(Request $request, string $state): View
+    {
+        abort_unless(NigerianStates::isState($state), 404);
+        $title = NigerianStates::title($state);
+        $ids = NigerianStates::tagIds($state);
+        $articles = $this->paginate($request, $this->articles()->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids === [] ? [0] : $ids)));
+
+        return view('listing', [
+            'articles' => $articles,
+            'title' => $title,
+            'description' => 'Reporting from '.$title.', Nigeria, by The Naija Mirror.',
+            'note' => null,
+            // "Nigeria" goes to the Nigeria page; the list of states has its own link below the description.
+            'kicker' => 'Nigeria',
+            'kickerUrl' => route('country', 'nigeria'),
+            'category' => null,
+            'noindex' => NigerianStates::indexableCount($state, $ids) < NigerianStates::THIN_UNDER,
+            'isSearch' => false,
+            'placement' => null,
+            'statesUrl' => route('nigeria.states'),
+        ]);
+    }
+
+    /**
+     * All 36 states and the FCT with their number of public stories; indexable once one state page is (three indexable
+     * stories, as the sitemap counts them). Three queries whatever the number of states (NigerianStates::countsByState).
+     */
+    public function nigerianStates(): View
+    {
+        $byState = NigerianStates::tagIdsByState();
+        $public = NigerianStates::visibleCounts($byState);
+        $indexable = max(NigerianStates::indexableCounts($byState) ?: [0]) >= NigerianStates::THIN_UNDER;
+        $states = [];
+        foreach (array_keys(NigerianStates::all()) as $slug) {
+            $states[] = ['slug' => $slug, 'name' => NigerianStates::title($slug), 'count' => $public[$slug] ?? 0, 'url' => route('nigeria.state', $slug)];
+        }
+
+        return view('coverage.nigerian-states', ['states' => $states, 'noindex' => ! $indexable]);
     }
 
     public function movements(Request $request): View

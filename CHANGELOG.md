@@ -57,6 +57,16 @@
 - **Tests:** `tests/Feature/GoogleSeoDataTest.php` (10). Google is simulated with `Http::fake`; this is not evidence of a live connection.
 - **Rollback:** an older image simply ignores the three new tables, so reverting the merge commit is enough. To also remove the tables, first run `php artisan migrate:rollback --step=1` on this release.
 
+## Not released: SEO programme, Nigeria's 36 states and the FCT (branch `claude/seo-nigerian-states`, 2026-12-14)
+
+- **What readers can now do:** open **News by state** from the Nigeria page (`/countries/nigeria/states`). It lists all 36 states and the Federal Capital Territory, with how many stories each has today. Each state has its own page, for example `/countries/nigeria/imo`, listing our published stories from that state.
+- **Built on the existing topics; no new category system.** A state page lists the stories tagged with that state's topic: "Imo State" (`imo-state`) or "Imo" (`imo`), and for the FCT "FCT", "Abuja" or "Federal Capital Territory". Niger the state is only `niger-state`, because `niger` is the country. A topic that only shares a slug, such as "Delta Airlines", keeps its own page. A state topic's old address (`/topics/imo`) now forwards permanently to the state page, the same way country topics already do.
+- **No empty pages in Google.** A state page with fewer than three public stories is `noindex` and stays out of the sitemap. It becomes indexable by itself once there is real reporting. The list of states is indexable only once one state page is. Nothing is invented: a state with no stories says "no stories yet".
+- **Data:** no database change. The list of states is `config/nigeria.php`.
+- **Review fixes (2026-12-14):** a state page now tells Google it may be shown only when it has three stories that are themselves allowed in Google, the same count the sitemap uses, so a page is never open to Google while missing from the sitemap, and stories marked "Don't show in Google" no longer open a state page to search (readers still see them all). The list of states does the same, and is built with three database queries instead of 74 (the sitemap likewise counts all states at once). The list of states now carries structured data for search engines (a collection page with the trail Home > Nigeria > News by state). On a state page, "Nigeria" at the top now goes to the Nigeria page, and a separate "News by state" link goes to the list of states.
+- **Tests:** `tests/Feature/NigerianStatesTest.php` (8).
+- **Rollback:** revert the merge commit. `/topics/<state>` then shows the topic page again.
+
 ## Not released: fact checks, live updates and other spellings never carry a movement's address (branch `claude/mv10-claim-live-mirror-gaps`, 2026-12-14)
 
 - **Why**: the final review of PR 62 found four more places where a movement website's address (MV-10) could reach readers. All four were there before PR 62. The owner said "Yes, fix them".
