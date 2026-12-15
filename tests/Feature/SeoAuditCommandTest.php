@@ -87,11 +87,16 @@ class SeoAuditCommandTest extends TestCase
     {
         $author = $this->staff(Role::Editor, ['profile_links' => [['label' => 'Website', 'url' => 'https://www.ipob.org/about']]]);
         $story = $this->published($author, $this->category('audit-desk'), ['title' => 'Story by a profile with a bad link']);
+        // Since PR 64 the author page itself leaves such a profile link out (ProfileLinks::shown), so the link check needs
+        // a page that still carries one: the About page shows the text staff saved for it.
+        \App\Models\Setting::put('page.about', 'Read [their own account](https://www.ipob.org/about) of it.');
+        $this->get($author->publicUrl())->assertOk()->assertDontSee('ipob.org');
 
         $this->artisan('seo:audit', ['--only' => ['links', 'schema'], '--fail-on' => 'error'])->assertExitCode(1);
 
         $findings = collect($this->latestReport()['findings']);
-        $this->assertTrue($findings->contains(fn ($f) => $f['code'] === 'link.movement-site' && str_contains($f['url'], '/authors/')));
+        $this->assertTrue($findings->contains(fn ($f) => $f['code'] === 'link.movement-site' && str_ends_with($f['url'], '/about')), $findings->toJson());
+        $this->assertFalse($findings->contains(fn ($f) => $f['code'] === 'link.movement-site' && str_contains($f['url'], '/authors/')), 'the author page carries no such link');
         // The schema check reports a movement address only if one reaches the page's structured data. Once the schema
         // builder strips such addresses itself (PR 66), there is nothing to report, and that is the outcome that matters:
         // either way, no structured data on the site carries the address without an error saying so.
