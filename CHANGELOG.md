@@ -67,6 +67,15 @@
 - **Tests:** `tests/Feature/NigerianStatesTest.php` (8).
 - **Rollback:** revert the merge commit. `/topics/<state>` then shows the topic page again.
 
+## Not released: SEO 9, accurate update dates, story photos in the image sitemap, Discover readiness (branch `claude/seo-discover-images`, 2026-12-14)
+
+- **Why**: the owner's new brief (Google Discover eligibility, image SEO, an SEO dashboard of real, actionable problems), checked against PRs 65 to 72. Already covered there or on main, and not repeated here: `max-image-preview:large` on pages open to Google, 1200 and 1600 px photo files, the Google News sitemap (48 hours, at most 1,000, first-publication date), related reporting and topic links, thin topic and state pages kept out of Google, headline and photo advice in the editor (PR 67), the SEO centre and daily reports (PRs 68, 70).
+- **Accurate "last changed" dates.** A story written and last edited before it went out (scheduled) used to tell search engines it last changed before it was published: the sitemap `lastmod`, the sitemap index dates and the `article:modified_time` link-preview tag now use `Article::modifiedAt()`, the later of the first publication and the last content change, the rule the structured data already followed.
+- **Image sitemap includes the photos in a story's text.** Besides the lead photo, each story's sitemap entry now lists the approved photos placed in its text (the ones the page shows), each once. Photos still waiting for approval, removed ones and pictures from other websites are never listed; all addresses are this site's own uploads.
+- **SEO page: "Google Discover readiness".** For stories open to Google and first published in the last 30 days: how many have an approved lead photo, how many of those are at least 1,200 px wide, how many have alt text, and a list of the stories to fix with a link to each. Counted from the stories themselves; no estimate or score. Meeting these makes a story eligible for Discover; it does not get it shown.
+- **Tests**: new `tests/Feature/SeoDiscoverImagesTest.php` (5).
+- **Rollback**: revert the merge commit and release. No database migration, no setting.
+
 ## Not released: fact checks, live updates and other spellings never carry a movement's address (branch `claude/mv10-claim-live-mirror-gaps`, 2026-12-14)
 
 - **Why**: the final review of PR 62 found four more places where a movement website's address (MV-10) could reach readers. All four were there before PR 62. The owner said "Yes, fix them".
