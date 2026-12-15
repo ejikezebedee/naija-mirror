@@ -58,8 +58,10 @@ jobs:
           build-args: |
             ASSET_VERSION=${{ steps.tags.outputs.short }}
             VCS_REF=${{ env.SHA }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Its own cache scope (SEC-M3): no other workflow reads or writes it, so a step in another job cannot leave
+          # build layers this image reuses. (GitHub also keeps a pull request's caches to that pull request.)
+          cache-from: type=gha,scope=production-image
+          cache-to: type=gha,scope=production-image,mode=max
           provenance: true
           sbom: true
       - name: Smoke test the pushed image
