@@ -20,6 +20,9 @@ class SeoAuditCommand extends Command
 {
     public const DIRECTORY = 'seo/reports';
 
+    /** Cache lock held while a run is in progress: only one run at a time. */
+    public const LOCK = 'seo:audit';
+
     public const KEEP = 60;
 
     protected $signature = 'seo:audit
@@ -49,7 +52,9 @@ class SeoAuditCommand extends Command
         }
         $limit = max(1, min(5000, (int) $this->option('limit')));
 
-        $lock = Cache::lock('seo:audit', 3600);
+        // Expires on its own after half an hour, so a run killed without reaching `finally` (a deploy, a crash) blocks
+        // the next one for at most that long; a queued run that fails releases it at once (App\Jobs\RunSeoAudit).
+        $lock = Cache::lock(self::LOCK, 1800);
         if (! $lock->get()) {
             $this->warn('Another seo:audit is running; try again when it has finished.');
 

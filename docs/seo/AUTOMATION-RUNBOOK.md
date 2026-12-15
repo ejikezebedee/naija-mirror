@@ -31,9 +31,23 @@ Reports go to `storage/app/private/seo/reports/` on the local disk, as `YYYYMMDD
 - The fingerprint lets the next run of the same checks report how many findings are **new** and how many are **resolved**. A link finding is keyed by the linked address alone, so it stays the same finding when a different page is named first in "Linked from".
 - The JSON schema is `naija-mirror-seo-report/1`.
 
+## In the admin: SEO reports
+
+Admin → **SEO reports** (`/admin/seo/reports`, for anyone with `seo.manage`) shows:
+
+- the latest report: totals, the comparison with the previous run, and the findings filtered by level, check and text;
+- the history of the kept runs;
+- downloads as CSV (formula-safe), JSON or Markdown.
+
+Each download is written to the audit log (`seo.report.exported`).
+
+**Run checks now** queues one run of 200 pages for the queue worker (job `App\Jobs\RunSeoAudit`, `seo.audit.queued` in the audit log), with its own limit of 280 seconds and one try. It can be used at most once every 15 minutes for the whole site. The command's own lock still stops two runs at once; a queued run that fails or runs out of time releases it at once.
+
+Only file names in the pattern the command writes can be opened, so a request cannot name any other file.
+
 ## Schedule
 
-`seo:audit --limit=300` runs daily at 05:10, with `withoutOverlapping`. A cache lock also stops two runs at once (a second run says so and exits 0, or 3 with `--fail-on`).
+`seo:audit --limit=300` runs daily at 05:10, with `withoutOverlapping`. A cache lock also stops two runs at once (a second run says so and exits 0, or 3 with `--fail-on`). The lock expires by itself after 30 minutes, so a run killed half-way (a deploy, a crash) cannot block the next one for longer.
 
 ## Safety
 
