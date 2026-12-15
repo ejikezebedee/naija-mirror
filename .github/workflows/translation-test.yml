@@ -14,3 +14,28 @@ jobs:
           persist-credentials: false
       - run: docker build --progress plain -t mirror-engine deploy/translation
       - run: docker run --rm --network none --cpus=1.5 --memory=1600m mirror-engine python -u engine.py --test
+      - name: Test asynchronous sockets in the production sandbox
+        run: |
+          mkdir -p "$RUNNER_TEMP"/{stage,prod}
+          docker run -d --name test-translation --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 64 --memory=1600m --cpus=1.5 --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+            -v "$RUNNER_TEMP/stage:/stage" -v "$RUNNER_TEMP/prod:/prod" mirror-engine
+          python3 - <<'PY'
+          import json, os, socket, time
+          for scope in ['stage','prod']:
+              path = os.environ['RUNNER_TEMP']+'/'+scope+'/engine.sock'
+              for _ in range(60):
+                  if os.path.exists(path):
+                      with socket.socket(socket.AF_UNIX) as s:
+                          s.settimeout(3)
+                          s.connect(path)
+                          s.sendall(b'{"lang":"de","texts":["The government has announced new funding for schools in Nigeria."]}\n')
+                          result=json.loads(s.recv(4096))[0]
+                          if result:
+                              assert 'Regierung' in result, result
+                              print(scope, result)
+                              break
+                  time.sleep(0.5)
+              else:
+                  raise SystemExit('Socket timeout')
+          PY
