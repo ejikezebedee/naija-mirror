@@ -87,16 +87,28 @@ class SeoAuditCommandTest extends TestCase
     {
         $author = $this->staff(Role::Editor, ['profile_links' => [['label' => 'Website', 'url' => 'https://www.ipob.org/about']]]);
         $story = $this->published($author, $this->category('audit-desk'), ['title' => 'Story by a profile with a bad link']);
-        // Since PR 64 the author page itself leaves such a profile link out (ProfileLinks::shown), so the link check needs
-        // a page that still carries one: the About page shows the text staff saved for it.
         \App\Models\Setting::put('page.about', 'Read [their own account](https://www.ipob.org/about) of it.');
+        // Since PR 64 the author page leaves such a profile link out (ProfileLinks::shown), and staff-typed page text is
+        // filtered the same way (StaffPageText), so no page of the site carries the link for the audit to find.
         $this->get($author->publicUrl())->assertOk()->assertDontSee('ipob.org');
+        $this->get('/about')->assertOk()->assertDontSee('ipob.org')->assertSee('Read their own account of it.');
 
-        $this->artisan('seo:audit', ['--only' => ['links', 'schema'], '--fail-on' => 'error'])->assertExitCode(1);
+        $this->artisan('seo:audit', ['--only' => ['links', 'schema']])->assertExitCode(0);
 
         $findings = collect($this->latestReport()['findings']);
-        $this->assertTrue($findings->contains(fn ($f) => $f['code'] === 'link.movement-site' && str_ends_with($f['url'], '/about')), $findings->toJson());
-        $this->assertFalse($findings->contains(fn ($f) => $f['code'] === 'link.movement-site' && str_contains($f['url'], '/authors/')), 'the author page carries no such link');
+        $this->assertFalse($findings->contains(fn ($f) => $f['code'] === 'link.movement-site'), $findings->toJson());
+
+        // The link check itself still reports one wherever it reaches a page, without following or repeating it.
+        $checker = app(\App\Services\Seo\SiteChecker::class);
+        $found = \Closure::bind(function () {
+            $this->findings = [];
+            $stats = ['outside_links' => 0, 'internal_links' => 0];
+            $this->checkLinks([[url('/some-page'), 'https://www.ipob.org/about'], [url('/some-page'), 'https://example.com/fine']], 10, $stats);
+
+            return $this->findings;
+        }, $checker, \App\Services\Seo\SiteChecker::class)();
+        $this->assertSame(['link.movement-site'], array_column($found, 'code'));
+        $this->assertStringNotContainsString('ipob.org', json_encode($found, JSON_UNESCAPED_SLASHES));
         // The schema check reports a movement address only if one reaches the page's structured data. Once the schema
         // builder strips such addresses itself (PR 66), there is nothing to report, and that is the outcome that matters:
         // either way, no structured data on the site carries the address without an error saying so.

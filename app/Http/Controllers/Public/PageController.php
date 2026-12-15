@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Correction;
 use App\Models\Enquiry;
 use App\Models\Setting;
+use App\Services\Newsroom\StaffPageText;
 use App\Models\User;
 use App\Services\Content\ContentRenderer;
 use Illuminate\Http\Request;
@@ -98,7 +99,7 @@ class PageController
     public function corrections(): View
     {
         return view('pages.corrections', [
-            'policy' => ($text = Setting::get('page.corrections_policy')) ? $this->renderer->render($text) : null,
+            'policy' => ($text = Setting::get('page.corrections_policy')) ? StaffPageText::forReaders($this->renderer->render($text)) : null,
             'updated' => Setting::lastChange('page.corrections_policy')?->updated_at,
             'corrections' => Correction::query()->with('article.sourceRecords')
                 ->whereHas('article', fn ($q) => $q->visible())
@@ -126,7 +127,8 @@ class PageController
         return view($view, [
             'title' => $title,
             'summary' => $summary,
-            'html' => $text ? $this->renderer->render($text) : null,
+            // MV-10: staff-typed text never links or shows a movement's website (StaffPageText).
+            'html' => $text ? StaffPageText::forReaders($this->renderer->render($text)) : null,
             'updated' => $text ? Setting::lastChange($key)?->updated_at : null,
         ] + $extra);
     }

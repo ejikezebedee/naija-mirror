@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released: staff-typed page text follows MV-10 (branch `claude/seo-release`, 2026-12-15)
+
+- **What changes for readers:** the About, Editorial policy, Privacy notice and Corrections policy pages, whose text staff type in Admin → Settings, never link to a movement's website or to the page of a source a story shows unlinked, and never show such an address. A link becomes its plain words, an address in the text becomes "[address not shown]", and a paragraph that still names one (for example written across bold or italics) is replaced by the usual withheld note. Ordinary links are unchanged. The check is the site's list, the same one staff profile links use (the known movement websites, every website marked as a movement's on any story, every page shown unlinked), and it runs each time the page is shown, so a website marked later is covered at once.
+- **Code:** new `App\Services\Newsroom\StaffPageText`, used by `PageController` for those four texts; it only calls the existing MV-10 rules (`ProfileLinks`, `ReaderText`), which are unchanged.
+- **Tests:** new `tests/Feature/StaffPageTextTest.php` (4, written first and seen failing before the change). `SeoAuditCommandTest`: no page carries a movement link any more, so the test now checks that, and checks the link check itself on a link it is given.
+- **Rollback:** revert this commit. No database change.
+
 ## Not released: SEO programme, indexing directives and section feeds (branch `claude/seo-indexing-directives`, 2026-12-14)
 
 - **Why**: the owner's "Enterprise SEO, Editorial Authority & Organic Growth Engineering Programme" (Phase 2, crawling and indexing; Phase 6, Discover). Baseline findings: `docs/seo/BASELINE-AUDIT.md`.
