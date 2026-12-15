@@ -42,6 +42,8 @@ use Illuminate\Support\Facades\DB;
  *     EDITORIAL_MIN stories not shown above it, with up to EDITORIAL_SIZE of them; open sections not placed that way
  *     follow the last section block. Like every block, each takes the newest stories not already on the page, in the
  *     order the page shows them, so a section that has not opened, or whose stories are all shown above, has no block.
+ *     It never takes the last stories of a section block further down: a later section with no more than
+ *     EDITORIAL_SIZE stories left keeps its newest one, so it still gets its block.
  */
 class HomePage
 {
@@ -125,33 +127,26 @@ class HomePage
         $sections = [];
         $editorial = [];
         $queue = EditorialSections::open();
+        $categories = [];
         foreach (self::configuredSections() as $slug) {
             $category = Category::query()->with('children')->where('slug', $slug)->whereNull('parent_id')->first();
-            if (! $category) {
-                continue;
+            if ($category) {
+                $categories[] = $category;
             }
-            $ids = $category->children->pluck('id')->push($category->id)->all();
-            $query = $this->articles()->whereNotIn('id', $this->shown);
-            if (IgboSection::covers($category)) {
-                // Igbo News also carries stories from other sections that have its topics (as on its own page).
-                IgboSection::scope($query, $category, $ids);
-            } else {
-                $query->where(fn (Builder $q) => $slug === 'opinion'
-                    ? $q->whereIn('category_id', $ids)->orWhere('kind', ArticleKind::Opinion->value)
-                    : $q->whereIn('category_id', $ids));
-            }
-            $items = $this->take($query->limit(self::SECTION_SIZE)->get());
+        }
+        foreach ($categories as $i => $category) {
+            $items = $this->take($this->sectionStories($category)->whereNotIn('id', $this->shown)->limit(self::SECTION_SIZE)->get());
             if ($items->isNotEmpty()) {
                 $sections[] = ['category' => $category, 'articles' => $items];
                 // Rule 6: after every second section block, the next open editorial section that still has stories.
                 if (count($sections) % self::EDITORIAL_EVERY === 0) {
-                    $this->nextEditorial($queue, $editorial, count($sections) - 1);
+                    $this->nextEditorial($queue, $editorial, count($sections) - 1, array_slice($categories, $i + 1));
                 }
             }
         }
         // Open editorial sections not placed yet follow the last section block.
         while ($queue !== []) {
-            $this->nextEditorial($queue, $editorial, null);
+            $this->nextEditorial($queue, $editorial, null, []);
         }
 
         // Without real readership the numbered list is "Latest": the newest stories not already on the page (it
@@ -170,15 +165,29 @@ class HomePage
      * Rule 6: takes open editorial sections off the queue until one has at least EDITORIAL_MIN stories not shown above,
      * and adds its block (up to EDITORIAL_SIZE stories), shown after section block $after (null: after the last one).
      *
+     * The block never takes the last stories of a section block further down ($later, review of PR 89, finding 2): a
+     * later section with no more than EDITORIAL_SIZE stories left keeps its newest one, so it still gets its block.
+     *
      * @param  list<string>  $queue
      * @param  list<array{slug: string, title: string, url: string, articles: Collection<int, Article>, after: ?int}>  $editorial
+     * @param  list<Category>  $later
      */
-    private function nextEditorial(array &$queue, array &$editorial, ?int $after): void
+    private function nextEditorial(array &$queue, array &$editorial, ?int $after, array $later): void
     {
+        if ($queue === []) {
+            return;
+        }
+        $kept = [];
+        foreach ($later as $category) {
+            $left = $this->sectionStories($category)->whereNotIn('id', $this->shown)->limit(self::EDITORIAL_SIZE + 1)->pluck('id');
+            if ($left->isNotEmpty() && $left->count() <= self::EDITORIAL_SIZE) {
+                $kept[] = (int) $left->first();
+            }
+        }
         while ($queue !== []) {
             $slug = array_shift($queue);
             $items = EditorialSections::stories($slug)->with(['category.parent', 'author', 'leadMedia'])
-                ->whereNotIn('articles.id', $this->shown)->orderByDesc('publish_at')->orderByDesc('id')
+                ->whereNotIn('articles.id', array_merge($this->shown, $kept))->orderByDesc('publish_at')->orderByDesc('id')
                 ->limit(self::EDITORIAL_SIZE)->get();
             if ($items->count() >= self::EDITORIAL_MIN) {
                 $editorial[] = ['slug' => $slug, 'title' => (string) EditorialSections::get($slug)['title'], 'url' => EditorialSections::url($slug),
@@ -187,6 +196,27 @@ class HomePage
                 return;
             }
         }
+    }
+
+    /**
+     * The stories a section block may show, newest first (not yet limited to stories not shown above).
+     *
+     * @return Builder<Article>
+     */
+    private function sectionStories(Category $category): Builder
+    {
+        $ids = $category->children->pluck('id')->push($category->id)->all();
+        $query = $this->articles();
+        if (IgboSection::covers($category)) {
+            // Igbo News also carries stories from other sections that have its topics (as on its own page).
+            IgboSection::scope($query, $category, $ids);
+        } else {
+            $query->where(fn (Builder $q) => $category->slug === 'opinion'
+                ? $q->whereIn('category_id', $ids)->orWhere('kind', ArticleKind::Opinion->value)
+                : $q->whereIn('category_id', $ids));
+        }
+
+        return $query;
     }
 
     /**

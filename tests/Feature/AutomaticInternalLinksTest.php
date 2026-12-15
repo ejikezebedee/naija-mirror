@@ -128,6 +128,23 @@ class AutomaticInternalLinksTest extends TestCase
         $this->assertSame(1, substr_count($html, 'class="also-read"'));
     }
 
+    public function test_a_story_an_editor_marked_not_indexable_is_never_linked_in_the_text(): void
+    {
+        $story = $this->story('Tax reform bill passes', ['tax', 'senate'], 'politics', ['body' => self::body(10)]);
+        // The strongest and newest match, but an editor set it to noindex.
+        $hidden = $this->story('Tax bill explained', ['tax', 'senate'], 'politics', ['indexable' => false, 'publish_at' => now()->subHour()]);
+        $good = $this->story('What the tax bill means for traders', ['tax', 'senate'], 'business', ['publish_at' => now()->subDays(2)]);
+        app(ContentCache::class)->bump();
+
+        $links = app(RelatedStories::class)->for($story);
+        $this->assertSame([$good->id], $links['in_body']->pluck('id')->all());
+        $this->assertNotContains($hidden->id, $links['in_body']->pluck('id')->all());
+
+        $html = $this->get($story->url())->assertOk()->getContent();
+        $this->assertStringContainsString('<strong>Also read:</strong> <a href="'.$good->url().'">', $html);
+        $this->assertDoesNotMatchRegularExpression('#class="also-read">.*?'.preg_quote($hidden->url(), '#').'#', $html);
+    }
+
     public function test_paid_live_fact_check_and_podcast_stories_get_no_links_in_their_text(): void
     {
         $this->story('Related power story', ['power'], 'business', ['publish_at' => now()->subDay()]);

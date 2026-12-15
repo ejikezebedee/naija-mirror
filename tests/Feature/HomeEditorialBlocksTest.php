@@ -75,6 +75,35 @@ class HomeEditorialBlocksTest extends TestCase
         $this->assertSame($all->count(), $all->unique()->count(), 'no story twice on the page');
     }
 
+    public function test_an_editorial_block_never_takes_the_last_stories_of_a_section_block_further_down(): void
+    {
+        $author = $this->staff();
+        foreach (range(1, 14) as $i) {
+            $this->published($author, $this->section('health'), ['title' => 'Health news '.$i, 'publish_at' => now()->subMinutes($i)]);
+        }
+        // The stories beside the lead come from three other sections (rule 4); these have no block of their own.
+        foreach (['law', 'transport', 'agriculture'] as $i => $slug) {
+            $this->published($author, $this->section($slug), ['title' => ucfirst($slug).' news', 'publish_at' => now()->subMinutes(30 + $i)]);
+        }
+        // Politics and Africa give the first two section blocks, so the first editorial block comes right after Africa,
+        // above the World block.
+        $this->published($author, $this->section('politics'), ['title' => 'Politics story', 'publish_at' => now()->subHours(2)]);
+        $this->published($author, $this->section('africa'), ['title' => 'Africa story', 'publish_at' => now()->subHours(2)]);
+        // World has only three stories: they open Global Watch, and a block of four would take them all.
+        $world = collect(range(1, 3))->map(fn ($i) => $this->published($author, $this->section('world'), [
+            'title' => 'World story '.$i, 'publish_at' => now()->subHours(3 + $i),
+        ]));
+
+        $data = app(HomePage::class)->build();
+        $worldBlock = collect($data['sections'])->first(fn ($s) => $s['category']->slug === 'world');
+        $this->assertNotNull($worldBlock, 'the World block keeps a story of its own');
+        $this->assertSame([$world[0]->id], $worldBlock['articles']->pluck('id')->all(), 'its newest story');
+        $watch = collect($data['editorial'])->firstWhere('slug', 'global-watch');
+        $this->assertNotNull($watch, 'Global Watch still has enough stories for its block');
+        $this->assertSame([$world[1]->id, $world[2]->id], $watch['articles']->pluck('id')->all());
+        $this->assertSame(1, $watch['after'], 'placed after the second section block, above World');
+    }
+
     public function test_an_open_section_whose_stories_are_all_shown_above_has_no_block(): void
     {
         $author = $this->staff();

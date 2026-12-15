@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released: review follow-ups of PR #89 (branch `claude/pr89-followups`, 2026-12-15)
+
+- **"Also read:" links only to indexable stories (PR89-01).** The links inside a story's text now go only to stories search engines may index (`Article::indexable()`): a story an editor set to noindex is never linked in the text. The "Related reporting" list under the story is unchanged. Cache key `related:v3`. Test: `AutomaticInternalLinksTest::test_a_story_an_editor_marked_not_indexable_is_never_linked_in_the_text`.
+- **Editorial blocks leave later sections their block (PR89-02).** On the front page an editorial section block no longer takes the last stories of a section block further down: a later section with 4 stories or fewer left keeps its newest one, so it still gets its block (HomePage rule 6). Cache key `home:v7`. Test: `HomeEditorialBlocksTest::test_an_editorial_block_never_takes_the_last_stories_of_a_section_block_further_down`.
+- No indexing, sitemap or migration change. Rollback: revert the commit.
+
 ## Not released: editorial sections, front page refresh, automatic internal links, image SEO (branch `claude/eng07-08-front-sections-links`, 2026-12-15)
 
 Register items ENG-07 and ENG-08 (`docs/ENGINEERING-REGISTER.md`).
