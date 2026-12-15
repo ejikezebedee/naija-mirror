@@ -2,6 +2,7 @@
 @section('title', 'Evidence centre | Accountability | '.config('app.name'))
 @section('description', 'The official documents and sources behind every entry in the Government Accountability Centre.')
 @section('canonical', route('accountability.evidence'))
+@section('robots', \App\Support\Robots::for($sources->isNotEmpty() || $official->isNotEmpty()))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 <article class="pol-page acc-page">

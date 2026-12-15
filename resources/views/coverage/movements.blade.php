@@ -3,7 +3,7 @@
 @section('title', $title.($articles->currentPage() > 1 ? ' · Page '.$articles->currentPage() : '').' | '.config('app.name'))
 @section('description', $title.': the latest news from The Naija Mirror.')
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : $canonical)
-@section('robots', config('site.indexable') && ! $noindex ? 'index,follow' : 'noindex,follow')
+@section('robots', \App\Support\Robots::for(! $noindex))
 @push('head')
     @if($articles->previousPageUrl())<link rel="prev" href="{{ $articles->previousPageUrl() }}">@endif
     @if($articles->nextPageUrl())<link rel="next" href="{{ $articles->nextPageUrl() }}">@endif

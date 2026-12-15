@@ -2,6 +2,7 @@
 @section('title', 'Legislation | Political database | '.config('app.name'))
 @section('description', 'Bills and laws with their stage in the process and an official source for each.')
 @section('canonical', route('politics.data.legislation'))
+@section('robots', \App\Support\Robots::for($bills->total() > 0))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 <article class="pol-page">

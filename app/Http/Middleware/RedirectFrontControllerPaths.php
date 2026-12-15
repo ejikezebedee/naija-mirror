@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\Response;
  * The redirect uses a relative Location ("/news/x?x=1"), so it never depends on the Host header;
  * that is why this middleware can run before the trusted-host check. Leading slashes and
  * backslashes are collapsed to one "/" so "/index.php//evil.example" cannot become an open
- * redirect. The plain path "/" (and every normal address) has an empty base URL and passes
+ * redirect, and a path with a raw control character gets a plain 400. The plain path "/" (and every normal address) has an empty base URL and passes
  * straight through, so there is no redirect loop.
  */
 class RedirectFrontControllerPaths
@@ -43,9 +43,19 @@ class RedirectFrontControllerPaths
             return response('Not Found', 404, ['Content-Type' => 'text/plain; charset=UTF-8']);
         }
 
-        // Anything before "/index.php" (empty when the site sits at the domain root).
+        // Browsers drop control characters from a Location, so "/index.php/\t/evil.example" would become a
+        // protocol-relative "//evil.example": refuse such a path instead of redirecting it.
+        if (preg_match('/[\x00-\x1f\x7f]/', $request->getPathInfo()) === 1) {
+            return response('Bad Request', 400, ['Content-Type' => 'text/plain; charset=UTF-8']);
+        }
+
+        // Anything before "/index.php" (empty when the site sits at the domain root). Trailing slashes are dropped
+        // here too, so "/index.php/news/x/" reaches "/news/x" in one hop instead of two (see RedirectTrailingSlash).
         $prefix = substr($baseUrl, 0, (int) strrpos($baseUrl, '/'));
-        $path = (string) preg_replace('#^[/\\\\]+#', '/', $prefix.$request->getPathInfo());
+        $path = (string) preg_replace('#^[/\\\\]+#', '/', rtrim($prefix.$request->getPathInfo(), '/'));
+        if ($path === '') {
+            $path = '/';
+        }
 
         $requestUri = $request->getRequestUri();
         $queryAt = strpos($requestUri, '?');

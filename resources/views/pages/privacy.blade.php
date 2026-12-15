@@ -2,7 +2,7 @@
 @section('title', $title.' | '.config('app.name'))
 @section('description', $summary)
 @section('canonical', route('privacy'))
-@section('robots', config('site.indexable') && $html ? 'index,follow' : 'noindex,follow')
+@section('robots', \App\Support\Robots::for((bool) $html))
 @section('content')
 <article class="article-page">
     <h1>{{ $title }}</h1>

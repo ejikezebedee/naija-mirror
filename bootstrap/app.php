@@ -5,6 +5,7 @@ use App\Http\Middleware\EditorialAccess;
 use App\Http\Middleware\EnsureMfaVerified;
 use App\Http\Middleware\EnsureSessionIsCurrent;
 use App\Http\Middleware\RedirectFrontControllerPaths;
+use App\Http\Middleware\RedirectTrailingSlash;
 use App\Http\Middleware\ResolveRedirects;
 use App\Http\Middleware\ResponseHeaders;
 use App\Http\Middleware\TrustProxies;
@@ -23,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn (\Illuminate\Http\Request $request) => \App\Http\Controllers\Auth\LoginController::homeFor($request->user()));
 
+        // Before routing: "/news/x/" is redirected (301) to "/news/x", so every page has one address (SEO programme,
+        // Phase 2). Prepended first, so it runs after the /index.php redirect below.
+        $middleware->prepend(RedirectTrailingSlash::class);
         // Before routing: /index.php/... is redirected (301) to the same address without /index.php,
         // so no link built with an /index.php base URL can reach a page, feed or the content cache.
         $middleware->prepend(RedirectFrontControllerPaths::class);

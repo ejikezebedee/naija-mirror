@@ -2,6 +2,7 @@
 @section('title', 'Data | '.config('app.name'))
 @section('description', 'The datasets behind our reporting, with their sources and methods, free to download.')
 @section('canonical', route('data'))
+@section('robots', \App\Support\Robots::for($datasets->isNotEmpty()))
 @section('content')
 <article class="article-page data-page">
     <header class="section-hero">

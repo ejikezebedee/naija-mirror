@@ -2,6 +2,7 @@
 @section('title', 'Promise tracker | Accountability | '.config('app.name'))
 @section('description', 'Public commitments by officials and governments, and what became of them, with the original source.')
 @section('canonical', route('accountability.promises', array_filter($filters)))
+@section('robots', \App\Support\Robots::for($promises->total() > 0))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 @php($A = \App\Support\Accountability::class)
