@@ -26,6 +26,37 @@
     <section class="news-block news-block-top" aria-label="Lead story" data-area="Home: Lead story">
         @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories'])
     </section>
+    @if(count($sections) + count($editorial) >= 2)
+        <nav class="edition-index" aria-label="On this front page" id="edition-index">
+            <details>
+                <summary>Jump to a section</summary>
+                <ul>
+                    @if($homeDesk->isNotEmpty())
+                        <li><a href="#home-desk-title">Nigeria &amp; South East</a></li>
+                    @endif
+                    @foreach($sections as $position => $desk)
+                        <li><a href="#block-{{ $desk['category']->slug }}">{{ $desk['category']->name }}</a></li>
+                        @foreach($editorial as $feature)
+                            @if($feature['after'] === $position)
+                                <li><a href="#editorial-{{ $feature['slug'] }}">{{ $feature['title'] }}</a></li>
+                            @endif
+                        @endforeach
+                    @endforeach
+                    @foreach($editorial as $feature)
+                        @if($feature['after'] === null)
+                            <li><a href="#editorial-{{ $feature['slug'] }}">{{ $feature['title'] }}</a></li>
+                        @endif
+                    @endforeach
+                    @if($trending->isNotEmpty() || $latest->isNotEmpty())
+                        <li><a href="#ranked-title">{{ $trending->isNotEmpty() ? 'Most read' : 'Latest' }}</a></li>
+                    @endif
+                    @if($more->isNotEmpty())
+                        <li><a href="#more-title">More from the Mirror</a></li>
+                    @endif
+                </ul>
+            </details>
+        </nav>
+    @endif
     {{-- Nigeria & South East (App\Services\HomePage, rule 3): editors' picks, then the newest home stories. --}}
     @if($homeDesk->isNotEmpty())
         <section class="news-block home-desk" aria-labelledby="home-desk-title" data-area="Home: Nigeria and South East">
@@ -97,6 +128,9 @@
             <div class="block-head"><h2 class="block-label" id="more-title">More from the Mirror</h2></div>
             <div class="card-row">@foreach($more as $item)@include('partials.news-card')@endforeach</div>
         </section>
+    @endif
+    @if(count($sections) + count($editorial) >= 2)
+        <a class="edition-return" href="#edition-index">Back to section index ↑</a>
     @endif
 @else
     <section class="first-edition" aria-labelledby="first-edition-title">
