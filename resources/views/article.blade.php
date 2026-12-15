@@ -12,7 +12,7 @@
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
     @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
-    @if($article->author)<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
+    @if($article->author && ! $article->isSponsored())<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
     @foreach($article->tags as $tag)<meta property="article:tag" content="{{ $tag->name }}">@endforeach
     @if($article->isPodcast() && $article->audio)
         <meta property="og:audio" content="{{ $article->audio->url() }}">
@@ -48,8 +48,13 @@
     <h1>{{ $article->title }}</h1>
     <p class="standfirst">{{ $article->excerpt }}</p>
     <div class="byline">
-        @php($byline = $article->author->publicProfile())
-        By <a href="{{ $byline->publicUrl() }}" rel="author">{{ $byline->name }}</a>@if($byline->job_title), {{ $byline->job_title }}@endif
+        @if($article->isSponsored())
+            {{-- Paid content: credited to the sponsor, never to a journalist (no byline link, no rel=author). --}}
+            Paid for by <strong>{{ $article->sponsor }}</strong>
+        @else
+            @php($byline = $article->author->publicProfile())
+            By <a href="{{ $byline->publicUrl() }}" rel="author">{{ $byline->name }}</a>@if($byline->job_title), {{ $byline->job_title }}@endif
+        @endif
         @if($published)
             · <time datetime="{{ $published->toAtomString() }}">{{ $published->setTimezone($tz)->format('j F Y, H:i') }} {{ $tzLabel }}</time>
         @else

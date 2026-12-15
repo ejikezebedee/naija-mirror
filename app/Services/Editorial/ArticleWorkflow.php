@@ -386,6 +386,15 @@ class ArticleWorkflow
             $errors['status'] = 'Only editors can archive articles.';
         }
 
+        // Paid content is always labelled with who paid for it (App\Support\Disclosure), whichever screen or API wrote
+        // it; and the automated newsroom never writes paid content.
+        if ($candidate->kind === ArticleKind::Sponsored && blank($candidate->sponsor)) {
+            $errors['sponsor'] = 'Sponsored content needs the sponsor\'s name; readers are always told who paid for it.';
+        }
+        if ($candidate->kind === ArticleKind::Sponsored && $actor->role === Role::AiDesk) {
+            $errors['kind'] = 'The automated newsroom does not write sponsored content.';
+        }
+
         if ($to->isPublicState()) {
             if (! $this->holds($actor, 'articles.publish', $section, $original)) {
                 $errors['status'] = $actor->role->canOnDesk('articles.publish')

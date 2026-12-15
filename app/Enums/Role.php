@@ -30,6 +30,8 @@ enum Role: string
     case Reader = 'reader';
     /** The automated newsroom's system account (users.is_system): it never signs in and is never offered to people. */
     case AiDesk = 'ai_desk';
+    /** A person at an advertising customer: the advertiser portal only (their own company's campaigns), never the newsroom. */
+    case Advertiser = 'advertiser';
 
     private const EDITORS = ['owner', 'administrator', 'editor_in_chief', 'managing_editor', 'editor'];
 
@@ -78,6 +80,14 @@ enum Role: string
         'ads.approve' => ['owner', 'administrator', 'commercial_manager'],
         // Advertising invoice records.
         'ads.invoices' => ['owner', 'administrator', 'commercial_manager', 'finance_manager'],
+        // Advertising revenue: delivered value, invoiced, paid and outstanding, by month and advertiser.
+        'ads.revenue' => ['owner', 'administrator', 'commercial_manager', 'finance_manager'],
+        // Advertisers' requests for sponsored articles: see and decline them. Turning one into a draft also needs
+        // articles.create (ArticleWorkflow checks it), so an editor writes it and the normal editorial gates apply.
+        'ads.sponsored' => [...self::EDITORS, 'commercial_manager'],
+        // The advertiser portal (/advertiser): only their own company's campaigns, adverts, reports, invoices and
+        // sponsored-article requests (App\Http\Middleware\AdvertiserAccess). Holds no newsroom permission.
+        'advertisers.portal' => ['advertiser'],
         'enquiries.manage' => [...self::EDITORS, 'moderator'],
         // Desks, assignments for everyone, front-page choices and breaking news.
         'newsroom.manage' => self::EDITORS,
@@ -133,6 +143,7 @@ enum Role: string
             self::TechnicalAdmin => 'Technical administrator',
             self::Reader => 'No newsroom access',
             self::AiDesk => 'Automated newsroom (system)',
+            self::Advertiser => 'Advertiser (portal only)',
         };
     }
 
@@ -156,6 +167,7 @@ enum Role: string
             self::TechnicalAdmin => 'SEO, redirects and the audit log.',
             self::Reader => 'No access to the newsroom.',
             self::AiDesk => 'Automated newsroom system account; publishes only its own checked stories; cannot sign in.',
+            self::Advertiser => 'Their own company\'s campaigns, adverts, reports and invoices in the advertiser portal. No newsroom access.',
         };
     }
 
@@ -181,12 +193,15 @@ enum Role: string
         return $this->can('newsroom.access');
     }
 
-    /** Roles a given role may assign to others. Only owners may create owners or administrators. */
+    /**
+     * Roles a given role may assign to others on the staff screen. Only owners may create owners or administrators.
+     * Advertisers are not staff: their accounts come only from an advertiser invitation (advertising manager).
+     */
     public static function assignableBy(self $actor): array
     {
         return match ($actor) {
-            self::Owner => array_values(array_filter(self::cases(), fn (self $r) => $r->isPerson())),
-            self::Administrator => array_values(array_filter(self::cases(), fn (self $r) => $r->isPerson() && ! in_array($r, [self::Owner, self::Administrator], true))),
+            self::Owner => array_values(array_filter(self::cases(), fn (self $r) => $r->isPerson() && $r !== self::Advertiser)),
+            self::Administrator => array_values(array_filter(self::cases(), fn (self $r) => $r->isPerson() && ! in_array($r, [self::Owner, self::Administrator, self::Advertiser], true))),
             default => [],
         };
     }
