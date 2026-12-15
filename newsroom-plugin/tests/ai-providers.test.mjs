@@ -897,7 +897,12 @@ test('AP-29 (R3-4): a usage record below any plain file up to the data folder ca
   fs.writeFileSync(path.join(s.dataRoot, 'state'), 'not a folder');
   assert.match(readDay(s.dataRoot, DATE).problem, /usage record cannot be read \(.*state is not a folder\)/);
   assert.equal(readDay(s.dataRoot, DATE).usage, null);
-  // (The runner itself stops even earlier in this case: it cannot make its lock folder state/locks.)
+  // The runner itself stops even earlier in this case, cleanly: it cannot make its lock folder state/locks (SR-8b).
+  const f = fakeExec();
+  const r = await runDesk({ ...s, exec: f.exec });
+  assert.equal(r.exit, 2);
+  assert.equal(f.calls.length, 0);
+  assert.match(r.problems[0], /lock folder/);
   assert.deepEqual(readDay(tmp('nm-empty-'), DATE).usage, emptyUsage(), 'a data folder with nothing yet is an empty day');
 });
 

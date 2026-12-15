@@ -674,7 +674,13 @@ export async function runDesk(input = {}) {
     return refuse(`The ${deskName} desk's folders are not laid out safely: ${layout.join('; ')} (see SERVER-RUNNER.md, "Folders")`);
   }
 
-  if (!deskLock.acquire(lockFile)) {
+  // A lock folder that cannot be made or used (for example state/ is a plain file) refuses the run with a plain
+  // reason instead of an uncaught error (found while testing PR 77).
+  let locked;
+  try { locked = deskLock.acquire(lockFile); } catch (e) {
+    return refuse(`The runner's lock folder ${path.dirname(lockFile)} could not be made or used (${e.code ?? e.message}); check that every folder on that path is a folder`);
+  }
+  if (!locked) {
     err(`Desk ${deskName} already has a runner working (process ${deskLock.holder(lockFile)}). Nothing was started.`);
     return { exit: 3 };
   }
