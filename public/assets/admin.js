@@ -3,7 +3,8 @@
  * - formatting toolbar that inserts the structured-text syntax at the cursor;
  * - server-rendered preview (same sanitising renderer as the public site);
  * - approved-image picker;
- * - character counters for length-limited fields.
+ * - character counters for length-limited fields;
+ * - a search-result preview beside the SEO fields.
  */
 (function () {
   var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
@@ -24,6 +25,45 @@
       counter.classList.toggle('over', n > limit);
     };
     field.addEventListener('input', update);
+    update();
+  });
+
+  // Search-result preview: shows how the story may look in Google while the editor types.
+  // Google writes its own snippets at times; this is a guide, not a promise.
+  document.querySelectorAll('[data-serp-preview]').forEach(function (box) {
+    var form = box.closest('form');
+    if (!form) return;
+    var field = function (name) { return form.querySelector('[name="' + name + '"]'); };
+    var titleOut = box.querySelector('[data-serp-title]');
+    var urlOut = box.querySelector('[data-serp-url]');
+    var descOut = box.querySelector('[data-serp-description]');
+    var suffix = box.getAttribute('data-suffix') || '';
+    var base = box.getAttribute('data-base') || '';
+    // The same limits the server's search checks use (ArticleSeoInspector, ArticleSlug), so preview and advice agree.
+    var number = function (name, fallback) { var n = parseInt(box.getAttribute(name), 10); return n > 0 ? n : fallback; };
+    var titleMax = number('data-title-max', 65);
+    var descriptionMax = number('data-description-max', 170);
+    var slugMax = number('data-slug-max', 80);
+    // Counts characters as the server does (code points), and never cuts an emoji or other character in half.
+    var clip = function (text, max) {
+      text = (text || '').replace(/\s+/g, ' ').trim();
+      var chars = Array.from(text);
+      return chars.length > max ? chars.slice(0, max - 1).join('').replace(/\s+\S*$/, '') + '…' : text;
+    };
+    // A field holding only spaces counts as empty, so the preview falls back as the server does.
+    var value = function (name) { var f = field(name); return f ? f.value.trim() : ''; };
+    var update = function () {
+      // The whole result title (headline and site name) is what may be cut short.
+      titleOut.textContent = clip((value('seo_title') || value('title') || 'Headline') + suffix, titleMax);
+      var slug = value('slug').toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/[\s-]+/g, '-').replace(/^-|-$/g, '').slice(0, slugMax).replace(/-+$/, '');
+      urlOut.textContent = base + (slug || box.getAttribute('data-current-slug') || '…');
+      descOut.textContent = clip(value('seo_description') || value('excerpt') || 'Add a standfirst or meta description.', descriptionMax);
+    };
+    ['seo_title', 'title', 'slug', 'seo_description', 'excerpt'].forEach(function (name) {
+      var f = field(name);
+      if (f) f.addEventListener('input', update);
+    });
+    box.hidden = false;
     update();
   });
 

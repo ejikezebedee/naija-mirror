@@ -17,6 +17,7 @@ use App\Services\Media\AudioIngestor;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
+use App\Services\Seo\ArticleSeoInspector;
 use App\Support\YouTube;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -355,6 +356,8 @@ class ArticleController
             'audioChoices' => PodcastAudio::query()->where(fn ($q) => self::constrainToAudioChoices($q, $user))->latest('id')->limit(40)->get()
                 ->when($article->audio !== null, fn ($list) => $list->reject(fn (PodcastAudio $a) => $a->id === $article->audio->id)->prepend($article->audio)),
             'audioChunkUrl' => route('admin.podcast-audio.chunk'),
+            // Search advice for the saved version; it never holds or changes the story.
+            'seoFindings' => $article->exists ? app(ArticleSeoInspector::class)->inspect($article) : [],
         ]);
     }
 

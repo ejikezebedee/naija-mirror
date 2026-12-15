@@ -21,6 +21,15 @@
 - **Tests**: new `tests/Feature/StructuredDataPagesTest.php` (9).
 - **Rollback**: revert the pull request's merge commit. One additive migration (`2026_12_14_000400_article_sources_movement_site_index`, an index only); it can stay after a revert, or be removed with `php artisan migrate:rollback --step=1` before the revert. No setting.
 
+## Not released: SEO programme, search preview and search checks in the editor (branch `claude/seo-editor-panel`, 2026-12-14)
+
+- **Search preview.** The editor's "Search appearance" panel now shows how the story may look in a Google result (address, title, description) and updates as staff type the headline, SEO title, standfirst, description or web address. Google sometimes writes its own text; the panel says so.
+- **Search checks for each story.** Below it, the saved version's checks are listed as **Must fix** (something broken or misleading: a duplicate title, no sources, a link to a story that is not public, a body image that will not show), **Recommendation** (title or description length, short story, no or small lead photo, photo without alt text, credit or licence, exclamation marks, shouted words or clickbait phrases in the headline) or **Note** (kept out of Google, no topic tags). They are advice only: nothing here holds, delays or changes a story, and the automatic newsroom publishes exactly as before (owner decision of 2026-12-13).
+- **One set of rules.** The SEO page (`/admin/seo`) uses the same checks and labels, so a story shows the same advice in both places. New: the photo credit/licence, alt text and headline checks.
+- **Review fixes (2026-12-14).** The title advice now measures the whole title as it appears in search results, including " | The Naija Mirror", and says the title *may* be cut short (Google cuts titles to fit the screen width, with no fixed limit); the search preview uses the very same limit, so it shows a cut exactly when the advice appears. Headlines with acronyms such as "IPOB ESN DSS clash in Owerri" or "Court hears NNPC CEO APC case" are no longer flagged as shouting, and "This is why ..." is no longer called clickbait. Same-title and same-description checks now compare in one way in the editor and on the SEO page, across all public stories (accented letters count as different letters), and the SEO page's site checks use the same labels (Must fix, Recommendation, Note, Fine). Both places say that the lengths, the 250-word mark and the photo width are house guidelines, not Google requirements. The preview keeps web addresses to 80 characters, never cuts an emoji in half, and treats a field of only spaces as empty, as the server does.
+- **Tests:** `tests/Feature/ArticleSeoInspectorTest.php` (8).
+- **Rollback:** revert the merge commit. No database change.
+
 ## Not released: fact checks, live updates and other spellings never carry a movement's address (branch `claude/mv10-claim-live-mirror-gaps`, 2026-12-14)
 
 - **Why**: the final review of PR 62 found four more places where a movement website's address (MV-10) could reach readers. All four were there before PR 62. The owner said "Yes, fix them".

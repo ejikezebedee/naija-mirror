@@ -1,11 +1,11 @@
 @extends('layouts.admin')
 @section('title', 'SEO audit')
 @section('content')
-<div class="admin-heading"><div><div class="kicker">Search / Audit</div><h1>SEO audit</h1><p>Checked {{ number_format($scanned) }} most recent public articles against Google Search Essentials and Article structured-data guidance. These are quality signals; they do not guarantee rankings.</p></div></div>
+<div class="admin-heading"><div><div class="kicker">Search / Audit</div><h1>SEO audit</h1><p>Checked {{ number_format($scanned) }} most recent public articles against Google Search Essentials and Article structured-data guidance. These are quality signals; they do not guarantee rankings. {{ \App\Services\Seo\ArticleSeoInspector::HOUSE_GUIDELINES_NOTE }}</p></div></div>
 <div class="panel">
     <h2>Site configuration</h2>
     <ul class="checks">
-        @foreach($site as $check)<li class="check-{{ $check['level'] }}"><strong>{{ ucfirst($check['level']) }}</strong> · {{ $check['message'] }}</li>@endforeach
+        @foreach($site as $check)<li class="check-{{ $check['level'] }}"><strong>{{ \App\Services\Seo\ArticleSeoInspector::label($check['level']) }}</strong> · {{ $check['message'] }}</li>@endforeach
     </ul>
 </div>
 <div class="panel">
@@ -25,7 +25,7 @@
         @forelse($articles as $row)
             <tr>
                 <td><a href="{{ route('admin.edit', $row['article']) }}">{{ $row['article']->title }}</a><br><small>{{ $row['article']->publish_at?->format('Y-m-d') }}</small></td>
-                <td><ul class="checks">@foreach($row['issues'] as [$level, $message])<li class="check-{{ $level }}"><strong>{{ ucfirst($level) }}</strong> · {{ $message }}</li>@endforeach</ul></td>
+                <td><ul class="checks">@foreach($row['issues'] as [$level, $message])<li class="check-{{ $level }}"><strong>{{ \App\Services\Seo\ArticleSeoInspector::label($level) }}</strong> · {{ $message }}</li>@endforeach</ul></td>
             </tr>
         @empty
             <tr><td colspan="2">No findings.</td></tr>
