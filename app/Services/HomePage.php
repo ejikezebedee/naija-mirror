@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Models\Setting;
 use App\Support\Coverage;
+use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\Podcast;
 use Carbon\CarbonInterface;
@@ -36,6 +37,11 @@ use Illuminate\Support\Facades\DB;
  *     publication and the moment the choice was made: the Front page save for the screen's choices, featured_at (a
  *     person turned "featured" on or saved the story again with it ticked) for "featured". After that rules 2 to 4 fill the place. Nothing is deleted: the setting and the flag stay,
  *     and saving them again renews them.
+ *  6. Editorial sections (config/editorial_sections.php, register item ENG-07): after every EDITORIAL_EVERY section blocks
+ *     comes the next open editorial section (App\Support\EditorialSections::isOpen) that still has at least
+ *     EDITORIAL_MIN stories not shown above it, with up to EDITORIAL_SIZE of them; open sections not placed that way
+ *     follow the last section block. Like every block, each takes the newest stories not already on the page, in the
+ *     order the page shows them, so a section that has not opened, or whose stories are all shown above, has no block.
  */
 class HomePage
 {
@@ -51,6 +57,14 @@ class HomePage
     public const TOP_CARDS = 4;
 
     public const TOP_HEADLINES = 5;
+
+    /** Rule 6: an editorial section block shows up to this many stories, and only with at least EDITORIAL_MIN. */
+    public const EDITORIAL_SIZE = 4;
+
+    public const EDITORIAL_MIN = 2;
+
+    /** Rule 6: one editorial section block after every this many section blocks. */
+    public const EDITORIAL_EVERY = 2;
 
     /** The numbered list (Most read, or Latest when there is no real readership). */
     public const RANKED_SIZE = 10;
@@ -109,6 +123,8 @@ class HomePage
         $trending = $this->trending();
 
         $sections = [];
+        $editorial = [];
+        $queue = EditorialSections::open();
         foreach (self::configuredSections() as $slug) {
             $category = Category::query()->with('children')->where('slug', $slug)->whereNull('parent_id')->first();
             if (! $category) {
@@ -127,7 +143,15 @@ class HomePage
             $items = $this->take($query->limit(self::SECTION_SIZE)->get());
             if ($items->isNotEmpty()) {
                 $sections[] = ['category' => $category, 'articles' => $items];
+                // Rule 6: after every second section block, the next open editorial section that still has stories.
+                if (count($sections) % self::EDITORIAL_EVERY === 0) {
+                    $this->nextEditorial($queue, $editorial, count($sections) - 1);
+                }
             }
+        }
+        // Open editorial sections not placed yet follow the last section block.
+        while ($queue !== []) {
+            $this->nextEditorial($queue, $editorial, null);
         }
 
         // Without real readership the numbered list is "Latest": the newest stories not already on the page (it
@@ -139,7 +163,30 @@ class HomePage
         // Podcast episodes get their own strip instead of crowding the news blocks above.
         $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
 
-        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'more', 'podcasts');
+        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'more', 'podcasts');
+    }
+
+    /**
+     * Rule 6: takes open editorial sections off the queue until one has at least EDITORIAL_MIN stories not shown above,
+     * and adds its block (up to EDITORIAL_SIZE stories), shown after section block $after (null: after the last one).
+     *
+     * @param  list<string>  $queue
+     * @param  list<array{slug: string, title: string, url: string, articles: Collection<int, Article>, after: ?int}>  $editorial
+     */
+    private function nextEditorial(array &$queue, array &$editorial, ?int $after): void
+    {
+        while ($queue !== []) {
+            $slug = array_shift($queue);
+            $items = EditorialSections::stories($slug)->with(['category.parent', 'author', 'leadMedia'])
+                ->whereNotIn('articles.id', $this->shown)->orderByDesc('publish_at')->orderByDesc('id')
+                ->limit(self::EDITORIAL_SIZE)->get();
+            if ($items->count() >= self::EDITORIAL_MIN) {
+                $editorial[] = ['slug' => $slug, 'title' => (string) EditorialSections::get($slug)['title'], 'url' => EditorialSections::url($slug),
+                    'articles' => $this->take($items), 'after' => $after];
+
+                return;
+            }
+        }
     }
 
     /**

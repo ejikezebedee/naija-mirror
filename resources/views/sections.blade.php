@@ -19,5 +19,15 @@
             @endif
         </section>
     @endforeach
+    {{-- Editorial sections (config/editorial_sections.php): only those that have opened, so no link leads to an empty page. --}}
+    @php($openEditorial = \App\Support\EditorialSections::open())
+    @if($openEditorial !== [])
+        <section id="editorial" aria-labelledby="sections-editorial">
+            <h2 id="sections-editorial">Editorial sections</h2>
+            <ul>
+                @foreach($openEditorial as $editorialSlug)<li><a href="{{ \App\Support\EditorialSections::url($editorialSlug) }}">{{ \App\Support\EditorialSections::get($editorialSlug)['title'] }}</a></li>@endforeach
+            </ul>
+        </section>
+    @endif
 </div>
 @endsection

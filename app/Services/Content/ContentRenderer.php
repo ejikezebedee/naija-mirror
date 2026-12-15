@@ -6,6 +6,9 @@ use App\Models\Article;
 use App\Models\DataChart;
 use App\Models\Media;
 use App\Models\Video;
+use App\Services\Content\AlsoRead\AlsoRead;
+use App\Services\Content\AlsoRead\AlsoReadBlock;
+use App\Services\Content\AlsoRead\AlsoReadRenderer;
 use App\Services\ContentCache;
 use App\Services\Data\ChartRenderer;
 use App\Services\Media\VideoRenderer;
@@ -13,6 +16,7 @@ use App\Services\Newsroom\TextChecks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use League\CommonMark\Environment\Environment;
+use League\CommonMark\Event\DocumentParsedEvent;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
@@ -34,23 +38,34 @@ class ContentRenderer
     public function __construct(private readonly ContentCache $cache, private readonly ChartRenderer $charts, private readonly VideoRenderer $videos) {}
 
     /** The article body for readers, without the old fixed AI sentence (TextChecks::withoutAiNote; stored text unchanged). */
-    public function renderArticle(Article $article): string
+    /**
+     * $alsoRead: automatic links to related stories (App\Services\Seo\RelatedStories), placed between paragraphs by
+     * AlsoRead::insert; those the story has no room for are left out.
+     *
+     * @param  list<array{url: string, title: string}>  $alsoRead
+     */
+    public function renderArticle(Article $article, array $alsoRead = []): string
     {
         $body = TextChecks::withoutAiNote((string) $article->body);
         if ($article->body_format !== 'markdown') {
-            return collect(preg_split('/\R\s*\R/u', trim($body), -1, PREG_SPLIT_NO_EMPTY) ?: [])
-                ->map(fn (string $p) => '<p>'.e($p).'</p>')
-                ->implode("\n");
+            $paragraphs = collect(preg_split('/\R\s*\R/u', trim($body), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+                ->map(fn (string $p) => '<p>'.e($p).'</p>')->values()->all();
+
+            return implode("\n", AlsoRead::insertHtml($paragraphs, $alsoRead));
         }
 
         $paid = $article->kind === \App\Enums\ArticleKind::Sponsored || $article->affiliate_links;
-        $key = 'article-html:n2:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '').$this->cache->version();
+        $key = 'article-html:n2:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '')
+            .($alsoRead === [] ? '' : 'also:'.sha1((string) json_encode($alsoRead)).':').$this->cache->version();
 
-        return Cache::remember($key, now()->addHours(6), fn () => $this->render($body, $paid));
+        return Cache::remember($key, now()->addHours(6), fn () => $this->render($body, $paid, $alsoRead));
     }
 
-    /** @param bool $paidLinks mark external links as paid: rel="sponsored nofollow" (sponsored content, affiliate links) */
-    public function render(string $markdown, bool $paidLinks = false): string
+    /**
+     * @param  bool  $paidLinks  mark external links as paid: rel="sponsored nofollow" (sponsored content, affiliate links)
+     * @param  list<array{url: string, title: string}>  $alsoRead  automatic "Also read:" links (renderArticle)
+     */
+    public function render(string $markdown, bool $paidLinks = false, array $alsoRead = []): string
     {
         $media = $this->resolveMedia($markdown);
 
@@ -72,6 +87,10 @@ class ContentRenderer
         $environment->addRenderer(Heading::class, new Renderers\ClampedHeadingRenderer, 10);
         $environment->addRenderer(Image::class, new Renderers\MediaImageRenderer($media), 10);
         $environment->addRenderer(Paragraph::class, new Renderers\FigureParagraphRenderer($media, $this->resolveCharts($markdown) + $this->resolveVideos($markdown)), 10);
+        if ($alsoRead !== []) {
+            $environment->addRenderer(AlsoReadBlock::class, new AlsoReadRenderer);
+            $environment->addEventListener(DocumentParsedEvent::class, fn (DocumentParsedEvent $event) => AlsoRead::insert($event->getDocument(), $alsoRead));
+        }
 
         $html = trim((new MarkdownConverter($environment))->convert($markdown)->getContent());
 

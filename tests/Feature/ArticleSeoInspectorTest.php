@@ -203,6 +203,6 @@ class ArticleSeoInspectorTest extends TestCase
             ->assertSee('Unsourced report on fuel prices')
             ->assertSee('Must fix')
             ->assertSee('No sources cited.')
-            ->assertSee('No other article links here (orphan page).');
+            ->assertSee('No other story links here in its text (automatic links are not counted).');
     }
 }

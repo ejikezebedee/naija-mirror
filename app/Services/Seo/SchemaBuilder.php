@@ -16,6 +16,9 @@ use App\Support\Podcast;
  */
 class SchemaBuilder
 {
+    /** Google's minimum for an Article image: width times height. */
+    public const MIN_IMAGE_PIXELS = 50000;
+
     private ?MovementUrlGuard $guard = null;
 
     /** MV-10: every address put into structured data from typed values passes this guard (MovementUrlGuard). */
@@ -348,11 +351,16 @@ class SchemaBuilder
         return ['@type' => 'WebSite', '@id' => url('/').'#website', 'url' => url('/'), 'name' => (string) config('app.name')];
     }
 
-    /** Multiple aspect ratios are recommended; we provide the largest derivatives available. */
+    /**
+     * Multiple aspect ratios are recommended; we provide the largest derivatives available, and only those of at least
+     * MIN_IMAGE_PIXELS (Google's Article structured data asks for images of at least 50,000 pixels, width times height).
+     */
     private function images(Article $article): array
     {
         if ($article->leadMedia && $article->leadMedia->isPublic()) {
-            return collect($article->leadMedia->variantsFor('jpeg'))->sortByDesc('width')->take(2)
+            return collect($article->leadMedia->variantsFor('jpeg'))
+                ->filter(fn ($v) => (int) $v['width'] * (int) $v['height'] >= self::MIN_IMAGE_PIXELS)
+                ->sortByDesc('width')->take(2)
                 ->map(fn ($v) => ['@type' => 'ImageObject', 'url' => $article->leadMedia->url($v['width']), 'width' => $v['width'], 'height' => $v['height']])
                 ->values()->all();
         }

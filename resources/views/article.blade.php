@@ -23,6 +23,11 @@
 @push('head')
     <link rel="alternate" type="application/rss+xml" title="{{ \App\Support\Podcast::title() }}" href="{{ route('podcast.feed') }}">
 @endpush
+@elseif(! $preview)
+{{-- The story's section feed (Google Discover's Follow feature reads the feed a page names; register item ENG-08). --}}
+@push('head')
+    <link rel="alternate" type="application/rss+xml" title="{{ $article->category->name }} | {{ config('app.name') }}" href="{{ route('section.feed', $article->category->slug) }}">
+@endpush
 @endif
 @section('schema')@if($schema)<script type="application/ld+json">{!! json_encode($schema, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>@endif @endsection
 @section('content')

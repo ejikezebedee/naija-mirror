@@ -57,24 +57,51 @@ final class Hubs
         }
 
         return $query->where(function (Builder $any) use ($rules, $trackers) {
-            foreach ($rules as $rule) {
-                $any->orWhere(function (Builder $q) use ($rule) {
-                    if (isset($rule['sections'])) {
-                        $q->whereIn('articles.category_id', self::ids(Category::query(), (array) $rule['sections']));
-                    }
-                    if (isset($rule['topics'])) {
-                        $tagIds = self::ids(Tag::query(), (array) $rule['topics']);
-                        $q->whereIn('articles.id', fn (QueryBuilder $s) => $s->select('article_id')->from('article_tag')->whereIn('tag_id', $tagIds));
-                    }
-                    if (isset($rule['kinds'])) {
-                        $q->whereIn('articles.kind', (array) $rule['kinds']);
-                    }
-                });
-            }
+            self::orRules($any, $rules);
             if ($trackers !== []) {
                 $any->orWhereIn('articles.id', fn (QueryBuilder $s) => self::trackerLinks($s, $trackers));
             }
         });
+    }
+
+    /**
+     * Adds the rules as OR conditions (inside one rule every condition must hold): sections (category slugs), topics
+     * (tag slugs), kinds (ArticleKind values). Shared with the editorial sections (App\Support\EditorialSections).
+     *
+     * @param  list<array<string, mixed>>  $rules
+     */
+    public static function orRules(Builder $any, array $rules): Builder
+    {
+        foreach ($rules as $rule) {
+            $any->orWhere(function (Builder $q) use ($rule) {
+                if (isset($rule['sections'])) {
+                    $q->whereIn('articles.category_id', self::ids(Category::query(), (array) $rule['sections']));
+                }
+                if (isset($rule['topics'])) {
+                    $tagIds = self::ids(Tag::query(), (array) $rule['topics']);
+                    $q->whereIn('articles.id', fn (QueryBuilder $s) => $s->select('article_id')->from('article_tag')->whereIn('tag_id', $tagIds));
+                }
+                if (isset($rule['kinds'])) {
+                    $q->whereIn('articles.kind', (array) $rule['kinds']);
+                }
+            });
+        }
+
+        return $any;
+    }
+
+    /**
+     * Whether a story with this section, these topics and this kind matches one rule (the same test as orRules, in memory).
+     *
+     * @param  array<string, mixed>  $rule
+     * @param  list<string>  $topics
+     */
+    public static function ruleMatches(array $rule, string $section, array $topics, string $kind): bool
+    {
+        return $rule !== []
+            && (! isset($rule['sections']) || in_array($section, (array) $rule['sections'], true))
+            && (! isset($rule['topics']) || array_intersect($topics, (array) $rule['topics']) !== [])
+            && (! isset($rule['kinds']) || in_array($kind, (array) $rule['kinds'], true));
     }
 
     /**
@@ -157,12 +184,7 @@ final class Hubs
         foreach (self::all() as $slug => $hub) {
             $match = false;
             foreach ((array) ($hub['rules'] ?? []) as $rule) {
-                if (! is_array($rule) || $rule === []) {
-                    continue;
-                }
-                if ((! isset($rule['sections']) || in_array($section, (array) $rule['sections'], true))
-                    && (! isset($rule['topics']) || array_intersect($topics, (array) $rule['topics']) !== [])
-                    && (! isset($rule['kinds']) || in_array($kind, (array) $rule['kinds'], true))) {
+                if (is_array($rule) && self::ruleMatches($rule, $section, $topics, $kind)) {
                     $match = true;
                     break;
                 }

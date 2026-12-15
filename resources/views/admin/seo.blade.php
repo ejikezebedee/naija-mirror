@@ -25,6 +25,7 @@
     @endif
     <p><a href="{{ route('sitemap') }}">sitemap.xml (index)</a> · <a href="{{ route('sitemap.news') }}">news-sitemap.xml</a> · <a href="{{ route('robots') }}">robots.txt</a></p>
 </div>
+@include('admin.partials.seo-real-data')
 @include('admin.partials.seo-discover')
 <div class="panel table-scroll">
     <h2>Article findings ({{ $articles->count() }})</h2>
