@@ -52,6 +52,50 @@
     @endif
 </section>
 
+<section class="panel" aria-labelledby="scq-title">
+    <div class="admin-heading"><h2 id="scq-title">3b · Search queries, devices and countries</h2>@if($scQueries->isNotEmpty())<a href="{{ route('admin.analytics.export', ['source' => 'search_console_queries', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
+    <p class="muted">Definition: the same Google Search data by search words, device and country. Google leaves out rare searches to protect searchers' privacy, so these add up to less than the page totals above.
+        Source freshness: @if($scQueryFeed->last_synced_at) last imported {{ $scQueryFeed->last_synced_at->format('Y-m-d H:i') }} UTC, data through {{ $scQueryFeed->data_through?->format('Y-m-d') }}. @else never imported. @endif</p>
+    @if($scQueries->isEmpty())
+        <p>{{ $googleConnected ? 'No query rows for this range.' : 'Not connected.' }}</p>
+    @else
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Search words</th><th scope="col">Clicks</th><th scope="col">Impressions</th><th scope="col">CTR</th><th scope="col">Avg. position</th></tr></thead>
+            <tbody>@foreach($scQueries as $row)<tr><td>{{ $row->query }}</td><td>{{ number_format($row->clicks) }}</td><td>{{ number_format($row->impressions) }}</td><td>{{ $row->impressions ? number_format(100 * $row->clicks / $row->impressions, 2) : '0.00' }}%</td><td>{{ $row->position !== null ? number_format($row->position, 1) : '—' }}</td></tr>@endforeach</tbody>
+        </table></div>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Device</th><th scope="col">Clicks</th><th scope="col">Impressions</th></tr></thead>
+            <tbody>@foreach($scDevices as $row)<tr><td>{{ ucfirst($row->device) }}</td><td>{{ number_format($row->clicks) }}</td><td>{{ number_format($row->impressions) }}</td></tr>@endforeach</tbody>
+        </table></div>
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Country (ISO code)</th><th scope="col">Clicks</th><th scope="col">Impressions</th></tr></thead>
+            <tbody>@foreach($scCountries as $row)<tr><td>{{ strtoupper($row->country) }}</td><td>{{ number_format($row->clicks) }}</td><td>{{ number_format($row->impressions) }}</td></tr>@endforeach</tbody>
+        </table></div>
+    @endif
+    <h3>Sitemaps as Google reads them</h3>
+    @if($scSitemaps->isEmpty())
+        <p class="muted">No sitemap status imported yet.</p>
+    @else
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Sitemap</th><th scope="col">Submitted</th><th scope="col">Last read by Google (UTC)</th><th scope="col">Addresses</th><th scope="col">Warnings</th><th scope="col">Errors</th></tr></thead>
+            <tbody>@foreach($scSitemaps as $map)<tr><td>{{ $map->path }}{{ $map->is_pending ? ' (pending)' : '' }}</td><td>{{ $map->last_submitted ?? '—' }}</td><td>{{ $map->last_downloaded ?? '—' }}</td><td>{{ number_format($map->submitted) }}</td><td>{{ $map->warnings }}</td><td>{{ $map->errors }}</td></tr>@endforeach</tbody>
+        </table></div>
+    @endif
+</section>
+
+<section class="panel" aria-labelledby="speed-title">
+    <h2 id="speed-title">Page speed (Core Web Vitals)</h2>
+    <p class="muted">From Google PageSpeed Insights, newest reading per page. <strong>Field</strong> numbers are what real Chrome users experienced over the last 28 days (75th percentile; "site" means the page had too little traffic and the whole site's figure is shown). <strong>Lab</strong> numbers come from one simulated load and vary between runs. Google's targets: LCP up to 2,500 ms, INP up to 200 ms, CLS up to 0.1.</p>
+    @if($speed->isEmpty())
+        <p>No readings yet. The owner can save a PageSpeed API key on the Integrations page; readings then run weekly.</p>
+    @else
+        <div class="table-scroll"><table>
+            <thead><tr><th scope="col">Page</th><th scope="col">Device</th><th scope="col">Field data for</th><th scope="col">Field LCP</th><th scope="col">Field INP</th><th scope="col">Field CLS</th><th scope="col">Lab score</th><th scope="col">Lab LCP</th><th scope="col">Measured (UTC)</th></tr></thead>
+            <tbody>@foreach($speed as $row)<tr><td>{{ $row->url }}</td><td>{{ $row->strategy }}</td><td>{{ ['page' => 'this page', 'origin' => 'site', 'none' => 'no field data'][$row->field_scope] ?? $row->field_scope }}</td><td>{{ $row->field_lcp_ms !== null ? number_format($row->field_lcp_ms).' ms' : '—' }}</td><td>{{ $row->field_inp_ms !== null ? number_format($row->field_inp_ms).' ms' : '—' }}</td><td>{{ $row->field_cls ?? '—' }}</td><td>{{ $row->lab_score ?? '—' }}</td><td>{{ $row->lab_lcp_ms !== null ? number_format($row->lab_lcp_ms).' ms' : '—' }}</td><td>{{ $row->fetched_at }}</td></tr>@endforeach</tbody>
+        </table></div>
+    @endif
+</section>
+
 <section class="panel" aria-labelledby="ga-title">
     <div class="admin-heading"><h2 id="ga-title">4 · Google Analytics 4</h2>@if($gaTotals->row_count)<a href="{{ route('admin.analytics.export', ['source' => 'ga4', 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Export CSV</a>@endif</div>
     <p class="muted">Definition: GA4 views, sessions and engaged sessions by page path, as reported by the GA4 Data API. GA4 only measures visitors who accepted analytics cookies, so it undercounts relative to first-party requests.

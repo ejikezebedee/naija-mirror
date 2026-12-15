@@ -2,8 +2,24 @@
 @section('title', $title.($articles->currentPage() > 1 ? ' · Page '.$articles->currentPage() : '').' | '.config('app.name'))
 @section('description', $description.($articles->currentPage() > 1 ? ' Page '.$articles->currentPage().'.' : ''))
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : url()->current())
-@section('robots', config('site.indexable') && ! $noindex ? 'index,follow' : 'noindex,follow')
+@section('robots', \App\Support\Robots::for(! $noindex))
+{{-- CollectionPage + BreadcrumbList for sections, topics, countries and politics (SEO programme Phase 3). The trail is the
+     one the page's kicker shows: Home, the parent section or region, the page itself. Search results have none. --}}
+@unless($isSearch)
+@php
+    $schemaUrl = $category ? $category->url() : url()->current();
+    $schemaCrumbs = [['name' => 'Home', 'item' => route('home')]];
+    if ($category?->parent) {
+        $schemaCrumbs[] = ['name' => $category->parent->name, 'item' => $category->parent->url()];
+    } elseif (! $category && ! empty($kickerUrl) && isset($kicker)) {
+        $schemaCrumbs[] = ['name' => $kicker, 'item' => $kickerUrl];
+    }
+    $schemaCrumbs[] = ['name' => $title, 'item' => $schemaUrl];
+@endphp
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->collectionPage($articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : $schemaUrl, $title, $description, $schemaCrumbs, $articles->items())])@endsection
+@endunless
 @push('head')
+    @if($category && ! ($category->slug === 'podcast' && $category->parent_id === null))<link rel="alternate" type="application/rss+xml" title="{{ $category->name }} | {{ config('app.name') }}" href="{{ route('section.feed', $category->slug) }}">@endif
     @if($articles->previousPageUrl())<link rel="prev" href="{{ $articles->previousPageUrl() }}">@endif
     @if($articles->nextPageUrl())<link rel="next" href="{{ $articles->nextPageUrl() }}">@endif
 @endpush
@@ -47,6 +63,7 @@
     @elseif($description && ! $isSearch)
         <p>{{ $description }}</p>
         @if(! empty($note))<p class="muted">{{ $note }}</p>@endif
+        @if(! empty($statesUrl))<nav class="topic-nav" aria-label="Nigeria by state"><a href="{{ $statesUrl }}">News by state: the 36 states and the FCT</a></nav>@endif
     @endif
     @if($isSearch)
         <form action="{{ route('search') }}" method="get" role="search" class="inline-form search-large">

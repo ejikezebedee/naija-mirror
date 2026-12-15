@@ -2,7 +2,8 @@
 @section('title', $title.' | '.config('app.name'))
 @section('description', $summary)
 @section('canonical', url()->current())
-@section('robots', config('site.indexable') && $html ? 'index,follow' : 'noindex,follow')
+@section('robots', \App\Support\Robots::for((bool) $html))
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->webPage(request()->routeIs('about') ? 'AboutPage' : 'WebPage', url()->current(), $title, $summary, [['name' => 'Home', 'item' => route('home')], ['name' => $title, 'item' => url()->current()]], $updated ?? null)])@endsection
 @section('content')
 <article class="article-page">
     <h1>{{ $title }}</h1>

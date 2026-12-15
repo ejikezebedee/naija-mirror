@@ -32,8 +32,11 @@ Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->mid
 // Every section, grouped as in the header menu (config/navigation.php): where a menu group goes without JavaScript.
 Route::get('/sections', [SectionController::class, 'index'])->middleware('page-cache')->name('sections');
 Route::get('/sections/{slug}',[SectionController::class, 'section'])->middleware('page-cache:paged')->name('section');
+Route::get('/sections/{slug}/feed.xml', [\App\Http\Controllers\Public\FeedController::class, 'sectionFeed'])->where('slug', '[a-z0-9-]{1,80}')->name('section.feed');
 Route::get('/podcast', [PodcastController::class, 'index'])->middleware('page-cache:paged')->name('podcast');
 // Global coverage: country pages and the Autonomist Movements hub (config/coverage.php, config/autonomist_movements.php)
+Route::get('/countries/nigeria/states', [CoverageController::class, 'nigerianStates'])->middleware('page-cache')->name('nigeria.states');
+Route::get('/countries/nigeria/{state}', [CoverageController::class, 'nigerianState'])->where('state', '[a-z-]+')->middleware('page-cache:paged')->name('nigeria.state');
 Route::get('/countries/{slug}', [CoverageController::class, 'country'])->where('slug', '[a-z-]+')->middleware('page-cache:paged')->name('country');
 Route::get('/autonomist-movements', [CoverageController::class, 'movements'])->middleware('page-cache:paged')->name('movements');
 Route::get('/autonomist-movements/{slug}', [CoverageController::class, 'movementsCountry'])->where('slug', '[a-z-]+')->middleware('page-cache:paged')->name('movements.country');

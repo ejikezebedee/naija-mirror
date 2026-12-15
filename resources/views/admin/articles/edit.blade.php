@@ -237,14 +237,29 @@
             </div>
             <div class="panel">
                 <h2>Search appearance</h2>
-                <label>SEO title (optional)<input name="seo_title" maxlength="70" value="{{ old('seo_title', $article->seo_title) }}" data-count="60"></label>
-                <label>Meta description (optional)<textarea name="seo_description" maxlength="170" rows="3" data-count="160">{{ old('seo_description', $article->seo_description) }}</textarea></label>
+                <label>SEO title (optional)<input name="seo_title" maxlength="70" value="{{ old('seo_title', $article->seo_title) }}" data-count="{{ \App\Services\Seo\ArticleSeoInspector::titleBudget() }}"></label>
+                <label>Meta description (optional)<textarea name="seo_description" maxlength="170" rows="3" data-count="{{ \App\Services\Seo\ArticleSeoInspector::DESCRIPTION_MAX }}">{{ old('seo_description', $article->seo_description) }}</textarea></label>
                 <p class="muted">Falls back to the headline and standfirst.</p>
+                <div class="serp-preview" data-serp-preview hidden aria-label="How the story may look in Google search" data-base="{{ preg_replace('#^https?://#', '', rtrim(config('app.url'), '/')) }}/news/" data-current-slug="{{ $article->slug }}" data-suffix="{{ \App\Services\Seo\ArticleSeoInspector::titleSuffix() }}" data-title-max="{{ \App\Services\Seo\ArticleSeoInspector::TITLE_MAX }}" data-description-max="{{ \App\Services\Seo\ArticleSeoInspector::DESCRIPTION_MAX }}" data-slug-max="{{ \App\Support\ArticleSlug::MAX_LENGTH }}">
+                    <p class="muted">Search preview (Google may write its own text)</p>
+                    <span class="serp-url" data-serp-url></span>
+                    <span class="serp-title" data-serp-title></span>
+                    <span class="serp-description" data-serp-description></span>
+                </div>
                 <label>Web address (optional)
                     <span class="slug-field"><span class="muted">{{ preg_replace('#^https?://#', '', rtrim(config('app.url'), '/')) }}/news/</span><input name="slug" maxlength="120" value="{{ old('slug', $article->slug) }}" placeholder="made from the headline if left empty" pattern="[A-Za-z0-9 \-]*" autocomplete="off" spellcheck="false"></span>
                 </label>
                 <p class="muted">A few words is enough, for example <em>opposition-joint-rallies</em>. Leave it empty and a short address is made from the headline. If you change it later, the old address keeps working and forwards readers to the new one.</p>
                 @if($article->exists)<p class="muted">Current address: <a href="{{ $article->url() }}" target="_blank" rel="noopener">{{ $article->url() }}</a></p>@endif
+                @if($article->exists)
+                    <h3 id="search-checks">Search checks</h3>
+                    @if($seoFindings === [])
+                        <p class="muted">No search problems found in the saved version.</p>
+                    @else
+                        <ul class="checks" aria-labelledby="search-checks">@foreach($seoFindings as [$level, $message])<li class="check-{{ $level }}"><strong>{{ \App\Services\Seo\ArticleSeoInspector::label($level) }}</strong> · {{ $message }}</li>@endforeach</ul>
+                    @endif
+                    <p class="muted">Advice only, for the last saved version. These checks never stop or delay publishing. {{ \App\Services\Seo\ArticleSeoInspector::HOUSE_GUIDELINES_NOTE }}</p>
+                @endif
             </div>
         </div>
     </div>

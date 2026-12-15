@@ -27,6 +27,11 @@ class Tag extends Model
         if ($igbo !== null) {
             return route('section', $igbo);
         }
+        // A topic that stands for a Nigerian state or the FCT is that state's page (config/nigeria.php).
+        $state = \App\Support\NigerianStates::stateOfTag($this);
+        if ($state !== null) {
+            return route('nigeria.state', $state);
+        }
 
         return route('tag', $this->slug);
     }

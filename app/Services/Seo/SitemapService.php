@@ -4,12 +4,15 @@ namespace App\Services\Seo;
 
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\Media;
 use App\Models\Tag;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Content\ContentRenderer;
 use App\Support\Coverage;
 use App\Support\Hubs;
 use App\Support\IgboSection;
+use App\Support\NigerianStates;
 use App\Support\PoliticsSitemap;
 use Illuminate\Support\Facades\DB;
 
@@ -17,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * Sitemap index with fixed-size article shards keyed by id range, so a shard's
  * contents only change when articles inside its range change. Shards:
  *   pages            – home, sections, topics, authors, static pages
- *   politics         – political database pages (when the module is present)
+ *   politics         – political database pages (when the module is present and has at least one address)
  *   articles-{n}     – indexable articles with id in [n*size+1, (n+1)*size]
  * Nothing is listed while SITE_INDEXABLE is false.
  */
@@ -36,7 +39,8 @@ class SitemapService
         }
 
         $shards = [['name' => 'pages', 'lastmod' => $this->latestModification(Article::query()->indexable())]];
-        if (class_exists(PoliticsSitemap::class)) {
+        // An empty urlset is never advertised: the politics shard is listed only once it has an address.
+        if (class_exists(PoliticsSitemap::class) && $this->politicsHasUrls()) {
             $shards[] = ['name' => 'politics', 'lastmod' => null];
         }
 
@@ -44,7 +48,7 @@ class SitemapService
         // Portable integer division (SQLite lacks FLOOR; MySQL '/' returns decimals): subtract the remainder first.
         $shardExpr = '((id - 1) - ((id - 1) % '.$size.')) / '.$size;
         $rows = Article::query()->indexable()
-            ->selectRaw($shardExpr.' AS shard, MAX(COALESCE(content_updated_at, publish_at)) AS lastmod')
+            ->selectRaw($shardExpr.' AS shard, MAX('.Article::MODIFIED_AT_SQL.') AS lastmod')
             ->groupBy(DB::raw($shardExpr))
             ->orderBy('shard')
             ->get();
@@ -122,9 +126,12 @@ class SitemapService
         $countries = [];
         foreach (Tag::query()->withCount(['articles' => fn ($q) => $q->indexable()])->get() as $tag) {
             $country = Coverage::countryOfTag($tag);
+            $igbo = IgboSection::sectionOfTag($tag) !== null;
+            // A topic that stands for a Nigerian state is listed only as its state page, below.
+            $state = $country === null && ! $igbo ? NigerianStates::stateOfTag($tag) : null;
             if ($country !== null) {
                 $countries[$country] = true;
-            } elseif ($tag->articles_count >= 3 && IgboSection::sectionOfTag($tag) === null) {
+            } elseif ($state === null && ! $igbo && $tag->articles_count >= 3) {
                 yield ['loc' => $tag->url()];
             }
         }
@@ -132,6 +139,18 @@ class SitemapService
             if ($this->countryStories($country)->count() >= 3) {
                 yield ['loc' => route('country', $country)];
             }
+        }
+        // Nigeria's states and the FCT (config/nigeria.php): a state page is listed once it has three indexable stories,
+        // and the list of states once one state page is (the rule their robots tags use). One grouped count for all states.
+        $listedStates = 0;
+        foreach (NigerianStates::indexableCounts() as $state => $count) {
+            if ($count >= NigerianStates::THIN_UNDER) {
+                $listedStates++;
+                yield ['loc' => route('nigeria.state', $state)];
+            }
+        }
+        if ($listedStates > 0) {
+            yield ['loc' => route('nigeria.states')];
         }
         // One entry per public profile: accounts merged into another profile (NewsroomByline) are listed as that profile.
         // Sponsored stories carry the sponsor, not a byline, so they never put an author page in the sitemap (it 404s).
@@ -159,6 +178,15 @@ class SitemapService
         return Article::query()->indexable()->whereHas('tags', fn ($q) => $q->whereIn('tags.id', $ids === [] ? [0] : $ids));
     }
 
+    private function politicsHasUrls(): bool
+    {
+        foreach (PoliticsSitemap::urls() as $url) {
+            return true;
+        }
+
+        return false;
+    }
+
     private function politics(): iterable
     {
         foreach (PoliticsSitemap::urls() as $url) {
@@ -173,18 +201,58 @@ class SitemapService
             ->whereBetween('id', [$shard * $size + 1, ($shard + 1) * $size])
             ->orderBy('id');
 
-        foreach ($query->lazyById(500) as $article) {
-            $entry = ['loc' => $article->url(), 'lastmod' => ($article->content_updated_at ?? $article->publish_at)?->toAtomString()];
-            if ($article->leadMedia?->isPublic()) {
-                $entry['images'] = [['loc' => (string) $article->leadMedia->url(1600)]];
+        // Read 500 stories at a time, with one query for the approved photos their bodies show.
+        foreach ($query->lazyById(500)->chunk(500) as $chunk) {
+            $bodyMedia = $this->bodyMedia($chunk);
+            foreach ($chunk as $article) {
+                // lastmod: the last change, never before first publication (Article::modifiedAt).
+                $entry = ['loc' => $article->url(), 'lastmod' => $article->modifiedAt()?->toAtomString()];
+                $images = [];
+                if ($article->leadMedia?->isPublic()) {
+                    $images[] = (string) $article->leadMedia->url(1600);
+                }
+                // Photos placed in the story's text (markdown "![alt](media:ID)"), the ones the page shows: approved,
+                // with files. Each address once; Google reads at most 1,000 images per page.
+                foreach ($article->body_format === 'markdown' ? ContentRenderer::referencedMediaIds((string) $article->body) : [] as $id) {
+                    if (isset($bodyMedia[$id])) {
+                        $images[] = (string) $bodyMedia[$id]->url(1600);
+                    }
+                }
+                $images = array_slice(array_values(array_unique($images)), 0, 1000);
+                if ($images !== []) {
+                    $entry['images'] = array_map(fn (string $loc) => ['loc' => $loc], $images);
+                }
+                yield $entry;
             }
-            yield $entry;
         }
+    }
+
+    /**
+     * The public photos the given stories place in their text, by id: approved media with files (Media::isPublic), the
+     * same ones ContentRenderer shows. Uploaded to this site's own storage, so an address is never an outside website.
+     *
+     * @param  iterable<Article>  $articles
+     * @return array<int, Media>
+     */
+    private function bodyMedia(iterable $articles): array
+    {
+        $ids = [];
+        foreach ($articles as $article) {
+            if ($article->body_format === 'markdown') {
+                array_push($ids, ...ContentRenderer::referencedMediaIds((string) $article->body));
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        return Media::query()->whereIn('id', array_values(array_unique($ids)))->where('status', Media::APPROVED)->get()
+            ->filter(fn (Media $media) => $media->isPublic())->keyBy('id')->all();
     }
 
     private function latestModification($query): ?string
     {
-        $value = $query->max(DB::raw('COALESCE(content_updated_at, publish_at)'));
+        $value = $query->max(DB::raw(Article::MODIFIED_AT_SQL));
 
         return $value ? date(DATE_ATOM, strtotime($value.' UTC')) : null;
     }

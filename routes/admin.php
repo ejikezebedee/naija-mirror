@@ -166,6 +166,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     // SEO
     Route::get('/seo', [Admin\SeoController::class, 'audit'])->name('seo');
+    Route::get('/seo/reports', [Admin\SeoController::class, 'reports'])->name('seo.reports');
+    Route::get('/seo/reports/{name}.{format}', [Admin\SeoController::class, 'export'])->where(['name' => '\d{8}-\d{6}-[a-z]+(?:-[a-z]+)*', 'format' => 'json|md|csv'])->name('seo.reports.export');
+    Route::post('/seo/reports/run', [Admin\SeoController::class, 'run'])->middleware('throttle:6,1')->name('seo.reports.run');
     Route::get('/redirects', [Admin\RedirectController::class, 'index'])->name('redirects');
     Route::post('/redirects', [Admin\RedirectController::class, 'store'])->name('redirects.store');
     Route::delete('/redirects/{redirect}', [Admin\RedirectController::class, 'destroy'])->name('redirects.destroy');
@@ -176,8 +179,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/integrations', [Admin\IntegrationController::class, 'index'])->name('integrations');
     Route::get('/integrations/google/connect', [Admin\IntegrationController::class, 'connect'])->name('integrations.connect');
     Route::get('/integrations/google/callback', [Admin\IntegrationController::class, 'callback'])->name('integrations.callback');
-    Route::post('/integrations/{provider}/sync', [Admin\IntegrationController::class, 'sync'])->whereIn('provider', ['search_console', 'ga4'])->name('integrations.sync');
+    Route::post('/integrations/{provider}/sync', [Admin\IntegrationController::class, 'sync'])->whereIn('provider', \App\Jobs\SyncGoogleData::PROVIDERS)->name('integrations.sync');
     Route::post('/integrations/google/disconnect', [Admin\IntegrationController::class, 'disconnect'])->name('integrations.disconnect');
+    Route::post('/integrations/pagespeed/key', [Admin\IntegrationController::class, 'savePageSpeedKey'])->name('integrations.pagespeed.save');
+    Route::post('/integrations/pagespeed/remove', [Admin\IntegrationController::class, 'removePageSpeedKey'])->name('integrations.pagespeed.remove');
 
     Route::get('/newsletter', [Admin\AudienceController::class, 'newsletter'])->name('newsletter');
     Route::get('/newsletter/export', [Admin\AudienceController::class, 'exportSubscribers'])->name('newsletter.export');

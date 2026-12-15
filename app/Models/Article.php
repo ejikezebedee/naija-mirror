@@ -376,6 +376,31 @@ class Article extends Model
         return route('article', $this->slug);
     }
 
+    /** When the story was first published: the date the page, its structured data and the news sitemap show. */
+    public function publishedAt(): ?\Illuminate\Support\Carbon
+    {
+        return $this->first_published_at ?? $this->publish_at;
+    }
+
+    /**
+     * When the published story last changed: its last content change, but never earlier than its first publication.
+     * A story written today and scheduled for tomorrow was last edited before it went out; search engines are told it
+     * changed when it was published, not before (the rule SchemaBuilder's dateModified already follows).
+     */
+    public function modifiedAt(): ?\Illuminate\Support\Carbon
+    {
+        $published = $this->publishedAt();
+        if ($published === null) {
+            return $this->content_updated_at;
+        }
+
+        return $this->content_updated_at && $this->content_updated_at->gt($published) ? $this->content_updated_at : $published;
+    }
+
+    /** modifiedAt() as SQL, for the sitemap's per-shard dates (portable: SQLite, MariaDB, MySQL). */
+    public const MODIFIED_AT_SQL = 'CASE WHEN content_updated_at IS NOT NULL AND content_updated_at > COALESCE(first_published_at, publish_at)'
+        .' THEN content_updated_at ELSE COALESCE(first_published_at, publish_at) END';
+
     /**
      * Image for the image slots of cards and the story page: the story's own image (ownImageUrl), or, when it has
      * none, its section card (brandCardUrl: text and brand only, saying there is no photograph; owner 2026-12-12).

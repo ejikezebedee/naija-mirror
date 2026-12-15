@@ -96,6 +96,7 @@ fieldset.panel legend{font:700 20px var(--serif);padding:0 6px}
 .media-card{display:flex;flex-direction:column;gap:6px;padding:8px}.media-card img{aspect-ratio:4/3;object-fit:cover}
 .snapshot{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:13px}.snapshot dt{font-weight:bold}.snapshot dd{margin:0;overflow-wrap:anywhere}
 .checks{list-style:none;padding:0;margin:0}.checks li{padding:4px 0 4px 10px;border-left:3px solid var(--line);margin:3px 0;font-size:13px}
+.serp-preview{border:1px solid var(--line);border-radius:3px;padding:10px;margin:10px 0;overflow-wrap:anywhere}.serp-preview p{margin:0 0 6px;font-size:11px}.serp-preview span{display:block}.serp-url{font-size:12px;color:var(--muted)}.serp-title{font-size:18px;line-height:1.3;color:var(--focus)}.serp-description{font-size:13px;color:var(--muted)}
 .check-error{border-color:var(--accent)!important}.check-warn{border-color:var(--warn)!important}.check-ok{border-color:var(--ok)!important}
 .metrics-inline{display:flex;gap:26px;flex-wrap:wrap}.metrics-inline strong{font:700 26px var(--serif)}
 .plain-list{list-style:none;padding:0}.plain-list li{padding:5px 0;border-bottom:1px solid var(--line)}
@@ -324,3 +325,4 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 /* Masthead on the About page (pages/partials/masthead) */
 .masthead-section{margin-top:32px}.masthead-list dt{font-weight:700;margin-top:14px}.masthead-list dd{margin:4px 0 0}.plain-list{list-style:none;padding:0;margin:0}
 .hub-callout{border-left:3px solid var(--accent);background:var(--soft);padding:8px 12px;margin:18px 0;font-size:14px}.hub-callout p{margin:2px 0}.hub-callout a,.hub-pointer a{color:var(--accent);font-weight:bold;text-decoration:underline;text-underline-offset:3px}.hub-pointer{font-size:14px;margin:8px 0 0}
+.state-list{list-style:none;padding:0;margin:0 0 30px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 24px}.state-list li{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:8px;align-items:baseline}.state-list a{font-weight:bold}

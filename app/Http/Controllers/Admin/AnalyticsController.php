@@ -45,6 +45,16 @@ class AnalyticsController
             ->selectRaw('page, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) AS position')
             ->groupBy('page')->orderByDesc('clicks')->limit(25)->get();
 
+        $range = [$from->toDateString(), $to->toDateString()];
+        $queryRows = fn () => DB::table('search_console_queries')->whereBetween('date', $range);
+        $scQueries = $queryRows()->selectRaw('query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(position * impressions) / NULLIF(SUM(impressions), 0) AS position')
+            ->groupBy('query')->orderByDesc('clicks')->orderByDesc('impressions')->limit(25)->get();
+        $scDevices = $queryRows()->selectRaw('device, SUM(clicks) AS clicks, SUM(impressions) AS impressions')->groupBy('device')->orderByDesc('clicks')->get();
+        $scCountries = $queryRows()->selectRaw('country, SUM(clicks) AS clicks, SUM(impressions) AS impressions')->groupBy('country')->orderByDesc('clicks')->limit(10)->get();
+        // The newest reading for each page and device (rows are append-only).
+        $latestSpeed = DB::table('pagespeed_results')->selectRaw('MAX(id) AS id')->groupBy('url_hash', 'strategy');
+        $speed = DB::table('pagespeed_results')->whereIn('id', $latestSpeed)->orderBy('url')->orderBy('strategy')->limit(30)->get();
+
         $gaTotals = DB::table('ga4_daily')->whereBetween('date', [$from->toDateString(), $to->toDateString()])
             ->selectRaw('SUM(screen_page_views) AS views, SUM(sessions) AS sessions, SUM(engaged_sessions) AS engaged, COUNT(*) AS row_count')->first();
         $gaTop = DB::table('ga4_daily')->whereBetween('date', [$from->toDateString(), $to->toDateString()])
@@ -59,6 +69,8 @@ class AnalyticsController
             'internalDaily' => $internalDaily, 'internalTop' => $internalTop,
             'scTotals' => $scTotals, 'scTop' => $scTop, 'searchConsole' => Integration::for('search_console'),
             'gaTotals' => $gaTotals, 'gaTop' => $gaTop, 'ga4' => Integration::for('ga4'),
+            'scQueries' => $scQueries, 'scDevices' => $scDevices, 'scCountries' => $scCountries, 'scQueryFeed' => Integration::for('search_console_queries'),
+            'scSitemaps' => DB::table('search_console_sitemaps')->orderBy('path')->get(), 'speed' => $speed,
             'googleConnected' => Integration::for('google')->isConnected(),
         ]);
     }
@@ -67,7 +79,7 @@ class AnalyticsController
     {
         Gate::authorize('analytics.view');
         [$from, $to] = $this->range($request);
-        $source = $request->validate(['source' => ['required', 'in:readers,internal,search_console,ga4']])['source'];
+        $source = $request->validate(['source' => ['required', 'in:readers,internal,search_console,search_console_queries,ga4']])['source'];
 
         return response()->streamDownload(function () use ($source, $from, $to) {
             $out = fopen('php://output', 'w');
@@ -91,6 +103,11 @@ class AnalyticsController
                 fputcsv($out, ['date', 'page', 'clicks', 'impressions', 'ctr', 'average_position', 'fetched_at_utc']);
                 foreach (DB::table('search_console_daily')->whereBetween('date', $range)->orderBy('date')->cursor() as $r) {
                     fputcsv($out, [$r->date, self::csvSafe($r->page), $r->clicks, $r->impressions, $r->ctr, $r->position, $r->fetched_at]);
+                }
+            } elseif ($source === 'search_console_queries') {
+                fputcsv($out, ['date', 'query', 'device', 'country', 'clicks', 'impressions', 'ctr', 'average_position', 'fetched_at_utc']);
+                foreach (DB::table('search_console_queries')->whereBetween('date', $range)->orderBy('date')->orderBy('id')->cursor() as $r) {
+                    fputcsv($out, [$r->date, self::csvSafe($r->query), self::csvSafe($r->device), self::csvSafe($r->country), $r->clicks, $r->impressions, $r->ctr, $r->position, $r->fetched_at]);
                 }
             } else {
                 fputcsv($out, ['date', 'page_path', 'screen_page_views', 'sessions', 'active_users', 'engaged_sessions', 'fetched_at_utc']);

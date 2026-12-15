@@ -7,7 +7,7 @@
 <meta name="description" content="@yield('description', config('site.description'))">
 @guest<meta name="nm-analytics" content="{{ route('analytics.hit', absolute: false) }}">
 @endguest
-<meta name="robots" content="@yield('robots', config('site.indexable') ? 'index,follow,max-image-preview:large' : 'noindex,nofollow')">
+<meta name="robots" content="@yield('robots', \App\Support\Robots::for(true, 'noindex,nofollow'))">
 <link rel="canonical" href="@yield('canonical', url()->current())">
 @include('partials.social-meta')
 @include('partials.brand-head')

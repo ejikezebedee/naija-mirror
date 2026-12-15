@@ -2,10 +2,8 @@
 
 namespace App\Services\Seo;
 
-use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
-use App\Models\Media;
 use App\Models\Redirect;
 use App\Models\Setting;
 use Illuminate\Support\Collection;
@@ -19,6 +17,8 @@ class SeoAuditor
 {
     public const LIMIT = 3000;
 
+    public function __construct(private readonly ArticleSeoInspector $inspector) {}
+
     /** @return array{site: list<array{level:string,message:string}>, articles: Collection, scanned: int} */
     public function run(): array
     {
@@ -26,63 +26,19 @@ class SeoAuditor
             ->withCount(['sourceRecords'])
             ->latest('publish_at')->limit(self::LIMIT)->get();
 
-        $titleCounts = $articles->countBy(fn (Article $a) => mb_strtolower(trim($a->seo_title ?: $a->title)));
-        $descriptionCounts = $articles->countBy(fn (Article $a) => mb_strtolower(trim($a->seo_description ?: $a->excerpt)));
+        // Duplicates are counted across all public stories, as in the editor, not only the newest LIMIT listed here.
+        ['titles' => $titleCounts, 'descriptions' => $descriptionCounts] = ArticleSeoInspector::duplicateCounts();
         $linkedSlugs = $this->internallyLinkedSlugs($articles);
-        $visibleSlugs = $articles->pluck('slug')->flip();
+        $visibleSlugs = $articles->pluck('slug')->flip()->all();
 
         $findings = $articles->map(function (Article $article) use ($titleCounts, $descriptionCounts, $linkedSlugs, $visibleSlugs) {
-            $issues = [];
-            $title = trim($article->seo_title ?: $article->title);
-            $description = trim($article->seo_description ?: $article->excerpt);
-
-            if (mb_strlen($title) > 65) {
-                $issues[] = ['warn', 'Title is '.mb_strlen($title).' characters; search results usually truncate after about 60.'];
-            }
-            if ($titleCounts[mb_strtolower($title)] > 1) {
-                $issues[] = ['error', 'Duplicate title shared with another article.'];
-            }
-            if (mb_strlen($description) < 70) {
-                $issues[] = ['warn', 'Meta description is short ('.mb_strlen($description).' characters).'];
-            } elseif (mb_strlen($description) > 170) {
-                $issues[] = ['warn', 'Meta description is long ('.mb_strlen($description).' characters).'];
-            }
-            if ($descriptionCounts[mb_strtolower($description)] > 1) {
-                $issues[] = ['warn', 'Duplicate meta description.'];
-            }
-            if ($article->word_count > 0 && $article->word_count < 250 && $article->kind !== ArticleKind::Live) {
-                $issues[] = ['warn', 'Thin content: '.$article->word_count.' words.'];
-            }
-            if (in_array($article->kind, [ArticleKind::News, ArticleKind::Analysis, ArticleKind::FactCheck, ArticleKind::Explainer], true)
-                && $article->source_records_count === 0 && blank($article->sources)) {
-                $issues[] = ['error', 'No sources cited.'];
-            }
-            $lead = $article->leadMedia;
-            if (! $lead || ! $lead->isPublic()) {
-                $issues[] = ['warn', 'No approved lead image (large images help eligibility for Top stories and Discover).'];
-            } elseif ($lead->width < 1200) {
-                $issues[] = ['warn', 'Lead image is narrower than 1200px.'];
-            }
-            if (! $article->indexable) {
-                $issues[] = ['info', 'Marked noindex by the newsroom.'];
-            }
-            if ($article->tags->isEmpty()) {
-                $issues[] = ['info', 'No topic tags (tags power topic pages and related links).'];
-            }
+            $issues = $this->inspector->inspect($article, [
+                'titleTaken' => ($titleCounts[ArticleSeoInspector::duplicateKey(ArticleSeoInspector::searchTitle($article))] ?? 0) > 1,
+                'descriptionTaken' => ($descriptionCounts[ArticleSeoInspector::duplicateKey(ArticleSeoInspector::searchDescription($article))] ?? 0) > 1,
+                'visibleSlugs' => $visibleSlugs,
+            ]);
             if (! isset($linkedSlugs[$article->slug])) {
                 $issues[] = ['info', 'No other article links here (orphan page).'];
-            }
-            foreach ($this->outgoingSlugs($article) as $slug) {
-                if (! isset($visibleSlugs[$slug]) && ! Article::query()->visible()->where('slug', $slug)->exists()) {
-                    $issues[] = ['error', 'Links to an article that is not public: /news/'.$slug];
-                }
-            }
-            if ($article->body_format === 'markdown') {
-                foreach (\App\Services\Content\ContentRenderer::referencedMediaIds((string) $article->body) as $mediaId) {
-                    if (! Media::query()->whereKey($mediaId)->where('status', Media::APPROVED)->exists()) {
-                        $issues[] = ['error', 'Body image media:'.$mediaId.' is not approved and will not display.'];
-                    }
-                }
             }
 
             return ['article' => $article, 'issues' => $issues];
@@ -147,14 +103,6 @@ class SeoAuditor
     /** @return list<string> */
     private function outgoingSlugs(Article $article): array
     {
-        $host = preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '#');
-        preg_match_all('#\]\((?:https?://'.$host.')?/(?:news|article)/([a-z0-9-]+)#i', (string) $article->body, $m);
-        $slugs = array_values(array_unique($m[1]));
-        // A link to an earlier address forwards to the story's current one: check that story instead.
-        $moved = $slugs === [] ? collect() : \Illuminate\Support\Facades\DB::table('article_slug_history')
-            ->join('articles', 'articles.id', '=', 'article_slug_history.article_id')
-            ->whereIn('article_slug_history.slug', $slugs)->pluck('articles.slug', 'article_slug_history.slug');
-
-        return array_values(array_unique(array_map(fn ($slug) => $moved[$slug] ?? $slug, $slugs)));
+        return $this->inspector->outgoingSlugs($article);
     }
 }

@@ -5,12 +5,12 @@
 @section('title', ($article->seo_title ?: $article->title).' | '.config('app.name'))
 @section('description', $article->seo_description ?: $article->excerpt)
 @section('canonical', $article->url())
-@section('robots', $preview || ! $article->indexable || ! config('site.indexable') ? 'noindex,nofollow' : 'index,follow,max-image-preview:large,max-snippet:-1')
+@section('robots', \App\Support\Robots::for(! $preview && $article->indexable, 'noindex,nofollow'))
 @section('ogtype', 'article')
 @php($shareImage = \App\Support\ShareImage::forArticle($article))
 @section('social')
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
-    @if($article->content_updated_at)<meta property="article:modified_time" content="{{ $article->content_updated_at->toAtomString() }}">@endif
+    @if($modified = $article->modifiedAt())<meta property="article:modified_time" content="{{ $modified->toAtomString() }}">@endif
     <meta property="article:section" content="{{ $article->category->name }}">
     @if($article->author && ! $article->isSponsored())<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
     @foreach($article->tags as $tag)<meta property="article:tag" content="{{ $tag->name }}">@endforeach

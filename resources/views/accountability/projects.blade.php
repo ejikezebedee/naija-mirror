@@ -3,7 +3,7 @@
 @section('description', 'Public projects in Nigeria tracked from promise to delivery: responsible office, verified amounts, status and the official documents behind each record.')
 @section('canonical', route('accountability.projects', array_filter($filters)))
 {{-- An empty tracker list is kept out of search indexes until it has records (thin-page guard). --}}
-@if($projects->total() === 0)@section('robots', 'noindex,follow')@endif
+@section('robots', \App\Support\Robots::for($projects->total() > 0))
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 @php($A = \App\Support\Accountability::class)

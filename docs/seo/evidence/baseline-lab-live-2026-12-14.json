@@ -1,0 +1,198 @@
+{
+ "base": "https://thenaijamirror.com",
+ "when": "2026-12-14T12:35:17.442Z",
+ "runs": 3,
+ "profile": "390x844 DPR3, CPU x4, 1.6Mbps/750kbps, 150ms RTT",
+ "pages": {
+  "/": {
+   "status": 200,
+   "cacheControl": "no-cache, private",
+   "setCookie": false,
+   "lcpElement": "img /storage/media/76bf314f-53a8-4f16-9815-baa3ee79412b/1200.avif",
+   "cold": {
+    "requests": 14,
+    "kb": 211,
+    "lcpMs": 1612,
+    "cls": 0,
+    "ttfbMs": 269
+   },
+   "warm": {
+    "requests": 14,
+    "kb": 25,
+    "lcpMs": 624,
+    "cls": 0,
+    "ttfbMs": 154
+   },
+   "images": [
+    [
+     "/brand/logo.avif",
+     36089
+    ],
+    [
+     "/cards/business.svg",
+     1528
+    ],
+    [
+     "/cards/culture.svg",
+     1531
+    ],
+    [
+     "/cards/health.svg",
+     1528
+    ],
+    [
+     "/cards/world.svg",
+     1525
+    ],
+    [
+     "/storage/media/49c04b54-6acb-482d-b505-51f91c16c1a6/480.avif",
+     8773
+    ],
+    [
+     "/storage/media/980d5048-01fc-4c1a-acd7-71b6d0e36773/480.avif",
+     12544
+    ],
+    [
+     "/storage/media/76bf314f-53a8-4f16-9815-baa3ee79412b/1200.avif",
+     111471
+    ]
+   ]
+  },
+  "/news/yobe-registers-refugees-from-niger-border-fears": {
+   "status": 200,
+   "cacheControl": "no-cache, private",
+   "setCookie": false,
+   "lcpElement": "h1 \"Yobe registers 4,784 refugees from Niger\"",
+   "cold": {
+    "requests": 9,
+    "kb": 83,
+    "lcpMs": 1020,
+    "cls": 0,
+    "ttfbMs": 233
+   },
+   "warm": {
+    "requests": 9,
+    "kb": 9,
+    "lcpMs": 748,
+    "cls": 0,
+    "ttfbMs": 153
+   },
+   "images": [
+    [
+     "/storage/media/3c8bdfbd-e2c6-4cd0-8041-150d60f2af44/800.avif",
+     21719
+    ],
+    [
+     "/brand/logo.avif",
+     36089
+    ]
+   ]
+  },
+  "/sections/business": {
+   "status": 200,
+   "cacheControl": "no-cache, private",
+   "setCookie": false,
+   "lcpElement": "img /cards/business.svg",
+   "cold": {
+    "requests": 9,
+    "kb": 123,
+    "lcpMs": 840,
+    "cls": 0,
+    "ttfbMs": 260
+   },
+   "warm": {
+    "requests": 9,
+    "kb": 7,
+    "lcpMs": 748,
+    "cls": 0,
+    "ttfbMs": 158
+   },
+   "images": [
+    [
+     "/cards/business.svg",
+     1344
+    ],
+    [
+     "/brand/logo.avif",
+     36098
+    ],
+    [
+     "/storage/media/0eea62de-9397-4691-94e6-0da6121670ea/800.avif",
+     65414
+    ]
+   ]
+  },
+  "/authors/the-naija-mirror-newsroom": {
+   "status": 200,
+   "cacheControl": "no-cache, private",
+   "setCookie": false,
+   "lcpElement": "img /cards/business.svg",
+   "cold": {
+    "requests": 9,
+    "kb": 61,
+    "lcpMs": 1184,
+    "cls": 0,
+    "ttfbMs": 284
+   },
+   "warm": {
+    "requests": 9,
+    "kb": 8,
+    "lcpMs": 572,
+    "cls": 0,
+    "ttfbMs": 153
+   },
+   "images": [
+    [
+     "/brand/logo.avif",
+     36098
+    ],
+    [
+     "/cards/business.svg",
+     1533
+    ],
+    [
+     "/cards/world.svg",
+     1528
+    ]
+   ]
+  },
+  "/countries/kenya": {
+   "status": 200,
+   "cacheControl": "no-cache, private",
+   "setCookie": false,
+   "lcpElement": "img /cards/business.svg",
+   "cold": {
+    "requests": 10,
+    "kb": 121,
+    "lcpMs": 976,
+    "cls": 0,
+    "ttfbMs": 260
+   },
+   "warm": {
+    "requests": 10,
+    "kb": 5,
+    "lcpMs": 684,
+    "cls": 0,
+    "ttfbMs": 160
+   },
+   "images": [
+    [
+     "/cards/business.svg",
+     1342
+    ],
+    [
+     "/brand/logo.avif",
+     36098
+    ],
+    [
+     "/brand/logo-480.webp",
+     26774
+    ],
+    [
+     "/storage/media/403695aa-44dd-4565-bebb-3de1bdeefb2c/800.avif",
+     39821
+    ]
+   ]
+  }
+ }
+}

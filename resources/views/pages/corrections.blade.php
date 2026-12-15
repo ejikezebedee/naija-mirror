@@ -2,6 +2,7 @@
 @section('title', 'Corrections | '.config('app.name'))
 @section('description', 'Corrections, clarifications and updates to The Naija Mirror’s journalism.')
 @section('canonical', $corrections->currentPage() > 1 ? $corrections->url($corrections->currentPage()) : route('corrections'))
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->webPage('WebPage', $corrections->currentPage() > 1 ? $corrections->url($corrections->currentPage()) : route('corrections'), 'Corrections and clarifications', 'Corrections, clarifications and updates to The Naija Mirror’s journalism.', [['name' => 'Home', 'item' => route('home')], ['name' => 'Corrections', 'item' => route('corrections')]], $updated ?? null)])@endsection
 @section('content')
 <article class="article-page">
     <h1>Corrections and clarifications</h1>

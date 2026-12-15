@@ -14,6 +14,12 @@ use Throwable;
  */
 class ResolveRedirects
 {
+    /**
+     * Request attribute for the site's own read-only checks (App\Services\Seo\SiteChecker): such a request gets the same
+     * answer, but no hit is counted, so the numbers staff see on the Redirects page are real visits only.
+     */
+    public const UNCOUNTED = 'redirects.uncounted';
+
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
@@ -34,7 +40,9 @@ class ResolveRedirects
             return $response;
         }
 
-        Redirect::query()->whereKey($redirect->id)->update(['hits' => $redirect->hits + 1, 'last_hit_at' => now()]);
+        if ($request->attributes->get(self::UNCOUNTED) !== true) {
+            Redirect::query()->whereKey($redirect->id)->update(['hits' => $redirect->hits + 1, 'last_hit_at' => now()]);
+        }
 
         if ($redirect->status_code === 410) {
             return response()->view('errors.410', [], 410);
