@@ -1,0 +1,16 @@
+name: Translation engine
+on:
+  push:
+    paths: ['deploy/translation/**', '.github/workflows/translation-test.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: docker build --progress plain -t mirror-engine deploy/translation
+      - run: docker run --rm --network none --cpus=1.5 --memory=1600m mirror-engine python -u engine.py --test
