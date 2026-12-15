@@ -30,6 +30,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -103,7 +104,7 @@ class NewsroomController
         $articles = Article::query()->where('created_at', '>=', $since)
             ->where(fn ($q) => $q->where('user_id', $desk->id)->orWhere(fn ($v) => $v->visible()))
             ->when($request->filled('ai'), fn ($q) => $q->where('ai_generated', $request->boolean('ai')))
-            ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until']);
+            ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until', 'revision']);
         $sources = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])->groupBy('article_id');
 
         return response()->json(['since' => $since->toIso8601String(), 'stories' => $articles->map(fn (Article $a) => [
@@ -112,6 +113,8 @@ class NewsroomController
             'slug' => $a->slug,
             'status' => $a->status->value,
             'ai_generated' => $a->ai_generated,
+            // PR 79 review, PR79-2: a correction names the revision its check read (POST /stories/{id}/corrections).
+            'revision' => $a->revision,
             'url' => $a->isVisible() ? $a->url() : null,
             'created_at' => $a->created_at?->toIso8601String(),
             'source_urls' => ($sources[$a->id] ?? collect())->pluck('url')->values()->all(),
@@ -390,15 +393,42 @@ class NewsroomController
         $data = $request->validate([
             'type' => ['required', Rule::in(array_keys(Correction::TYPES))],
             'note' => ['required', 'string', 'min:10', 'max:3000'],
+            // PR 79 review, PR79-2: the story revision the correction's check read; 409 when the story changed since.
+            'revision' => ['nullable', 'integer', 'min:1'],
         ]);
+        $checkedRevision = isset($data['revision']) ? (int) $data['revision'] : null;
+        unset($data['revision']);
         [$article, $refusal] = $this->ownStory($request, $id, 'manageCorrections');
         if ($refusal !== null) {
             return $refusal;
         }
         $this->refuseMovementAddress($article, 'note', $data['note']);
+        // Security audit 2026-12, NM-SEC-01: the kill switch and the pause stop corrections too, and the daily limits
+        // are the server's, not only the runner's.
+        if (($block = $this->desk->storyChangeBlock()) !== null) {
+            return self::deskBlocked($block);
+        }
 
         $publishedAt = now();
-        $correction = Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+        try {
+            $correction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($data, $article, $request, $publishedAt, $checkedRevision) {
+                // PR 79 review: checked again once the lock is held, so a pause set by a retraction filed while this
+                // request waited (or the owner switching the desk off meanwhile) stops it too.
+                $block = $this->desk->storyChangeBlock()
+                    ?? self::revisionBlock($checkedRevision, (int) Article::query()->whereKey($article->id)->value('revision'))
+                    ?? $this->desk->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
+
+                return $block ?? Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+            });
+        } catch (LockTimeoutException) {
+            // Nothing was written: the key is freed, so the runner's retry with the same key runs the request again.
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'Another correction is being filed; try again shortly.');
+        }
+        if (is_array($correction)) {
+            return self::deskBlocked($correction);
+        }
         // A correction is a content change for readers and search engines (dateModified), as in the newsroom screen.
         Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
         $this->audit->record('article.correction_added', $article, ['type' => $correction->type, 'token' => $this->token($request)->id], $this->user($request));
@@ -447,20 +477,51 @@ class NewsroomController
         }
         $desk = $this->user($request);
         $token = $this->token($request);
-
-        if ($article->status !== ArticleStatus::Archived) {
+        // NM-SEC-01, PR 79 review PR79-1: a take-down is never limited or refused by the desk state; only the retraction
+        // note counts towards the server's daily limit. At the limit the story still goes down and the desk is paused
+        // (below); only the note is not filed.
+        // PR 79 round 3, PR79-R2-6: the take-down is logged once, when the story actually goes down; a repeated call (the
+        // runner's busy retry) on a story that is already archived is marked as a retry instead.
+        $alreadyDown = $article->status === ArticleStatus::Archived;
+        if (! $alreadyDown) {
             $input = $this->workflow->currentInput($article);
             $input['status'] = ArticleStatus::Archived->value;
             $article = $this->workflow->update($desk, $article, $input, $article->revision, 'newsroom_unpublished');
+            $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
         }
-        $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
+        $retractionNotFiled = false;
         if ($request->boolean('retraction')) {
-            Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]);
-            $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
+            try {
+                $retraction = Cache::lock('newsroom-corrections', 10)->block(5, fn () => $this->desk->correctionLimitBlock((int) $desk->id, true)
+                    ?? Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]));
+            } catch (LockTimeoutException) {
+                $retraction = null;
+            }
+            if ($retraction instanceof Correction) {
+                $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
+            } else {
+                // The story is down either way (that already happened and is audited); only the note was not filed: the
+                // daily retraction limit is reached, or another correction held the lock.
+                $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'] + ($alreadyDown ? ['retry' => true] : []), $desk);
+                $retractionNotFiled = true;
+                // Fail closed: a retraction stops the desk until the owner resumes it whether or not its note was filed
+                // (a filed note pauses it through the Correction model hook).
+                $this->desk->pause('retraction requested on AI story #'.$article->id.' (note not filed: '.($retraction['code'] ?? 'busy').')');
+                if ($retraction === null) {
+                    // PR 79 review, PR79-5: a busy lock is "not now": a retryable 503 that frees the Idempotency-Key, so
+                    // the runner's retry with the same key files the note. Repeating the call is safe: the story is
+                    // already archived, so the retry only files the note.
+                    $this->cache->bump();
+                    NewsroomIdempotency::markNothingWritten($request);
+
+                    return AuthenticateNewsroomToken::error(503, 'busy', 'The story is down and the desk is paused; another correction held the lock, so the retraction note was not filed yet. Send the same request again shortly.');
+                }
+            }
         }
         $this->cache->bump();
 
-        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->desk->pausedReason() !== null]);
+        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->desk->pausedReason() !== null]
+            + ($retractionNotFiled ? ['retraction_filed' => false] : []));
     }
 
     /** POST /stories/{id}/restore: roll the story back to an earlier revision, as a new revision. */
@@ -471,14 +532,47 @@ class NewsroomController
         if ($refusal !== null) {
             return $refusal;
         }
+        // NM-SEC-01: a restore changes the text readers see, so the kill switch and the pause stop it.
+        if (($block = $this->desk->storyChangeBlock()) !== null) {
+            return self::deskBlocked($block);
+        }
         $revision = ArticleRevision::query()->whereKey((int) $data['revision_id'])->where('article_id', $article->id)->first();
         if ($revision === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such revision of this story.');
         }
-        $article = $this->workflow->restore($this->user($request), $article, $revision, $article->revision);
-        $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $this->user($request));
+        $desk = $this->user($request);
+        try {
+            // PR 79 review, PR79-4: restores are counted and serialised like corrections. The desk state is checked again
+            // once the lock is held; a restore may not bring back text from before the story's latest correction (that
+            // would put back what the correction disowned); and there is a daily limit (newsroom_api.restore_daily_limit).
+            // Commit security review of eb14a38: the same lock as corrections and retraction notes, so no correction can
+            // be filed between the check and the restore; and a revision from the same second as the correction counts
+            // as before it (timestamps have whole seconds; refusing is the safe side).
+            $restored = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($article, $revision, $desk, $request) {
+                $latestCorrection = Correction::query()->where('article_id', $article->id)->max('created_at');
+                $block = $this->desk->storyChangeBlock()
+                    ?? ($latestCorrection !== null && $revision->created_at !== null && $revision->created_at->lte(Carbon::parse((string) $latestCorrection))
+                        ? ['code' => 'restore_before_correction', 'message' => 'That revision is older than the story\'s latest correction, so restoring it would bring back corrected text.', 'retry_after' => null]
+                        : null)
+                    ?? $this->desk->restoreLimitBlock((int) $desk->id);
+                if ($block !== null) {
+                    return $block;
+                }
+                $article = $this->workflow->restore($desk, $article, $revision, $article->revision);
+                $this->audit->record('newsroom.restored', $article, ['token' => $this->token($request)->id, 'revision' => $revision->id], $desk);
 
-        return response()->json(['article' => $this->articleJson($article)]);
+                return $article;
+            });
+        } catch (LockTimeoutException) {
+            NewsroomIdempotency::markNothingWritten($request);
+
+            return AuthenticateNewsroomToken::error(503, 'busy', 'Another restore or correction is in progress; try again shortly.');
+        }
+        if (is_array($restored)) {
+            return self::deskBlocked($restored);
+        }
+
+        return response()->json(['article' => $this->articleJson($restored)]);
     }
 
     /**
@@ -654,6 +748,41 @@ class NewsroomController
      *
      * @return array{0: Article, 1: null}|array{0: null, 1: JsonResponse}
      */
+    /**
+     * 423 for a switched-off or paused desk, 429 (with Retry-After) for a daily limit (NewsroomDesk::storyChangeBlock,
+     * correctionLimitBlock). Neither is stored by NewsroomIdempotency, so the same key may be tried again later.
+     *
+     * @param  array{code: string, message: string, retry_after: int|null}  $block
+     */
+    private static function deskBlocked(array $block): JsonResponse
+    {
+        $status = match (true) {
+            in_array($block['code'], ['conflict', 'restore_before_correction'], true) => 409,
+            str_ends_with($block['code'], '_limit') => 429,
+            default => 423,
+        };
+        $response = AuthenticateNewsroomToken::error($status, $block['code'], $block['message']);
+        if ($block['retry_after'] !== null) {
+            $response->headers->set('Retry-After', (string) $block['retry_after']);
+        }
+
+        return $response;
+    }
+
+    /**
+     * PR 79 review, PR79-2: a 409 when the caller names the revision its check read and the story has moved on since.
+     *
+     * @return array{code: string, message: string, retry_after: int|null}|null
+     */
+    private static function revisionBlock(?int $checked, int $current): ?array
+    {
+        if ($checked === null || $checked === $current) {
+            return null;
+        }
+
+        return ['code' => 'conflict', 'message' => 'The story changed after it was checked (revision '.$current.', not '.$checked.'). Check it again first.', 'retry_after' => null];
+    }
+
     private function ownStory(Request $request, int $id, string $ability, bool $untouched = false): array
     {
         $article = Article::query()->find($id);

@@ -21,6 +21,12 @@ return [
     // Covers for live AI stories without a photo (App\Services\Newsroom\NewsroomCovers): at most this many attached a
     // day, enforced by the server whatever the runner does (owner, 2026-12-12; 0 = no covers).
     'cover_daily_limit' => (int) env('NEWSROOM_AI_COVER_DAILY_LIMIT', 12),
+    // Corrections and retractions filed through the API (POST /stories/{id}/corrections, and unpublish with
+    // `retraction: true`): at most this many a day, enforced by the server as well as the runner (security audit
+    // 2026-12, NM-SEC-01; the runner's own limits are 5 and 1). 0 = none through the API.
+    'correction_daily_limit' => (int) env('NEWSROOM_AI_CORRECTION_DAILY_LIMIT', 5),
+    'retraction_daily_limit' => (int) env('NEWSROOM_AI_RETRACTION_DAILY_LIMIT', 1),
+    'restore_daily_limit' => (int) env('NEWSROOM_AI_RESTORE_DAILY_LIMIT', 5),
     // Failed verifications in a row that pause it. Higher: a failed verification is the safety check doing its job (the
     // local end-to-end trial saw most first drafts refused for small, fixable problems); only a long unbroken run, about a
     // whole day without one pass, points to a broken pipeline.
