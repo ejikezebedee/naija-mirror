@@ -53,17 +53,29 @@ final class ReaderText
     /** $paths, each with its label, made the first time named() needs it. @var array<string, string>|null */
     private ?array $pageSet = null;
 
+    /** forSources() answers per collection, with what they were worked out from. @var \WeakMap<\Illuminate\Support\Collection<int, ArticleSource>, array{0: string, 1: self}>|null */
+    private static ?\WeakMap $forCollections = null;
+
     /** @param  iterable<ArticleSource>  $sources  one story's sources */
     public static function forSources(iterable $sources): self
     {
         // One collection for the whole list, which keeps the pages ArticleSource::isShownUnlinked works out (once per list).
         $original = $sources instanceof \Illuminate\Support\Collection ? $sources : collect(is_array($sources) ? $sources : iterator_to_array($sources, false));
-        $sources = $original->all();
+        $sources = array_values($original->all());
+        // Worked out once per collection while its sources are unchanged: /corrections asks once per correction, and
+        // corrections of one story share its sources (seventh review of PR 64, F6).
+        $fingerprint = ArticleSource::listFingerprint($sources);
+        $known = (self::$forCollections ??= new \WeakMap)[$original] ?? null;
+        if ($known !== null && $known[0] === $fingerprint) {
+            return $known[1];
+        }
         $domains = ArticleSource::movementDomainsIn($sources);
         // Every source readers see unlinked, by the one rule the story page and the site list use (sixth review of PR 64).
         $labels = ArticleSource::shownUnlinkedPagesIn($original, $domains);
+        $reader = new self(ArticleSource::readerAddresses($domains), array_keys($labels), $labels);
+        self::$forCollections[$original] = [$fingerprint, $reader];
 
-        return new self(ArticleSource::readerAddresses($domains), array_keys($labels), $labels);
+        return $reader;
     }
 
     /**
@@ -74,7 +86,16 @@ final class ReaderText
     private const MIRROR_LABELS = ['m', 'mobile', 'web', 'mbasic', 'touch', 'lite'];
 
     /** Other names of one website: a page on the first is the same page on the second (fb.com/ipob is facebook.com/ipob). */
-    private const HOST_ALIASES = ['fb.com' => 'facebook.com', 'instagr.am' => 'instagram.com', 'telegram.me' => 't.me', 'x.com' => 'twitter.com'];
+    private const HOST_ALIASES = ['fb.com' => 'facebook.com', 'instagr.am' => 'instagram.com', 'telegram.me' => 't.me', 'telegram.dog' => 't.me', 'x.com' => 'twitter.com'];
+
+    /**
+     * Short links whose page nobody can read from the address (seventh review of PR 64, F4), with the platform they lead
+     * into: beside a page of that platform kept unlinked, such a link could be that page. A shortener of any website
+     * (PublicCopy::REDIRECTORS) could lead to any page kept unlinked (''). youtu.be is read (platformForms()), and a
+     * redirect that carries its target (l.facebook.com/l.php?u=...) is read by its target (addressChain()).
+     */
+    private const SHORT_LINK_PLATFORMS = ['fb.watch' => 'facebook.com', 'fb.me' => 'facebook.com', 'fb.gg' => 'facebook.com', 'l.facebook.com' => 'facebook.com',
+        'lm.facebook.com' => 'facebook.com', 'l.instagram.com' => 'instagram.com', 't.co' => 'twitter.com'];
 
     /**
      * Query parameters that only track a visit and never pick the page ("?utm_source=...", "?fbclid=...", "?si=..."). Short
@@ -523,7 +544,7 @@ final class ReaderText
         foreach ($forms as $form) {
             // A page ends where an address would end, and also not before "_" ("watch?v=abc" is not "watch?v=abc_2").
             $named = MovementChecks::namedAddress($form, $this->addresses)
-                ?? ($this->paths !== [] ? (MovementChecks::namedAddress($form, $this->paths, '_') ?? MovementChecks::namedAddress(self::pageForm($form), $this->paths, '_')) : null);
+                ?? ($this->paths !== [] ? (MovementChecks::namedAddress($form, $this->paths, '_', true) ?? MovementChecks::namedAddress(self::pageForm($form), $this->paths, '_', true)) : null);
             if ($named !== null) {
                 return $named;
             }
@@ -555,7 +576,7 @@ final class ReaderText
      */
     public static function deobfuscate(string $text): string
     {
-        return str_replace('\\', '/', MovementChecks::readableText($text));
+        return str_replace(['\\', "\u{2216}", "\u{29F9}"], '/', MovementChecks::readableText($text));
     }
 
     /**
@@ -581,17 +602,98 @@ final class ReaderText
      */
     public static function pagesNamedIn(string $text): array
     {
-        // A host (labels and a top-level name, with an optional trailing dot and port) followed by a path or query.
-        if (preg_match_all('~(?<![\p{L}\p{N}\-.])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+\p{L}{2,}\.?(?::\d{1,5})?[/?][^\s<>"\'`]*~iu', self::deobfuscate($text), $matches) < 1) {
-            return [];
-        }
         $pages = [];
-        foreach (array_unique($matches[0]) as $address) {
-            $address = (string) preg_replace('/[.,;:!?)\]}"\'”’»*_~]+$/u', '', $address);
-            array_push($pages, ...self::pagesOf('https://'.$address));
+        foreach (self::addressesNamedIn(self::deobfuscate($text)) as $address) {
+            foreach (self::addressChain($address) as $carried) {
+                array_push($pages, ...self::pagesOf($carried));
+            }
         }
 
         return array_values(array_unique($pages));
+    }
+
+    /**
+     * The addresses with a path or query written in a text ("see x.com/i/status/1." gives https://x.com/i/status/1).
+     *
+     * @return list<string>
+     */
+    private static function addressesNamedIn(string $text): array
+    {
+        // A host (labels and a top-level name, with an optional trailing dot and port) followed by a path or query.
+        if (preg_match_all('~(?<![\p{L}\p{N}\-.])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+\p{L}{2,}\.?(?::\d{1,5})?[/?][^\s<>"\'`]*~iu', $text, $matches) < 1) {
+            return [];
+        }
+        $addresses = [];
+        foreach (array_unique($matches[0]) as $address) {
+            $addresses[] = 'https://'.preg_replace('/[.,;:!?)\]}"\'”’»*_~]+$/u', '', $address);
+        }
+
+        return $addresses;
+    }
+
+    /**
+     * An address and every address it carries, to any depth up to three (seventh review of PR 64, F1 and F2): a redirect
+     * leads to the address in its query ("google.com/url?q=https://www.facebook.com/ipob/posts/2",
+     * "l.facebook.com/l.php?u=https%3A%2F%2F...", "youtube.com/redirect?q=..."), and so may any page that carries an
+     * address in its query, path or fragment. Each is percent-decoded and read as deobfuscate() reads text.
+     *
+     * @return list<string>
+     */
+    private static function addressChain(string $url, int $depth = 0): array
+    {
+        $chain = [$url];
+        $parts = parse_url($url);
+        if ($depth >= 3 || ! is_array($parts)) {
+            return $chain;
+        }
+        // Each query value on its own, so an address ends where its parameter does ("q=https://.../posts/2&sa=D").
+        $pieces = [($parts['user'] ?? '').' '.($parts['pass'] ?? ''), $parts['path'] ?? '', $parts['fragment'] ?? ''];
+        foreach (explode('&', $parts['query'] ?? '') as $parameter) {
+            $pieces[] = str_contains($parameter, '=') ? substr($parameter, (int) strpos($parameter, '=') + 1) : $parameter;
+        }
+        foreach ($pieces as $piece) {
+            if ($piece === '' || trim($piece) === '') {
+                continue;
+            }
+            foreach (self::addressesNamedIn(self::deobfuscate(self::decoded(str_replace('+', ' ', $piece)))) as $carried) {
+                array_push($chain, ...self::addressChain($carried, $depth + 1));
+            }
+        }
+
+        return array_values(array_unique($chain));
+    }
+
+    /**
+     * The page kept unlinked a short link may be (SHORT_LINK_PLATFORMS), named for staff, or null when $url is no short
+     * link or no page of its platform is kept unlinked.
+     *
+     * @param  array<string, string>  $set
+     */
+    private static function shortLinkTo(string $url, array $set): ?string
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (! is_string($host) || $host === '') {
+            return null;
+        }
+        $host = RegistrableDomain::normalHost(rtrim(strtolower($host), '.'));
+        // The host and each host it is under ("x.l.facebook.com", "l.facebook.com", "facebook.com"), looked up directly.
+        static $shorteners = null;
+        $shorteners ??= array_fill_keys(array_diff(PublicCopy::REDIRECTORS, ['youtu.be']), '');
+        $platform = null;
+        for ($name = $host; $platform === null && $name !== ''; $name = str_contains($name, '.') ? substr($name, (int) strpos($name, '.') + 1) : '') {
+            $platform = self::SHORT_LINK_PLATFORMS[$name] ?? $shorteners[$name] ?? null;
+        }
+        if ($platform === null) {
+            return null;
+        }
+        foreach ($set as $page => $label) {
+            $pageHost = (string) preg_replace('~[/?#].*$~s', '', $page);
+            if ($platform === '' || (RegistrableDomain::of(self::canonicalHost($pageHost)) ?? self::canonicalHost($pageHost)) === $platform) {
+                return $host.' (a short link that may lead to '.$label.')';
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -650,9 +752,9 @@ final class ReaderText
             return null;
         }
         foreach (array_unique([$text, self::decoded($text)]) as $form) {
-            foreach (self::withPrefixes(self::pagesNamedIn($form)) as $page) {
-                if (isset($set[$page])) {
-                    return $set[$page];
+            foreach (self::addressesNamedIn(self::deobfuscate($form)) as $address) {
+                if (($page = self::pageOfUrl($address, $set)) !== null) {
+                    return $page;
                 }
             }
         }
@@ -661,8 +763,9 @@ final class ReaderText
     }
 
     /**
-     * The page kept unlinked (its first written form) that the address $url is, or is under, in any written form; null
-     * when it is none.
+     * The page kept unlinked (its first written form) that the address $url is, or is under, in any written form, or
+     * that an address it carries is (a redirect: addressChain()); a short link beside a page of its platform kept
+     * unlinked (shortLinkTo()); null when it is none.
      *
      * @param  array<string, string>  $set  pageSetOf() of the pages kept unlinked
      */
@@ -671,9 +774,17 @@ final class ReaderText
         if ($set === [] || trim($url) === '') {
             return null;
         }
-        foreach (self::withPrefixes(self::pagesOf(self::deobfuscate(trim($url)))) as $page) {
-            if (isset($set[$page])) {
-                return $set[$page];
+        $chain = self::addressChain(self::deobfuscate(trim($url)));
+        foreach ($chain as $address) {
+            foreach (self::withPrefixes(self::pagesOf($address)) as $page) {
+                if (isset($set[$page])) {
+                    return $set[$page];
+                }
+            }
+        }
+        foreach ($chain as $address) {
+            if (($short = self::shortLinkTo($address, $set)) !== null) {
+                return $short;
             }
         }
 

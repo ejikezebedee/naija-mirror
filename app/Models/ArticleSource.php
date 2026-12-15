@@ -109,6 +109,28 @@ class ArticleSource extends Model
     /** How many times unlinkedOnItsOwn() worked its answer out in this process, so a test can bound the work of a page. @internal */
     public static int $ownChecks = 0;
 
+    /** How many sources listFingerprint() read in this process, so a test can bound the work of a page. @internal */
+    public static int $listReads = 0;
+
+    /**
+     * What a list of a story's sources is worked out from (which sources, and the columns the unlinked rules read, as
+     * stored, without the model's casts: seventh review of PR 64, F6, where reading them through the model for every
+     * source of every list made /corrections take 11 seconds), and the movement list.
+     *
+     * @param  list<ArticleSource>  $list
+     */
+    public static function listFingerprint(array $list): string
+    {
+        self::$listReads += count($list);
+        $rows = [config('autonomist_movements.movement_domains'), config('autonomist_movements.watch')];
+        foreach ($list as $source) {
+            $a = $source->getAttributes();
+            $rows[] = [spl_object_id($source), $a['url'] ?? null, $a['on_movement_site'] ?? null, $a['movement_mark_by'] ?? null, $a['source_type'] ?? null, $a['publisher'] ?? null];
+        }
+
+        return md5((string) json_encode($rows));
+    }
+
     /** unlinkedOnItsOwn() answers, per source and what they were worked out from. @var \WeakMap<ArticleSource, array{0: string, 1: bool}>|null */
     private static ?\WeakMap $ownAnswers = null;
 
@@ -160,12 +182,8 @@ class ArticleSource extends Model
      */
     public static function shownUnlinkedPagesIn(iterable $siblings, array $movementDomains): array
     {
-        $fingerprint = implode('|', $movementDomains);
-        $list = [];
-        foreach ($siblings as $sibling) {
-            $list[] = $sibling;
-            $fingerprint .= "\n".spl_object_id($sibling).' '.$sibling->url.' '.var_export($sibling->on_movement_site, true).' '.$sibling->source_type.' '.$sibling->publisher;
-        }
+        $list = is_array($siblings) ? array_values($siblings) : iterator_to_array($siblings, false);
+        $fingerprint = implode('|', $movementDomains)."\n".self::listFingerprint($list);
         if (is_object($siblings) && ($known = (self::$unlinkedPages ??= new \WeakMap)[$siblings] ?? null) !== null && $known[0] === $fingerprint) {
             return $known[1];
         }

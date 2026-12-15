@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 final class SiteUnlinkedPages
 {
     /** Raise when pagesOf(), platformForms() or the ArticleSource rules change, so a set from older code is never used. */
-    public const RULES_VERSION = 6;
+    public const RULES_VERSION = 7;
 
     private const KEY = 'mv10:site-unlinked';
 

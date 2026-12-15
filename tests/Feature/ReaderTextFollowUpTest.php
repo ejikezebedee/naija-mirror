@@ -873,4 +873,152 @@ class ReaderTextFollowUpTest extends TestCase
         $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://x.com/i/status/1730000000000000002', 'Me'));
         $this->assertTrue(ReaderText::forSources($article->sourceRecords()->get())->mayLink('https://x.com/i/status/1730000000000000002'));
     }
+
+    /** @return array<string, array{0: string}> */
+    public static function redirectsToTheUnlinkedPost(): array
+    {
+        return [
+            'google' => ['https://www.google.com/url?q=https://www.facebook.com/ipob/posts/2&sa=D'],
+            'facebook' => ['https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Fipob%2Fposts%2F2&h=AT0abc'],
+            'youtube' => ['https://www.youtube.com/redirect?q=https%3A%2F%2Fm.facebook.com%2Fipob%2Fposts%2F2&v=abc'],
+            'nested twice' => ['https://www.google.com/url?q='.rawurlencode('https://l.facebook.com/l.php?u='.rawurlencode('https://fb.com/ipob/posts/2'))],
+        ];
+    }
+
+    #[DataProvider('redirectsToTheUnlinkedPost')]
+    public function test_a_redirect_to_an_unlinked_page_is_that_page_on_every_surface(string $redirect): void
+    {
+        // Seventh review, F1 and F2: only the outer address of a link was read, so a redirect carrying the unlinked post
+        // was saved as a profile link and as a second source, and drawn as a link.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story('news', 'redirect-'.md5($redirect));
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($redirect, 'Me'));
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem('https://punchng.com/columns/me', (string) preg_replace('#^https://(www\.)?#', '', $redirect)));
+        $this->assertFalse(ReaderText::forSources($article->sourceRecords()->get())->mayLink($redirect));
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Copy', 'url' => $redirect, 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'It is at '.$redirect.' today.'])->assertSessionHasErrors('note');
+        // Stored before: drawn as plain text, never as a link.
+        $copy = $article->sourceRecords()->create(['title' => 'Copy', 'url' => $redirect, 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 2]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $copy->id)->isShownUnlinked($sources));
+        $this->assertStringNotContainsString(htmlspecialchars($redirect), $this->page($article));
+    }
+
+    public function test_a_redirect_profile_link_is_never_drawn_and_an_independent_redirect_stays(): void
+    {
+        $this->story('news', 'redirect-profile');
+        $writer = $this->staff(Role::Author);
+        $writer->forceFill(['profile_links' => [['label' => 'Columns', 'url' => 'https://punchng.com/columns/me'],
+            ['label' => 'Post', 'url' => 'https://www.google.com/url?q=https://www.facebook.com/ipob/posts/2&sa=D']]])->save();
+        $this->published($writer, $this->category('politics'), ['slug' => 'redirect-profile-story']);
+        app(ContentCache::class)->bump();
+        $author = (string) $this->get($writer->fresh()->publicUrl())->assertOk()->getContent();
+        $this->assertStringContainsString('href="https://punchng.com/columns/me"', $author);
+        $this->assertStringNotContainsString('ipob/posts/2', $author);
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem('https://www.google.com/url?q=https://punchng.com/news/x&sa=D', 'Me'));
+    }
+
+    public function test_a_youtube_redirect_to_an_unlinked_video_is_shown_unlinked(): void
+    {
+        $article = $this->storyCiting('https://www.youtube.com/watch?v=AbCdEf12345', 'youtube-redirect');
+        $copy = $article->sourceRecords()->create(['title' => 'Copy', 'url' => 'https://www.youtube.com/redirect?q=https://youtu.be/AbCdEf12345', 'publisher' => 'Daily Report',
+            'source_type' => 'media', 'position' => 2]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $copy->id)->isShownUnlinked($sources));
+    }
+
+    public function test_telegram_dog_is_telegram(): void
+    {
+        // Seventh review, F3.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://t.me/s/ipobchannel', 'telegram-dog', 'fact-check');
+        $url = 'https://telegram.dog/ipobchannel';
+        $this->assertFalse(ReaderText::forSources($article->sourceRecords()->get())->mayLink($url));
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem($url, 'Me'));
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Copy', 'url' => $url, 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement-3', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'public_url' => $url.'/55'])->assertSessionHasErrors('public_url');
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See telegram.dog/ipobchannel/55.'])->assertSessionHasErrors('note');
+        $verdict = ['claim' => 'Members were arrested', 'claimant' => 'IPOB', 'rating' => 'false', 'rating_explanation' => 'No records.'];
+        $this->signIn($owner)->put(route('admin.factcheck.save', $article), $verdict + ['claim_url' => $url.'/55'])->assertSessionHasErrors('claim_url');
+    }
+
+    public function test_a_short_link_is_not_linked_beside_an_unlinked_page_of_its_platform(): void
+    {
+        // Seventh review, F4: a short link nobody can read could be the unlinked page.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://www.facebook.com/ipob/videos/987654321', 'short-link');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'IPOB statement', 'url' => 'https://ipob.org/statement-4', 'publisher' => 'IPOB',
+            'source_type' => 'movement_statement', 'public_url' => 'https://fb.watch/abcDEF/'])->assertSessionHasErrors('public_url');
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Clip', 'url' => 'https://fb.watch/abcDEF/', 'publisher' => 'Daily Report', 'source_type' => 'media'])
+            ->assertSessionHasErrors('url');
+        $clip = $article->sourceRecords()->create(['title' => 'Clip', 'url' => 'https://fb.watch/abcDEF/', 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 2]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertTrue($sources->firstWhere('id', $clip->id)->isShownUnlinked($sources));
+        $reader = ReaderText::forSources($sources);
+        $this->assertFalse($reader->mayLink('https://fb.me/xyz'));
+        // A short link of another platform stays linkable.
+        $this->assertTrue($reader->mayLink('https://t.co/AbC123'));
+        $twitter = $this->storyCiting('https://twitter.com/ipobusa', 'short-link-twitter');
+        $this->assertFalse(ReaderText::forSources($twitter->sourceRecords()->get())->mayLink('https://t.co/AbC123'));
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function obfuscatedPaths(): array
+    {
+        return [
+            'spaced slashes' => ['facebook . com / ipob / posts / 2'],
+            'division slash' => ["facebook.com\u{2215}ipob\u{2215}posts\u{2215}2"],
+            'fraction slash' => ["facebook.com\u{2044}ipob\u{2044}posts\u{2044}2"],
+            'cyrillic a' => ["f\u{0430}cebook.com/ipob/posts/2"],
+            'greek omicron' => ["faceb\u{03BF}\u{03BF}k.com/ipob/posts/2"],
+        ];
+    }
+
+    #[DataProvider('obfuscatedPaths')]
+    public function test_spaced_look_alike_slashes_and_letters_are_read(string $written): void
+    {
+        // Seventh review, F5.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->story('news', 'obfuscated-'.md5($written));
+        $this->assertNotNull(ReaderText::forSources($article->sourceRecords()->get())->named('It is at '.$written.' now.'));
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'It is at '.$written.' now.'])->assertSessionHasErrors('note');
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'Officials in Lagos / Abuja said so.'])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_corrections_page_works_out_a_storys_sources_once(): void
+    {
+        // Seventh review, F6: each correction worked its story's 200 sources out again, reading every source through the
+        // model once per source (cold /corrections took 11 seconds with 20 corrections).
+        $article = $this->story('news', 'many-sources');
+        for ($i = 2; $i <= 200; $i++) {
+            $article->sourceRecords()->create(['title' => 'Report '.$i, 'url' => 'https://punchng.com/news/report-'.$i, 'publisher' => 'Punch', 'source_type' => 'media', 'position' => $i]);
+        }
+        for ($i = 1; $i <= 10; $i++) {
+            \App\Models\Correction::query()->create(['article_id' => $article->id, 'user_id' => $article->user_id, 'type' => 'clarification',
+                'note' => 'Note '.$i.': see facebook.com/ipob/posts/2.', 'published_at' => now()->subMinutes($i)]);
+        }
+        app(ContentCache::class)->bump();
+        \App\Models\ArticleSource::$listReads = 0;
+        $page = (string) $this->get(route('corrections'))->assertOk()->getContent();
+        $this->assertStringContainsString('Note 10: see', $page);
+        $this->assertStringNotContainsString('facebook.com/ipob/posts/2', $page);
+        $this->assertLessThanOrEqual(10 * 200 + 2 * 200, \App\Models\ArticleSource::$listReads);
+    }
+
+    public function test_a_page_with_a_dot_in_its_name_is_another_page_in_text_as_in_links(): void
+    {
+        // Seventh review, F7: an unlinked facebook.com/ipob withheld the text "facebook.com/ipob.usa", while a link there stayed.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting('https://www.facebook.com/ipob', 'dotted-page');
+        $reader = ReaderText::forSources($article->sourceRecords()->get());
+        $this->assertNull($reader->named('See facebook.com/ipob.usa today.'));
+        $this->assertTrue($reader->mayLink('https://facebook.com/ipob.usa'));
+        $this->assertNotNull($reader->named('See facebook.com/ipob.'));
+        $this->assertNotNull($reader->named('See facebook.com/ipob/posts/5. Then more.'));
+        $this->signIn($owner)->post(route('admin.corrections.store', $article), ['type' => 'clarification', 'note' => 'See facebook.com/ipob.usa today.'])->assertSessionHasNoErrors();
+    }
 }
+

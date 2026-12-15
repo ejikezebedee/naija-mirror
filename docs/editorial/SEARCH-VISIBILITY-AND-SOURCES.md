@@ -183,7 +183,13 @@ title and the date are enough to search for it.
   differ only in case count as one page (it only ever unlinks more). Which pages are kept unlinked is one set for a
   story (`ArticleSource::shownUnlinkedPagesIn`), used by the story page, text and links, new sources, public copies and
   the site list: the sources unlinked for what they are, then every source at or under one of their pages, and so on
-  until none is added (a report at an unlinked account's post keeps that post's other spellings unlinked). "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
+  until none is added (a report at an unlinked account's post keeps that post's other spellings unlinked). An address is
+  also read by every address it carries, to three levels (`ReaderText::addressChain`: a Google, Facebook or YouTube
+  redirect is the page it leads to), and a short link nobody can read (fb.watch, fb.me, t.co; any shortener in
+  `PublicCopy::REDIRECTORS`) counts as a page kept unlinked on its platform (any platform for a general shortener). Text is
+  read with spaced and look-alike slashes joined and look-alike letters of other alphabets read as Latin
+  (`MovementChecks::readableText`). A page ends before a dot followed by a letter ("facebook.com/ipob.usa" is another page),
+  but not before a full stop. "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
   stop before a capital) is not.
 * **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
   and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
@@ -268,4 +274,4 @@ title and the date are enough to search for it.
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (39).
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (48).
