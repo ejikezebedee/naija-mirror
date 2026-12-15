@@ -1,5 +1,9 @@
 """Bootstrap the isolated translator from the owner's trusted working copy."""
 from pathlib import Path
+import base64
+import hashlib
+import re
+import tempfile
 import io
 import subprocess
 import tarfile
@@ -13,10 +17,6 @@ with tarfile.open(fileobj=bundle, mode="w") as archive:
         info.size = len(data)
         archive.addfile(info, io.BytesIO(data))
 script = (base / "install.sh").read_text(encoding="utf-8")
-import base64
-import hashlib
-import re
-import tempfile
 
 FINGERPRINT = "SHA256:P18FpKROtsk9RcUq1eyoBzOHe0Z59sCOgKNTQzfowEw"
 
@@ -31,7 +31,7 @@ def provision():
                  if len(fields := line.split()) == 2 and fields[0].lower() == "hostname"), "")
     admin = ["-o", "PasswordAuthentication=no", "kvm4"]
     if not host or host.lower() == "kvm4":
-        identity = pathlib.Path.home() / ".ssh" / "hostinger-kvm4"
+        identity = Path.home() / ".ssh" / "hostinger-kvm4"
         if not identity.is_file():
             raise SystemExit("No kvm4 SSH alias or hostinger-kvm4 identity in this Windows profile. No changes.")
         host = "145.223.117.153"
@@ -39,9 +39,8 @@ def provision():
     if host == "localhost" or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]+", host):
         raise SystemExit("Check your existing kvm4 SSH alias.")
     with tempfile.TemporaryDirectory() as temp:
-        path = pathlib.Path(temp)
+        path = Path(temp)
         pinned = path / "hosts"
-        key = path / "key"
         # Public server identity checked in the Hostinger console, not a client credential.
         public = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDPdTTNTGDx255YXGu8ERrib/v+bPFBGMLaShmmziXnb"
         digest = hashlib.sha256(base64.b64decode(public.split()[1], validate=True)).digest()
