@@ -40,6 +40,38 @@
     ha:['Farko','Siyasa','Najeriya','Afirka','Duniya','Kasuwanci','Fasaha','Lafiya','Al’adu','Wasanni','Shiga','Asusuna','Bincike','Bincika','Saurara','Ƙari','Dukkan sassa']
   };
   const words = ['Home','Politics','Nigeria','Africa','World','Business','Technology','Health','Culture','Sport','Sign in','My account','Search','Search articles','Listen','More','All sections','Sign in or join free','Email address','Email me a code','Continue reading','Reader comments','Post comment','Skip to content','Newsletter','Jump to a section'];
+  // Exact translation memory. A changed source never reuses a previous translation.
+  const reporting = new Map([
+    ["Nigerian equities fall as NGX All-Share Index slips 0.25% to 225,958.05", {
+      de: "Nigerianische Aktien geben nach – NGX All-Share Index fällt um 0,25 % auf 225.958,05 Punkte",
+      fr: "Les actions nigérianes reculent, l’indice NGX All-Share baisse de 0,25 % à 225 958,05 points"
+    }],
+    ["The NGX All-Share Index closed at 225,958.05 on 14 December, Tribune Online reported, after N13.84 trillion was wiped off market value in the week before.", {
+      de: "Laut Tribune Online schloss der NGX All-Share Index am 14. Dezember bei 225.958,05 Punkten. In der Vorwoche war der Marktwert um 13,84 Billionen Naira gesunken.",
+      fr: "Selon Tribune Online, l’indice NGX All-Share a clôturé à 225 958,05 points le 14 décembre après une perte de capitalisation de 13 840 milliards de nairas la semaine précédente."
+    }],
+    ["The Nigerian Exchange's All-Share Index declined by 0.25% on 14 December 2026 and closed at 225,958.05 points, Tribune Online reported.", {
+      de: "Der All-Share Index der nigerianischen Börse fiel am 14. Dezember 2026 um 0,25 % und schloss bei 225.958,05 Punkten, wie Tribune Online berichtete.",
+      fr: "L’indice All-Share de la Bourse du Nigeria a reculé de 0,25 % le 14 décembre 2026 pour clôturer à 225 958,05 points, selon Tribune Online."
+    }],
+    ["The slide came after a heavy fall in the preceding week. Nairametrics reported that N13.84 trillion was wiped off the market value of NGX-listed equities, and Daily Trust likewise reported that investors lost about N13.84 trillion within the week. Daily Trust said sustained selling pressure drove the equities lower over that period.", {
+      de: "Dem Rückgang waren bereits in der Vorwoche starke Verluste vorausgegangen. Nairametrics zufolge sank der Marktwert der an der NGX notierten Aktien um 13,84 Billionen Naira. Auch Daily Trust berichtete von Verlusten der Anleger in Höhe von rund 13,84 Billionen Naira binnen einer Woche. Laut Daily Trust drückte anhaltender Verkaufsdruck die Kurse in diesem Zeitraum.",
+      fr: "Ce repli fait suite à une forte baisse la semaine précédente. Selon Nairametrics, les actions cotées à la NGX ont perdu 13 840 milliards de nairas de capitalisation. Daily Trust a également estimé les pertes des investisseurs à environ 13 840 milliards de nairas en une semaine. Le journal attribue ce recul à une pression vendeuse persistante."
+    }],
+    ["Nairametrics said market watchers pointed to profit booking following the year's strong gains, together with pre-election caution, as what lay behind the decline. The outlet added that near-term share prices would likely be affected by yields on fixed income and by macro data.", {
+      de: "Laut Nairametrics führten Marktbeobachter den Rückgang auf Gewinnmitnahmen nach den starken Kursgewinnen des Jahres sowie auf die Vorsicht vor den Wahlen zurück. Kurzfristig dürften die Renditen festverzinslicher Anlagen und die Konjunkturdaten die Aktienkurse beeinflussen, so das Medium.",
+      fr: "Selon Nairametrics, les observateurs du marché attribuent ce recul aux prises de bénéfices après les fortes hausses de l’année et à la prudence avant les élections. Les rendements des placements à revenu fixe et les données macroéconomiques devraient peser sur l’évolution des cours à court terme, ajoute le média."
+    }]
+  ]);
+  // Place values and currencies can change meaning even when all digits match.
+  const financial = /[₦$€£¥₹%]|\b(?:N|NGN|USD|GBP|EUR)\s*\d|\b(?:trillion|billion|million|naira|dollars?|euros?|pounds?|per\s*cent|basis points?|stock market|equities|share prices?|market value|exchange rate|all-share|stock index)\b/i;
+  const caution = {
+    fr:'Traduction automatique imparfaite. Vérifiez la version originale.',
+    de:'Automatische Übersetzung kann Fehler enthalten. Bitte Original prüfen.',
+    es:'La traducción automática puede contener errores. Consulte el original.',
+    pt:'A tradução automática pode conter erros. Consulte o original.',
+    ar:'قد تحتوي الترجمة الآلية على أخطاء. راجع النص الأصلي.'
+  };
   function split(text) {
     const parts = [];
     while (text.length > 420) {
@@ -54,6 +86,7 @@
   }
   function collect(lang) {
     const pending = new Map();
+    let retained = false;
     function entry(node, attr) {
       const el = attr ? node : node.parentElement;
       const raw = attr ? el.getAttribute(attr) : node.data;
@@ -61,7 +94,12 @@
       const text = raw.trim();
       if (!/[a-z]{2}/i.test(text) || /^(https?:|www\.|[\w.+-]+@|The Naija Mirror$)/i.test(text)) return;
       if (el.tagName === 'OPTION' && !el.hasAttribute('value')) return;
-      const parts = split(text);
+      const fixed = reporting.get(text)?.[lang];
+      if (!fixed && (reporting.has(text) || financial.test(text))) {
+        retained = true;
+        return;
+      }
+      const parts = fixed ? [text] : split(text);
       const target = parts.slice();
       let previous = raw;
       function write(value) {
@@ -76,7 +114,7 @@
           target[i]=value;
           write(raw.replace(text,()=>target.join(' ')));
         };
-        const known = glossary[lang]?.[words.indexOf(part)];
+        const known = fixed || glossary[lang]?.[words.indexOf(part)];
         if (known) apply(known);
         else {
           if (!pending.has(part)) pending.set(part,[]);
@@ -91,7 +129,7 @@
     document.querySelectorAll('[placeholder],[aria-label],[alt],[title]').forEach(el=>{
       for (const attr of ['placeholder','aria-label','alt','title']) entry(el,attr);
     });
-    return pending;
+    return {pending,retained};
   }
 
   async function run() {
@@ -122,9 +160,10 @@
       root.lang=languageTag(lang);
       root.dir=['ar','fa','he','ps','sd','ur','yi'].includes(lang)?'rtl':'ltr';
       original.hidden=false;
-      const label=display(lang)+' · '+({de:'Maschinell übersetzt',fr:'Traduction automatique',es:'Traducción automática',ar:'ترجمة آلية',pt:'Tradução automática'}[lang] || 'Machine translation');
+      const {pending,retained}=collect(lang);
+      let partial=retained;
+      const label=display(lang)+' · '+(caution[lang] || 'Machine translation can be wrong. Check the original.');
       status.textContent=label+' …';
-      const pending=collect(lang);
       let idle=0;
       while(pending.size && gen===revision) {
         const batch=[];
@@ -136,7 +175,7 @@
           (rect.height && rect.bottom>0 && rect.top<innerHeight*1.35 ? near : rest).push(text);
         }
         for(const text of near.concat(rest)) {
-          if(batch.length>=48 || size+text.length>11000) break;
+          if(batch.length>=(near.length ? Math.min(32,near.length) : 48) || size+text.length>11000) break;
           batch.push(text);
           size+=text.length;
         }
@@ -152,7 +191,8 @@
           if(typeof value!=='string' || !value) return;
           // Never substitute a different number into a news report.
           const digits=s=>s.replace(/[^0-9]/g,'');
-          if(digits(text)===digits(value)) pending.get(text).forEach(item=>item.apply(value));
+          if(digits(text)===digits(value) && !financial.test(value)) pending.get(text).forEach(item=>item.apply(value));
+          else partial=true;
           pending.delete(text);
           done++;
         });
@@ -160,7 +200,7 @@
         if(idle>45) throw Error();
         if(done<batch.length) await new Promise(resolve=>setTimeout(resolve,Math.min(2400,600+idle*250)));
       }
-      if(gen===revision) status.textContent=label;
+      if(gen===revision) status.textContent=label+(partial ? ' '+({de:'Einige Passagen bleiben auf Englisch.',fr:'Certains passages restent en anglais.'}[lang] || 'Some passages remain in English.') : '');
     } catch {
       if(gen===revision) status.textContent='Translation incomplete · English available';
     }
