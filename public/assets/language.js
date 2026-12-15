@@ -10,6 +10,8 @@
   const key = 'mirror-language';
   const token = document.querySelector('meta[name=mirror-csrf]').content;
   const labels = { en:'English', ig:'Igbo', yo:'Yorùbá', ha:'Hausa', ns:'Sesotho sa Leboa', zh:'中文', de:'Deutsch', fr:'Français', es:'Español' };
+  // M2M100's internal Northern Sotho code is not a BCP 47 language tag.
+  const languageTag = code => code === 'ns' ? 'nso' : code;
   const display = code => {
     if (labels[code]) return labels[code];
     try { return new Intl.DisplayNames([code], {type:'language'}).of(code); }
@@ -18,7 +20,7 @@
   const langs = codes.map(code => [code, display(code)]);
   for (const [code, name] of [...langs.slice(0,4), ...langs.slice(4).sort((a,b)=>a[1].localeCompare(b[1]))]) {
     const option = new Option(name, code);
-    option.lang = code;
+    option.lang = languageTag(code);
     select.add(option);
   }
   let saved;
@@ -115,9 +117,9 @@
         }
       }
       if(gen!==revision || !codes.includes(lang)) return;
-      select.options[0].textContent='Auto · '+display(lang);
+      select.options[0].textContent=select.value==='auto' ? 'Auto · '+display(lang) : 'Auto';
       if(lang==='en') return;
-      root.lang=lang;
+      root.lang=languageTag(lang);
       root.dir=['ar','fa','he','ps','sd','ur','yi'].includes(lang)?'rtl':'ltr';
       original.hidden=false;
       const label=display(lang)+' · '+({de:'Maschinell übersetzt',fr:'Traduction automatique',es:'Traducción automática',ar:'ترجمة آلية',pt:'Tradução automática'}[lang] || 'Machine translation');

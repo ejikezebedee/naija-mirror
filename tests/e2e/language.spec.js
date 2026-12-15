@@ -15,6 +15,7 @@ test('automatic language, plain text, persistent override and original', async (
   await expect(page.locator('.reader-panel h1')).toHaveText('Sign in or join free');
   await page.reload();
   await expect(page.locator('#edition-language')).toHaveValue('en');
+  await expect(page.locator('#edition-language option[value="ns"]')).toHaveAttribute('lang','nso');
   await page.selectOption('#edition-language','ar');
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   await page.selectOption('#edition-language','auto');

@@ -25,7 +25,7 @@ final class LanguageController
         }
         foreach ($preferred as $locale) {
             $code = strtolower((string) preg_split('/[-_]/', $locale)[0]);
-            $code = ['nb' => 'no', 'nn' => 'no', 'fil' => 'tl', 'iw' => 'he'][$code] ?? $code;
+            $code = ['nb' => 'no', 'nn' => 'no', 'fil' => 'tl', 'iw' => 'he', 'nso' => 'ns'][$code] ?? $code;
             if (in_array($code, $choices, true)) {
                 return $code;
             }
