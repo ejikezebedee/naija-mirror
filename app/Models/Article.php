@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $revision
  * @property int $word_count
  * @property bool $featured
+ * @property \Illuminate\Support\Carbon|null $featured_at
  * @property bool $indexable
  * @property bool $comments_enabled
  * @property \Illuminate\Support\Carbon|null $publish_at
@@ -94,7 +95,7 @@ class Article extends Model
 
     protected $fillable = [
         'category_id', 'user_id', 'title', 'slug', 'excerpt', 'body', 'body_format', 'sources', 'correction', 'kind',
-        'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'indexable', 'publish_at',
+        'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'featured_at', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
         'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source',
@@ -110,6 +111,7 @@ class Article extends Model
             'revision' => 'integer',
             'word_count' => 'integer',
             'featured' => 'boolean',
+            'featured_at' => 'datetime',
             'indexable' => 'boolean',
             'comments_enabled' => 'boolean',
             'affiliate_links' => 'boolean',

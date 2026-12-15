@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\Article;
 use App\Models\Setting;
+use App\Services\Editorial\ArticleWorkflow;
 use App\Services\HomePage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -18,11 +19,12 @@ class FrontPageFreshnessTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** A published story, created (and so last saved) $hoursAgo hours ago. */
+    /** A published story, created $hoursAgo hours ago (a featured one chosen as the lead then). */
     private function storyFrom(int $hoursAgo, array $attributes, ?string $category = 'technology'): Article
     {
         $this->travelTo(now()->subHours($hoursAgo));
-        $story = $this->published($this->staff(Role::Editor), $category ? $this->category($category) : null, $attributes + ['publish_at' => now()]);
+        $chosen = ! empty($attributes['featured']) ? ['featured_at' => now()] : [];
+        $story = $this->published($this->staff(Role::Editor), $category ? $this->category($category) : null, $attributes + $chosen + ['publish_at' => now()]);
         $this->travelBack();
 
         return $story;
@@ -103,6 +105,31 @@ class FrontPageFreshnessTest extends TestCase
         $this->assertTrue(app(HomePage::class)->build()['lead']->is($featured), 'saved again: leads for another day');
         $this->signIn($editor)->get('/admin/articles/'.$featured->id.'/edit')->assertOk()
             ->assertSee('Lead until '.HomePage::displayTime(now()->addHours(24)).', then automatic');
+    }
+
+    public function test_re_saves_that_carry_the_current_value_do_not_renew_a_featured_story(): void
+    {
+        $editor = $this->staff(Role::Editor);
+        $featured = $this->storyFrom(72, ['title' => 'An older story', 'slug' => 'older', 'featured' => true]);
+        $this->storyFrom(1, ['title' => 'Newest story', 'slug' => 'newest'], 'world');
+        $workflow = app(ArticleWorkflow::class);
+
+        // A correction's date stamp (as the newsroom API and the corrections screen write it) and a re-save with the
+        // current values (as bulk actions and the automated newsroom's publisher do) both move updated_at ...
+        Article::query()->whereKey($featured->id)->update(['content_updated_at' => now()]);
+        $f = $featured->fresh();
+        $workflow->update($editor, $f, $workflow->currentInput($f), $f->revision, 'bulk_publish');
+        $this->assertTrue($featured->fresh()->updated_at->greaterThan(now()->subMinute()));
+
+        // ... but not the lead's clock.
+        $this->assertTrue($featured->fresh()->featured_at->lessThan(now()->subHours(70)));
+        $this->assertSame('newest', app(HomePage::class)->build()['lead']->slug);
+
+        // Turning the flag off and on again is a person's new choice: it starts the 24 hours again.
+        $f = $featured->fresh();
+        $f = $workflow->update($editor, $f, ['featured' => false] + $workflow->currentInput($f), $f->revision);
+        $workflow->update($editor, $f, ['featured' => true] + $workflow->currentInput($f), $f->revision);
+        $this->assertTrue(app(HomePage::class)->build()['lead']->is($featured));
     }
 
     public function test_the_chosen_lead_expires_and_saving_the_front_page_again_renews_it(): void

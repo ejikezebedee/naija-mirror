@@ -33,8 +33,8 @@ use Illuminate\Support\Facades\DB;
  *  5. Choices expire (owner's complaint of 2026-12-15: one story led for three days while the newsroom published about
  *     18 a morning). The chosen lead, a featured story and the pinned top and "Nigeria & South East" stories are
  *     honoured for HOME_LEAD_MAX_HOURS (config site.home_lead_max_hours, default 24) after the later of the story's
- *     publication and the moment the choice was made: the Front page save for the screen's choices, the story's last
- *     save for "featured". After that rules 2 to 4 fill the place. Nothing is deleted: the setting and the flag stay,
+ *     publication and the moment the choice was made: the Front page save for the screen's choices, featured_at (a
+ *     person turned "featured" on or saved the story again with it ticked) for "featured". After that rules 2 to 4 fill the place. Nothing is deleted: the setting and the flag stay,
  *     and saving them again renews them.
  */
 class HomePage
@@ -88,7 +88,7 @@ class HomePage
         $cutoff = now()->subHours(self::choiceHours());
         $lead = ($chosenLead && self::isFresh($chosenLead->publish_at, $chosenAt['lead']) ? $chosenLead : null)
             ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)
-                ->where(fn (Builder $q) => $q->where('publish_at', '>=', $cutoff)->orWhere('updated_at', '>=', $cutoff))->first()
+                ->where(fn (Builder $q) => $q->where('publish_at', '>=', $cutoff)->orWhere('featured_at', '>=', $cutoff))->first()
             ?? self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', now()->subHours(self::HOME_DESK_LEAD_HOURS))->first()
             ?? $this->articles()->whereNotIn('id', $this->shown)->first();
         if ($lead) {
@@ -198,10 +198,14 @@ class HomePage
         return $until !== null && $until->isFuture();
     }
 
-    /** Until when a featured story may lead (rule 5): measured from its publication or its last save, the later. */
+    /**
+     * Until when a featured story may lead (rule 5): measured from its publication or from when a person last chose it
+     * (featured_at), the later. Not updated_at: automatic writes (AI corrections and re-saves, scheduled publication)
+     * move that too, and would quietly bring a stale lead back.
+     */
     public static function featuredUntil(Article $article): ?CarbonInterface
     {
-        return self::choiceUntil($article->publish_at, $article->updated_at);
+        return self::choiceUntil($article->publish_at, $article->featured_at);
     }
 
     /**
