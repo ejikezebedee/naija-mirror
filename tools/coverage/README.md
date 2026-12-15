@@ -92,3 +92,17 @@ python -I tools/coverage/apply_review.py tools/coverage/outlet-review-<date>.jso
 node newsroom-plugin/bin/nm-coverage.mjs write
 node --test newsroom-plugin/tests/*.test.mjs
 ```
+
+**Review of PR 78 (2026-12-15).** `paywall_notes.mjs` adds a `paywall` field to 41 of the sources added on 14 December
+(`subscription`, most articles need a subscription: 15, among them Mediapart, Republik, The Saturday Paper, Helsingin
+Sanomat, Aftenposten, Dagens Nyheter, NZZ, Denník N, Follow the Money and Nikkei Asia; `partial`, some articles do: 26,
+including Nature, Science and The Lancet) and a note the generated pages show. The marks come from reviewer knowledge of
+each site's subscription model, not from a page-by-page check; a desk that finds an article free uses it normally. The
+same script corrects Les Nouvelles Calédoniennes (the print daily was placed in liquidation in March 2023 and the title
+relaunched as a free, online-only news site) in the registry and in `world-sources-2026-12-14.json`; the review record
+keeps its original verdict with a `corrected` line. Run it again safely: nothing changes twice.
+
+```sh
+node tools/coverage/paywall_notes.mjs
+node newsroom-plugin/bin/nm-coverage.mjs write
+```

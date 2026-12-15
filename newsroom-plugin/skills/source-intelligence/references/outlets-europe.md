@@ -2,7 +2,7 @@
 
 # Local outlets: Europe
 
-44 places, 130 outlets, 0 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say "Added on 13 December 2026" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: "confirmed" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a "quality" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): "approved"; "caution" (a lead source: credit it and corroborate its claims; quality_note says why); "hold" (status "hold": never a source for automatic publishing). Rejected outlets were removed. Sources whose notes say "Added on 14 December 2026" (field "added") come from tools/coverage/world-sources-2026-12-14.json: new places in Europe, Australia, New Zealand and the Pacific islands, more outlets for Russia and North America, and the subject lists under "subjects" (sources not tied to one place). Each has a "tier" (1 primary or official record, 2 established news organisation or peer-reviewed publisher, 3 lead only) and was added only after a check on 14 December 2026 confirmed its address: its home page named it or, when the site refused automated requests or had moved, a recorded manual check did (tools/coverage/manual-check-2026-12-14.json); the "checked" field says which.
+44 places, 130 outlets, 0 unconfirmed. Compiled 2026-12-11. Researched on 2026-12-11 with web search and by opening each outlet's homepage. "confirmed": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the "checked" field says which. "unconfirmed": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; "unknown" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain "unknown" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say "Added on 13 December 2026" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: "confirmed" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a "quality" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): "approved"; "caution" (a lead source: credit it and corroborate its claims; quality_note says why); "hold" (status "hold": never a source for automatic publishing). Rejected outlets were removed. Sources whose notes say "Added on 14 December 2026" (field "added") come from tools/coverage/world-sources-2026-12-14.json: new places in Europe, Australia, New Zealand and the Pacific islands, more outlets for Russia and North America, and the subject lists under "subjects" (sources not tied to one place). Each has a "tier" (1 primary or official record, 2 established news organisation or peer-reviewed publisher, 3 lead only) and was added only after a check on 14 December 2026 confirmed its address: its home page named it or, when the site refused automated requests or had moved, a recorded manual check did (tools/coverage/manual-check-2026-12-14.json); the "checked" field says which. A "paywall" field (2026-12-15, tools/coverage/paywall_notes.mjs) marks sources added on 14 December 2026 whose articles mostly ("subscription") or sometimes ("partial") need a subscription; it comes from reviewer knowledge of each site, not a page-by-page check, and only tells desks to look for a free source first.
 
 Use these outlets first, before international media: the owner wants news "that is not making it out". Tiers and the state-media rule in `SKILL.md` still apply (the Tier column is the tier given when an outlet was added on 14 December 2026 or later; an outlet without one is graded by the tiers in `SKILL.md`): state outlets speak for their government and never confirm their own government's claims; exile and foreign-run outlets are named as such. An **unconfirmed** address must be checked (open it, see the outlet's own news pages) before it is used. An outlet **on hold** is never a source: do not cite it (the runner does not submit a story that cites it). An outlet marked **caution** is a lead source: credit it by name and corroborate its claims with another source as the tiers require; its note says why (state-owned, party-linked, aggregator: credit the original, opinion-heavy). A caution outlet is not a reason to drop a story that otherwise qualifies. The slug in a heading (`ghana`) is the value for a package's `countries` field; a place shown without a slug is not a `countries` value, and its first line says what to use instead.
 
@@ -13,7 +13,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | DR | https://www.dr.dk/nyheder | Danish | no | public broadcaster | 2 | confirmed | Denmark's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Politiken | https://politiken.dk/ | Danish | no | private | 2 | confirmed | Long-established national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Politiken | https://politiken.dk/ | Danish | no | private | 2 | confirmed | Long-established national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 | The Local Denmark | https://www.thelocal.dk/ | English | yes | private | 2 | confirmed | English-language local news site. Added on 14 December 2026 (worldwide coverage; kind: English-language news site). |
 
 ### Estonia (`estonia`)
@@ -21,14 +21,14 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | ERR News | https://news.err.ee/ | English, Estonian | yes | public broadcaster | 2 | confirmed | English service of Estonia's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Postimees | https://www.postimees.ee/ | Estonian | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Postimees | https://www.postimees.ee/ | Estonian | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### Finland (`finland`)
 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | Yle News | https://yle.fi/news | English, Finnish | yes | public broadcaster | 2 | confirmed | English service of Finland's public broadcaster; Yle Sápmi (yle.fi/sapmi) is its Sámi-language service. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Helsingin Sanomat | https://www.hs.fi/ | Finnish | no | private | 2 | confirmed | Finland's largest daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Helsingin Sanomat | https://www.hs.fi/ | Finnish | no | private | 2 | confirmed | Finland's largest daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 
 ### Iceland (`iceland`)
 
@@ -36,14 +36,14 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|---|
 | RÚV | https://www.ruv.is/ | Icelandic, English | partial | public broadcaster | 2 | confirmed | Iceland's public broadcaster, with English news. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 | Iceland Review | https://www.icelandreview.com/ | English | yes | private | 2 | confirmed | English-language news and features. Added on 14 December 2026 (worldwide coverage; kind: English-language news site). |
-| Heimildin | https://heimildin.is/ | Icelandic | no | private | 2 | confirmed | Independent outlet known for investigations. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). |
+| Heimildin | https://heimildin.is/ | Icelandic | no | private | 2 | confirmed | Independent outlet known for investigations. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### Ireland (`ireland`)
 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | RTÉ News | https://www.rte.ie/news/ | English, Irish | yes | public broadcaster | 2 | confirmed | Ireland's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| The Irish Times | https://www.irishtimes.com/ | English | yes | private | 2 | confirmed | National daily owned by a trust. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| The Irish Times | https://www.irishtimes.com/ | English | yes | private | 2 | confirmed | National daily owned by a trust. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 | TheJournal.ie | https://www.thejournal.ie/ | English | yes | private | 2 | confirmed | Online newsroom; its Noteworthy unit does investigations. Added on 14 December 2026 (worldwide coverage; kind: online news outlet). |
 
 ### Latvia (`latvia`)
@@ -58,14 +58,14 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | LRT | https://www.lrt.lt/en | English, Lithuanian | yes | public broadcaster | 2 | confirmed | English service of Lithuania's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Delfi | https://www.delfi.lt/ | Lithuanian | partial | private | 2 | confirmed | Large online newsroom. Added on 14 December 2026 (worldwide coverage; kind: online news outlet). |
+| Delfi | https://www.delfi.lt/ | Lithuanian | partial | private | 2 | confirmed | Large online newsroom. Added on 14 December 2026 (worldwide coverage; kind: online news outlet). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### Norway (`norway`)
 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | NRK | https://www.nrk.no/ | Norwegian, Northern Sámi | no | public broadcaster | 2 | confirmed | Norway's public broadcaster; NRK Sápmi (nrk.no/sapmi) is its Sámi newsroom. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Aftenposten | https://www.aftenposten.no/ | Norwegian | no | private | 2 | confirmed | Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Aftenposten | https://www.aftenposten.no/ | Norwegian | no | private | 2 | confirmed | Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 
 ### Sweden (`sweden`)
 
@@ -73,7 +73,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|---|
 | SVT Nyheter | https://www.svt.se/ | Swedish | no | public broadcaster | 2 | confirmed | Sweden's public television news; SVT Sápmi covers Sámi affairs. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 | Sveriges Radio | https://sverigesradio.se/ | Swedish, English | partial | public broadcaster | 2 | confirmed | Public radio; Radio Sweden is its English service. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Dagens Nyheter | https://www.dn.se/ | Swedish | no | private | 2 | confirmed | Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Dagens Nyheter | https://www.dn.se/ | Swedish | no | private | 2 | confirmed | Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 
 ### United Kingdom (`united-kingdom`)
 
@@ -90,7 +90,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|---|
 | ORF | https://orf.at/ | German | no | public broadcaster | 2 | confirmed | Austria's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 | Der Standard | https://www.derstandard.at/ | German | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
-| Dossier | https://www.dossier.at/ | German | no | private | 2 | confirmed | Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). |
+| Dossier | https://www.dossier.at/ | German | no | private | 2 | confirmed | Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### Belgium (`belgium`)
 
@@ -99,14 +99,14 @@ Use these outlets first, before international media: the owner wants news "that 
 | VRT NWS | https://www.vrt.be/vrtnws/ | Dutch, English | partial | public broadcaster | 2 | confirmed | Flemish public broadcaster's newsroom. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 | RTBF | https://www.rtbf.be/ | French | no | public broadcaster | 2 | confirmed | French-speaking public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 | The Brussels Times | https://www.brusselstimes.com/ | English | yes | private | 2 | confirmed | English-language news on Belgium and the EU. Added on 14 December 2026 (worldwide coverage; kind: English-language news site). |
-| Apache | https://www.apache.be/ | Dutch | no | private | 2 | confirmed | Independent investigative news site. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). |
+| Apache | https://www.apache.be/ | Dutch | no | private | 2 | confirmed | Independent investigative news site. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### France (`france`)
 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| Le Monde | https://www.lemonde.fr/ | French, English | partial | private | 2 | confirmed | National daily with an English edition. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
-| Mediapart | https://www.mediapart.fr/ | French, English | partial | private | 2 | confirmed | Reader-funded investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). |
+| Le Monde | https://www.lemonde.fr/ | French, English | partial | private | 2 | confirmed | National daily with an English edition. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
+| Mediapart | https://www.mediapart.fr/ | French, English | partial | private | 2 | confirmed | Reader-funded investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 | franceinfo | https://www.franceinfo.fr/ | French | no | public broadcaster | 2 | confirmed | Public broadcaster's news service (France Télévisions and Radio France). Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 
 ### Germany (`germany`)
@@ -114,8 +114,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | tagesschau.de | https://www.tagesschau.de/ | German | no | public broadcaster | 2 | confirmed | ARD public broadcasting news. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Der Spiegel | https://www.spiegel.de/ | German, English | partial | private | 2 | confirmed | Weekly news magazine with an international section in English. Added on 14 December 2026 (worldwide coverage; kind: news magazine). |
-| Süddeutsche Zeitung | https://www.sueddeutsche.de/ | German | no | private | 2 | confirmed | National daily with an investigative unit. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Der Spiegel | https://www.spiegel.de/ | German, English | partial | private | 2 | confirmed | Weekly news magazine with an international section in English. Added on 14 December 2026 (worldwide coverage; kind: news magazine). Partly paywalled: some articles need a subscription. Cite only what you could read. |
+| Süddeutsche Zeitung | https://www.sueddeutsche.de/ | German | no | private | 2 | confirmed | National daily with an investigative unit. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 | CORRECTIV | https://correctiv.org/ | German, English | partial | private | 2 | confirmed | Non-profit investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: non-profit investigative newsroom). |
 
 ### Liechtenstein (`liechtenstein`)
@@ -129,7 +129,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | RTL Today | https://today.rtl.lu/ | English | yes | private | 2 | confirmed | English news service of RTL Luxembourg. Added on 14 December 2026 (worldwide coverage; kind: broadcaster). |
-| Reporter.lu | https://www.reporter.lu/ | German, English | partial | private | 2 | confirmed | Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). |
+| Reporter.lu | https://www.reporter.lu/ | German, English | partial | private | 2 | confirmed | Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 
 ### Monaco (`monaco`)
 
@@ -142,8 +142,8 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | NOS | https://nos.nl/ | Dutch | no | public broadcaster | 2 | confirmed | Dutch public broadcasting news. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| NRC | https://www.nrc.nl/ | Dutch | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
-| Follow the Money | https://www.ftm.nl/ | Dutch, English | partial | private | 2 | confirmed | Investigative platform on finance and power. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). |
+| NRC | https://www.nrc.nl/ | Dutch | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
+| Follow the Money | https://www.ftm.nl/ | Dutch, English | partial | private | 2 | confirmed | Investigative platform on finance and power. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 | DutchNews.nl | https://www.dutchnews.nl/ | English | yes | private | 2 | confirmed | English-language news on the Netherlands. Added on 14 December 2026 (worldwide coverage; kind: English-language news site). |
 
 ### Switzerland (`switzerland`)
@@ -151,9 +151,9 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | SWI swissinfo.ch | https://www.swissinfo.ch/ | English and nine other languages | yes | public broadcaster | 2 | confirmed | International service of the Swiss public broadcaster SRG SSR. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Neue Zürcher Zeitung | https://www.nzz.ch/ | German | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Neue Zürcher Zeitung | https://www.nzz.ch/ | German | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 | RTS | https://www.rts.ch/ | French | no | public broadcaster | 2 | confirmed | French-speaking Swiss public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Republik | https://www.republik.ch/ | German | no | private | 2 | confirmed | Reader-owned digital newsroom. Added on 14 December 2026 (worldwide coverage; kind: reader-owned digital magazine). |
+| Republik | https://www.republik.ch/ | German | no | private | 2 | confirmed | Reader-owned digital newsroom. Added on 14 December 2026 (worldwide coverage; kind: reader-owned digital magazine). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 
 ## Southern Europe
 
@@ -202,7 +202,7 @@ Use these outlets first, before international media: the owner wants news "that 
 |---|---|---|---|---|---|---|---|
 | RaiNews | https://www.rainews.it/ | Italian | no | public broadcaster | 2 | confirmed | RAI public broadcasting news. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
 | Il Post | https://www.ilpost.it/ | Italian | no | private | 2 | confirmed | Online newsroom. Added on 14 December 2026 (worldwide coverage; kind: online news outlet). |
-| Corriere della Sera | https://www.corriere.it/ | Italian | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Corriere della Sera | https://www.corriere.it/ | Italian | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 | IrpiMedia | https://www.irpimedia.eu/ | Italian, English | partial | private | 2 | confirmed | Non-profit investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: non-profit investigative outlet). |
 
 ### Kosovo (`kosovo`)
@@ -241,7 +241,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | RTP Notícias | https://www.rtp.pt/noticias/ | Portuguese | no | public broadcaster | 2 | confirmed | Portugal's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Público | https://www.publico.pt/ | Portuguese | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Público | https://www.publico.pt/ | Portuguese | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### San Marino (`san-marino`)
 
@@ -263,7 +263,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | RTV SLO | https://www.rtvslo.si/ | Slovenian, English | partial | public broadcaster | 2 | confirmed | Slovenia's public broadcaster. Added on 14 December 2026 (worldwide coverage; kind: public broadcaster). |
-| Delo | https://www.delo.si/ | Slovenian | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Delo | https://www.delo.si/ | Slovenian | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 | Pod črto | https://podcrto.si/ | Slovenian | no | private | 2 | confirmed | Non-profit investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: non-profit investigative outlet). |
 
 ### Spain (`spain`)
@@ -333,7 +333,7 @@ Use these outlets first, before international media: the owner wants news "that 
 | TVN24 | https://tvn24.pl/ | Polish | no | private | 2 | confirmed | National news channel. Added on 14 December 2026 (worldwide coverage; kind: broadcaster). |
 | Notes from Poland | https://notesfrompoland.com/ | English | yes | private | 2 | confirmed | English-language news on Poland. Added on 14 December 2026 (worldwide coverage; kind: English-language news site). |
 | OKO.press | https://oko.press/ | Polish | no | private | 2 | confirmed | Non-profit newsroom and fact-checker. Added on 14 December 2026 (worldwide coverage; kind: non-profit news and fact-checking outlet). |
-| Rzeczpospolita | https://www.rp.pl/ | Polish | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Rzeczpospolita | https://www.rp.pl/ | Polish | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
 
 ### Romania (`romania`)
 
@@ -348,10 +348,10 @@ Use these outlets first, before international media: the owner wants news "that 
 
 | Outlet | Address | Language | English | Ownership | Tier | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| Denník N | https://dennikn.sk/ | Slovak | no | private | 2 | confirmed | Independent daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
-| SME | https://www.sme.sk/ | Slovak | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). |
+| Denník N | https://dennikn.sk/ | Slovak | no | private | 2 | confirmed | Independent daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read. |
+| SME | https://www.sme.sk/ | Slovak | no | private | 2 | confirmed | National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 | Aktuality.sk | https://www.aktuality.sk/ | Slovak | no | private | 2 | confirmed | Online newsroom. Added on 14 December 2026 (worldwide coverage; kind: online news outlet). |
-| The Slovak Spectator | https://spectator.sme.sk/ | English | yes | private | 2 | confirmed | English-language news (Petit Press). Added on 14 December 2026 (worldwide coverage; kind: English-language news site). |
+| The Slovak Spectator | https://spectator.sme.sk/ | English | yes | private | 2 | confirmed | English-language news (Petit Press). Added on 14 December 2026 (worldwide coverage; kind: English-language news site). Partly paywalled: some articles need a subscription. Cite only what you could read. |
 
 ### Ukraine (`ukraine`)
 

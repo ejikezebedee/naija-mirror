@@ -259,7 +259,7 @@
   ["place:solomon-islands", "Solomon Times", "https://www.solomontimes.com/", "English", "yes", "private", 2, "online news outlet", "a", "Online news site."],
   ["place:solomon-islands", "SIBC", "https://www.sibconline.com.sb/", "English, Pijin", "yes", "public broadcaster", 2, "public broadcaster", "c", "State-owned public broadcaster: credit it and corroborate claims about the government."],
   ["place:vanuatu", "Vanuatu Daily Post", "https://www.dailypost.vu/", "English, Bislama, French", "yes", "private", 2, "national daily", "a", "National daily."],
-  ["place:new-caledonia", "Les Nouvelles Calédoniennes", "https://www.lnc.nc/", "French", "no", "private", 2, "national daily", "a", "Daily newspaper."],
+  ["place:new-caledonia", "Les Nouvelles Calédoniennes", "https://www.lnc.nc/", "French", "no", "private", 2, "online news outlet", "a", "The print daily was placed in liquidation in March 2023; the title was relaunched as a free, online-only news site."],
   ["place:marshall-islands", "Marshall Islands Journal", "https://marshallislandsjournal.com/", "English", "yes", "private", 2, "weekly newspaper", "a", "Weekly newspaper."],
   ["place:micronesia", "The Kaselehlie Press", "https://www.kpress.info/", "English", "yes", "private", 2, "newspaper", "c", "Small newspaper with an irregular schedule: check the date of every page."],
   ["place:palau", "Island Times", "https://islandtimes.org/", "English", "yes", "private", 2, "newspaper", "a", "Palau newspaper."],

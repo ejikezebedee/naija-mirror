@@ -140,3 +140,31 @@ test('the three new beat desks are known everywhere and switched off by default'
   assert.match(block, /`science`: .*Nigerian stories stay with `nigeria` and `igbo`/);
   assert.match(block, /`accountability`: .*Nigerian stories stay with `nigeria` and `igbo`/);
 });
+
+test('subscription-first sources carry a paywall mark and a note desks can see (review finding PR78-3)', () => {
+  const byHost = new Map(added.map((o) => [host(o.url), o]));
+  const subscription = ['mediapart.fr', 'republik.ch', 'thesaturdaypaper.com.au', 'hs.fi', 'aftenposten.no', 'dn.se', 'nzz.ch', 'dennikn.sk', 'ftm.nl', 'asia.nikkei.com'];
+  for (const h of subscription) {
+    const o = byHost.get(h);
+    assert.ok(o, `${h} is a source added on 2026-12-14`);
+    assert.equal(o.paywall, 'subscription', `${o.name}: subscription-first`);
+    assert.match(o.notes, /Subscription-first: most articles need a subscription/, `${o.name}: the note says so`);
+  }
+  for (const o of added.filter((x) => x.paywall)) {
+    assert.ok(['subscription', 'partial'].includes(o.paywall), `${o.name}: paywall is subscription or partial`);
+    assert.match(o.notes, /need a subscription/, `${o.name}: the mark is explained in the notes the pages show`);
+  }
+  assert.ok(added.filter((o) => o.paywall === 'partial').length > 0);
+  assert.ok(!added.some((o) => o.paywall && o.tier === 1 && !['nature.com', 'science.org', 'thelancet.com'].includes(host(o.url))), 'official records are free');
+  assert.match(registry.method, /"paywall" field .* not a page-by-page check/);
+  assert.match(read(plugin, 'skills', 'source-intelligence', 'references', 'outlets-europe.md'), /Mediapart .* Subscription-first/);
+});
+
+test('Les Nouvelles Calédoniennes is listed as the free online-only title it became in 2023 (review finding PR78-5)', () => {
+  const lnc = added.find((o) => host(o.url) === 'lnc.nc');
+  assert.equal(lnc.quality_kind, 'online news outlet');
+  assert.match(lnc.notes, /liquidation in March 2023/);
+  assert.match(lnc.notes, /free, online-only/);
+  assert.doesNotMatch(lnc.notes, /Daily newspaper|national daily/);
+  assert.equal(lnc.paywall, undefined);
+});

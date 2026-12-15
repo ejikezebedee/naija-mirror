@@ -1503,7 +1503,8 @@
    "verdict": "approve",
    "kind": "national daily",
    "reachable": "yes",
-   "reasons": "Daily newspaper."
+   "reasons": "Daily newspaper.",
+   "corrected": "2026-12-15 (review of PR 78, finding PR78-5): kind \"online news outlet\". The print daily was placed in liquidation in March 2023; the title was relaunched as a free, online-only news site. The registry carries the corrected kind and note."
   },
   {
    "name": "Marshall Islands Journal",

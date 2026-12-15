@@ -92,10 +92,14 @@ final class Coverage
         return array_sum(array_map(fn (array $group) => count($group['movements']), self::movementGroups()));
     }
 
-    /** Whether the movements hub has a per-country story list for this group (it is a place the site follows). */
+    /**
+     * Whether the movements hub has a per-country story list for this group: a place the site follows, except the
+     * groups whose movements concern overseas territories (config autonomist_movements.no_country_list).
+     */
     public static function hasMovementFilter(string $countrySlug): bool
     {
-        return array_key_exists($countrySlug, self::movementGroups()) && self::isCountry($countrySlug);
+        return array_key_exists($countrySlug, self::movementGroups()) && self::isCountry($countrySlug)
+            && ! in_array($countrySlug, (array) config('autonomist_movements.no_country_list', []), true);
     }
 
     /** @return array{title: string, url: string, publisher: string, licence: string, licence_url: string, revision: string, revision_date: string, read_on: string} */

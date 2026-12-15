@@ -1,7 +1,7 @@
 {
  "title": "The Naija Mirror local-outlet registry",
  "compiled": "2026-12-11",
- "method": "Researched on 2026-12-11 with web search and by opening each outlet's homepage. \"confirmed\": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the \"checked\" field says which. \"unconfirmed\": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; \"unknown\" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain \"unknown\" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say \"Added on 13 December 2026\" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: \"confirmed\" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a \"quality\" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): \"approved\"; \"caution\" (a lead source: credit it and corroborate its claims; quality_note says why); \"hold\" (status \"hold\": never a source for automatic publishing). Rejected outlets were removed. Sources whose notes say \"Added on 14 December 2026\" (field \"added\") come from tools/coverage/world-sources-2026-12-14.json: new places in Europe, Australia, New Zealand and the Pacific islands, more outlets for Russia and North America, and the subject lists under \"subjects\" (sources not tied to one place). Each has a \"tier\" (1 primary or official record, 2 established news organisation or peer-reviewed publisher, 3 lead only) and was added only after a check on 14 December 2026 confirmed its address: its home page named it or, when the site refused automated requests or had moved, a recorded manual check did (tools/coverage/manual-check-2026-12-14.json); the \"checked\" field says which.",
+ "method": "Researched on 2026-12-11 with web search and by opening each outlet's homepage. \"confirmed\": the homepage was opened and is that outlet's news site, or (when the site refused automated access) a search result showed that exact address belongs to the outlet; the \"checked\" field says which. \"unconfirmed\": named in a real search result but the address could not be checked. Ownership and notes only where a source supported them; \"unknown\" otherwise. Nothing here replaces opening and reading a source. Ownership corrected on 2026-12-11 after an independent review (state and exile outlets); about 90 entries remain \"unknown\" and were not re-checked. Outlets on the newsroom server's blocklist (blog platforms) and websites run by a movement are not listed, because the server refuses them as sources. Outlets whose notes say \"Added on 13 December 2026\" come from a second, separate list (the world-coverage list of 12 December 2026) and were checked on 13 December by opening each home page once: \"confirmed\" only when the page answered and its title or site name (not its address) names the outlet. Outlets with a \"quality\" field were reviewed on 2026-12-13 (tools/coverage/outlet-review-2026-12-13.json): \"approved\"; \"caution\" (a lead source: credit it and corroborate its claims; quality_note says why); \"hold\" (status \"hold\": never a source for automatic publishing). Rejected outlets were removed. Sources whose notes say \"Added on 14 December 2026\" (field \"added\") come from tools/coverage/world-sources-2026-12-14.json: new places in Europe, Australia, New Zealand and the Pacific islands, more outlets for Russia and North America, and the subject lists under \"subjects\" (sources not tied to one place). Each has a \"tier\" (1 primary or official record, 2 established news organisation or peer-reviewed publisher, 3 lead only) and was added only after a check on 14 December 2026 confirmed its address: its home page named it or, when the site refused automated requests or had moved, a recorded manual check did (tools/coverage/manual-check-2026-12-14.json); the \"checked\" field says which. A \"paywall\" field (2026-12-15, tools/coverage/paywall_notes.mjs) marks sources added on 14 December 2026 whose articles mostly (\"subscription\") or sometimes (\"partial\") need a subscription; it comes from reviewer knowledge of each site, not a page-by-page check, and only tells desks to look for a free source first.",
  "counts": {
   "places": 237,
   "outlets": 847,
@@ -6188,13 +6188,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent Montreal daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "Independent Montreal daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Le Devoir\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "canada",
@@ -9072,13 +9073,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Long-established national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "Long-established national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Politiken - Den levende avis\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "The Local Denmark",
@@ -9173,13 +9175,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Postimees\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "estonia",
@@ -9244,13 +9247,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Finland's largest daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "Finland's largest daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Helsingin Sanomat\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     }
    ],
    "countries_slug": "finland",
@@ -9330,13 +9334,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent outlet known for investigations. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet).",
+     "notes": "Independent outlet known for investigations. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Heimildin\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent investigative outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "iceland",
@@ -9416,13 +9421,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily owned by a trust. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily owned by a trust. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"The Irish Times\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "TheJournal.ie",
@@ -9588,13 +9594,14 @@
      "english": "partial",
      "ownership": "private",
      "tier": 2,
-     "notes": "Large online newsroom. Added on 14 December 2026 (worldwide coverage; kind: online news outlet).",
+     "notes": "Large online newsroom. Added on 14 December 2026 (worldwide coverage; kind: online news outlet). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Delfi\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "online news outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "lithuania",
@@ -9662,13 +9669,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Aftenposten\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     }
    ],
    "countries_slug": "norway",
@@ -9754,13 +9762,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "Major national daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"DN.se\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     }
    ],
    "countries_slug": "sweden",
@@ -9929,13 +9938,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet).",
+     "notes": "Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"DOSSIER · Magazin\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent investigative outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "austria",
@@ -10045,13 +10055,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent investigative news site. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet).",
+     "notes": "Independent investigative news site. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Homepage | Apache\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent investigative outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "belgium",
@@ -10131,13 +10142,14 @@
      "english": "partial",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily with an English edition. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily with an English edition. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Le Monde.fr\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Mediapart",
@@ -10146,13 +10158,14 @@
      "english": "partial",
      "ownership": "private",
      "tier": 2,
-     "notes": "Reader-funded investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet).",
+     "notes": "Reader-funded investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Mediapart\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent investigative outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "franceinfo",
@@ -10247,13 +10260,14 @@
      "english": "partial",
      "ownership": "private",
      "tier": 2,
-     "notes": "Weekly news magazine with an international section in English. Added on 14 December 2026 (worldwide coverage; kind: news magazine).",
+     "notes": "Weekly news magazine with an international section in English. Added on 14 December 2026 (worldwide coverage; kind: news magazine). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"DER SPIEGEL | Online-Nachrichten\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "news magazine",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Süddeutsche Zeitung",
@@ -10262,13 +10276,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily with an investigative unit. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily with an investigative unit. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: home page title \"Aktuelle Nachrichten und Kommentare - SZ.de\", site name \"Süddeutsche.de\" (the paper's own short names)",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "CORRECTIV",
@@ -10419,13 +10434,14 @@
      "english": "partial",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet).",
+     "notes": "Independent investigative newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Reporter.lu\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent investigative outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     }
    ],
    "countries_slug": "luxembourg",
@@ -10533,13 +10549,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"NRC\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "Follow the Money",
@@ -10548,13 +10565,14 @@
      "english": "partial",
      "ownership": "private",
      "tier": 2,
-     "notes": "Investigative platform on finance and power. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet).",
+     "notes": "Investigative platform on finance and power. Added on 14 December 2026 (worldwide coverage; kind: independent investigative outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Follow the Money - Platform voor onderzoeksjournalistiek\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent investigative outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "DutchNews.nl",
@@ -10664,13 +10682,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Neue Zürcher Zeitung\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "RTS",
@@ -10694,13 +10713,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Reader-owned digital newsroom. Added on 14 December 2026 (worldwide coverage; kind: reader-owned digital magazine).",
+     "notes": "Reader-owned digital newsroom. Added on 14 December 2026 (worldwide coverage; kind: reader-owned digital magazine). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Republik Magazin\" limited to republik.ch returned the outlet's own pages (its About page \"Das sind wir\" and manifesto); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "reader-owned digital magazine",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     }
    ],
    "countries_slug": "switzerland",
@@ -11287,13 +11307,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Corriere della Sera: News e Ultime notizie in tempo reale da Italia e Mondo\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "IrpiMedia",
@@ -11779,13 +11800,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Público jornal notícias\" limited to publico.pt returned the outlet's own pages (home page titled \"PÚBLICO\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "portugal",
@@ -12022,13 +12044,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Delo.si\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Pod črto",
@@ -12928,13 +12951,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Rzeczpospolita\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     }
    ],
    "countries_slug": "poland",
@@ -13145,13 +13169,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "Independent daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Denník N správy\" limited to dennikn.sk returned the outlet's own pages (pages titled \"Minúta po minúte, rýchle správy Denníka N\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "SME",
@@ -13160,13 +13185,14 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"SME správy Slovensko\" limited to sme.sk returned the outlet's own pages (pages titled \"SME.sk\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Aktuality.sk",
@@ -13190,13 +13216,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "English-language news (Petit Press). Added on 14 December 2026 (worldwide coverage; kind: English-language news site).",
+     "notes": "English-language news (Petit Press). Added on 14 December 2026 (worldwide coverage; kind: English-language news site). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"The Slovak Spectator news\" limited to spectator.sme.sk returned the outlet's own pages (home page titled \"Spectator.sme.sk - The Slovak Spectator\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "English-language news site",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     }
    ],
    "countries_slug": "slovakia",
@@ -13502,13 +13529,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Independent online newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent online outlet).",
+     "notes": "Independent online newsroom. Added on 14 December 2026 (worldwide coverage; kind: independent online outlet). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Crikey independent news Australia\" limited to crikey.com.au returned the outlet's own pages (home page titled \"Crikey - an independent Australian source for news and analysis\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "independent online outlet",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "The Saturday Paper",
@@ -13517,13 +13545,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "National weekly (Schwartz Media). Added on 14 December 2026 (worldwide coverage; kind: national weekly).",
+     "notes": "National weekly (Schwartz Media). Added on 14 December 2026 (worldwide coverage; kind: national weekly). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"The Saturday Paper\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national weekly",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "National Indigenous Times",
@@ -13711,13 +13740,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "National daily. Added on 14 December 2026 (worldwide coverage; kind: national daily). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"NZ Herald\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "national daily",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Te Ao Māori News",
@@ -14267,12 +14297,12 @@
      "english": "no",
      "ownership": "private",
      "tier": 2,
-     "notes": "Daily newspaper. Added on 14 December 2026 (worldwide coverage; kind: national daily).",
+     "notes": "The print daily was placed in liquidation in March 2023; the title was relaunched as a free, online-only news site. Added on 14 December 2026 (worldwide coverage; kind: online news outlet).",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Les Nouvelles Calédoniennes\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
-     "quality_kind": "national daily",
+     "quality_kind": "online news outlet",
      "quality_reviewed": "2026-12-14"
     }
    ],
@@ -16384,13 +16414,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 1,
-     "notes": "Peer-reviewed journals; its news section is Tier 2. Added on 14 December 2026 (worldwide coverage; kind: peer-reviewed journal and science news (Springer Nature)).",
+     "notes": "Peer-reviewed journals; its news section is Tier 2. Added on 14 December 2026 (worldwide coverage; kind: peer-reviewed journal and science news (Springer Nature)). Many papers need a subscription; abstracts are free. Look for an open copy (PubMed Central, the authors' preprint) and cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Nature journal news\" limited to nature.com returned the outlet's own pages (home page titled \"Nature\" and its news pages); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "peer-reviewed journal and science news (Springer Nature)",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Science",
@@ -16399,13 +16430,14 @@
      "english": "yes",
      "ownership": "non-profit",
      "tier": 1,
-     "notes": "Peer-reviewed journal of the AAAS; its news section is Tier 2. Added on 14 December 2026 (worldwide coverage; kind: peer-reviewed journal and science news (AAAS)).",
+     "notes": "Peer-reviewed journal of the AAAS; its news section is Tier 2. Added on 14 December 2026 (worldwide coverage; kind: peer-reviewed journal and science news (AAAS)). Many papers need a subscription; abstracts are free. Look for an open copy (PubMed Central, the authors' preprint) and cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Science journal AAAS research articles\" limited to science.org returned the outlet's own pages (pages titled \"Science\" and \"Science Journal\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "peer-reviewed journal and science news (AAAS)",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "The Lancet",
@@ -16414,13 +16446,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 1,
-     "notes": "Peer-reviewed medical journal. Added on 14 December 2026 (worldwide coverage; kind: peer-reviewed medical journal).",
+     "notes": "Peer-reviewed medical journal. Added on 14 December 2026 (worldwide coverage; kind: peer-reviewed medical journal). Many papers need a subscription; abstracts are free. Look for an open copy (PubMed Central, the authors' preprint) and cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"The Lancet journal\" limited to thelancet.com returned the outlet's own pages (page titled \"The Lancet: Journal Homepage\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "peer-reviewed medical journal",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "PLOS",
@@ -16583,13 +16616,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Health, medicine and life-sciences newsroom. Added on 14 December 2026 (worldwide coverage; kind: health and medicine newsroom).",
+     "notes": "Health, medicine and life-sciences newsroom. Added on 14 December 2026 (worldwide coverage; kind: health and medicine newsroom). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"STAT\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "health and medicine newsroom",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Health Policy Watch",
@@ -16676,13 +16710,14 @@
      "english": "yes",
      "ownership": "non-profit",
      "tier": 2,
-     "notes": "Technology magazine owned by MIT. Added on 14 December 2026 (worldwide coverage; kind: technology magazine).",
+     "notes": "Technology magazine owned by MIT. Added on 14 December 2026 (worldwide coverage; kind: technology magazine). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"MIT Technology Review\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "technology magazine",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "IEEE Spectrum",
@@ -18680,13 +18715,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Asian business news (Nikkei). Added on 14 December 2026 (worldwide coverage; kind: business newsroom).",
+     "notes": "Asian business news (Nikkei). Added on 14 December 2026 (worldwide coverage; kind: business newsroom). Subscription-first: most articles need a subscription, so a desk often cannot read them. Look for a free source with the same facts first, and cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"Nikkei Asia\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "business newsroom",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "subscription"
     },
     {
      "name": "The Africa Report",
@@ -18695,13 +18731,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Pan-African newsroom (Jeune Afrique Media Group). Added on 14 December 2026 (worldwide coverage; kind: pan-African business and politics newsroom).",
+     "notes": "Pan-African newsroom (Jeune Afrique Media Group). Added on 14 December 2026 (worldwide coverage; kind: pan-African business and politics newsroom). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"The Africa Report politics business\" limited to theafricareport.com returned the outlet's own pages (pages titled \"... | The Africa Report\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "pan-African business and politics newsroom",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "African Business",
@@ -18725,13 +18762,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Newsroom on aid and development. Added on 14 December 2026 (worldwide coverage; kind: global development newsroom).",
+     "notes": "Newsroom on aid and development. Added on 14 December 2026 (worldwide coverage; kind: global development newsroom). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "opened by hand 2026-12-14: web search for \"Devex global development news\" limited to devex.com returned the outlet's own pages (home page titled \"Devex\"); the home page itself refused an automated request",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "global development newsroom",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Semafor",
@@ -19336,13 +19374,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Newsroom on EU politics. Added on 14 December 2026 (worldwide coverage; kind: European politics newsroom).",
+     "notes": "Newsroom on EU politics. Added on 14 December 2026 (worldwide coverage; kind: European politics newsroom). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"POLITICO\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "European politics newsroom",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "EUobserver",
@@ -19351,13 +19390,14 @@
      "english": "yes",
      "ownership": "non-profit",
      "tier": 2,
-     "notes": "Independent EU affairs newsroom. Added on 14 December 2026 (worldwide coverage; kind: EU affairs newsroom).",
+     "notes": "Independent EU affairs newsroom. Added on 14 December 2026 (worldwide coverage; kind: EU affairs newsroom). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"EUobserver\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "EU affairs newsroom",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "European Parliament press room",
@@ -19457,13 +19497,14 @@
      "english": "yes",
      "ownership": "private",
      "tier": 2,
-     "notes": "Magazine on Asia-Pacific politics and security. Added on 14 December 2026 (worldwide coverage; kind: Asia-Pacific affairs magazine).",
+     "notes": "Magazine on Asia-Pacific politics and security. Added on 14 December 2026 (worldwide coverage; kind: Asia-Pacific affairs magazine). Partly paywalled: some articles need a subscription. Cite only what you could read.",
      "status": "confirmed",
      "checked": "fetched homepage 2026-12-14 (HTTP 200); its title or site name, \"The Diplomat - Asia-Pacific Current Affairs Magazine\", names the outlet",
      "added": "2026-12-14",
      "quality": "approved",
      "quality_kind": "Asia-Pacific affairs magazine",
-     "quality_reviewed": "2026-12-14"
+     "quality_reviewed": "2026-12-14",
+     "paywall": "partial"
     },
     {
      "name": "Global Voices",
