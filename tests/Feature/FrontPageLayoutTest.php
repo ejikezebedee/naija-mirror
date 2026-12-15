@@ -46,7 +46,7 @@ class FrontPageLayoutTest extends TestCase
         $politics = $this->category('politics');
         $africa = $this->category('africa');
         $this->category('business'); // no stories: its block must not appear
-        $accountability = $this->category('accountability'); // no front-page block of its own
+        $law = $this->category('law'); // no front-page block of its own, and in no editorial section (config/editorial_sections.php)
         // 16 Africa stories: the lead and the 12 top stories, and three left for the Africa block. Every story has an
         // image (a site illustration), so the lazy-loading checks below have images to look at.
         foreach (range(1, 16) as $i) {
@@ -58,19 +58,19 @@ class FrontPageLayoutTest extends TestCase
         // 12 older stories in a section without a block: the first sits beside the lead (the side list takes one story
         // per section, HomePage rule 4), ten fill "Latest", one "More from the Mirror".
         foreach (range(1, 12) as $i) {
-            $this->published($editor, $accountability, ['title' => "Accountability story $i", 'slug' => "accountability-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
+            $this->published($editor, $law, ['title' => "Law story $i", 'slug' => "law-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
         }
         $this->published($editor, $politics, ['title' => 'Senate <script>alert(1)</script> vote', 'slug' => 'escaped', 'publish_at' => now()->subDays(2)]);
 
         $html = $this->get('/')->assertOk()->getContent();
 
         // Lead block: the newest story as lead (h2), three beside it: from three sections where it can (rule 4), here
-        // Politics and Accountability, then the newest Africa story because there is no third section.
+        // Politics and Law, then the newest Africa story because there is no third section.
         $top = $this->block($html, '<section class="news-block news-block-top"[^>]*>');
         $this->assertStringContainsString('<h2 class="lead-title"><a href="'.route('article', 'africa-1').'">Africa story 1</a></h2>', $top);
         $this->assertStringContainsString('Africa summary 1', $top);
         $this->assertSame(3, substr_count($top, 'class="lb-side-story"'));
-        foreach (['Africa story 2', 'Politics story 1', 'Accountability story 1'] as $title) {
+        foreach (['Africa story 2', 'Politics story 1', 'Law story 1'] as $title) {
             $this->assertStringContainsString('>'.$title.'<', $top);
         }
         // Row of four cards, then five text headlines.
@@ -101,10 +101,10 @@ class FrontPageLayoutTest extends TestCase
         $this->assertStringNotContainsString('Africa story', $ranked);
         $this->assertStringNotContainsString('Politics story', $ranked);
         foreach (range(2, 11) as $i) {
-            $this->assertStringContainsString('>Accountability story '.$i.'<', $ranked);
+            $this->assertStringContainsString('>Law story '.$i.'<', $ranked);
         }
         foreach (range(1, 11) as $i) { // (12 is a card in "More from the Mirror": its picture and headline both link)
-            $this->assertSame(1, substr_count($html, 'href="'.route('article', "accountability-$i").'"'), "accountability-$i appears once");
+            $this->assertSame(1, substr_count($html, 'href="'.route('article', "law-$i").'"'), "law-$i appears once");
         }
 
         // Everything escaped; the newsletter band uses the existing sign-up route.

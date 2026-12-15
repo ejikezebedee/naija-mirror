@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Jobs\RunSeoAudit;
 use App\Services\AuditLogger;
+use App\Services\Seo\RelatedStories;
+use App\Services\Seo\SearchPerformance;
 use App\Services\Seo\SeoAuditor;
 use App\Services\Seo\SeoReports;
 use App\Services\Seo\SiteChecker;
 use App\Services\Seo\SitemapService;
+use App\Support\EditorialSections;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,11 +21,21 @@ use Throwable;
 
 class SeoController
 {
-    public function audit(SeoAuditor $auditor, SitemapService $sitemaps, SeoReports $reports): View
+    /** Newest stories whose automatic links the SEO page counts. */
+    public const LINK_SAMPLE = 50;
+
+    public function audit(SeoAuditor $auditor, SitemapService $sitemaps, SeoReports $reports, SearchPerformance $search, RelatedStories $related): View
     {
         Gate::authorize('seo.manage');
 
-        return view('admin.seo', $auditor->run() + ['shards' => $sitemaps->index(), 'latestReport' => $reports->list(1)[0] ?? null]);
+        return view('admin.seo', $auditor->run() + [
+            'shards' => $sitemaps->index(),
+            'latestReport' => $reports->list(1)[0] ?? null,
+            // Register item ENG-08: figures from real data only (Search Console rows, the site's own stories and links).
+            'searchPerformance' => $search->summary(),
+            'editorialSections' => EditorialSections::status(),
+            'internalLinks' => $related->coverage(self::LINK_SAMPLE),
+        ]);
     }
 
     /** The SEO centre: stored seo:audit reports, their history and one report's findings, filtered. */

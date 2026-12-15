@@ -3,7 +3,10 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 
 /** Pages checked for WCAG 2.2 A/AA rules that axe can detect automatically (not a full audit). */
-const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page', '/podcast'];
+const pages = ['/', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page', '/podcast',
+  // Editorial sections (register item ENG-07): one open (the seeded analysis stories), one not open yet; the sections index;
+  // a story page with its related reporting (ENG-08).
+  '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/sections', '/news/demo-politics'];
 
 for (const path of pages) {
   test(`axe WCAG A/AA: ${path}`, async ({ page }) => {
@@ -46,7 +49,7 @@ test('skip link is the first focusable element and moves focus to main', async (
 });
 
 test('no horizontal overflow on any key page', async ({ page }) => {
-  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast']) {
+  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast', '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/news/demo-politics']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(0);
@@ -130,4 +133,28 @@ test('podcast hub links its feed and the feed is RSS', async ({ page, request })
   expect(feed.status()).toBe(200);
   expect(feed.headers()['content-type']).toContain('application/rss+xml');
   expect(await feed.text()).toContain('xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"');
+});
+
+test('an editorial section opens only with stories and stays out of search indexes until then', async ({ page }) => {
+  // Twelve seeded analysis stories: Beyond the Headlines is open and listed on /sections.
+  await page.goto('/sections/beyond-the-headlines');
+  await expect(page.locator('h1')).toHaveText('Beyond the Headlines');
+  await expect(page.locator('[data-area="Section: Lead story"]')).toBeVisible();
+  await page.goto('/sections');
+  await expect(page.locator('#editorial a', { hasText: 'Beyond the Headlines' })).toBeVisible();
+  // No seeded story is filed in an investigations section: Global Investigations has not opened.
+  await page.goto('/sections/global-investigations');
+  await expect(page.locator('h1')).toHaveText('Global Investigations');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await expect(page.getByText('The first stories for this section are being prepared.')).toBeVisible();
+  await expect(page.locator('#editorial a', { hasText: 'Global Investigations' })).toHaveCount(0);
+});
+
+test('editorial sections pass axe colour contrast in dark mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mirror-theme', 'dark'));
+  for (const path of ['/sections/beyond-the-headlines', '/news/demo-politics']) {
+    await page.goto(path);
+    const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+    expect(results.violations.map((v) => v.id), path).toEqual([]);
+  }
 });

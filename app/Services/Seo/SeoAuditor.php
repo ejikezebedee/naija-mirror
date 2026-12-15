@@ -38,7 +38,7 @@ class SeoAuditor
                 'visibleSlugs' => $visibleSlugs,
             ]);
             if (! isset($linkedSlugs[$article->slug])) {
-                $issues[] = ['info', 'No other article links here (orphan page).'];
+                $issues[] = ['info', 'No other story links here in its text (automatic links are not counted).'];
             }
 
             return ['article' => $article, 'issues' => $issues];

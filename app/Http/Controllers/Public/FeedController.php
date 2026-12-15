@@ -86,7 +86,7 @@ class FeedController
     public function feed(): Response
     {
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss:v2', fn () => Article::query()->visible()->with(['category', 'author'])
+            ? $this->cache->remember('rss:v3', fn () => Article::query()->visible()->with(['category', 'author', 'leadMedia'])
                 ->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 
@@ -101,7 +101,7 @@ class FeedController
     public function feedForSearch(): Response
     {
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss-index', fn () => Article::query()->indexable()->with(['category', 'author'])
+            ? $this->cache->remember('rss-index:v2', fn () => Article::query()->indexable()->with(['category', 'author', 'leadMedia'])
                 ->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 
@@ -123,8 +123,8 @@ class FeedController
         }
         $ids = $category->children->pluck('id')->push($category->id)->all();
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss:section:'.$category->id, fn () => IgboSection::scope(Article::query()->visible(), $category, $ids)
-                ->with(['category', 'author'])->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
+            ? $this->cache->remember('rss:section:v2:'.$category->id, fn () => IgboSection::scope(Article::query()->visible(), $category, $ids)
+                ->with(['category', 'author', 'leadMedia'])->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 
         return $this->rss($articles, route('section.feed', $category->slug), [
