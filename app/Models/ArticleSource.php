@@ -31,11 +31,28 @@ class ArticleSource extends Model
         return ['accessed_on' => 'date', 'published_on' => 'date', 'on_movement_site' => 'boolean', 'verified_at' => 'datetime'];
     }
 
+    /**
+     * After a source is saved or deleted:
+     * - the site's set of pages shown unlinked (profile links are checked against it) is worked out again
+     *   (SiteUnlinkedPages);
+     * - which websites are a movement's decides which addresses structured data may carry (App\Services\Seo\MovementUrlGuard
+     *   keeps that list in ContentCache under the content version). So adding, changing or removing a marked source, or a
+     *   mark itself, bumps the version, also for a story that is not public yet.
+     */
     protected static function booted(): void
     {
-        // The site's set of pages shown unlinked (profile links are checked against it) is worked out again after a change.
-        static::saved(fn () => SiteUnlinkedPages::changed());
-        static::deleted(fn () => SiteUnlinkedPages::changed());
+        static::saved(function (self $source): void {
+            SiteUnlinkedPages::changed();
+            if ($source->on_movement_site === true || $source->wasChanged('on_movement_site')) {
+                app(\App\Services\ContentCache::class)->bump();
+            }
+        });
+        static::deleted(function (self $source): void {
+            SiteUnlinkedPages::changed();
+            if ($source->on_movement_site === true) {
+                app(\App\Services\ContentCache::class)->bump();
+            }
+        });
     }
 
     public function article(): BelongsTo

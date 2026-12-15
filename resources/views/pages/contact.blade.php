@@ -2,6 +2,7 @@
 @section('title', 'Contact The Naija Mirror | '.config('app.name'))
 @section('description', 'Send a news tip, request a correction, ask about advertising or make a privacy request.')
 @section('canonical', route('contact'))
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->webPage('ContactPage', route('contact'), 'Contact The Naija Mirror', 'Send a news tip, request a correction, ask about advertising or make a privacy request.', [['name' => 'Home', 'item' => route('home')], ['name' => 'Contact', 'item' => route('contact')]])])@endsection
 @section('content')
 <article class="article-page">
     <h1>Contact The Naija Mirror</h1>

@@ -3,6 +3,21 @@
 @section('description', $description.($articles->currentPage() > 1 ? ' Page '.$articles->currentPage().'.' : ''))
 @section('canonical', $articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : url()->current())
 @section('robots', \App\Support\Robots::for(! $noindex))
+{{-- CollectionPage + BreadcrumbList for sections, topics, countries and politics (SEO programme Phase 3). The trail is the
+     one the page's kicker shows: Home, the parent section or region, the page itself. Search results have none. --}}
+@unless($isSearch)
+@php
+    $schemaUrl = $category ? $category->url() : url()->current();
+    $schemaCrumbs = [['name' => 'Home', 'item' => route('home')]];
+    if ($category?->parent) {
+        $schemaCrumbs[] = ['name' => $category->parent->name, 'item' => $category->parent->url()];
+    } elseif (! $category && ! empty($kickerUrl) && isset($kicker)) {
+        $schemaCrumbs[] = ['name' => $kicker, 'item' => $kickerUrl];
+    }
+    $schemaCrumbs[] = ['name' => $title, 'item' => $schemaUrl];
+@endphp
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->collectionPage($articles->currentPage() > 1 ? $articles->url($articles->currentPage()) : $schemaUrl, $title, $description, $schemaCrumbs, $articles->items())])@endsection
+@endunless
 @push('head')
     @if($category && ! ($category->slug === 'podcast' && $category->parent_id === null))<link rel="alternate" type="application/rss+xml" title="{{ $category->name }} | {{ config('app.name') }}" href="{{ route('section.feed', $category->slug) }}">@endif
     @if($articles->previousPageUrl())<link rel="prev" href="{{ $articles->previousPageUrl() }}">@endif

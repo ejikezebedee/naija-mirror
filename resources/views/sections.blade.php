@@ -1,6 +1,7 @@
 @extends('layouts.public')
 @section('title', 'All sections | '.config('app.name'))
 @section('description', 'Every section of '.config('app.name').', as in the site navigation.')
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->collectionPage(route('sections'), 'All sections', 'Every section of '.config('app.name').', as in the site navigation.', [['name' => 'Home', 'item' => route('home')], ['name' => 'All sections', 'item' => route('sections')]])])@endsection
 @section('content')
 <header class="section-hero">
     <div class="kicker">The Naija Mirror / Sections</div>

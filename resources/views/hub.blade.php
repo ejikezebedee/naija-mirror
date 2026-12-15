@@ -8,14 +8,10 @@
     $crumbs = [['name' => 'Home', 'item' => route('home')]];
     if ($parentLink) { $crumbs[] = ['name' => $parentLink['label'], 'item' => $parentLink['url']]; }
     $crumbs[] = ['name' => $hub['title'], 'item' => route('hub', $slug)];
-    $schema = ['@context' => 'https://schema.org', '@graph' => [
-        ['@type' => 'CollectionPage', '@id' => route('hub', $slug).'#page', 'url' => route('hub', $slug), 'name' => $hub['title'], 'description' => $hub['description'],
-            'isPartOf' => ['@type' => 'WebSite', 'url' => route('home'), 'name' => config('app.name')],
-            'publisher' => ['@type' => 'NewsMediaOrganization', 'name' => config('app.name'), 'url' => route('home')]],
-        ['@type' => 'BreadcrumbList', 'itemListElement' => array_map(fn ($c, $i) => ['@type' => 'ListItem', 'position' => $i + 1] + $c, $crumbs, array_keys($crumbs))],
-    ]];
 @endphp
-@section('schema')<script type="application/ld+json">{!! json_encode($schema, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>@endsection
+{{-- The same CollectionPage as every listing (SchemaBuilder::collectionPage): one publisher and one website, named by
+     their @id (#publisher, #website), with the breadcrumb trail the page shows. --}}
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->collectionPage(route('hub', $slug), $hub['title'], $hub['description'], $crumbs)])@endsection
 @push('head')<link rel="stylesheet" href="{{ asset('assets/politics.css') }}">@endpush
 @section('content')
 <article class="hub-page">

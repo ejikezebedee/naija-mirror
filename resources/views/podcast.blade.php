@@ -3,6 +3,7 @@
 @section('description', \Illuminate\Support\Str::limit($description, 160))
 @section('canonical', $episodes->currentPage() > 1 ? $episodes->url($episodes->currentPage()) : route('podcast'))
 @section('robots', \App\Support\Robots::for($episodes->total() > 0))
+@section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->podcastSeries($description, $episodes->currentPage() > 1 ? $episodes->url($episodes->currentPage()) : route('podcast'))])@endsection
 @push('head')
     <link rel="alternate" type="application/rss+xml" title="{{ $title }}" href="{{ route('podcast.feed') }}">
     @if($episodes->previousPageUrl())<link rel="prev" href="{{ $episodes->previousPageUrl() }}">@endif
