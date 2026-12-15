@@ -1,0 +1,77 @@
+name: Mirror SSH release
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Operation (production requires successful staging of the same commit)
+        type: choice
+        options: [check, staging, production]
+        default: check
+        required: true
+      confirm:
+        description: For a release enter the full current main commit SHA to approve that exact image
+        type: string
+      recovery:
+        description: I verified a usable Hostinger recovery point for this release
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: mirror-vps
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'ejikezebedee/naija-mirror' && github.ref == 'refs/heads/main' && github.actor == 'ejikezebedee' && github.triggering_actor == 'ejikezebedee' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: mirror-vps
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/mirror-ssh
+      - name: Require the current tested main image and explicit release approval
+        if: inputs.target != 'check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED: ${{ inputs.confirm }}
+          RECOVERY: ${{ inputs.recovery }}
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED" == "$GITHUB_SHA" && "$RECOVERY" == true ]]
+          api="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$api/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          for pair in ci.yml:push image.yml:workflow_run; do
+            result=$(gh api "$api/actions/workflows/${pair%:*}/runs?branch=main&event=${pair#*:}&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')
+            [[ "$result" == success ]] || { echo "Missing successful $pair for this revision"; exit 1; }
+          done
+      - name: Use pinned host identity and the restricted release account
+        env:
+          TARGET: ${{ inputs.target }}
+          KEY: ${{ secrets.MIRROR_SSH_KEY }}
+          DEST: ${{ vars.MIRROR_HOST }}
+          HOST_KEY: ${{ vars.MIRROR_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$DEST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ && "$HOST_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ && -n "$KEY" ]]
+          case "$TARGET" in
+            check) cmd=check ;;
+            staging|production) cmd="$TARGET sha-${GITHUB_SHA:0:12} recovery-verified" ;;
+            *) exit 2 ;;
+          esac
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f -- "$dir/key" "$dir/hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$KEY" > "$dir/key"
+          unset KEY
+          printf '%s %s\n' "$DEST" "$HOST_KEY" > "$dir/hosts"
+          ssh -F /dev/null -T -n -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=5 \
+            "mirror-release@$DEST" "$cmd"
