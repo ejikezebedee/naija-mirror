@@ -10,7 +10,7 @@
     // A newsroom desk is an Organization (part of the publisher), never a Person: no individual stands behind the byline.
     $profileSchema = ['@context' => 'https://schema.org', '@type' => 'ProfilePage', 'url' => $canonical, 'mainEntity' => array_filter($desk
         ? ['@type' => 'Organization', 'name' => $author->name, 'description' => $author->bio ?: $deskText, 'url' => $author->publicUrl(), 'parentOrganization' => ['@id' => url('/').'#publisher']]
-        : ['@type' => 'Person', 'name' => $author->name, 'jobTitle' => $author->job_title, 'description' => $author->bio, 'url' => $author->publicUrl(), 'sameAs' => app(\App\Services\Seo\SchemaBuilder::class)->sameAs(array_column($profileLinks, 'url')) ?: null, 'worksFor' => ['@id' => url('/').'#publisher']])];
+        : ['@type' => 'Person', 'name' => $author->name, 'jobTitle' => $author->job_title, 'description' => $author->bio, 'url' => $author->publicUrl(), 'sameAs' => array_column($profileLinks, 'url') ?: null, 'worksFor' => ['@id' => url('/').'#publisher']])];
 @endphp
 @section('title', $author->name.($author->job_title ? ', '.$author->job_title : '').($pageNo > 1 ? ' · Page '.$pageNo : '').' | '.config('app.name'))
 @section('description', ($author->bio ? \Illuminate\Support\Str::limit($author->bio, 150) : ($desk ? \Illuminate\Support\Str::limit($deskText, 150) : 'Reporting by '.$author->name.' for The Naija Mirror.')).($pageNo > 1 ? ' Page '.$pageNo.'.' : ''))
