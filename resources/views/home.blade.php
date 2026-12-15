@@ -87,6 +87,7 @@
 
     @include('partials.podcast-strip')
 
+    <div class="desk-grid">
     @foreach($sections as $i => $block)
         @php($blockArticles = $block['articles']->values())
         <section class="news-block" aria-labelledby="block-{{ $block['category']->slug }}" data-area="Home: {{ $block['category']->name }}">
@@ -105,6 +106,8 @@
         @foreach($editorial as $block)@if($block['after'] === $i)@include('partials.editorial-block')@endif @endforeach
     @endforeach
     @foreach($editorial as $block)@if($block['after'] === null)@include('partials.editorial-block')@endif @endforeach
+
+    </div>
 
     {{-- "Most read" only from real human readership (article_views, bots subtracted, at least three stories);
          otherwise the newest stories not already shown above, numbered by time and labelled "Latest". --}}

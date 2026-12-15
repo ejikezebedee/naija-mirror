@@ -52,6 +52,9 @@
     @endif
     <h1>{{ $article->title }}</h1>
     <p class="standfirst">{{ $article->excerpt }}</p>
+    @if($commentsOpen)
+        <a class="discussion-link" href="#comments">Reader discussion ↓</a>
+    @endif
     <div class="byline">
         @if($article->isSponsored())
             {{-- Paid content: credited to the sponsor, never to a journalist (no byline link, no rel=author). --}}

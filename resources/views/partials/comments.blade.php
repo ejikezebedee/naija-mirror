@@ -53,6 +53,11 @@
         <p class="notice" id="comment-form">Comments on this story are closed.</p>
     @else
         <h3 class="comment-form-title">Join the discussion</h3>
+        @if(session('reader_hash'))
+            <p class="reader-note">Signed in as a reader. Only your display name and comment will appear publicly. <a href="{{ route('reader') }}">My account</a></p>
+        @else
+            <p class="reader-note"><a href="{{ route('reader', ['story' => $article->slug]) }}">Sign in or join free</a> to remember your display name, or comment as a guest below.</p>
+        @endif
         @if($errors->comment->any())
             <div role="alert" class="error" id="comment-errors"><ul>@foreach($errors->comment->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif
@@ -67,11 +72,13 @@
                 <a href="{{ $baseUrl }}#comment-form" data-cancel-reply>Cancel reply</a>
             </p>
             <label>Display name <span class="hint">(shown publicly; you do not have to use your real name)</span>
-                <input name="display_name" maxlength="{{ config('comments.name_max') }}" required autocomplete="nickname" value="{{ old('display_name') }}" @if($errors->comment->has('display_name')) aria-invalid="true" @endif>
+                <input name="display_name" maxlength="{{ config('comments.name_max') }}" required autocomplete="nickname" value="{{ old('display_name', session('reader_name')) }}" @if($errors->comment->has('display_name')) aria-invalid="true" @endif>
             </label>
+            @unless(session('reader_hash'))
             <label>Email <span class="hint">(required, never shown or shared; we keep only a scrambled code of it, not the address, and never email you)</span>
                 <input type="email" name="email" maxlength="255" required autocomplete="email" value="{{ old('email') }}" @if($errors->comment->has('email')) aria-invalid="true" @endif>
             </label>
+            @endunless
             <label>Comment <span class="hint" id="comment-body-hint">(plain text, up to {{ number_format(config('comments.body_max')) }} characters; web addresses are shown as links)</span>
                 <textarea name="body" rows="5" minlength="{{ config('comments.body_min') }}" maxlength="{{ config('comments.body_max') }}" required aria-describedby="comment-body-hint comment-count" data-count @if($errors->comment->has('body')) aria-invalid="true" @endif>{{ old('body') }}</textarea>
             </label>

@@ -19,7 +19,7 @@
 <script src="{{ asset('assets/site.js') }}?v={{ $assetVersion }}" defer></script>
 @yield('schema')
 </head>
-<body>
+<body class="mirror-edition">
 <a class="skip" href="#main">Skip to content</a>
 @php($breakingBar = \App\Models\BreakingAlert::stillShowing(app(\App\Services\ContentCache::class)->remember('breaking-bar', fn () => \App\Models\BreakingAlert::forBar(), 60, 120)))
 @if($breakingBar !== [])
@@ -37,15 +37,17 @@
         <span>{{ now()->setTimezone(config('site.display_timezone'))->format('l, j F Y') }}</span>
         <span class="edition">Nigeria · Africa · The World</span>
         <div class="tools">
+            <a class="listen-link" href="{{ route('podcast') }}">Listen</a>
             <a href="#newsletter">Newsletter</a>
             <button type="button" class="theme" data-theme-toggle aria-live="polite">Theme: system</button>
+            <a class="reader-link" href="{{ route('reader', isset($article) && $article instanceof \App\Models\Article && request()->routeIs('article') ? ['story' => $article->slug] : []) }}">{{ session('reader_hash') ? 'My account' : 'Sign in' }}</a>
         </div>
     </div>
     <div class="masthead">
         <a href="{{ route('home') }}" class="brand-logo">
             {{-- The official masthead, unchanged, in smaller files (audit brief P1 item 8): AVIF, then WebP, in three widths;
                  the PNG is only for browsers that read neither. The sizes match .masthead .brand-logo in site.css. --}}
-            @php($logoSizes = '(max-width: 720px) min(250px, 66vw), min(440px, 88vw)')
+            @php($logoSizes = '(max-width: 480px) 140px, (max-width: 800px) 175px, 205px')
             <picture class="logo-light"><source srcset="{{ asset('brand/logo-480.avif') }} 480w, {{ asset('brand/logo-720.avif') }} 720w, {{ asset('brand/logo.avif') }} 960w" sizes="{{ $logoSizes }}" type="image/avif"><source srcset="{{ asset('brand/logo-480.webp') }} 480w, {{ asset('brand/logo-720.webp') }} 720w, {{ asset('brand/logo.webp') }} 960w" sizes="{{ $logoSizes }}" type="image/webp"><img src="{{ asset('brand/logo.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home"></picture>
             <picture class="logo-dark"><source srcset="{{ asset('brand/logo-dark-480.avif') }} 480w, {{ asset('brand/logo-dark-720.avif') }} 720w, {{ asset('brand/logo-dark.avif') }} 960w" sizes="{{ $logoSizes }}" type="image/avif"><source srcset="{{ asset('brand/logo-dark-480.webp') }} 480w, {{ asset('brand/logo-dark-720.webp') }} 720w, {{ asset('brand/logo-dark.webp') }} 960w" sizes="{{ $logoSizes }}" type="image/webp"><img src="{{ asset('brand/logo-dark.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home" loading="lazy"></picture>
         </a>
@@ -72,7 +74,7 @@
         @endif
     </nav>
     <div class="subline">
-        <span class="kicker">The independent edition</span>
+        <a class="kicker" href="{{ route('sections') }}">All sections</a>
         <form action="{{ route('search') }}" method="get" role="search">
             <label class="sr" for="site-search">Search articles</label>
             <input id="site-search" name="q" type="search" maxlength="120" placeholder="Search the Mirror" value="{{ is_string(request('q')) ? request('q') : '' }}">

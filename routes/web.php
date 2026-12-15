@@ -18,6 +18,7 @@ use App\Http\Controllers\Public\HitController;
 use App\Http\Controllers\Public\PageController;
 use App\Http\Controllers\Public\PodcastController;
 use App\Http\Controllers\Public\SectionController;
+use App\Http\Controllers\Public\ReaderController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -27,6 +28,12 @@ use Illuminate\Support\Facades\Route;
 | (App\Http\Middleware\CacheAnonymousPages: never for staff, previews, admin, forms or search).
 */
 Route::get('/', [SectionController::class, 'home'])->middleware('page-cache')->name('home');
+// Reader identity is separate from the staff and advertiser guards.
+Route::get('/reader', [ReaderController::class, 'show'])->name('reader');
+Route::post('/reader/code', [ReaderController::class, 'send'])->middleware('throttle:public-forms')->name('reader.send');
+Route::post('/reader/verify', [ReaderController::class, 'verify'])->middleware('throttle:15,1')->name('reader.verify');
+Route::post('/reader/logout', [ReaderController::class, 'logout'])->name('reader.logout');
+
 Route::get('/politics', [SectionController::class, 'politics'])->middleware('page-cache')->name('politics');
 require __DIR__.'/politics.php';
 Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->middleware('page-cache')->name('politics.topic');
