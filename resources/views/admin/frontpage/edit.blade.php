@@ -14,9 +14,23 @@
         <section class="panel" aria-labelledby="stories-title">
             <h2 id="stories-title">Lead and top stories</h2>
             <p class="muted">Pick one lead. Number up to {{ \App\Services\HomePage::TOP_MAX }} top stories (1 = first) for "Latest news"; drag rows to reorder. Number up to {{ \App\Services\HomePage::HOME_DESK_SIZE }} stories for the "Nigeria &amp; South East" row under the lead in the same way. Leave a box empty to leave a story out.</p>
+            @php($hours = \App\Services\HomePage::choiceHours())
+            <p class="muted" data-choice-expiry>Your choices hold for {{ $hours }} hours from when you save this screen (or from the story's publication, if later), then the automatic rules take over, so each morning's new stories reach the top. Saving again renews them.</p>
+            @if($leadStory && $leadUntil)
+                <p class="{{ $leadUntil->isFuture() ? 'notice' : 'notice notice-strong' }}" data-lead-until>
+                    @if($leadUntil->isFuture())
+                        <strong>Lead until {{ \App\Services\HomePage::displayTime($leadUntil) }}, then automatic:</strong> "{{ $leadStory->title }}".
+                    @else
+                        <strong>Lead choice expired {{ \App\Services\HomePage::displayTime($leadUntil) }}; the lead is automatic now.</strong> "{{ $leadStory->title }}" is still chosen below: save to make it lead again for {{ $hours }} hours, or pick Automatic.
+                    @endif
+                </p>
+            @endif
+            @if($pinsUntil)
+                <p class="muted" data-pins-until>Pinned top stories and "Nigeria &amp; South East" picks: {{ $pinsUntil->isFuture() ? 'pinned until '.\App\Services\HomePage::displayTime($pinsUntil).', then automatic' : 'expired '.\App\Services\HomePage::displayTime($pinsUntil).'; those places are automatic now. Save to renew them' }}.</p>
+            @endif
             <details class="placement-rules"><summary>How empty places are filled</summary>
                 <ol>
-                    <li>Lead: the featured story; otherwise the newest Nigeria or South-East story of the last {{ \App\Services\HomePage::HOME_DESK_LEAD_HOURS }} hours; otherwise the newest story.</li>
+                    <li>Lead: a story marked "Lead story on the homepage" and saved in the last {{ \App\Services\HomePage::choiceHours() }} hours; otherwise the newest Nigeria or South-East story of the last {{ \App\Services\HomePage::HOME_DESK_LEAD_HOURS }} hours; otherwise the newest story.</li>
                     <li>Nigeria &amp; South East: the newest stories filed in Igbo News or Nigeria, or with the Nigeria, South-East or another Igbo News topic.</li>
                     <li>The three stories beside the lead: the newest, but no two from the same section and not the lead's section. After them, the newest stories from every desk, international included.</li>
                 </ol>
