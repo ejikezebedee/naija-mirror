@@ -15,7 +15,7 @@
 - **Code:** `ConfirmPasswordController`, `RequirePasswordToReplaceMfa`, `PasswordReauth`; `ArticleWorkflow::saveFactCheck`,
   `signOffFactCheck`, `mayEditFactCheck`; migration `2026_12_15_000200_fact_checks_saved_by` (one nullable column).
   Details and scope: `docs/security/AUDIT-2026-12.md` section 6.
-- **Tests:** new `MfaChangeConfirmationTest` (9), `FactCheckSecondPersonTest` (9), `WorkflowPinningTest` (4), each
+- **Tests:** new `MfaChangeConfirmationTest` (9), `FactCheckSecondPersonTest` (10), `WorkflowPinningTest` (4), each
   written first and seen failing. `AuthTest`, `PasskeysTest`, `WorkflowTest`, `PageCacheTest` follow the new steps
   (password confirmation, verdict fingerprint) with unchanged assertions.
 - **Rollback:** revert the merge commit; the added column can stay.

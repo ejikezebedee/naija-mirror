@@ -169,6 +169,24 @@ class FactCheckSecondPersonTest extends TestCase
         $this->get($a->url())->assertOk()->assertSee('Our verdict: True');
     }
 
+    public function test_a_signer_who_may_not_edit_the_verdict_still_sees_it_in_full(): void
+    {
+        // PR 88 review (Codex): once a story is public only editors may change the verdict, but a fact-checker may sign
+        // it off, so the admin page shows the saved verdict read-only to them, never an unseen verdict to approve.
+        $author = $this->staff(Role::Author);
+        $editor = $this->staff(Role::Editor);
+        $checker = $this->staff(Role::FactChecker);
+        $a = $this->publishedFactCheck($author, $editor, $checker);
+        $this->signIn($editor)->put('/admin/articles/'.$a->id.'/fact-check', ['claim' => 'The bridge cost N9bn', 'claimant' => 'A governor',
+            'rating' => 'misleading', 'rating_explanation' => 'Records show N4bn.', 'claim_date' => '2026-12-01'])->assertRedirect();
+
+        $this->signIn($checker)->get('/admin/articles/'.$a->id.'/edit')->assertOk()
+            ->assertSee('The bridge cost N9bn')->assertSee('A governor')->assertSee('Records show N4bn.')
+            ->assertSee(\App\Enums\FactCheckRating::from('misleading')->label())
+            ->assertSee('name="verdict" value="'.FactCheck::first()->fingerprint().'"', false)
+            ->assertDontSee('name="rating_explanation"', false);
+    }
+
     public function test_publication_refuses_a_verdict_signed_off_by_the_person_who_saved_it(): void
     {
         $author = $this->staff(Role::Author);

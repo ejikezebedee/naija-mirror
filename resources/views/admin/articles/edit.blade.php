@@ -369,7 +369,19 @@
             @endcan
         @endif
         @error('verdict')<p role="alert" class="error">{{ $message }}</p>@enderror
-        @if(app(\App\Services\Editorial\ArticleWorkflow::class)->mayEditFactCheck(auth()->user(), $article))
+        @php($mayEditVerdict = app(\App\Services\Editorial\ArticleWorkflow::class)->mayEditFactCheck(auth()->user(), $article))
+        @if($check && ! $mayEditVerdict)
+            {{-- Read-only for someone who may sign it off but not change it (on a public story only editors change it):
+                 a sign-off is always of a verdict the signer has read (PR 88 review). --}}
+            <dl class="subform">
+                <dt>Claim</dt><dd>{{ $check->claim }}</dd>
+                <dt>Who made the claim</dt><dd>{{ $check->claimant }}@if($check->claim_date), {{ $check->claim_date->format('j F Y') }}@endif</dd>
+                @if($check->claim_url)<dt>Where the claim appeared</dt><dd><code>{{ $check->claim_url }}</code></dd>@endif
+                <dt>Rating</dt><dd>{{ $check->rating->label() }}</dd>
+                <dt>Explanation of the rating</dt><dd class="preserve">{{ $check->rating_explanation }}</dd>
+            </dl>
+        @endif
+        @if($mayEditVerdict)
             <form method="post" action="{{ route('admin.factcheck.save', $article) }}" class="subform">
                 @csrf @method('PUT')
                 <label>Claim (quoted exactly)<textarea name="claim" rows="2" maxlength="2000" required>{{ old('claim', $check?->claim) }}</textarea></label>
