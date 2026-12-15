@@ -45,9 +45,16 @@ class ArticlePolicy
         return $user->canAccessFor('articles.publish', $article->category_id) || $this->ownAiStory($user, $article);
     }
 
+    /**
+     * Signing off a fact-check verdict: always a second person, never the story's author nor the person who saved the
+     * verdict, whatever newsroom.independent_approval says (SEC-M2; ArticleWorkflow::signOffFactCheck checks again).
+     */
     public function factCheck(User $user, Article $article): bool
     {
-        return $user->canAccess('articles.fact-check') && (! config('newsroom.independent_approval') || ! $this->owns($user, $article));
+        $saver = $article->factCheck?->saved_by;
+
+        return $user->canAccess('articles.fact-check') && ! $this->owns($user, $article)
+            && ($saver === null || (int) $saver !== (int) $user->id);
     }
 
     /**

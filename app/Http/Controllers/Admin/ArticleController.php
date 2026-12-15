@@ -320,7 +320,7 @@ class ArticleController
     private function editor(Request $request, Article $article): View
     {
         $user = $request->user();
-        $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'liveUpdates.author', 'author', 'leadMedia', 'audio']);
+        $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'factCheck.saver', 'liveUpdates.author', 'author', 'leadMedia', 'audio']);
 
         // Section editors get the full set for stories in (or new stories for) their desks' sections.
         $section = $article->category_id ? (int) $article->category_id : null;
