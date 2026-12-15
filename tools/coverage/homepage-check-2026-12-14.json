@@ -1,0 +1,2159 @@
+{
+ "https://www.icelandreview.com/": {
+  "status": 403,
+  "final": "https://www.icelandreview.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://news.err.ee/": {
+  "status": 200,
+  "final": "https://news.err.ee/",
+  "title": "news | ERR",
+  "site": "ERR",
+  "confirmed": true
+ },
+ "https://www.postimees.ee/": {
+  "status": 200,
+  "final": "https://www.postimees.ee/",
+  "title": "Postimees: Värsked uudised Eestist ja välismaalt",
+  "site": "Postimees",
+  "confirmed": true
+ },
+ "https://politiken.dk/": {
+  "status": 200,
+  "final": "https://politiken.dk/",
+  "title": "Politiken | Nyheder, debat, kultur og podcast. Læs eller lyt",
+  "site": "Politiken - Den levende avis",
+  "confirmed": true
+ },
+ "https://yle.fi/news": {
+  "status": 200,
+  "final": "https://yle.fi/news",
+  "title": "News | Yle Uutiset",
+  "site": "News",
+  "confirmed": true
+ },
+ "https://www.hs.fi/": {
+  "status": 200,
+  "final": "https://www.hs.fi/",
+  "title": "Uutiset | HS.fi",
+  "site": "Helsingin Sanomat",
+  "confirmed": true
+ },
+ "https://heimildin.is/": {
+  "status": 200,
+  "final": "https://heimildin.is/",
+  "title": "Heimildin",
+  "site": "Heimildin",
+  "confirmed": true
+ },
+ "https://eng.lsm.lv/": {
+  "status": 200,
+  "final": "https://eng.lsm.lv/",
+  "title": "Eng.lsm.lv - Reliable news from Latvia",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.rte.ie/news/": {
+  "status": 200,
+  "final": "https://www.rte.ie/news/",
+  "title": "News | Latest Breaking News Stories & Headlines | RTÉ",
+  "site": "RTE.ie",
+  "confirmed": true
+ },
+ "https://www.ruv.is/": {
+  "status": 200,
+  "final": "https://www.ruv.is/",
+  "title": "RÚV.is",
+  "site": "RÚV",
+  "confirmed": true
+ },
+ "https://www.dr.dk/nyheder": {
+  "status": 200,
+  "final": "https://www.dr.dk/",
+  "title": "DR: Nyheder - Breaking - TV - Radio",
+  "site": "DR",
+  "confirmed": true
+ },
+ "https://www.thejournal.ie/": {
+  "status": 200,
+  "final": "https://www.thejournal.ie/",
+  "title": "The Journal",
+  "site": "TheJournal.ie",
+  "confirmed": true
+ },
+ "https://news.sky.com/": {
+  "status": 403,
+  "final": "https://news.sky.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://en.rebaltica.lv/": {
+  "status": 200,
+  "final": "https://en.rebaltica.lv/",
+  "title": "Re:Baltica | The Baltic Center for Investigative Journalism",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.lrt.lt/en": {
+  "status": 200,
+  "final": "https://www.lrt.lt/en/news-in-english",
+  "title": "Lithuanian National Television and Radio. News, livestreams, video, audio - LRT",
+  "site": "Lithuanian National Television and Radio",
+  "confirmed": true
+ },
+ "https://www.aftenposten.no/": {
+  "status": 200,
+  "final": "https://www.aftenposten.no/",
+  "title": "Aftenposten",
+  "site": "Aftenposten",
+  "confirmed": true
+ },
+ "https://www.thelocal.dk/": {
+  "status": 200,
+  "final": "https://www.thelocal.dk/",
+  "title": "The Local Denmark - News and practical guides in English",
+  "site": "The Local Denmark",
+  "confirmed": true
+ },
+ "https://www.nrk.no/": {
+  "status": 200,
+  "final": "https://www.nrk.no/",
+  "title": "NRK.no – nyheter, tv og radio fra Norge og hele verden",
+  "site": "NRK",
+  "confirmed": true
+ },
+ "https://www.heraldscotland.com/": {
+  "status": 403,
+  "final": "https://www.heraldscotland.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.svt.se/": {
+  "status": 200,
+  "final": "https://www.svt.se/",
+  "title": "SVT Nyheter",
+  "site": "SVT Nyheter",
+  "confirmed": true
+ },
+ "https://www.itv.com/news": {
+  "status": 200,
+  "final": "https://www.itv.com/news",
+  "title": "ITV News : The Latest UK And Regional News",
+  "site": "ITV News",
+  "confirmed": true
+ },
+ "https://orf.at/": {
+  "status": 200,
+  "final": "https://orf.at/",
+  "title": "news.ORF.at",
+  "site": "news.ORF.at",
+  "confirmed": true
+ },
+ "https://www.delfi.lt/": {
+  "status": 200,
+  "final": "https://www.delfi.lt/",
+  "title": "Delfi naujienos - Pagrindinis žinių portalas Lietuvoje",
+  "site": "Delfi",
+  "confirmed": true
+ },
+ "https://www.derstandard.at/": {
+  "status": 200,
+  "final": "https://www.derstandard.at/consent/tcf/",
+  "title": "derStandard.at",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.dossier.at/": {
+  "status": 200,
+  "final": "https://www.dossier.at/",
+  "title": "DOSSIER · Magazin",
+  "site": "",
+  "confirmed": true
+ },
+ "https://theferret.scot/": {
+  "status": 200,
+  "final": "https://www.theferret.scot/",
+  "title": "The Ferret",
+  "site": "The Ferret",
+  "confirmed": true
+ },
+ "https://www.dn.se/": {
+  "status": 200,
+  "final": "https://www.dn.se/",
+  "title": "Dagens Nyheter – senaste nyheterna från Sverige och världen",
+  "site": "DN.se",
+  "confirmed": true
+ },
+ "https://www.vrt.be/vrtnws/": {
+  "status": 200,
+  "final": "https://www.vrt.be/vrtnws/nl/",
+  "title": "VRT NWS Nieuws | Betrouwbaar Nieuws uit België & de Wereld",
+  "site": "VRTNWS",
+  "confirmed": true
+ },
+ "https://www.liberation.fr/": {
+  "status": 403,
+  "final": "https://www.liberation.fr/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.lemonde.fr/": {
+  "status": 200,
+  "final": "https://www.lemonde.fr/",
+  "title": "Le Monde.fr - Actualités et Infos en France et dans le monde",
+  "site": "Le Monde.fr",
+  "confirmed": true
+ },
+ "https://www.apache.be/": {
+  "status": 200,
+  "final": "https://apache.be/",
+  "title": "Homepage | Apache",
+  "site": "",
+  "confirmed": true
+ },
+ "https://sverigesradio.se/": {
+  "status": 200,
+  "final": "https://www.sverigesradio.se/",
+  "title": "Nyheter från Sveriges Radio",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.rtbf.be/": {
+  "status": 200,
+  "final": "https://www.rtbf.be/",
+  "title": "RTBF Actus - La référence de l'actualité belge et internationale - Accueil - RTBF Actus",
+  "site": "RTBF",
+  "confirmed": true
+ },
+ "https://correctiv.org/": {
+  "status": 200,
+  "final": "https://correctiv.org/",
+  "title": "CORRECTIV",
+  "site": "correctiv.org",
+  "confirmed": true
+ },
+ "https://www.tagesschau.de/": {
+  "status": 200,
+  "final": "https://www.tagesschau.de/",
+  "title": "tagesschau.de - die erste Adresse für Nachrichten und Information | tagesschau.de",
+  "site": "tagesschau.de",
+  "confirmed": true
+ },
+ "https://www.volksblatt.li/": {
+  "status": 0,
+  "error": "CERT_HAS_EXPIRED"
+ },
+ "https://www.vaterland.li/": {
+  "status": 200,
+  "final": "https://vaterland.li/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.brusselstimes.com/": {
+  "status": 200,
+  "final": "https://www.brusselstimes.com/",
+  "title": "The Brussels Times",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.wort.lu/": {
+  "status": 403,
+  "final": "https://www.wort.lu/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.francetvinfo.fr/": {
+  "status": 200,
+  "final": "https://www.franceinfo.fr/",
+  "title": "franceinfo - Actualit&eacute;s en temps r&eacute;el et info en direct",
+  "site": "franceinfo",
+  "confirmed": true
+ },
+ "https://www.monacomatin.mc/": {
+  "status": 406,
+  "final": "https://www.nicematin.com/monaco",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.spiegel.de/": {
+  "status": 200,
+  "final": "https://www.spiegel.de/",
+  "title": "DER SPIEGEL | Online-Nachrichten",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.reporter.lu/": {
+  "status": 200,
+  "final": "https://www.reporter.lu/",
+  "title": "Startseite - Reporter.lu",
+  "site": "Reporter.lu",
+  "confirmed": true
+ },
+ "https://www.ftm.nl/": {
+  "status": 200,
+  "final": "https://www.ftm.nl/",
+  "title": "Follow the Money - Platform voor onderzoeksjournalistiek",
+  "site": "Follow the Money - Platform voor onderzoeksjournalistiek",
+  "confirmed": true
+ },
+ "https://www.monaco-tribune.com/": {
+  "status": 200,
+  "final": "https://www.monaco-tribune.com/",
+  "title": "Monaco Tribune | Actualités et informations de Monaco",
+  "site": "Monaco Tribune",
+  "confirmed": true
+ },
+ "https://nos.nl/": {
+  "status": 200,
+  "final": "https://nos.nl/",
+  "title": "NOS.nl - Nieuws, Sport en Evenementen | Nederlandse Omroep Stichting",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.sueddeutsche.de/": {
+  "status": 200,
+  "final": "https://www.sueddeutsche.de/",
+  "title": "Aktuelle Nachrichten und Kommentare - SZ.de",
+  "site": "Süddeutsche.de",
+  "confirmed": false
+ },
+ "https://www.nrc.nl/": {
+  "status": 200,
+  "final": "https://www.nrc.nl/",
+  "title": "NRC - Nieuws, achtergronden en onderzoeksjournalistiek",
+  "site": "NRC",
+  "confirmed": true
+ },
+ "https://www.republik.ch/": {
+  "status": 403,
+  "final": "https://www.republik.ch/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://today.rtl.lu/": {
+  "status": 200,
+  "final": "https://today.rtl.lu/",
+  "title": "English-language news for Luxembourg's international community",
+  "site": "RTL Today",
+  "confirmed": true
+ },
+ "https://www.dutchnews.nl/": {
+  "status": 200,
+  "final": "https://www.dutchnews.nl/",
+  "title": "DutchNews.nl brings daily news from The Netherlands in English",
+  "site": "DutchNews.nl",
+  "confirmed": true
+ },
+ "https://www.rts.ch/": {
+  "status": 200,
+  "final": "https://www.rts.ch/",
+  "title": "Radio Télévision Suisse | RTS",
+  "site": "rts.ch",
+  "confirmed": true
+ },
+ "https://www.mediapart.fr/": {
+  "status": 200,
+  "final": "https://www.mediapart.fr/",
+  "title": "Mediapart - Actualité, enquêtes et dossiers d’investigation en toute indépendance !",
+  "site": "Mediapart",
+  "confirmed": true
+ },
+ "https://top-channel.tv/": {
+  "status": 200,
+  "final": "https://top-channel.tv/",
+  "title": "Top Channel - Lajmet e fundit minute pas minute, art, sport, Portokalli, Fiks Fare, Top Story, Perputhen, Big Brother Albania, Big Brother VIP, Shqiperia Live",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.diariandorra.ad/": {
+  "status": 200,
+  "final": "https://www.diariandorra.ad/",
+  "title": "Diari d'Andorra | Diari digital, notícies d'Andorra, actualitat i última hora",
+  "site": "DiariAndorra.ad",
+  "confirmed": true
+ },
+ "https://www.altaveu.com/": {
+  "status": 200,
+  "final": "https://www.altaveu.com/",
+  "title": "altaveu | Diari Digital | Notícies Andorra | Breaking News",
+  "site": "Altaveu",
+  "confirmed": true
+ },
+ "https://www.klix.ba/": {
+  "status": 200,
+  "final": "https://www.klix.ba/",
+  "title": "Klix.ba",
+  "site": "Klix.ba",
+  "confirmed": true
+ },
+ "https://www.reporter.al/": {
+  "status": 200,
+  "final": "https://www.reporter.al/",
+  "title": "Reporter.al",
+  "site": "Reporter.al",
+  "confirmed": true
+ },
+ "https://istraga.ba/": {
+  "status": 200,
+  "final": "https://istraga.ba/",
+  "title": "Istraga.ba - Novinski portal",
+  "site": "Istraga",
+  "confirmed": true
+ },
+ "https://www.nzz.ch/": {
+  "status": 200,
+  "final": "https://www.nzz.ch/deutschland",
+  "title": "NZZ Deutschland | Aktuelle News, Hintergründe & mehr",
+  "site": "Neue Zürcher Zeitung",
+  "confirmed": true
+ },
+ "https://www.hrt.hr/": {
+  "status": 200,
+  "final": "https://www.hrt.hr/",
+  "title": "Naslovnica - HRT",
+  "site": "Hrvatska radiotelevizija",
+  "confirmed": true
+ },
+ "https://n1info.ba/": {
+  "status": 200,
+  "final": "https://n1info.ba/",
+  "title": "Vijesti iz BiH, regije i svijeta | N1 Bosna i Hercegovina",
+  "site": "N1 info",
+  "confirmed": false
+ },
+ "https://www.irishtimes.com/": {
+  "status": 200,
+  "final": "https://www.irishtimes.com/",
+  "title": "The Irish Times | Latest news and headlines - Irish news, world news, video and podcasts",
+  "site": "The Irish Times",
+  "confirmed": true
+ },
+ "https://www.ekathimerini.com/": {
+  "status": 403,
+  "final": "https://www.ekathimerini.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.index.hr/": {
+  "status": 200,
+  "final": "https://www.index.hr/",
+  "title": "Index.hr",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.cin.ba/": {
+  "status": 200,
+  "final": "https://cin.ba/",
+  "title": "Centar za istraživačko novinarstvo - CIN",
+  "site": "CIN",
+  "confirmed": true
+ },
+ "https://wearesolomon.com/": {
+  "status": 200,
+  "final": "https://wearesolomon.com/",
+  "title": "Αρχική - Solomon",
+  "site": "Solomon",
+  "confirmed": true
+ },
+ "https://www.swissinfo.ch/": {
+  "status": 200,
+  "final": "https://www.swissinfo.ch/eng/",
+  "title": "Switzerland - News and perspectives - SWI swissinfo.ch",
+  "site": "SWI swissinfo.ch",
+  "confirmed": true
+ },
+ "https://www.ertnews.gr/": {
+  "status": 200,
+  "final": "https://www.ertnews.gr/",
+  "title": "ERT NEWS | Ενημέρωση, Πολιτισμός, Ψυχαγωγία - ertnews.gr",
+  "site": "ertnews.gr",
+  "confirmed": true
+ },
+ "https://www.ilpost.it/": {
+  "status": 200,
+  "final": "https://www.ilpost.it/",
+  "title": "Il Post",
+  "site": "Il Post",
+  "confirmed": true
+ },
+ "https://www.reportersunited.gr/": {
+  "status": 200,
+  "final": "https://www.reportersunited.gr/",
+  "title": "Αρχική - R•U",
+  "site": "R•U",
+  "confirmed": false
+ },
+ "https://kallxo.com/": {
+  "status": 403,
+  "final": "https://kallxo.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.koha.net/": {
+  "status": 403,
+  "final": "https://www.koha.net/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://timesofmalta.com/": {
+  "status": 200,
+  "final": "https://timesofmalta.com/",
+  "title": "News, sport and opinion from Malta and the world – Times of Malta",
+  "site": "Times of Malta",
+  "confirmed": true
+ },
+ "https://www.corriere.it/": {
+  "status": 200,
+  "final": "https://www.corriere.it/",
+  "title": "Corriere della Sera: News e Ultime notizie in tempo reale da Italia e Mondo",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.maltatoday.com.mt/": {
+  "status": 200,
+  "final": "https://www.maltatoday.com.mt/",
+  "title": "MaltaToday | News, Politics, Comment",
+  "site": "MaltaToday.com.mt",
+  "confirmed": true
+ },
+ "https://prishtinainsight.com/": {
+  "status": 200,
+  "final": "https://prishtinainsight.com/",
+  "title": "Prishtina Insight - PI",
+  "site": "Prishtina Insight",
+  "confirmed": true
+ },
+ "https://theshiftnews.com/": {
+  "status": 200,
+  "final": "https://theshiftnews.com/",
+  "title": "Home - The Shift News",
+  "site": "TSN",
+  "confirmed": true
+ },
+ "https://mia.mk/": {
+  "status": 200,
+  "final": "https://mia.mk/",
+  "title": "Mia News and Magazine",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.rainews.it/": {
+  "status": 200,
+  "final": "https://www.rainews.it/",
+  "title": "RaiNews | Le ultime notizie gratuite aggiornate in tempo reale",
+  "site": "RaiNews",
+  "confirmed": true
+ },
+ "https://www.vijesti.me/": {
+  "status": 200,
+  "final": "https://www.vijesti.me/",
+  "title": "Vijesti online - Najnovije iz Crne Gore i svijeta",
+  "site": "vijesti.me",
+  "confirmed": true
+ },
+ "https://rtcg.me/": {
+  "status": 200,
+  "final": "https://rtcg.me/",
+  "title": "RTCG - Radio Televizija Crne Gore - Nacionalni javni servis",
+  "site": "RTCG - Radio Televizija Crne Gore - Nacionalni javni servis",
+  "confirmed": true
+ },
+ "https://irl.mk/": {
+  "status": 200,
+  "final": "https://irl.mk/mk/",
+  "title": "ИРЛ - ИСТРАЖУВАЧКА РЕПОРТЕРСКА ЛАБОРАТОРИЈА МАКЕДОНИЈА",
+  "site": "ИРЛ",
+  "confirmed": false
+ },
+ "https://meta.mk/": {
+  "status": 200,
+  "final": "https://meta.mk/",
+  "title": "Meta.mk - Новинска Агенција",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.publico.pt/": {
+  "status": 403,
+  "final": "https://www.publico.pt/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.rtp.pt/noticias/": {
+  "status": 200,
+  "final": "https://www.rtp.pt/noticias/",
+  "title": "RTP Notícias",
+  "site": "RTP Notícias",
+  "confirmed": true
+ },
+ "https://expresso.pt/": {
+  "status": 403,
+  "final": "https://expresso.pt/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.telegram.hr/": {
+  "status": 200,
+  "final": "https://www.telegram.hr/",
+  "title": "Telegram - najnovije vijesti, komentari, eseji i analize",
+  "site": "Telegram.hr",
+  "confirmed": true
+ },
+ "https://www.sanmarinortv.sm/": {
+  "status": 200,
+  "final": "https://www.sanmarinortv.sm/",
+  "title": "Radio e Televisione della Repubblica di San Marino",
+  "site": "San Marino Rtv",
+  "confirmed": true
+ },
+ "https://irpimedia.irpi.eu/": {
+  "status": 200,
+  "final": "https://www.irpimedia.eu/",
+  "title": "IrpiMedia - Periodico indipendente di giornalismo d’inchiesta",
+  "site": "IrpiMedia",
+  "confirmed": true
+ },
+ "https://elpais.com/": {
+  "status": 403,
+  "final": "https://elpais.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.vaticannews.va/": {
+  "status": 200,
+  "final": "https://www.vaticannews.va/",
+  "title": "News from the Vatican - News about the Church - Vatican News",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.cins.rs/": {
+  "status": 200,
+  "final": "https://www.cins.rs/",
+  "title": "CINS – istraživački portal nagrađen evropskim Pulicerom",
+  "site": "Centar za istraživačko novinarstvo Srbije",
+  "confirmed": true
+ },
+ "https://www.krik.rs/": {
+  "status": 200,
+  "final": "https://www.krik.rs/",
+  "title": "KRIK: Najnovije vesti i istraživanja o kriminalu i korupciji",
+  "site": "KRIK",
+  "confirmed": true
+ },
+ "https://podcrto.si/": {
+  "status": 200,
+  "final": "https://podcrto.si/",
+  "title": "Pod črto &#8226; Ustvarjanje kakovostnega novinarstva",
+  "site": "Pod črto",
+  "confirmed": true
+ },
+ "https://www.rtvslo.si/": {
+  "status": 200,
+  "final": "https://www.rtvslo.si/",
+  "title": "RTV SLO",
+  "site": "RTV Slovenija",
+  "confirmed": true
+ },
+ "https://civio.es/": {
+  "status": 200,
+  "final": "https://civio.es/",
+  "title": "Civio",
+  "site": "Civio",
+  "confirmed": true
+ },
+ "https://news.zerkalo.io/": {
+  "status": 403,
+  "final": "https://news.zerkalo.io/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.danas.rs/": {
+  "status": 200,
+  "final": "https://www.danas.rs/",
+  "title": "Dnevne novine - Najnovije vesti - Dnevni list Danas",
+  "site": "Dnevni list Danas",
+  "confirmed": true
+ },
+ "https://n1info.rs/": {
+  "status": 200,
+  "final": "https://n1info.rs/",
+  "title": "Vesti iz Srbije, regiona i sveta | N1",
+  "site": "N1 Info RS",
+  "confirmed": false
+ },
+ "https://www.rtve.es/": {
+  "status": 200,
+  "final": "https://www.rtve.es/",
+  "title": "Noticias de �ltima hora, programas y series de televisi�n - RTVE.es",
+  "site": "RTVE.es",
+  "confirmed": true
+ },
+ "https://www.bta.bg/en": {
+  "status": 403,
+  "final": "https://www.bta.bg/en",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.delo.si/": {
+  "status": 200,
+  "final": "https://www.delo.si/",
+  "title": "Delo.si",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.eldiario.es/": {
+  "status": 200,
+  "final": "https://www.eldiario.es/",
+  "title": "elDiario.es - Noticias de actualidad - Periodismo a pesar de todo",
+  "site": "elDiario.es",
+  "confirmed": true
+ },
+ "https://eng.belta.by/": {
+  "status": 200,
+  "final": "https://eng.belta.by/",
+  "title": "Belarus News | Belarusian news | Belarus today | news in Belarus | Minsk news | BELTA",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.investigace.cz/": {
+  "status": 200,
+  "final": "https://www.investigace.cz/",
+  "title": "investigace.cz - investigativní články o organizovaném zločinu, mafii a praní peněz",
+  "site": "investigace.cz",
+  "confirmed": true
+ },
+ "https://nashaniva.com/": {
+  "status": 200,
+  "final": "https://nashaniva.com/",
+  "title": "Наша Ніва: першая беларуская газета",
+  "site": "",
+  "confirmed": false
+ },
+ "https://sofiaglobe.com/": {
+  "status": 200,
+  "final": "https://sofiaglobe.com/",
+  "title": "The Sofia Globe - Bulgaria’s independent English-language news and features website.",
+  "site": "The Sofia Globe",
+  "confirmed": true
+ },
+ "https://english.radio.cz/": {
+  "status": 200,
+  "final": "https://english.radio.cz/",
+  "title": "News from the Czech Republic | Radio Prague International",
+  "site": "Radio Prague International",
+  "confirmed": true
+ },
+ "https://www.mediapool.bg/": {
+  "status": 200,
+  "final": "https://www.mediapool.bg/",
+  "title": "Mediapool.bg - Ти си това, което четеш",
+  "site": "Mediapool.bg",
+  "confirmed": true
+ },
+ "https://bivol.bg/": {
+  "status": 200,
+  "final": "https://bivol.bg/",
+  "title": "Bivol! - Mind the horns!",
+  "site": "Bivol!",
+  "confirmed": true
+ },
+ "https://atlatszo.hu/": {
+  "status": 200,
+  "final": "https://atlatszo.hu/",
+  "title": "Tényfeltárás, oknyomozás, adatújságírás - Átlátszó",
+  "site": "atlatszo.hu",
+  "confirmed": true
+ },
+ "https://telex.hu/": {
+  "status": 200,
+  "final": "https://telex.hu/",
+  "title": "Telex - friss hírek, hiteles információk",
+  "site": "telex",
+  "confirmed": true
+ },
+ "https://444.hu/": {
+  "status": 200,
+  "final": "https://444.hu/",
+  "title": "444",
+  "site": "444",
+  "confirmed": true
+ },
+ "https://www.seznamzpravy.cz/": {
+  "status": 200,
+  "final": "https://www.seznamzpravy.cz/?noredirect=1",
+  "title": "Seznam Zprávy",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.zdg.md/": {
+  "status": 403,
+  "final": "https://www.zdg.md/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.direkt36.hu/": {
+  "status": 200,
+  "final": "https://www.direkt36.hu/",
+  "title": "Direkt36",
+  "site": "Direkt36 - A Direkt36 egy oknyomozó újságíró központ, amelynek célja, hogy ellenőrizze a hatalom gyakorlóit, és leleplez",
+  "confirmed": true
+ },
+ "https://www.ipn.md/": {
+  "status": 403,
+  "final": "https://www.ipn.md/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.rise.md/": {
+  "status": 200,
+  "final": "https://www.rise.md/",
+  "title": "Rise Moldova - Comunitate de jurnaliști, programatori și activiști.",
+  "site": "Rise Moldova",
+  "confirmed": true
+ },
+ "https://newsmaker.md/": {
+  "status": 200,
+  "final": "https://newsmaker.md/",
+  "title": "Cамые важные новости Молдовы и мира - NewsMaker",
+  "site": "NewsMaker",
+  "confirmed": true
+ },
+ "https://notesfrompoland.com/": {
+  "status": 200,
+  "final": "https://notesfrompoland.com/",
+  "title": "Notes From Poland | regular summaries of news from Poland",
+  "site": "Notes From Poland",
+  "confirmed": true
+ },
+ "https://www.romania-insider.com/": {
+  "status": 429,
+  "final": "https://www.romania-insider.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://tvn24.pl/": {
+  "status": 200,
+  "final": "https://tvn24.pl/",
+  "title": "Wiadomości z kraju i ze świata - najnowsze informacje w TVN24 | TVN24",
+  "site": "",
+  "confirmed": true
+ },
+ "https://dennikn.sk/": {
+  "status": 403,
+  "final": "https://dennikn.sk/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.sme.sk/": {
+  "status": 403,
+  "final": "https://www.sme.sk/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.pravda.com.ua/": {
+  "status": 403,
+  "final": "https://www.pravda.com.ua/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://spectator.sme.sk/": {
+  "status": 403,
+  "final": "https://spectator.sme.sk/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://recorder.ro/": {
+  "status": 200,
+  "final": "https://recorder.ro/",
+  "title": "Acasa - Recorder",
+  "site": "Recorder",
+  "confirmed": true
+ },
+ "https://www.rp.pl/": {
+  "status": 200,
+  "final": "https://www.rp.pl/",
+  "title": "Rzeczpospolita - Najważniejsze wiadomości z Polski i ze świata - rp.pl",
+  "site": "Rzeczpospolita",
+  "confirmed": true
+ },
+ "https://suspilne.media/": {
+  "status": 403,
+  "final": "https://suspilne.media/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://kyivindependent.com/": {
+  "status": 200,
+  "final": "https://kyivindependent.com/",
+  "title": "The Kyiv Independent — News from Ukraine, Eastern Europe",
+  "site": "The Kyiv Independent",
+  "confirmed": true
+ },
+ "https://hromadske.ua/": {
+  "status": 200,
+  "final": "https://hromadske.ua/",
+  "title": "hromadske - Останні новини дня, всі надзвичайні новини в Україні читайтe на hromadske",
+  "site": "hromadske",
+  "confirmed": true
+ },
+ "https://hotnews.ro/": {
+  "status": 200,
+  "final": "https://hotnews.ro/",
+  "title": "HotNews.ro - Știri de ultimă oră din România și din lume",
+  "site": "HotNews.ro",
+  "confirmed": true
+ },
+ "https://www.g4media.ro/": {
+  "status": 200,
+  "final": "https://www.g4media.ro/",
+  "title": "Știri de ultimă oră și cele mai noi relatări pe surse - Știri online | G4Media",
+  "site": "G4Media.ro",
+  "confirmed": true
+ },
+ "https://www.ukrinform.net/": {
+  "status": 200,
+  "final": "https://www.ukrinform.net/",
+  "title": "Ukrinform - Ukrainian National News Agency",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.slidstvo.info/": {
+  "status": 200,
+  "final": "https://www.slidstvo.info/",
+  "title": "Слідство.Інфо",
+  "site": "Слідство.Інфо",
+  "confirmed": false
+ },
+ "https://oko.press/": {
+  "status": 200,
+  "final": "https://oko.press/",
+  "title": "OKO.press – Informacje, analizy, śledztwa, reportaże, fact-checkingi",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.interfax.ru/": {
+  "status": 200,
+  "final": "https://www.interfax.ru/",
+  "title": "Интерфакс: новости",
+  "site": "Interfax.ru",
+  "confirmed": true
+ },
+ "https://www.themarshallproject.org/": {
+  "status": 403,
+  "final": "https://www.themarshallproject.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.aktuality.sk/": {
+  "status": 200,
+  "final": "https://www.aktuality.sk/",
+  "title": "Aktuálne správy zo Slovenska a zo sveta | Aktuality.sk",
+  "site": "Aktuality.sk",
+  "confirmed": true
+ },
+ "https://alaskabeacon.com/": {
+  "status": 403,
+  "final": "https://alaskabeacon.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://theins.ru/": {
+  "status": 200,
+  "final": "https://theins.ru/",
+  "title": "Главные новости, расследования, фактчекинг — The Insider",
+  "site": "The Insider",
+  "confirmed": true
+ },
+ "https://www.kommersant.ru/": {
+  "status": 200,
+  "final": "https://www.kommersant.ru/",
+  "title": "Новости России и мира сегодня — последние новости на Коммерсантъ",
+  "site": "Коммерсантъ",
+  "confirmed": false
+ },
+ "https://calmatters.org/": {
+  "status": 200,
+  "final": "https://calmatters.org/",
+  "title": "CalMatters - California Politics, Policy, and Political News",
+  "site": "CalMatters",
+  "confirmed": true
+ },
+ "https://www.civilbeat.org/": {
+  "status": 200,
+  "final": "https://www.civilbeat.org/",
+  "title": "Hawaii News: In-Depth Local News From Honolulu Civil Beat",
+  "site": "Honolulu Civil Beat",
+  "confirmed": true
+ },
+ "https://nunatsiaq.com/": {
+  "status": 200,
+  "final": "https://nunatsiaq.com/",
+  "title": "Homepage",
+  "site": "",
+  "confirmed": false
+ },
+ "https://thenarwhal.ca/": {
+  "status": 200,
+  "final": "https://thenarwhal.ca/",
+  "title": "The Narwhal | News on Climate Change, Environmental Issues in Canada",
+  "site": "The Narwhal",
+  "confirmed": true
+ },
+ "https://mississippitoday.org/": {
+  "status": 200,
+  "final": "https://mississippitoday.org/",
+  "title": "Mississippi Today - Pulitzer Prize-winning Nonprofit News",
+  "site": "Mississippi Today",
+  "confirmed": true
+ },
+ "https://www.crikey.com.au/": {
+  "status": 403,
+  "final": "https://www.crikey.com.au/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://istories.media/": {
+  "status": 200,
+  "final": "https://istories.media/",
+  "title": "Важные истории",
+  "site": "Важные истории — IStories",
+  "confirmed": true
+ },
+ "https://ici.radio-canada.ca/": {
+  "status": 200,
+  "final": "https://ici.radio-canada.ca/",
+  "title": "Radio-Canada | Information, radio, télé, sports, art",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.ledevoir.com/": {
+  "status": 200,
+  "final": "https://www.ledevoir.com/",
+  "title": "Le Devoir | Nouvelles, politique, économie, culture et chroniques",
+  "site": "Le Devoir",
+  "confirmed": true
+ },
+ "https://www.abc.net.au/news": {
+  "status": 200,
+  "final": "https://www.abc.net.au/",
+  "title": "ABC News & Headlines – Australian Broadcasting Corporation",
+  "site": "",
+  "confirmed": true
+ },
+ "https://nit.com.au/": {
+  "status": 403,
+  "final": "https://nit.com.au/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.sbs.com.au/news": {
+  "status": 200,
+  "final": "https://www.sbs.com.au/news",
+  "title": "Latest News & Headlines from Australia and the World | SBS News",
+  "site": "SBS News",
+  "confirmed": true
+ },
+ "https://www.rnz.co.nz/": {
+  "status": 200,
+  "final": "https://www.rnz.co.nz/",
+  "title": "RNZ | New Zealand news, culture, radio, podcasts and more",
+  "site": "RNZ",
+  "confirmed": true
+ },
+ "https://waateanews.com/": {
+  "status": 200,
+  "final": "https://waateanews.com/",
+  "title": "Waatea News: Māori Radio Station - Keep up to date with the latest Māori news from around regional Aotearoa. Listen to Waatea live, Auckland's only Māori radio ",
+  "site": "Waatea News: Māori Radio Station",
+  "confirmed": true
+ },
+ "https://www.nzherald.co.nz/": {
+  "status": 200,
+  "final": "https://www.nzherald.co.nz/",
+  "title": "NZ Herald: Breaking & Latest New Zealand News - NZ Herald",
+  "site": "NZ Herald",
+  "confirmed": true
+ },
+ "https://www.stuff.co.nz/": {
+  "status": 200,
+  "final": "https://www.stuff.co.nz/",
+  "title": "Stuff: Latest breaking news | New Zealand",
+  "site": "",
+  "confirmed": true
+ },
+ "https://newsroom.co.nz/": {
+  "status": 200,
+  "final": "https://newsroom.co.nz/",
+  "title": "Newsroom | Independent New Zealand News and Current affairs",
+  "site": "Newsroom",
+  "confirmed": true
+ },
+ "https://www.thesaturdaypaper.com.au/": {
+  "status": 200,
+  "final": "https://www.thesaturdaypaper.com.au/",
+  "title": "The Saturday Paper",
+  "site": "",
+  "confirmed": true
+ },
+ "https://koorimail.com/": {
+  "status": 200,
+  "final": "https://koorimail.com/",
+  "title": "Home - Koori Mail",
+  "site": "Koori Mail",
+  "confirmed": true
+ },
+ "https://www.fijivillage.com/": {
+  "status": 200,
+  "final": "https://www.fijivillage.com/",
+  "title": "Fijivillage",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.postcourier.com.pg/": {
+  "status": 200,
+  "final": "https://www.postcourier.com.pg/",
+  "title": "Homepage - Post Courier",
+  "site": "Post Courier",
+  "confirmed": true
+ },
+ "https://www.thenational.com.pg/": {
+  "status": 403,
+  "final": "https://www.thenational.com.pg/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.fbcnews.com.fj/": {
+  "status": 200,
+  "final": "https://www.fbcnews.com.fj/",
+  "title": "FBC News - Latest Fiji News, Sports, and Weather. Keeping Fijians Connected.",
+  "site": "Fiji Broadcasting Corporation",
+  "confirmed": true
+ },
+ "https://www.teaomaori.news/": {
+  "status": 200,
+  "final": "https://www.teaonews.co.nz/",
+  "title": "Te Ao Māori News",
+  "site": "Te Ao Māori News",
+  "confirmed": true
+ },
+ "https://www.solomontimes.com/": {
+  "status": 200,
+  "final": "https://www.solomontimes.com/",
+  "title": "Solomon Islands News - Solomon Times Online",
+  "site": "SolomonTimes.com",
+  "confirmed": true
+ },
+ "https://thespinoff.co.nz/": {
+  "status": 200,
+  "final": "https://thespinoff.co.nz/",
+  "title": "The Spinoff",
+  "site": "The Spinoff",
+  "confirmed": true
+ },
+ "https://www.dailypost.vu/": {
+  "status": 429,
+  "final": "https://www.dailypost.vu/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.fijitimes.com.fj/": {
+  "status": 200,
+  "final": "https://www.fijitimes.com.fj/",
+  "title": "The Fiji Times - Latest Fiji News, Sports and Weather",
+  "site": "The Fiji Times",
+  "confirmed": true
+ },
+ "https://marshallislandsjournal.com/": {
+  "status": 200,
+  "final": "https://marshallislandsjournal.com/",
+  "title": "The Marshall Islands Journal - The weekly newspaper of record in RMI",
+  "site": "The Marshall Islands Journal",
+  "confirmed": true
+ },
+ "https://www.solomonstarnews.com/": {
+  "status": 200,
+  "final": "https://www.solomonstarnews.com/",
+  "title": "Solomon Star News | Solomon Star News",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.sibconline.com.sb/": {
+  "status": 200,
+  "final": "https://www.sibconline.com.sb/",
+  "title": "SIBC - Solomon Islands Broadcasting Corporation News",
+  "site": "SIBC Online",
+  "confirmed": true
+ },
+ "https://islandtimes.org/": {
+  "status": 200,
+  "final": "https://islandtimes.org/",
+  "title": "Homepage - Island Times News",
+  "site": "Island Times News",
+  "confirmed": true
+ },
+ "https://belsat.eu/": {
+  "status": 200,
+  "final": "https://belsat.eu/",
+  "title": "Навіны Беларусі. Белсат онлайн | Белсат",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.guampdn.com/": {
+  "status": 200,
+  "final": "https://www.guampdn.com/",
+  "title": "guampdn.com | Leading Guam in the digital news era. Oldest and most trusted source. Serving you since 1950.",
+  "site": "guampdn.com",
+  "confirmed": false
+ },
+ "https://www.postguam.com/": {
+  "status": 200,
+  "final": "https://www.postguam.com/",
+  "title": "The Guam Daily Post | Guam's fastest-growing local news source",
+  "site": "The Guam Daily Post",
+  "confirmed": true
+ },
+ "https://www.kpress.info/": {
+  "status": 200,
+  "final": "https://kpress.info/",
+  "title": "KPress | Commercial Property Records Field Manual",
+  "site": "KPress",
+  "confirmed": false
+ },
+ "https://www.mvariety.com/": {
+  "status": 200,
+  "final": "https://www.mvariety.com/",
+  "title": "mvariety.com",
+  "site": "Marianas Variety",
+  "confirmed": true
+ },
+ "https://emtv.com.pg/": {
+  "status": 200,
+  "final": "https://emtv.com.pg/",
+  "title": "Home &mdash; EMTV ONLINE",
+  "site": "EMTV ONLINE",
+  "confirmed": true
+ },
+ "https://www.lnc.nc/": {
+  "status": 200,
+  "final": "https://www.lnc.nc/",
+  "title": "Les Nouvelles Calédoniennes",
+  "site": "Les Nouvelles Calédoniennes",
+  "confirmed": true
+ },
+ "https://www.radio1.pf/": {
+  "status": 403,
+  "final": "https://www.radio1.pf/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://talamua.com/": {
+  "status": 200,
+  "final": "https://talamua.com/",
+  "title": "Home - Talamua Online",
+  "site": "Talamua Online",
+  "confirmed": true
+ },
+ "https://matangitonga.to/": {
+  "status": 200,
+  "final": "https://matangitonga.to/",
+  "title": "Matangi Tonga | Tonga's Leading News Website",
+  "site": "Matangi Tonga",
+  "confirmed": true
+ },
+ "https://www.science.org/": {
+  "status": 403,
+  "final": "https://www.science.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.samoanews.com/": {
+  "status": 403,
+  "final": "https://www.samoanews.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.tntv.pf/": {
+  "status": 200,
+  "final": "https://www.tntv.pf/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.samoaobserver.ws/": {
+  "status": 200,
+  "final": "https://www.samoaobserver.ws/",
+  "title": "Samoa Observer",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.thelancet.com/": {
+  "status": 403,
+  "final": "https://www.thelancet.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://plos.org/": {
+  "status": 403,
+  "final": "https://plos.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.cookislandsnews.com/": {
+  "status": 200,
+  "final": "https://www.cookislandsnews.com/",
+  "title": "Cook Islands News - Breaking news, latest news & world news online - Cook Islands News",
+  "site": "Cook Islands News",
+  "confirmed": true
+ },
+ "https://www.medrxiv.org/": {
+  "status": 200,
+  "final": "https://www.medrxiv.org/",
+  "title": "medRxiv.org - the preprint server for Health Sciences",
+  "site": "",
+  "confirmed": true
+ },
+ "https://arxiv.org/": {
+  "status": 200,
+  "final": "https://arxiv.org/",
+  "title": "arXiv.org e-Print archive",
+  "site": "",
+  "confirmed": true
+ },
+ "https://elifesciences.org/": {
+  "status": 406,
+  "final": "https://elifesciences.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.biorxiv.org/": {
+  "status": 200,
+  "final": "https://www.biorxiv.org/",
+  "title": "bioRxiv.org - the preprint server for Biology",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.kanivatonga.co.nz/": {
+  "status": 200,
+  "final": "https://kanivatonga.co.nz/",
+  "title": "Kaniva Tonga | Trusted News for Tongans Everywhere - Kaniva Tonga News",
+  "site": "Kaniva Tonga News",
+  "confirmed": true
+ },
+ "https://www.newscientist.com/": {
+  "status": 406,
+  "final": "https://www.newscientist.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.nature.com/": {
+  "status": 200,
+  "final": "https://idp.nature.com/transit?redirect_uri=https%3A%2F%2Fwww.nature.com%2Fnature&code=888d5040-f2a3-40e2-959c-b292a703136e",
+  "title": "Client Challenge",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.sciencenews.org/": {
+  "status": 403,
+  "final": "https://www.sciencenews.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.kanditnews.com/": {
+  "status": 200,
+  "final": "https://kanditnews.com/",
+  "title": "KANDIT News Group - News, Opinions, Justice",
+  "site": "KANDIT News Group",
+  "confirmed": true
+ },
+ "https://www.scidev.net/global/": {
+  "status": 200,
+  "final": "https://www.scidev.net/global/",
+  "title": "Home - SciDev.Net",
+  "site": "SciDev.Net",
+  "confirmed": true
+ },
+ "https://www.ajol.info/": {
+  "status": 200,
+  "final": "https://www.ajol.info/index.php/ajol",
+  "title": "African Journals Online",
+  "site": "",
+  "confirmed": true
+ },
+ "https://healthpolicy-watch.news/": {
+  "status": 200,
+  "final": "https://healthpolicy-watch.news/",
+  "title": "Home - Health Policy Watch",
+  "site": "Health Policy Watch",
+  "confirmed": true
+ },
+ "https://restofworld.org/": {
+  "status": 200,
+  "final": "https://restofworld.org/",
+  "title": "Rest of World - Reporting Global Tech Stories",
+  "site": "Rest of World",
+  "confirmed": true
+ },
+ "https://www.carbonbrief.org/": {
+  "status": 200,
+  "final": "https://www.carbonbrief.org/",
+  "title": "Home - Carbon Brief",
+  "site": "Carbon Brief",
+  "confirmed": true
+ },
+ "https://retractionwatch.com/": {
+  "status": 200,
+  "final": "https://retractionwatch.com/",
+  "title": "Retraction Watch - Tracking retractions as a window into the scientific process",
+  "site": "Retraction Watch",
+  "confirmed": true
+ },
+ "https://www.eurekalert.org/": {
+  "status": 200,
+  "final": "https://www.eurekalert.org/",
+  "title": "EurekAlert! Science News Releases",
+  "site": "EurekAlert!",
+  "confirmed": true
+ },
+ "https://news.mongabay.com/": {
+  "status": 200,
+  "final": "https://news.mongabay.com/",
+  "title": "Conservation and environmental science news - Mongabay",
+  "site": "Conservation news",
+  "confirmed": true
+ },
+ "https://www.statnews.com/": {
+  "status": 200,
+  "final": "https://www.statnews.com/",
+  "title": "STAT | Reporting from the frontiers of health and medicine",
+  "site": "STAT",
+  "confirmed": true
+ },
+ "https://spectrum.ieee.org/": {
+  "status": 200,
+  "final": "https://spectrum.ieee.org/",
+  "title": "IEEE Spectrum - The world's leading engineering magazine",
+  "site": "IEEE Spectrum",
+  "confirmed": true
+ },
+ "https://www.technologyreview.com/": {
+  "status": 200,
+  "final": "https://www.technologyreview.com/",
+  "title": "MIT Technology Review",
+  "site": "MIT Technology Review",
+  "confirmed": true
+ },
+ "https://www.ipcc.ch/": {
+  "status": 403,
+  "final": "https://www.ipcc.ch/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.who.int/": {
+  "status": 200,
+  "final": "https://www.who.int/",
+  "title": "World Health Organization (WHO)",
+  "site": "",
+  "confirmed": true
+ },
+ "https://arstechnica.com/": {
+  "status": 200,
+  "final": "https://arstechnica.com/",
+  "title": "Ars Technica - Serving the Technologist since 1998. News, reviews, and analysis.",
+  "site": "Ars Technica",
+  "confirmed": true
+ },
+ "https://www.esa.int/": {
+  "status": 200,
+  "final": "https://www.esa.int/",
+  "title": "Homepage",
+  "site": "ESA",
+  "confirmed": false
+ },
+ "https://www.icij.org/": {
+  "status": 200,
+  "final": "https://www.icij.org/",
+  "title": "International Consortium of Investigative Journalists - ICIJ",
+  "site": "International Consortium of Investigative Journalists",
+  "confirmed": true
+ },
+ "https://www.nasa.gov/": {
+  "status": 200,
+  "final": "https://www.nasa.gov/",
+  "title": "NASA",
+  "site": "NASA",
+  "confirmed": true
+ },
+ "https://www.lighthousereports.com/": {
+  "status": 200,
+  "final": "https://www.lighthousereports.com/",
+  "title": "Lighthouse Reports - Pioneering Collaborative Journalism",
+  "site": "Lighthouse Reports",
+  "confirmed": true
+ },
+ "https://home.cern/": {
+  "status": 200,
+  "final": "https://home.cern/",
+  "title": "Home | CERN",
+  "site": "",
+  "confirmed": true
+ },
+ "https://africacdc.org/": {
+  "status": 200,
+  "final": "https://africacdc.org/",
+  "title": "Home - Africa CDC",
+  "site": "Africa CDC",
+  "confirmed": true
+ },
+ "https://www.bellingcat.com/": {
+  "status": 200,
+  "final": "https://www.bellingcat.com/",
+  "title": "bellingcat - the home of online investigations",
+  "site": "bellingcat",
+  "confirmed": true
+ },
+ "https://www.thebureauinvestigates.com/": {
+  "status": 200,
+  "final": "https://www.thebureauinvestigates.com/",
+  "title": "Homepage | TBIJ",
+  "site": "TBIJ",
+  "confirmed": false
+ },
+ "https://wmo.int/": {
+  "status": 200,
+  "final": "https://wmo.int/",
+  "title": "Homepage | World Meteorological Organization WMO",
+  "site": "World Meteorological Organization",
+  "confirmed": true
+ },
+ "https://theconversation.com/": {
+  "status": 200,
+  "final": "https://theconversation.com/europe",
+  "title": "The Conversation: In-depth analysis, research, news and ideas from leading academics and researchers.",
+  "site": "The Conversation",
+  "confirmed": true
+ },
+ "https://www.investigate-europe.eu/": {
+  "status": 200,
+  "final": "https://www.investigate-europe.eu/",
+  "title": "Investigate Europe | Journalism for a changing Europe",
+  "site": "Investigate Europe",
+  "confirmed": true
+ },
+ "https://www.occrp.org/": {
+  "status": 200,
+  "final": "https://www.occrp.org/en?",
+  "title": "Organized Crime and Corruption Reporting Project | OCCRP",
+  "site": "OCCRP",
+  "confirmed": true
+ },
+ "https://www.thenewhumanitarian.org/": {
+  "status": 403,
+  "final": "https://www.thenewhumanitarian.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.connectas.org/": {
+  "status": 403,
+  "final": "https://www.connectas.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.zammagazine.com/": {
+  "status": 200,
+  "final": "https://www.zammagazine.com/",
+  "title": "Home - ZAM",
+  "site": "",
+  "confirmed": true
+ },
+ "https://forbiddenstories.org/": {
+  "status": 200,
+  "final": "https://forbiddenstories.org/",
+  "title": "Home - Forbidden Stories",
+  "site": "Forbidden Stories",
+  "confirmed": true
+ },
+ "https://gijn.org/": {
+  "status": 403,
+  "final": "https://gijn.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://arij.net/": {
+  "status": 200,
+  "final": "https://arij.net/",
+  "title": "\"إعلاميون من أجل صحافة استقصائية عربية (أريج)\"",
+  "site": "Arij | أريج",
+  "confirmed": true
+ },
+ "https://daraj.media/": {
+  "status": 200,
+  "final": "https://daraj.media/",
+  "title": "درج ميديا : الصحافة الإستقصائية وصحافة الأثر",
+  "site": "Daraj",
+  "confirmed": true
+ },
+ "https://acleddata.com/": {
+  "status": 200,
+  "final": "https://acleddata.com/",
+  "title": "ACLED",
+  "site": "ACLED",
+  "confirmed": true
+ },
+ "https://www.thecontinent.org/": {
+  "status": 200,
+  "final": "https://www.thecontinent.org/",
+  "title": "The Continent | Africa",
+  "site": "The Continent",
+  "confirmed": true
+ },
+ "https://insightcrime.org/": {
+  "status": 200,
+  "final": "https://insightcrime.org/",
+  "title": "InSight Crime - Investigation and Analysis of Organized Crime",
+  "site": "InSight Crime",
+  "confirmed": true
+ },
+ "https://cpj.org/": {
+  "status": 200,
+  "final": "https://cpj.org/",
+  "title": "Committee to Protect Journalists – Defending Journalists Worldwide. - Committee to Protect Journalists",
+  "site": "Committee to Protect Journalists",
+  "confirmed": true
+ },
+ "https://www.quantamagazine.org/": {
+  "status": 200,
+  "final": "https://www.quantamagazine.org/",
+  "title": "Science and Math News | Quanta Magazine",
+  "site": "Quanta Magazine",
+  "confirmed": true
+ },
+ "https://www.transparency.org/": {
+  "status": 403,
+  "final": "https://www.transparency.org/en/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.sec.gov/edgar/search/": {
+  "status": 200,
+  "final": "https://www.sec.gov/edgar/search/",
+  "title": "SEC.gov | EDGAR Full Text Search",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.hrw.org/": {
+  "status": 200,
+  "final": "https://www.hrw.org/",
+  "title": "Human Rights Watch | Defending Human Rights Worldwide",
+  "site": "",
+  "confirmed": true
+ },
+ "https://rsf.org/": {
+  "status": 200,
+  "final": "https://rsf.org/fr",
+  "title": "Homepage | RSF",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.courtlistener.com/": {
+  "status": 403,
+  "final": "https://www.courtlistener.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://find-and-update.company-information.service.gov.uk/": {
+  "status": 200,
+  "final": "https://find-and-update.company-information.service.gov.uk/",
+  "title": "Search the register - Find and update company information - GOV.UK",
+  "site": "",
+  "confirmed": false
+ },
+ "https://eur-lex.europa.eu/": {
+  "status": 202,
+  "final": "https://eur-lex.europa.eu/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://opencorporates.com/": {
+  "status": 200,
+  "final": "https://opencorporates.com/",
+  "title": "OpenCorporates",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.amnesty.org/": {
+  "status": 200,
+  "final": "https://www.amnesty.org/en/",
+  "title": "Amnesty International",
+  "site": "Amnesty International",
+  "confirmed": true
+ },
+ "https://globalwitness.org/": {
+  "status": 200,
+  "final": "https://globalwitness.org/en/",
+  "title": "Global Witness",
+  "site": "Global Witness",
+  "confirmed": true
+ },
+ "https://www.icc-cpi.int/": {
+  "status": 200,
+  "final": "https://www.icc-cpi.int/",
+  "title": "| International Criminal Court",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.icj-cij.org/": {
+  "status": 200,
+  "final": "https://www.icj-cij.org/",
+  "title": "Cour internationale de Justice - International Court of Justice | INTERNATIONAL COURT OF JUSTICE",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.ohchr.org/": {
+  "status": 403,
+  "final": "https://www.ohchr.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.saipantribune.com/": {
+  "status": 0,
+  "error": "UND_ERR_CONNECT_TIMEOUT"
+ },
+ "https://curia.europa.eu/": {
+  "status": 200,
+  "final": "https://curia.europa.eu/site/",
+  "title": "Court of Justice of the European Union - curia",
+  "site": "curia",
+  "confirmed": true
+ },
+ "https://reliefweb.int/": {
+  "status": 406,
+  "final": "https://reliefweb.int/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.echr.coe.int/": {
+  "status": 200,
+  "final": "https://www.echr.coe.int/",
+  "title": "ECHR - Homepage of the European Court of Human Rights - ECHR - ECHR / CEDH",
+  "site": "ECHR",
+  "confirmed": true
+ },
+ "https://www.fatf-gafi.org/": {
+  "status": 403,
+  "final": "https://www.fatf-gafi.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.oecd.org/": {
+  "status": 403,
+  "final": "https://www.oecd.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.afdb.org/": {
+  "status": 403,
+  "final": "https://www.afdb.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.imf.org/": {
+  "status": 403,
+  "final": "https://www.imf.org/en/home",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://eiti.org/": {
+  "status": 200,
+  "final": "https://eiti.org/",
+  "title": "Extractive Industries Transparency Initiative | EITI",
+  "site": "EITI",
+  "confirmed": true
+ },
+ "https://www.wto.org/": {
+  "status": 200,
+  "final": "https://www.wto.org/",
+  "title": "World Trade Organization - Home page - Global trade",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.worldbank.org/": {
+  "status": 200,
+  "final": "https://www.worldbank.org/ext/en/home",
+  "title": "World Bank Group - International Development, Poverty and Sustainability",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.afreximbank.com/": {
+  "status": 200,
+  "final": "https://www.afreximbank.com/",
+  "title": "African Export-Import Bank - African Export-Import Bank - Transforming Africa's Trade",
+  "site": "",
+  "confirmed": false
+ },
+ "https://news.un.org/": {
+  "status": 200,
+  "final": "https://news.un.org/en/",
+  "title": "UN News | Global perspective Human stories",
+  "site": "UN News",
+  "confirmed": true
+ },
+ "https://www.ilo.org/": {
+  "status": 200,
+  "final": "https://www.ilo.org/",
+  "title": "ILO Homepage | International Labour Organization",
+  "site": "International Labour Organization",
+  "confirmed": true
+ },
+ "https://www.courtecowas.org/": {
+  "status": 200,
+  "final": "https://courtecowas.org/",
+  "title": "Community Court of Justice - Cour De Justice De La Communaute &lt;br&gt;Tribunal De Justica Da Comunidade",
+  "site": "",
+  "confirmed": false
+ },
+ "https://unctad.org/": {
+  "status": 200,
+  "final": "https://unctad.org/",
+  "title": "Home | UN Trade and Development (UNCTAD)",
+  "site": "UN Trade and Development (UNCTAD)",
+  "confirmed": true
+ },
+ "https://www.theafricareport.com/": {
+  "status": 403,
+  "final": "https://www.theafricareport.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.bis.org/": {
+  "status": 200,
+  "final": "https://www.bis.org/",
+  "title": "Welcome to the BIS | Bank for International Settlements",
+  "site": "Bank for International Settlements",
+  "confirmed": true
+ },
+ "https://www.federalreserve.gov/": {
+  "status": 200,
+  "final": "https://www.federalreserve.gov/",
+  "title": "Federal Reserve Board - Home",
+  "site": "",
+  "confirmed": true
+ },
+ "https://african.business/": {
+  "status": 403,
+  "final": "https://african.business/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.ecb.europa.eu/": {
+  "status": 200,
+  "final": "https://www.ecb.europa.eu/home/html/index.en.html",
+  "title": "European Central Bank",
+  "site": "European Central Bank",
+  "confirmed": true
+ },
+ "https://www.iea.org/": {
+  "status": 200,
+  "final": "https://www.iea.org/",
+  "title": "IEA - International Energy Agency",
+  "site": "IEA",
+  "confirmed": true
+ },
+ "https://www.devex.com/": {
+  "status": 403,
+  "final": "https://www.devex.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.americasquarterly.org/": {
+  "status": 200,
+  "final": "https://www.americasquarterly.org/",
+  "title": "Americas Quarterly",
+  "site": "Americas Quarterly",
+  "confirmed": true
+ },
+ "https://infoamazonia.org/": {
+  "status": 403,
+  "final": "https://infoamazonia.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.fao.org/": {
+  "status": 200,
+  "final": "https://www.fao.org/home/en/",
+  "title": "Home | Food and Agriculture Organization of the United Nations",
+  "site": "FAOHome",
+  "confirmed": true
+ },
+ "https://ictnews.org/": {
+  "status": 200,
+  "final": "https://ictnews.org/",
+  "title": "ICT: An independent, nonprofit news enterprise. - ICT",
+  "site": "ICT",
+  "confirmed": true
+ },
+ "https://www.culturalsurvival.org/": {
+  "status": 200,
+  "final": "https://www.culturalsurvival.org/",
+  "title": "Homepage | Cultural Survival",
+  "site": "",
+  "confirmed": true
+ },
+ "https://nativenewsonline.net/": {
+  "status": 200,
+  "final": "https://nativenewsonline.net/",
+  "title": "Home - Native News Online",
+  "site": "Native News Online",
+  "confirmed": true
+ },
+ "https://www.hcn.org/": {
+  "status": 200,
+  "final": "https://www.hcn.org/",
+  "title": "Home - High Country News",
+  "site": "High Country News",
+  "confirmed": true
+ },
+ "https://www.europarl.europa.eu/news/en": {
+  "status": 403,
+  "final": "https://www.europarl.europa.eu/news/en",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.iwgia.org/": {
+  "status": 200,
+  "final": "https://www.iwgia.org/en/",
+  "title": "IWGIA - International Work Group for Indigenous Affairs",
+  "site": "IWGIA",
+  "confirmed": true
+ },
+ "https://www.survivalinternational.org/": {
+  "status": 200,
+  "final": "https://www.survivalinternational.org/",
+  "title": "Home - Survival International",
+  "site": "",
+  "confirmed": true
+ },
+ "https://euobserver.com/": {
+  "status": 200,
+  "final": "https://euobserver.com/",
+  "title": "EUobserver - Independent EU journalism",
+  "site": "EUobserver",
+  "confirmed": true
+ },
+ "https://asia.nikkei.com/": {
+  "status": 200,
+  "final": "https://asia.nikkei.com/",
+  "title": "Nikkei Asia - Business, Politics, Economy and Tech News & Analysis",
+  "site": "Nikkei Asia",
+  "confirmed": true
+ },
+ "https://www.euractiv.com/": {
+  "status": 403,
+  "final": "https://www.rapporteur.com/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://www.coe.int/": {
+  "status": 403,
+  "final": "https://www.coe.int/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://amazoniareal.com.br/": {
+  "status": 200,
+  "final": "https://amazoniareal.com.br/",
+  "title": "Amazônia Real",
+  "site": "Amazônia Real",
+  "confirmed": true
+ },
+ "https://www.euronews.com/": {
+  "status": 200,
+  "final": "https://www.euronews.com/",
+  "title": "Latest breaking news available as free video on demand | Euronews",
+  "site": "euronews",
+  "confirmed": true
+ },
+ "https://www.african-court.org/": {
+  "status": 200,
+  "final": "https://www.african-court.org/afchpr/",
+  "title": "afchpr-home - African Court on Human and Peoples' Rights",
+  "site": "African Court on Human and Peoples' Rights",
+  "confirmed": true
+ },
+ "https://eurasianet.org/": {
+  "status": 403,
+  "final": "https://eurasianet.org/",
+  "title": "",
+  "site": "",
+  "confirmed": false
+ },
+ "https://ec.europa.eu/commission/presscorner/home/en": {
+  "status": 200,
+  "final": "https://ec.europa.eu/commission/presscorner/home/en",
+  "title": "Press corner | European Commission",
+  "site": "European Commission - European Commission",
+  "confirmed": true
+ },
+ "https://www.rferl.org/": {
+  "status": 200,
+  "final": "https://www.rferl.org/",
+  "title": "Radio Free Europe/Radio Liberty",
+  "site": "RadioFreeEurope/RadioLiberty",
+  "confirmed": true
+ },
+ "https://www.politico.eu/": {
+  "status": 200,
+  "final": "https://www.politico.eu/",
+  "title": "POLITICO - European Politics, Policy, Government News",
+  "site": "POLITICO",
+  "confirmed": true
+ },
+ "https://globalvoices.org/": {
+  "status": 200,
+  "final": "https://globalvoices.org/",
+  "title": "Global Voices &middot; Local perspectives for a global audience",
+  "site": "Global Voices",
+  "confirmed": true
+ },
+ "https://balkaninsight.com/": {
+  "status": 200,
+  "final": "https://balkaninsight.com/",
+  "title": "Covering politics, society and business in Southern and Eastern Europe | Balkan Insight",
+  "site": "Balkan Insight",
+  "confirmed": true
+ },
+ "https://thediplomat.com/": {
+  "status": 200,
+  "final": "https://thediplomat.com/",
+  "title": "The Diplomat - Asia-Pacific Current Affairs Magazine",
+  "site": "",
+  "confirmed": true
+ },
+ "https://forumsec.org/": {
+  "status": 200,
+  "final": "https://forumsec.org/",
+  "title": "Home page | Pacific Islands Forum Secretariat",
+  "site": "",
+  "confirmed": true
+ },
+ "https://africanarguments.org/": {
+  "status": 200,
+  "final": "https://africanarguments.org/",
+  "title": "Home | African Arguments",
+  "site": "African Arguments",
+  "confirmed": true
+ },
+ "https://www.semafor.com/": {
+  "status": 200,
+  "final": "https://www.semafor.com/",
+  "title": "Semafor - An intelligent, transparent global news platform for breaking stories, analysis and video",
+  "site": "",
+  "confirmed": true
+ },
+ "https://www.spc.int/": {
+  "status": 200,
+  "final": "https://www.spc.int/",
+  "title": "The Pacific Community",
+  "site": "",
+  "confirmed": true
+ },
+ "https://au.int/": {
+  "status": 200,
+  "final": "https://au.int/en",
+  "title": "Home | African Union",
+  "site": "African Union",
+  "confirmed": true
+ },
+ "https://islandsbusiness.com/": {
+  "status": 200,
+  "final": "https://islandsbusiness.com/",
+  "title": "Islands Business - Your trusted source for Pacific Islands news, analysis, opinions, events and business intelligence.",
+  "site": "Islands Business",
+  "confirmed": true
+ },
+ "https://nidcom.gov.ng/": {
+  "status": 200,
+  "final": "https://nidcom.gov.ng/",
+  "title": "Nigerians in Diaspora Commission - www.NIDCOM.com.ng",
+  "site": "Nigerians in Diaspora Commission",
+  "confirmed": true
+ },
+ "https://ecowas.int/": {
+  "status": 200,
+  "final": "https://www.ecowas.int/",
+  "title": "Santo Antão",
+  "site": "",
+  "confirmed": false
+ },
+ "https://caricom.org/": {
+  "status": 200,
+  "final": "https://caricom.org/",
+  "title": "Homepage - CARICOM",
+  "site": "CARICOM",
+  "confirmed": true
+ },
+ "https://foreignaffairs.gov.ng/": {
+  "status": 200,
+  "final": "https://foreignaffairs.gov.ng/",
+  "title": "Ministry of Foreign Affairs",
+  "site": "",
+  "confirmed": false
+ }
+}

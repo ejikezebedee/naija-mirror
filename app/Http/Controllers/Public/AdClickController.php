@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * An advert click: counted (once per network address, advert and day, while the campaign runs), then sent on to the advertiser's stored address. Only the signed (creative, slot)
+ * An advert click: counted (once per network address, advert and day, while the campaign runs, after a viewable impression), then sent on to the advertiser's stored address. Only the signed (creative, slot)
  * pairs this site rendered are accepted, and only the creative's own URL is ever used: no open redirect.
  */
 class AdClickController
@@ -24,9 +24,13 @@ class AdClickController
         abort_if($ad === null, 404);
 
         // Counted while the campaign runs, once per network address, advert and day (repeated clicks are not billed;
-        // keyed on the address because a browser name is trivially changed).
+        // keyed on the address because a browser name is trivially changed). And only after the advert was really on
+        // that network's screen today (a viewable impression recorded by Tracker::adView): a click with no view first
+        // is a script or a copied link, not a reader, so it is forwarded but not billed.
+        $address = VisitorId::forAddress($request);
         $countable = ! $bots->isBot($request->userAgent()) && AdServer::runningCampaignOf($ad->id) !== null
-            && DB::table('analytics_marks')->insertOrIgnore(['day' => now()->toDateString(), 'mark' => sha1('adclick|'.VisitorId::forAddress($request).'|'.$ad->id)]) > 0;
+            && DB::table('ad_frequency')->where(['day' => now()->toDateString(), 'visitor' => $address, 'campaign_id' => $ad->campaign_id])->exists()
+            && DB::table('analytics_marks')->insertOrIgnore(['day' => now()->toDateString(), 'mark' => sha1('adclick|'.$address.'|'.$ad->id)]) > 0;
         if ($countable) {
             try {
                 DB::table('ad_stats_daily')->upsert(

@@ -5,7 +5,7 @@ argument-hint: YYYY-MM-DD [beat=<beat>]
 
 # Research stage
 
-The arguments are: `$ARGUMENTS`. The first word is the run date (YYYY-MM-DD), written <date> below. The second word, if there is one, must be `beat=` followed by one of `africa`, `asia`, `americas`, `europe-mideast`, `nigeria`, `igbo`: this run is then a **beat desk** run for that beat, written <beat> below (see "Beat desk" at the end). (Named placeholders are used on purpose: positional ones are numbered differently in different Claude Code versions.) If the date is not YYYY-MM-DD, there are more than two words, or a second word is anything other than `beat=` with one of those six beats, write nothing and stop.
+The arguments are: `$ARGUMENTS`. The first word is the run date (YYYY-MM-DD), written <date> below. The second word, if there is one, must be `beat=` followed by one of `africa`, `asia`, `americas`, `europe-mideast`, `nigeria`, `igbo`, `oceania`, `science`, `accountability`: this run is then a **beat desk** run for that beat, written <beat> below (see "Beat desk" at the end). (Named placeholders are used on purpose: positional ones are numbered differently in different Claude Code versions.) If the date is not YYYY-MM-DD, there are more than two words, or a second word is anything other than `beat=` with one of those nine beats, write nothing and stop.
 
 You are the managing editor of The Naija Mirror's automated newsroom for **<date>**. The owner decided on 2026-12-11 that publishing is automatic, so the server's gates and a separate verification stage are the only safeguards: hold anything doubtful; never lower a standard to publish more.
 
