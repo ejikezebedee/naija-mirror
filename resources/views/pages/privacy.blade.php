@@ -26,6 +26,11 @@
         <p>Your reader profile stores a one-way identifier derived from your email, the date you joined and the last display name you submitted with a comment. Approved comments and their display names are public. Signing in does not subscribe you to a newsletter.</p>
         <p>To request removal of your reader profile, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>.</p>
     </section>
+    <section class="article-body">
+        <h2>Automatic translations</h2>
+        <p>We use a local <a href="https://db-ip.com/">DB-IP</a> country database to estimate a language from your connection. In multilingual countries, we also use the languages requested by your browser. You can override this under Language. Your choice stays in this browser until you select Auto or clear site data.</p>
+        <p>Our server translates page text and may keep translated fragments in memory for up to a day. We do not send your IP address or article text to an external translation service. Text you type in forms is excluded. Automatic translations can contain mistakes. The original English edition is authoritative.</p>
+    </section>
     @include('pages.partials.visitor-stats')
     @if($html)
         <div class="article-body">{!! $html !!}</div>
