@@ -283,6 +283,15 @@ class EditorialGates
 
                 continue;
             }
+            // Never the page of another statement of the package, which readers see unlinked (follow-up review of PR 62, P2).
+            foreach ($this->sources($p) as $other) {
+                if ($other['id'] !== $source['id'] && DeskSections::isMovementStatement($other) && $other['url'] !== ''
+                    && ReaderText::pageOfUrl($copy, ReaderText::pageSetOf([$other['url']])) !== null) {
+                    $out[$key] = 'refused: it is the address of another source of this story that readers see unlinked';
+
+                    continue 2;
+                }
+            }
             $remaining = now()->diffInMilliseconds($deadline, false) / 1000;
             if ($remaining <= 0 && ! isset($pages[$copy])) {
                 $out[$key] = 'deadline_exceeded';

@@ -349,7 +349,7 @@ test('SR-6: the post-verify round is skipped after 18 hours, as on the PC', asyn
 });
 
 test('SR-7: beat desks: same allowlist, own folder beside the main desk, no movements or corrections', async () => {
-  assert.deepEqual(BEATS, ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo']);
+  assert.deepEqual(BEATS, ['africa', 'asia', 'americas', 'europe-mideast', 'nigeria', 'igbo', 'oceania', 'science', 'accountability']);
   const s = { ...setup(), plugin: beatPlugin() };
   const { exec, calls } = fakeExec({ lists: FULL_LISTS });
   const r = await runDesk({ ...s, exec, beat: 'europe-mideast' });
@@ -403,6 +403,17 @@ test('SR-8: one runner per desk: a live lock refuses the second run (exit 3)', a
   assert.equal(ok.exit, 0);
   assert.ok(!fs.existsSync(lockFile));
   assert.equal(deskLock.holder(lockFile), 0);
+});
+
+test('SR-8b: a lock folder that cannot be made (state is a plain file) refuses the run cleanly, with nothing started', async () => {
+  const s = setup();
+  fs.writeFileSync(path.join(s.dataRoot, 'state'), 'not a folder');
+  const { exec, calls } = fakeExec();
+  const r = await runDesk({ ...s, exec });
+  assert.equal(r.exit, 2);
+  assert.equal(r.result, 'not-started');
+  assert.equal(calls.length, 0);
+  assert.match(r.problems[0], /lock folder .*state.*locks could not be made/);
 });
 
 test('SR-9: the newsroom keys\' expiry from the saved status raises an alert 14 days ahead', async () => {

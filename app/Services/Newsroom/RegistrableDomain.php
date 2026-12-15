@@ -50,6 +50,10 @@ final class RegistrableDomain
      */
     public static function normalHost(string $host): string
     {
+        // A browser reads a percent-encoded host as its letters ("%69pob.org" is ipob.org; eighth review of PR 64, R7-5).
+        for ($i = 0; $i < 3 && str_contains($host, '%'); $i++) {
+            $host = rawurldecode($host);
+        }
         $host = (string) preg_replace('/^www\./', '', rtrim(strtolower(trim($host)), '.'));
 
         return (string) preg_replace('/\.blogspot\.(?:com?\.)?[a-z]{2}$/', '.blogspot.com', $host);

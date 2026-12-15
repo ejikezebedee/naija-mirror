@@ -158,8 +158,75 @@ title and the date are enough to search for it.
   "vanguardngr.com/?p=48211"). Naming the website itself of an independent outlet or a shared website
   (vanguardngr.com, facebook.com) is still fine. Notes saved before a website was marked are checked again whenever they
   are shown (the story page, both previews and the corrections page), as is the story's free-text sources line: the address is replaced by "[address not shown]",
-  and if it was written in a way that cannot be cut out cleanly ("ipob dot org"), the note says that part is not shown.
-  The newsroom's list of stories without a picture applies the same check to source titles and publishers.
+  and if it was written in a way that cannot be cut out cleanly ("ipob dot org"), the whole note is replaced by a line
+  saying it is not shown. The newsroom's list of stories without a picture applies the same check to source titles and
+  publishers. One page is one page however it is written: "m.facebook.com/ipob/posts/2", "facebook.com/...",
+  "www.", "web." and "mbasic." forms, "/x/../" in the path, a port or "%2F". A page picked by its query
+  ("youtube.com/watch?v=..."; "facebook.com/permalink.php?story_fbid=...") is that page only, picked by the parameter
+  that names it (not the playlist), never every link to the script; tracking parts ("utm_...", "fbclid", "si") are
+  ignored. Only a path made of platform words alone ("/watch", "/watch/live", "/permalink.php") is read with its query;
+  on a shared platform such a path with nothing that picks a page ("facebook.com/watch/?ref=saved") is no one's page,
+  while on any other website ("channelstv.com/live/") it keeps its path; a script with any other name keeps its path, and an account's own page ("facebook.com/ipob/videos") is always its path. Mobile forms
+  ("m.", "mobile.", "web.") are read as the website itself on every website but a blogging platform's, where two blogs
+  stay two websites, even one called "mobile". The other spellings a platform gives one page are the same page: a
+  YouTube video at watch?v=, youtu.be/, /shorts/, /embed/ and /live/; a post on x.com or twitter.com under any account
+  name or /i/status/; fb.com as facebook.com, and one Facebook post at permalink.php, story.php or /page/posts/ID, one
+  video at /page/videos/ID, /watch/?v=, /watch/live/?v= or /video.php?v=, one profile at profile.php?id=N or /N; a
+  Telegram post at t.me/s/... or telegram.me; an Instagram post at instagr.am, /p/, /reel/ or /user/p/; a TikTok video
+  by its number; Facebook photos, group posts and reels, twitter.com/statuses/, TikTok embeds and YouTube attribution
+  links too. One rule reads an address on every surface (text, a link, a second source, a public copy, a profile link and
+  its name, the newsroom's check): defanged, full-width and spaced dots and backslashes are read (`ReaderText::deobfuscate`,
+  sharing `MovementChecks::readableText`), every host by its one name (`canonicalText`), and the address is looked up by
+  every written form of its page and every page it is under (`pageIn`, `pageOfUrl`, `withPrefixes`): a post under an
+  unlinked account is that account's. The address kept unlinked is written the same way ("t.me/s/ipobchannel" is also
+  "t.me/ipobchannel"). Accepted over-block: page forms are compared in lower case, so two YouTube videos whose ids
+  differ only in case count as one page (it only ever unlinks more). Which pages are kept unlinked is one set for a
+  story (`ArticleSource::shownUnlinkedPagesIn`), used by the story page, text and links, new sources, public copies and
+  the site list: the sources unlinked for what they are, then every source at or under one of their pages, and so on
+  until none is added (a report at an unlinked account's post keeps that post's other spellings unlinked). An address is
+  read as every address it can lead to (`ReaderText::addressesOf`), on both sides: the sources kept unlinked and the
+  address checked against them. That is the address and every address it carries, followed until nothing new turns up
+  (at most 16; an address that carries more is never linked): a Google, Facebook or YouTube redirect, nested any number
+  of times, is the page it leads to; an archive or cache copy (web.archive.org, archive.ph and its other names, an AMP
+  cache, Google's cache) is the page it is of, query included ("web.archive.org/web/2024/https://www.youtube.com/watch?v=ID"
+  is that video). So a movement's statement given as a redirect or an archive copy keeps the page it leads to unlinked.
+  Each address is read as a browser reads it: the host percent-decoded ("%66acebook.com"), punycode read as its letters,
+  in lower case, and "twitter.com/#!/ipobusa" read as "twitter.com/ipobusa". A short link that only leads into one
+  platform (fb.watch, fb.me, fb.gg, vm.tiktok.com) counts as a page kept unlinked on that platform; a shortener or link
+  wrapper that may lead to any website (bit.ly, linktr.ee, lnkd.in, t.co, l.facebook.com) is allowed as a link, as before
+  this pull request (it is still refused as a public copy). A wrapper kept unlinked (a redirect such as "google.com/url"
+  or "youtube.com/redirect", a link wrapper such as l.facebook.com, an archive or cache copy) keeps only what it carries
+  unlinked, never its own page, so other redirects of the story and the pages they lead to stay linked. A search, hashtag
+  or similar page with no account keeps its query ("x.com/search?q=%23EndSARS" is not "x.com/search?q=%23FreeNnamdiKanu").
+  The site list for profile links is worked out by the scheduler every minute (`newsroom:warm-unlinked-pages`), so after
+  a release with new rules no reader waits for it. Accepted over-block: any address carried in a source kept
+  unlinked is kept unlinked too, even a tracking parameter's ("?ref=..."). Text is read with spaced and look-alike
+  slashes joined, look-alike letters of other alphabets and small capitals read as Latin, and middle dots and other
+  dot-like signs read as dots (`MovementChecks::readableText`). A page ends before a dot followed by a letter ("facebook.com/ipob.usa" is another page),
+  but not before a full stop. "ipob . org", "ipob .org" and "ipob. org" are read as addresses; "IPOB. Org..." (a full
+  stop before a capital) is not.
+* **Fact checks and live updates (follow-up review of PR 62).** A fact check's claim, "who made the claim", explanation
+  and "where the claim was made" link, and a live update's headline and text, follow the same rules: the form refuses
+  a movement's address or the page of a source shown unlinked, and for the link also an address carried in its path,
+  query or name. Saved before: the text is cut where it is shown, the claim link is shown as "the page where the
+  claim was made is not linked" and left out of the page's ClaimReview data, and a link inside a live update is shown
+  as plain text. A live update's text is also checked as readers see it once its Markdown is drawn ("ipob`.`org",
+  "*ipob*.org"), and an older update that names such an address is withheld in full (cutting Markdown can break its
+  links). The page's LiveBlogPosting data carries the same; its ClaimReview data is left out when the claim is
+  withheld, and leaves out the claim's author when only that is withheld.
+* **A public copy that is another unlinked page.** A movement statement's public copy may not be the page of another
+  source the story shows unlinked: the form and the newsroom's check refuse it, and one stored before is not linked.
+* **Staff profile links.** A profile belongs to no one story, so its links are checked against the whole site: the
+  known list, every website marked as a movement's on any story, and the pages any story shows unlinked
+  (`ProfileLinks`, reading the link and its name by the rule text uses against `SiteUnlinkedPages`: one list for the
+  site that counts a source by `ArticleSource::unlinkedOnItsOwn` itself, kept under one cache key with its state (the
+  sources' count, last id and last change, a count of saved or deleted sources, the movement list) and `RULES_VERSION`;
+  after a change only the stories whose sources changed are worked out again, under a lock). A link that names one is refused when saved, and so is a name that names
+  one (the error is then on the name); either is left off the author page and its sameAs data when shown. Bylines link
+  only to the author page.
+* **A link to a page shown unlinked.** A second source (a media report, say) may not be given the address of a page
+  another source of the story keeps unlinked: the form refuses it, and one stored before is shown unlinked, with the
+  neutral line.
 * **Addresses inside a link.** A source's own address may not carry a movement's website in its path, query or name
   ("https://punchng.com/live?via=ipob.org"), nor before an "@" ("https://ipob.org@punchng.com/"): the form refuses
   it, and an address the server cannot read is checked as plain text. One saved before the website was marked is shown
@@ -208,9 +275,17 @@ title and the date are enough to search for it.
   note, and `terms()` feeds `ArticleSource::readerText` and `unlinkedOrigin`. Used in `article.blade.php` (sources,
   the free-text sources line, corrections, the retraction banner; so both previews), `pages/corrections.blade.php`,
   `NewsroomController::refuseMovementAddress` and `sourcesForAgents`, and `ArticleExtrasController::storeCorrection` and
-  `addSource`. An address inside a source's own address: `PublicCopy::namedInAddress` (shared with `PublicCopy::problem`),
+  `addSource`. Follow-up review of PR 62: `pagesOf()` (public, kept per address) also drops mobile and alternate labels ("m.",
+  "web.", "www.", which is how it reaches the registrable domain), resolves "..", and writes a query-picked page with its
+  one page parameter (`pageForm()` splits a text's queries so their order does not matter; a page term may not be
+  followed by "_"); `mayLink()` decides whether an address may be a link (fact check claim link, `unlinkHtml()` for live
+  updates); `label()`/`isPage()` name a term to staff; `ofTerms()` lets `ArticleSource::readerText` use `shown()`.
+  Used also by `ArticleExtrasController::saveFactCheck` and `storeLiveUpdate`, the fact check and live update parts of
+  `article.blade.php`, and `SchemaBuilder::article`. `ArticleSource::isShownUnlinked` also unlinks a source whose page
+  is the page of a sibling shown unlinked on its own (`unlinkedOnItsOwn`). The spaced-dot forms are read in
+  `MovementChecks::namedAddress`. An address inside a source's own address: `PublicCopy::namedInAddress` (shared with `PublicCopy::problem`),
   used by `ArticleSource::addressNamesMovementSite` (part of `isShownUnlinked`), by `textsNaming` (label "address") and
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`.
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (57).
