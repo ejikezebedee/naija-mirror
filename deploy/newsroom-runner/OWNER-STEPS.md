@@ -111,9 +111,14 @@ image's folders only into a new data volume. Then the check reports those folder
 even though the token lines above are fine and the other desks are not affected. Make the folders once (a change on
 the server, so only with your approval; docs/newsroom/SERVER-RUNNER.md explains it), then run the check again:
 
+The runner container may not change file owners, so make the folders from the server itself (the data volume's folder):
+
 ```bash
-docker exec newsroom-runner sh -c 'for d in oceania science accountability; do install -d -o root -g root -m 755 /var/lib/newsroom/desks/beats/$d && install -d -o 10001 -g 10000 -m 755 /var/lib/newsroom/desks/beats/$d/run && install -o 10001 -g 10000 -m 644 /dev/null /var/lib/newsroom/desks/beats/$d/NEWSROOM-LOG.md; done'
+B=$(docker volume inspect -f '{{.Mountpoint}}' naija-mirror-newsroom-runner_newsroom-data)/desks/beats
+for d in oceania science accountability; do install -d -o root -g root -m 755 $B/$d && install -d -o 10001 -g 10000 -m 755 $B/$d/run && { [ -e $B/$d/NEWSROOM-LOG.md ] || install -o 10001 -g 10000 -m 644 /dev/null $B/$d/NEWSROOM-LOG.md; }; done
 ```
+
+(Done on the live server on 2026-12-15; the earlier `docker exec` form of this command failed with "Operation not permitted".)
 
 ## Renewing the token
 

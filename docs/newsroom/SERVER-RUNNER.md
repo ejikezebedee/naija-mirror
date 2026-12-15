@@ -290,11 +290,12 @@ on makes it likelier that your plan's usage limit is reached. The timetable star
 **The three beats added on 2026-12-14 (oceania, science, accountability) on a server installed earlier:** Docker copies
 the image's folders only into a new data volume, so an existing volume has no folders for them. Until they are made,
 the self-test reports those three desks' folders as missing, and a run of one of them is refused before anything
-starts (the other desks are not affected). Before switching one on, make its folders once, as the image does (this is a
-change on the server: only with your approval):
+starts (the other desks are not affected). Before switching one on, make its folders once, as the image does, from the server itself, because the container may not change file
+owners (this is a change on the server: only with your approval; done on the live server on 2026-12-15):
 
 ```sh
-docker exec newsroom-runner sh -c 'for d in oceania science accountability; do install -d -o root -g root -m 755 /var/lib/newsroom/desks/beats/$d && install -d -o 10001 -g 10000 -m 755 /var/lib/newsroom/desks/beats/$d/run && install -o 10001 -g 10000 -m 644 /dev/null /var/lib/newsroom/desks/beats/$d/NEWSROOM-LOG.md; done'
+B=$(docker volume inspect -f '{{.Mountpoint}}' naija-mirror-newsroom-runner_newsroom-data)/desks/beats
+for d in oceania science accountability; do install -d -o root -g root -m 755 $B/$d && install -d -o 10001 -g 10000 -m 755 $B/$d/run && { [ -e $B/$d/NEWSROOM-LOG.md ] || install -o 10001 -g 10000 -m 644 /dev/null $B/$d/NEWSROOM-LOG.md; }; done
 ```
 
 Then run the self-test again.
