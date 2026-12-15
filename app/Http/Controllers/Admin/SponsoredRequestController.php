@@ -44,9 +44,12 @@ class SponsoredRequestController
         $data = $request->validate(['category_id' => ['required', 'integer', 'exists:categories,id']],
             ['category_id.required' => 'Choose the section the sponsored article will appear in.']);
 
-        $body = trim($sponsored->body);
+        // Markdown, so the advertiser's link is a real (paid-marked) link; their own text is escaped so it cannot add links,
+        // pictures or headings of its own. Editors format it from there.
+        $body = self::escapeMarkdown(trim($sponsored->body));
         if ($sponsored->link_url) {
-            $body .= "\n\n".$sponsored->link_url;
+            $url = str_replace(['(', ')', ' '], ['%28', '%29', '%20'], $sponsored->link_url);
+            $body .= "\n\n[".self::escapeMarkdown($sponsored->link_url).']('.$url.')';
         }
         $article = DB::transaction(function () use ($request, $sponsored, $workflow, $data, $body) {
             $claimed = SponsoredRequest::query()->whereKey($sponsored->id)->where('status', 'submitted')
@@ -60,6 +63,7 @@ class SponsoredRequestController
                 'title' => $sponsored->title,
                 'excerpt' => Str::limit(preg_replace('/\s+/', ' ', $sponsored->body) ?? '', 240),
                 'body' => $body,
+                'body_format' => 'markdown',
                 'kind' => 'sponsored',
                 'sponsor' => $sponsored->advertiser->name,
                 'status' => 'draft',
@@ -71,6 +75,17 @@ class SponsoredRequestController
         $this->audit->record('ads.sponsored_drafted', $sponsored, ['article' => $article->id], $request->user());
 
         return redirect()->route('admin.edit', $article)->with('message', 'Draft created and labelled "Sponsored" ('.$sponsored->advertiser->name.'). Edit it, then send it for review as usual.');
+    }
+
+    /**
+     * Plain text as Markdown that cannot add formatting of its own: links, pictures, code and emphasis characters are
+     * escaped anywhere, and heading, quote, list and rule markers at the start of a line. Numbered lists stay.
+     */
+    public static function escapeMarkdown(string $text): string
+    {
+        $text = preg_replace('/([\\\\`*_\[\]<])/', '\\\\$1', $text) ?? '';
+
+        return preg_replace('/^(\s*)([#>+=-])/m', '$1\\\\$2', $text) ?? '';
     }
 
     public function decline(Request $request, SponsoredRequest $sponsored): RedirectResponse

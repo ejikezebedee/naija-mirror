@@ -153,7 +153,7 @@ class CampaignController
             'section_ids.*' => ['integer', 'exists:categories,id'],
             'budget_naira' => ['required', 'numeric', 'min:1', 'max:9999999999'],
             'daily_cap' => ['nullable', 'integer', 'min:1', 'max:99999999'],
-            'notes' => ['nullable', 'string', 'max:3000'],
+            'advertiser_notes' => ['nullable', 'string', 'max:3000'],
         ], [
             'name.required' => 'Give the campaign a name.',
             'budget_naira.required' => 'Enter the most you want to spend on this campaign, in naira. Adverts stop when it is reached.',
@@ -171,7 +171,8 @@ class CampaignController
             'section_ids' => array_map('intval', $data['section_ids'] ?? []) ?: null,
             'budget_kobo' => (int) round(((float) $data['budget_naira']) * 100),
             'daily_cap' => $data['daily_cap'] ?? null,
-            'notes' => $data['notes'] ?? null,
+            // Their own notes only; staff's internal `notes` are never shown here or written from the portal.
+            'advertiser_notes' => $data['advertiser_notes'] ?? null,
         ];
     }
 }

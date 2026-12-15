@@ -24,7 +24,12 @@ class MediaIngestor
 {
     public function __construct(private readonly MalwareScanner $scanner, private readonly AuditLogger $audit) {}
 
-    public function ingest(UploadedFile $file, User $uploader, array $meta = []): Media
+    /**
+     * @param  list<int>|null  $duplicatesAmong  When given, only images uploaded by these accounts count as duplicates
+     *                                           (advertisers: their own company's uploads), so an upload never reveals
+     *                                           whether the same image sits in the newsroom library.
+     */
+    public function ingest(UploadedFile $file, User $uploader, array $meta = [], ?array $duplicatesAmong = null): Media
     {
         $path = $file->getRealPath();
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path) ?: '';
@@ -45,7 +50,7 @@ class MediaIngestor
             throw ValidationException::withMessages(['file' => 'The image must be at least '.config('media.min_width').' pixels wide.']);
         }
 
-        $existing = $this->existingCopy($file);
+        $existing = $this->existingCopy($file, $duplicatesAmong);
         if ($existing) {
             throw ValidationException::withMessages(['file' => 'This image is already in the library (media #'.$existing->id.').']);
         }
@@ -91,13 +96,19 @@ class MediaIngestor
         return $media;
     }
 
-    /** The library image (staged or approved) with exactly the same bytes as this upload, if any. */
-    public function existingCopy(UploadedFile $file): ?Media
+    /**
+     * The library image (staged or approved) with exactly the same bytes as this upload, if any; with $uploaders, only
+     * one uploaded by those accounts.
+     *
+     * @param  list<int>|null  $uploaders
+     */
+    public function existingCopy(UploadedFile $file, ?array $uploaders = null): ?Media
     {
         $sha = hash_file('sha256', (string) $file->getRealPath());
 
         return $sha === false ? null : Media::query()->where('sha256', $sha)
-            ->whereIn('status', [Media::STAGING, Media::APPROVED])->oldest('id')->first();
+            ->whereIn('status', [Media::STAGING, Media::APPROVED])
+            ->when($uploaders !== null, fn ($q) => $q->whereIn('uploaded_by', $uploaders))->oldest('id')->first();
     }
 
     private function decode(string $path, string $mime): GdImage

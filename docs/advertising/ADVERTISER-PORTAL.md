@@ -23,16 +23,16 @@ None of this was rebuilt. Two faults were found and fixed:
 Advertisers get their own small website area at `/advertiser`. They **cannot** see the newsroom, other advertisers, readers' details or any story that is not public.
 
 1. **Get in.** Staff with the advertising permission open *Advertising*, pick the advertiser and type the person's email. The site makes a private link that works for 7 days. **No email is sent.** Staff copy the link and send it themselves. The advertiser opens it, picks a strong password (at least 14 characters), ticks that they accept the advertising terms, and must turn on two-step sign-in (an authenticator app) before going further.
-2. **Book a campaign.** They give it a name, dates, where they would like it to show, which sections, their total budget in naira, an optional daily limit and notes. **They do not set the price.** Staff set the price and the priority.
+2. **Book a campaign.** They give it a name, dates, where they would like it to show, which sections, their total budget in naira, an optional daily limit and their own notes. **They do not set the price.** Staff set the price and the priority. Staff's internal notes on a campaign (order number, special terms) are kept separately: advertisers never see them, and neither side can overwrite the other's notes.
 3. **Upload adverts.** JPEG, PNG or WebP files up to 5 MB, in one of the site's advert sizes, with a description for blind readers and a secure (`https://`) link. Each picture goes through the same checks as newsroom pictures: the file type is checked from its contents, a virus scanner looks at it (on the live server), it is redrawn so hidden camera and location data is removed, and it stays private until staff approve it.
 4. **Send it for approval**, withdraw it, pause it, resume it (only if they paused it themselves, not if staff did), or end it early.
 5. **See results**: adverts seen, clicks, click rate, amount used so far and budget left, day by day and per advert, and download them as a spreadsheet.
 6. **See their invoices** once staff have issued them, and print them (or save them as PDF from the browser).
-7. **Ask for a sponsored article.** They send a title, the text, an optional link and notes. Staff (editors and the commercial manager) either decline it with a reason or turn it into a **draft** story. From there it goes through the normal newsroom steps: editing, checks, approval and publishing. It is always labelled "Sponsored", always names who paid, and the advertiser never publishes anything themselves.
+7. **Ask for a sponsored article.** They send a title, the text, an optional link and notes. Staff (editors and the commercial manager) either decline it with a reason or turn it into a **draft** story. From there it goes through the normal newsroom steps: editing, checks, approval and publishing. It is always labelled "Sponsored", always names who paid, and the advertiser never publishes anything themselves. It carries no journalist's name: instead of "By ..." it says "Paid for by" and the company, it is never listed on a journalist's author page, and the advertiser's link is marked as a paid link for search engines.
 
 What staff got:
 
-- invite or remove advertiser accounts on the *Advertising* page; removing someone signs them out at once;
+- invite or remove advertiser accounts on the *Advertising* page; removing someone signs them out at once, and "Give access back" lets them sign in again with the same account;
 - a *Sponsored requests* page;
 - an *Ad revenue* page (owner, administrator, commercial manager and finance manager only), showing month by month what was delivered, invoiced, paid, still unpaid and overdue, overall and per advertiser;
 - a campaign booked by an advertiser cannot be approved until staff have set a price;

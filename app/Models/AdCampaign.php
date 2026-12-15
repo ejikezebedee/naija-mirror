@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int $rate_kobo
  * @property int|null $budget_kobo
  * @property string|null $notes
+ * @property string|null $advertiser_notes
  * @property int|null $created_by
  * @property int|null $updated_by
  * @property int|null $approved_by
@@ -49,7 +50,7 @@ class AdCampaign extends Model
     public const PRICING = ['cpm' => 'Per 1,000 impressions (CPM)', 'cpc' => 'Per click (CPC)', 'flat' => 'Flat fee for the period'];
 
     protected $fillable = ['advertiser_id', 'name', 'starts_at', 'ends_at', 'placements', 'section_ids', 'tag_ids', 'impression_cap',
-        'daily_cap', 'frequency_cap', 'weight', 'pricing', 'rate_kobo', 'budget_kobo', 'notes', 'created_by'];
+        'daily_cap', 'frequency_cap', 'weight', 'pricing', 'rate_kobo', 'budget_kobo', 'notes', 'advertiser_notes', 'created_by'];
 
     protected function casts(): array
     {

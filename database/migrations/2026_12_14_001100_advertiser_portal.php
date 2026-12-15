@@ -40,6 +40,9 @@ return new class extends Migration
             $table->string('source', 10)->default('staff')->after('status');
             // Who paused it: an advertiser may resume only a pause made by their own company, never one by staff.
             $table->foreignId('paused_by')->nullable()->after('rejection_reason')->constrained('users')->nullOnDelete();
+            // The advertiser's own notes, kept apart from staff's internal `notes` (order number, special terms), which
+            // advertisers never see and cannot change; existing notes stay internal.
+            $table->text('advertiser_notes')->nullable()->after('notes');
         });
 
         Schema::create('sponsored_requests', function (Blueprint $table) {
@@ -67,7 +70,7 @@ return new class extends Migration
         Schema::dropIfExists('sponsored_requests');
         Schema::table('ad_campaigns', function (Blueprint $table) {
             $table->dropConstrainedForeignId('paused_by');
-            $table->dropColumn('source');
+            $table->dropColumn(['source', 'advertiser_notes']);
         });
         Schema::dropIfExists('advertiser_invitations');
         Schema::dropIfExists('advertiser_users');

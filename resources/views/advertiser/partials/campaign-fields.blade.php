@@ -16,4 +16,4 @@
         </fieldset>
     </div>
 </div>
-<label>Notes for our advertising team (order number, what you are promoting)<textarea name="notes" rows="2" maxlength="3000" @disabled(! $editable)>{{ old('notes', $campaign->notes) }}</textarea></label>
+<label>Notes for our advertising team (order number, what you are promoting)<textarea name="advertiser_notes" rows="2" maxlength="3000" @disabled(! $editable)>{{ old('advertiser_notes', $campaign->advertiser_notes) }}</textarea></label>

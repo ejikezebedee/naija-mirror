@@ -520,6 +520,124 @@ class AdvertiserPortalTest extends TestCase
         $this->assertMatchesRegularExpression('#<td>November 2026</td><td>[^<]*</td><td>₦12,345\.00</td>#u', $html, 'November\'s invoice sits under November');
     }
 
+    // ------------------------------------------------------------------ review of PR 76 (second round)
+
+    public function test_staff_internal_notes_and_the_advertisers_own_notes_are_kept_apart(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $this->signIn($member)->post('/advertiser/campaigns', $this->booking(['advertiser_notes' => 'PO 7781, promoting the savings plan']))->assertSessionHasNoErrors();
+        $campaign = AdCampaign::query()->latest('id')->firstOrFail();
+
+        $staff = $this->staff(Role::CommercialManager);
+        $this->signIn($staff)->get("/admin/ads/campaigns/{$campaign->id}")->assertOk()->assertSee('PO 7781, promoting the savings plan');
+        $this->signIn($staff)->put("/admin/ads/campaigns/{$campaign->id}", ['advertiser_id' => $advertiser->id, 'name' => $campaign->name,
+            'placements' => ['article-inline'], 'pricing' => 'cpm', 'rate_naira' => 2000, 'budget_naira' => 500, 'weight' => 1,
+            'notes' => 'INTERNAL: special terms 40% agency discount'])->assertSessionHasNoErrors();
+        $this->assertSame(['INTERNAL: special terms 40% agency discount', 'PO 7781, promoting the savings plan'],
+            [$campaign->fresh()->notes, $campaign->fresh()->advertiser_notes], 'staff never overwrite the advertiser\'s notes');
+
+        $this->signIn($member)->get("/advertiser/campaigns/{$campaign->id}")->assertOk()
+            ->assertDontSee('40% agency discount')->assertSee('PO 7781, promoting the savings plan');
+        $this->signIn($member)->put("/advertiser/campaigns/{$campaign->id}", $this->booking(['advertiser_notes' => 'PO 7782']))->assertSessionHasNoErrors();
+        $this->assertSame(['INTERNAL: special terms 40% agency discount', 'PO 7782'], [$campaign->fresh()->notes, $campaign->fresh()->advertiser_notes],
+            'the advertiser never overwrites internal notes');
+    }
+
+    /** A request drafted by an editor and published through the workflow. */
+    private function publishedSponsoredArticle(User $editor, Advertiser $advertiser): Article
+    {
+        $request = SponsoredRequest::create(['advertiser_id' => $advertiser->id, 'title' => 'Saving for school fees',
+            'body' => str_repeat('How families plan ahead. ', 20)."\n\n# Not a heading [not a link](https://evil.example)", 'link_url' => 'https://bank.example/school']);
+        $this->signIn($editor)->post("/admin/ads/sponsored/{$request->id}/draft", ['category_id' => $this->category('business')->id])->assertSessionHasNoErrors();
+        $article = Article::query()->latest('id')->firstOrFail();
+        config(['newsroom.independent_approval' => false]);
+        $workflow = app(ArticleWorkflow::class);
+        $workflow->update($editor, $article, ['status' => 'published', 'publish_at' => now()->subMinute()] + $workflow->currentInput($article), $article->revision);
+
+        return $article->fresh();
+    }
+
+    public function test_a_sponsored_article_credits_its_sponsor_never_the_editors_byline(): void
+    {
+        $editor = $this->staff(Role::Editor, ['name' => 'Ada Reporter']);
+        $article = $this->publishedSponsoredArticle($editor, $this->advertiser());
+
+        $html = $this->get($article->url())->assertOk()->assertSee('Paid for by')->assertSee('Example Bank')->getContent();
+        $this->assertStringNotContainsString('Ada Reporter', $html, 'no byline, schema or meta names the editor');
+        $this->assertStringNotContainsString('rel="author"', $html);
+        $this->assertStringNotContainsString('article:author', $html);
+        $this->assertStringNotContainsString('"@type":"Person"', $html);
+        $this->assertStringContainsString('"author":[{"@type":"Organization","name":"Example Bank"}]', $html);
+
+        $this->get($editor->publicUrl())->assertNotFound();
+        config(['site.indexable' => true]);
+        $this->get('/feed.xml')->assertOk()->assertSee('<dc:creator>Example Bank</dc:creator>', false)->assertDontSee('Ada Reporter');
+
+        // A news story by the same editor still carries the byline, and the author page lists only that story.
+        $news = $this->article($editor, null, ['title' => 'Ordinary report', 'status' => 'published', 'publish_at' => now()->subMinutes(2)]);
+        $this->get($news->url())->assertOk()->assertSee('rel="author"', false)->assertSee('Ada Reporter');
+        $this->get($editor->publicUrl())->assertOk()->assertSee('Ordinary report')->assertDontSee('Saving for school fees');
+    }
+
+    public function test_paid_links_are_marked_sponsored_and_the_advertisers_link_is_a_real_link(): void
+    {
+        $article = $this->publishedSponsoredArticle($this->staff(Role::Editor), $this->advertiser());
+        $html = $this->get($article->url())->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#<a rel="sponsored nofollow noopener noreferrer" href="https://bank\.example/school">#', $html);
+        $this->assertStringNotContainsString('href="https://evil.example"', $html, 'the advertiser\'s own text cannot add links');
+        $this->assertStringNotContainsString('<h1>Not a heading', $html, 'or headings');
+    }
+
+    public function test_the_sign_up_checkbox_does_not_refer_to_rules_that_do_not_exist(): void
+    {
+        $advertiser = $this->advertiser();
+        [, $token] = AdvertiserInvitation::issue($advertiser, 'new.person@example.invalid', $this->staff(Role::CommercialManager));
+        $this->post("/advertiser/invitations/{$token}", ['name' => 'New Person', 'password' => 'a-long-enough-password', 'password_confirmation' => 'a-long-enough-password'])
+            ->assertSessionHasErrors(['terms' => 'Confirm that you act for this advertiser and that your adverts will be lawful, truthful and your own to use.']);
+    }
+
+    public function test_an_upload_never_reveals_whether_the_same_image_is_in_the_newsroom_library(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $this->signIn($member)->post('/advertiser/campaigns', $this->booking())->assertSessionHasNoErrors();
+        $campaign = AdCampaign::query()->latest('id')->firstOrFail();
+
+        $image = UploadedFile::fake()->image('secret.png', 600, 500);
+        $bytes = (string) file_get_contents($image->getRealPath());
+        $newsroom = app(\App\Services\Media\MediaIngestor::class)->ingest($image, $this->staff(Role::Editor), ['alt' => 'Unpublished scoop']);
+
+        $copy = UploadedFile::fake()->createWithContent('ad.png', $bytes);
+        $this->upload($member, $campaign->id, ['file' => $copy])->assertSessionHasNoErrors();
+        $creative = $campaign->creatives()->firstOrFail();
+        $this->assertNotSame($newsroom->id, $creative->media_id, 'a fresh copy, separately reviewed');
+        $this->assertSame($member->id, (int) $creative->media->uploaded_by);
+
+        // Its own image again is reused, not refused.
+        $this->upload($member, $campaign->id, ['file' => UploadedFile::fake()->createWithContent('again.png', $bytes), 'size' => '300x250', 'name' => 'Again'])->assertSessionHasNoErrors();
+        $this->assertSame([$creative->media_id], $campaign->creatives()->pluck('media_id')->unique()->values()->all());
+    }
+
+    public function test_removed_portal_access_can_be_given_back(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $manager = $this->staff(Role::CommercialManager);
+        $this->signIn($manager)->post("/admin/ads/advertisers/{$advertiser->id}/members/{$member->id}/remove")->assertSessionHasNoErrors();
+        $this->assertFalse($member->fresh()->is_active);
+        $this->signIn($manager)->get('/admin/ads')->assertSee('Give access back');
+
+        $this->signIn($this->staff(Role::Editor))->post("/admin/ads/advertisers/{$advertiser->id}/members/{$member->id}/restore")->assertForbidden();
+        $this->signIn($manager)->post("/admin/ads/advertisers/{$advertiser->id}/members/{$member->id}/restore")->assertSessionHasNoErrors();
+        $this->assertTrue($member->fresh()->is_active);
+        $this->signIn($member->fresh())->get('/advertiser')->assertOk();
+
+        $other = $this->advertiser('Other Co');
+        $this->signIn($manager)->post("/admin/ads/advertisers/{$other->id}/members/{$member->id}/restore")->assertNotFound();
+    }
+
     // ------------------------------------------------------------------ providers stay off
 
     public function test_payment_providers_and_ad_networks_are_prepared_but_switched_off(): void

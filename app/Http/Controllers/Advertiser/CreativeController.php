@@ -51,16 +51,15 @@ class CreativeController
             throw ValidationException::withMessages(['file' => $problem]);
         }
 
-        // The same image uploaded again by this advertiser (another size of campaign, say) is reused, not refused.
-        $media = $ingestor->existingCopy($request->file('file'));
-        $ownCopy = $media !== null && DB::table('advertiser_users')->where('advertiser_id', $advertiser->id)->where('user_id', $media->uploaded_by)->exists();
-        if ($media !== null && ! $ownCopy) {
-            throw ValidationException::withMessages(['file' => 'This image cannot be used. Upload your own artwork.']);
-        }
+        // The same image uploaded again by this advertiser (another size of campaign, say) is reused. Only the company's
+        // own uploads are compared, so an upload never reveals whether the same image is in the newsroom library: a
+        // match elsewhere simply becomes a fresh, separately reviewed copy.
+        $members = DB::table('advertiser_users')->where('advertiser_id', $advertiser->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $media = $ingestor->existingCopy($request->file('file'), $members);
         if ($media === null) {
             $media = $ingestor->ingest($request->file('file'), $request->user(), [
                 'alt' => $data['alt'], 'credit' => $advertiser->name, 'license' => self::LICENCE,
-            ]);
+            ], $members);
             if ($problem = AdCreative::imageProblem($media, $data['size'])) {
                 app(MediaPublisher::class)->reject($media, $request->user(), 'Wrong shape for the advert size');
                 throw ValidationException::withMessages(['file' => $problem]);

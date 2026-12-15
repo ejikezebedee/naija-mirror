@@ -62,4 +62,19 @@ class AdvertiserAccountController
 
         return back()->with('message', $user->name.' can no longer sign in to the advertiser portal.');
     }
+
+    /** Gives removed portal access back (same account, password and two-step sign-in); sessions ended at removal stay ended. */
+    public function restore(Request $request, Advertiser $advertiser, User $user): RedirectResponse
+    {
+        Gate::authorize('ads.manage');
+        abort_unless($user->role === Role::Advertiser
+            && DB::table('advertiser_users')->where('advertiser_id', $advertiser->id)->where('user_id', $user->id)->exists(), 404);
+        if (! $advertiser->is_active) {
+            throw ValidationException::withMessages(['advertiser' => 'Make the advertiser active first.']);
+        }
+        $user->forceFill(['is_active' => true])->save();
+        $this->audit->record('ads.advertiser_access_restored', $user, ['advertiser' => $advertiser->id], $request->user());
+
+        return back()->with('message', $user->name.' can sign in to the advertiser portal again.');
+    }
 }

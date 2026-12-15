@@ -35,7 +35,7 @@ class InvitationController
             'name' => ['required', 'string', 'max:120'],
             'password' => ['required', 'string', 'max:200', 'confirmed', Password::min(14)],
             'terms' => ['accepted'],
-        ], ['terms.accepted' => 'Confirm that you act for this advertiser and that adverts follow our advertising rules.']);
+        ], ['terms.accepted' => 'Confirm that you act for this advertiser and that your adverts will be lawful, truthful and your own to use.']);
 
         if (User::query()->where('email', $invitation->email)->exists()) {
             abort(409, 'An account with this email already exists.');

@@ -57,7 +57,8 @@
             @if($members->isEmpty() && $pendingInvites->isEmpty())<p class="muted">Nobody at {{ $a->name }} can sign in yet.</p>@endif
             <ul>
                 @foreach($members as $m)<li>{{ $m->name }} ({{ $m->email }})@if($m->is_active)
-                    <form method="post" action="{{ route('admin.ads.advertisers.members.remove', [$a, $m]) }}" class="inline">@csrf<button>Remove access</button></form>@else <span class="muted">· access removed</span>@endif</li>@endforeach
+                    <form method="post" action="{{ route('admin.ads.advertisers.members.remove', [$a, $m]) }}" class="inline">@csrf<button>Remove access</button></form>@else <span class="muted">· access removed</span>
+                    <form method="post" action="{{ route('admin.ads.advertisers.members.restore', [$a, $m]) }}" class="inline">@csrf<button>Give access back</button></form>@endif</li>@endforeach
                 @foreach($pendingInvites as $inv)<li>Invited: {{ $inv->email }} <span class="muted">(until {{ $inv->expires_at->format('j M Y') }})</span>
                     <form method="post" action="{{ route('admin.ads.advertisers.invitations.revoke', $inv) }}" class="inline">@csrf<button>Revoke</button></form></li>@endforeach
             </ul>

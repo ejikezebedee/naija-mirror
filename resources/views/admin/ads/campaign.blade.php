@@ -63,7 +63,10 @@
             <label>Share of voice (weight 1–100 when several campaigns compete)<input type="number" name="weight" min="1" max="100" required value="{{ old('weight', $campaign->weight) }}"></label>
         </div>
     </div>
-    <label>Notes (order number, contact, special terms)<textarea name="notes" rows="2" maxlength="3000">{{ old('notes', $campaign->notes) }}</textarea></label>
+    @if($campaign->advertiser_notes)
+        <div class="notice" role="note"><strong>Notes from the advertiser</strong> (sent in the portal; only they can change them)<br><span class="preserve">{{ $campaign->advertiser_notes }}</span></div>
+    @endif
+    <label>Internal notes (order number, contact, special terms; never shown to the advertiser)<textarea name="notes" rows="2" maxlength="3000">{{ old('notes', $campaign->notes) }}</textarea></label>
     <button class="primary">{{ $campaign->exists ? 'Save booking' : 'Create campaign' }}</button>
     @if($campaign->exists && $campaign->status === 'approved')<p class="muted">Changing dates, places or targeting of an approved campaign sends it back for approval.</p>@endif
 </form>
