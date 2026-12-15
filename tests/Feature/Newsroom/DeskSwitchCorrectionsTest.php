@@ -204,6 +204,40 @@ class DeskSwitchCorrectionsTest extends TestCase
         $this->assertFalse(AuditLog::query()->where('event', 'newsroom.restored')->exists());
     }
 
+    /**
+     * Commit security review of eb14a38: timestamps have whole seconds, so a revision saved in the same second as the
+     * correction counts as before it (refused: the safe side).
+     */
+    public function test_a_restore_to_a_revision_from_the_same_second_as_a_correction_is_refused(): void
+    {
+        $this->freezeTime();
+        $article = $this->publishedStory();
+        $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
+        $this->api('POST', '/stories/'.$article->id.'/corrections', ['type' => 'correction', 'note' => 'An earlier version gave the wrong meeting day.'], $this->publishSecret)
+            ->assertCreated();
+
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret)
+            ->assertStatus(409)->assertJsonPath('error.code', 'restore_before_correction');
+    }
+
+    /**
+     * Commit security review of eb14a38: a restore and a correction are serialised on one lock, so a correction filed
+     * while a restore runs cannot slip past the "not before the latest correction" check.
+     */
+    public function test_a_restore_waits_for_a_correction_being_filed(): void
+    {
+        $article = $this->publishedStory();
+        $firstRevision = $article->revisions()->orderBy('id')->firstOrFail();
+        $held = Cache::lock('newsroom-corrections', 30);
+        $this->assertTrue($held->get());
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret, 'restore-busy')
+            ->assertStatus(503)->assertJsonPath('error.code', 'busy');
+        $held->release();
+        $this->assertFalse(AuditLog::query()->where('event', 'newsroom.restored')->exists());
+
+        $this->api('POST', '/stories/'.$article->id.'/restore', ['revision_id' => $firstRevision->id], $this->publishSecret, 'restore-busy')->assertOk();
+    }
+
     /** PR 79 review, PR79-4: restores have a daily limit of their own (default 5). */
     public function test_the_server_enforces_a_daily_restore_limit(): void
     {

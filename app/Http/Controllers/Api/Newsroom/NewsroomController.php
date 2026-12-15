@@ -541,10 +541,13 @@ class NewsroomController
             // PR 79 review, PR79-4: restores are counted and serialised like corrections. The desk state is checked again
             // once the lock is held; a restore may not bring back text from before the story's latest correction (that
             // would put back what the correction disowned); and there is a daily limit (newsroom_api.restore_daily_limit).
-            $restored = Cache::lock('newsroom-restores', 10)->block(5, function () use ($article, $revision, $desk, $request) {
+            // Commit security review of eb14a38: the same lock as corrections and retraction notes, so no correction can
+            // be filed between the check and the restore; and a revision from the same second as the correction counts
+            // as before it (timestamps have whole seconds; refusing is the safe side).
+            $restored = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($article, $revision, $desk, $request) {
                 $latestCorrection = Correction::query()->where('article_id', $article->id)->max('created_at');
                 $block = $this->desk->storyChangeBlock()
-                    ?? ($latestCorrection !== null && $revision->created_at !== null && $revision->created_at->lt(Carbon::parse((string) $latestCorrection))
+                    ?? ($latestCorrection !== null && $revision->created_at !== null && $revision->created_at->lte(Carbon::parse((string) $latestCorrection))
                         ? ['code' => 'restore_before_correction', 'message' => 'That revision is older than the story\'s latest correction, so restoring it would bring back corrected text.', 'retry_after' => null]
                         : null)
                     ?? $this->desk->restoreLimitBlock((int) $desk->id);
@@ -559,7 +562,7 @@ class NewsroomController
         } catch (LockTimeoutException) {
             NewsroomIdempotency::markNothingWritten($request);
 
-            return AuthenticateNewsroomToken::error(503, 'busy', 'Another restore is in progress; try again shortly.');
+            return AuthenticateNewsroomToken::error(503, 'busy', 'Another restore or correction is in progress; try again shortly.');
         }
         if (is_array($restored)) {
             return self::deskBlocked($restored);
