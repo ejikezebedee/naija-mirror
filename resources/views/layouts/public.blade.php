@@ -18,6 +18,9 @@
 <script src="{{ asset('assets/theme.js') }}?v={{ $assetVersion }}" defer></script>
 <script src="{{ asset('assets/site.js') }}?v={{ $assetVersion }}" defer></script>
 @yield('schema')
+<meta name="mirror-csrf" content="{{ csrf_token() }}">
+<link rel="stylesheet" href="{{ asset('assets/language.css') }}?v={{ $assetVersion }}">
+<script src="{{ asset('assets/language.js') }}?v={{ $assetVersion }}" defer></script>
 </head>
 <body class="mirror-edition">
 <a class="skip" href="#main">Skip to content</a>
@@ -84,6 +87,12 @@
     @unless(config('site.indexable'))
         <div class="notice">Development edition · Search indexing disabled</div>
     @endunless
+    <div id="mirror-languages" data-codes="{{ implode(' ', config('languages.available')) }}" lang="en" translate="no" dir="ltr" hidden>
+        <label for="edition-language">Language</label>
+        <select id="edition-language" aria-label="Language"><option value="auto">Auto</option></select>
+        <span role="status"></span>
+        <button type="button" hidden>Original · English</button>
+    </div>
 </header>
 <main id="main" class="wrap">
     @yield('content')

@@ -28,6 +28,10 @@ use Illuminate\Support\Facades\Route;
 | (App\Http\Middleware\CacheAnonymousPages: never for staff, previews, admin, forms or search).
 */
 Route::get('/', [SectionController::class, 'home'])->middleware('page-cache')->name('home');
+Route::get('/edition/language', [\App\Http\Controllers\Public\LanguageController::class, 'detect'])
+    ->middleware('throttle:120,1,edition-detect')->name('edition.language');
+Route::post('/edition/text', [\App\Http\Controllers\Public\LanguageController::class, 'translate'])
+    ->middleware('throttle:180,1,edition-text')->name('edition.text');
 // Reader identity is separate from the staff and advertiser guards.
 Route::get('/reader', [ReaderController::class, 'show'])->name('reader');
 Route::post('/reader/code', [ReaderController::class, 'send'])->middleware('throttle:public-forms')->name('reader.send');
