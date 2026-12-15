@@ -90,7 +90,8 @@ class SchemaBuilder
             'dateModified' => $modified->toAtomString(),
             'inLanguage' => config('site.language'),
             'articleSection' => $article->category->name,
-            'author' => [$this->author($article->author)],
+            // Paid content is credited to its sponsor as an Organization, never to a journalist as a Person.
+            'author' => [$article->isSponsored() ? ['@type' => 'Organization', 'name' => (string) $article->sponsor] : $this->author($article->author)],
             'publisher' => ['@id' => url('/').'#publisher'],
             'isAccessibleForFree' => true,
         ];

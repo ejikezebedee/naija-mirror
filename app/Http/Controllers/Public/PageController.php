@@ -37,7 +37,7 @@ class PageController
     private function masthead(): array
     {
         $profiles = User::query()->with('profileUser')->where('is_active', true)
-            ->whereIn('id', Article::query()->visible()->select('user_id'))->orderBy('name')->get()
+            ->whereIn('id', Article::query()->visible()->bylined()->select('user_id'))->orderBy('name')->get()
             ->map(fn (User $user) => $user->publicProfile())->unique('id')->values();
 
         return [
