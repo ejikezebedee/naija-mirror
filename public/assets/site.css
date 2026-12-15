@@ -345,8 +345,8 @@ fieldset.podcast-fields{border:1px solid var(--line);border-radius:4px;padding:1
 
 /* The Naija Mirror public edition. Keep the existing staff and advertiser interfaces separate. */
 .mirror-edition{--sans:Arial,Helvetica,sans-serif;--serif:var(--sans);--signal:#be182b;--green:#006846;--accent:var(--green);--ink:#131516;--paper:#fff;--line:#d8dcde;--soft:#f3f5f5;--panel:#fff;--muted:#555c60;color:var(--ink);background:var(--paper);font:16px/1.5 var(--sans);border-top:4px solid var(--green)}
-html[data-theme=dark] .mirror-edition{--paper:#131619;--ink:#f6f7f8;--line:#454b50;--muted:#c0c6ca;--soft:#20252a;--panel:#191e22;--green:#66dfae;--signal:#ff8696}
-@media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition{--paper:#131619;--ink:#f6f7f8;--line:#454b50;--muted:#c0c6ca;--soft:#20252a;--panel:#191e22;--green:#66dfae;--signal:#ff8696}}
+html[data-theme=dark] .mirror-edition{--paper:#171b18;--ink:#f6f7f8;--line:#454b50;--muted:#c0c6ca;--soft:#20252a;--panel:#191e22;--green:#66dfae;--signal:#ff8696}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition{--paper:#171b18;--ink:#f6f7f8;--line:#454b50;--muted:#c0c6ca;--soft:#20252a;--panel:#191e22;--green:#66dfae;--signal:#ff8696}}
 .mirror-edition .wrap{max-width:1280px}
 .mirror-edition .site-header{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"logo tools" "nav nav" "search search";align-items:center;gap:0 24px}
 .site-header .masthead{grid-area:logo;padding:10px 0;line-height:0}

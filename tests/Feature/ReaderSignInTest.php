@@ -63,6 +63,18 @@ class ReaderSignInTest extends TestCase
         $this->assertDatabaseCount('reader_profiles', 0);
     }
 
+    public function test_five_wrong_attempts_exhaust_the_code(): void
+    {
+        $code = $this->requestCode();
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/reader/verify', ['code' => '00000000'])->assertSessionMissing('reader_hash');
+        }
+        $this->post('/reader/verify', ['code' => $code])
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSessionMissing('reader_hash')->assertSessionMissing('reader_challenge');
+        $this->assertDatabaseCount('reader_profiles', 0);
+    }
+
     public function test_rate_limits_and_rejects_external_return_targets(): void
     {
         $this->post('/reader/code', ['address' => 'reader@example.org', 'story' => '//example.org'])

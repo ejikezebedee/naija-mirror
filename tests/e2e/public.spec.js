@@ -49,7 +49,7 @@ test('skip link is the first focusable element and moves focus to main', async (
 });
 
 test('no horizontal overflow on any key page', async ({ page }) => {
-  for (const path of ['/', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast', '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/news/demo-politics']) {
+  for (const path of ['/', '/reader', '/politics', '/politics/data', '/contact', '/privacy', '/cookies', '/login', '/podcast', '/sections/beyond-the-headlines', '/sections/science-and-innovation', '/news/demo-politics']) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(0);
