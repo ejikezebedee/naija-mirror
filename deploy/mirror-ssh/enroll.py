@@ -32,30 +32,32 @@ def main():
         raise SystemExit("Use the repository owner's GitHub CLI session.")
     if any(e["name"].lower() == ENV for e in api(f"repos/{REPO}/environments?per_page=100")["environments"]):
         raise SystemExit("Environment exists. Review it manually before re-enrolling.")
-    config = run("ssh", "-G", "kvm4").decode()
-    host = re.search(r"^hostname (\S+)$", config, re.M)[1]
-    if host in ("kvm4", "localhost") or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]+", host):
+    config = run("ssh", "-G", "kvm4").decode(errors="replace")
+    host = next((fields[1] for line in config.splitlines()
+                 if len(fields := line.split()) == 2 and fields[0].lower() == "hostname"), "")
+    admin = ["-o", "PasswordAuthentication=no", "kvm4"]
+    if not host or host.lower() == "kvm4":
+        identity = pathlib.Path.home() / ".ssh" / "hostinger-kvm4"
+        if not identity.is_file():
+            raise SystemExit("No kvm4 SSH alias or hostinger-kvm4 identity in this Windows profile. No changes.")
+        host = "145.223.117.153"
+        admin = ["-o", "PasswordAuthentication=no", "-o", "IdentitiesOnly=yes", "-i", str(identity), "root@" + host]
+    if host == "localhost" or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]+", host):
         raise SystemExit("Check your existing kvm4 SSH alias.")
     with tempfile.TemporaryDirectory() as temp:
         path = pathlib.Path(temp)
         pinned = path / "hosts"
         key = path / "key"
-        hostkey = run("ssh-keyscan", "-T", "8", "-t", "ed25519", host).splitlines()
-        for line in hostkey:
-            parts = line.split()
-            if len(parts) != 3 or parts[1] != b"ssh-ed25519":
-                continue
-            digest = hashlib.sha256(base64.b64decode(parts[2], validate=True)).digest()
-            if "SHA256:" + base64.b64encode(digest).decode().rstrip("=") == FINGERPRINT:
-                public = b" ".join(parts[1:])
-                break
-        else:
+        # Public server identity checked in the Hostinger console, not a client credential.
+        public = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDPdTTNTGDx255YXGu8ERrib/v+bPFBGMLaShmmziXnb"
+        digest = hashlib.sha256(base64.b64decode(public.split()[1], validate=True)).digest()
+        if "SHA256:" + base64.b64encode(digest).decode().rstrip("=") != FINGERPRINT:
             raise SystemExit("VPS host identity mismatch. Nothing changed.")
         pinned.write_bytes(host.encode() + b" " + public + b"\n")
-        opts = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlgorithms=ssh-ed25519",
+        opts = ["-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlgorithms=ssh-ed25519",
                 "-o", "GlobalKnownHostsFile=none", "-o", f'UserKnownHostsFile="{pinned.as_posix()}"',
                 "-o", "HostKeyAlias=" + host, "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no"]
-        run("ssh", *opts, "kvm4", 'test "$(id -u)" = 0 && test -x /root/bin/naija-mirror-deploy && ! id mirror-release 2>/dev/null')
+        run("ssh", *opts, *admin, 'test "$(id -u)" = 0 && test -x /root/bin/naija-mirror-deploy && ! id mirror-release 2>/dev/null')
         run("ssh-keygen", "-q", "-t", "ed25519", "-C", "mirror-release", "-f", str(key), "-N", "")
         bundle = io.BytesIO()
         with tarfile.open(fileobj=bundle, mode="w") as archive:
@@ -72,13 +74,13 @@ def main():
         api(API + "/deployment-branch-policies", {"name":"main","type":"branch"}, "POST")
         for name, value in (("MIRROR_HOST",host),("MIRROR_HOST_KEY",public.decode())):
             run("gh", "variable", "set", name, "-R", REPO, "--env", ENV, "--body", value)
-        run("gh", "secret", "set", "MIRROR_SSH_KEY", "-R", REPO, "--env", ENV, data=key.read_bytes())
+        run("gh", "secret", "set", "MIRROR_SSH_KEY", "-R", REPO, "--env", ENV, data=key.read_bytes().replace(b"\r\n", b"\n"))
         setup = """set -eu; umask 077; d=$(mktemp -d); cd "$d"
 trap 'rm -f gate.sh install.sh; rmdir "$d"' EXIT
 tar -xf - gate.sh install.sh
 echo 'ssh-ed25519 PUBLIC' | bash install.sh""".replace("PUBLIC", pubkey)
-        run("ssh", *opts, "kvm4", setup, data=bundle.getvalue())
-        reply = run("ssh", "-F", "none", *opts, "-o", "IdentitiesOnly=yes", "-i", str(key),
+        run("ssh", *opts, *admin, setup, data=bundle.getvalue())
+        reply = run("ssh", "-F", "none", "-o", "BatchMode=yes", *opts, "-o", "IdentitiesOnly=yes", "-i", str(key),
                     "mirror-release@" + host, "check")
         if reply.strip() != b"Mirror release gate ready":
             raise SystemExit("Unexpected gate response. Inspect server before deploying.")
