@@ -1,13 +1,13 @@
 # Handover — start here
 
-Last updated: **2026-12-15 07:09Z, release of PR #77** (`sha-599369e83e02`). The current list of done and open work is `docs/ENGINEERING-REGISTER.md`; it replaces the release notes below where they differ. Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-15 10:17Z, release of PR #79** (`sha-046c9afd545a`). The current list of done and open work is `docs/ENGINEERING-REGISTER.md`; it replaces the release notes below where they differ. Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-599369e83e02`** (PR #77, released 2026-12-15 07:09Z). Rollback target: **`sha-aee7b5803e2c`** (PR #78), then `sha-6d91e181f455` (PR #73). Roll back with `ssh kvm4 /root/bin/naija-mirror-deploy production <tag>` |
+| Live site | https://thenaijamirror.com, image **`sha-046c9afd545a`** (PR #79, released 2026-12-15 10:17Z). Rollback target: **`sha-f6284cd09919`** (PR #76), then `sha-599369e83e02` (PR #77). Roll back with `ssh kvm4 /root/bin/naija-mirror-deploy production <tag>` |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`); the release script sends each image there first |
 | Code | `main` = `6d91e18` (PR #73), all released. Open: PR #64 (MV-10 follow-up), PRs #65 to #72 (SEO programme); see `docs/ENGINEERING-REGISTER.md` |
 | Content | Stories by the owner and by the AI newsroom (22 AI stories went live on 2026-12-12, see 5f); old `/article/...` links forward. No podcast episode yet |
