@@ -194,7 +194,12 @@ title and the date are enough to search for it.
   in lower case, and "twitter.com/#!/ipobusa" read as "twitter.com/ipobusa". A short link that only leads into one
   platform (fb.watch, fb.me, fb.gg, vm.tiktok.com) counts as a page kept unlinked on that platform; a shortener or link
   wrapper that may lead to any website (bit.ly, linktr.ee, lnkd.in, t.co, l.facebook.com) is allowed as a link, as before
-  this pull request (it is still refused as a public copy). Accepted over-block: any address carried in a source kept
+  this pull request (it is still refused as a public copy). A wrapper kept unlinked (a redirect such as "google.com/url"
+  or "youtube.com/redirect", a link wrapper such as l.facebook.com, an archive or cache copy) keeps only what it carries
+  unlinked, never its own page, so other redirects of the story and the pages they lead to stay linked. A search, hashtag
+  or similar page with no account keeps its query ("x.com/search?q=%23EndSARS" is not "x.com/search?q=%23FreeNnamdiKanu").
+  The site list for profile links is worked out by the scheduler every minute (`newsroom:warm-unlinked-pages`), so after
+  a release with new rules no reader waits for it. Accepted over-block: any address carried in a source kept
   unlinked is kept unlinked too, even a tracking parameter's ("?ref=..."). Text is read with spaced and look-alike
   slashes joined, look-alike letters of other alphabets and small capitals read as Latin, and middle dots and other
   dot-like signs read as dots (`MovementChecks::readableText`). A page ends before a dot followed by a letter ("facebook.com/ipob.usa" is another page),
@@ -283,4 +288,4 @@ title and the date are enough to search for it.
   by the source form.
 * Tests: `tests/Feature/SearchVisibilityTest.php`, `tests/Feature/TraceableSourcesTest.php`, four new tests in
   `tests/Feature/Newsroom/MovementsDeskTest.php`, one in `tests/Feature/PodcastTest.php`, checks in `StoryCoverTest`, and updated expectations in `SearchSignalsTest`,
-  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (54).
+  `DisclosureAndSourcesTest` and `MovementsDeskTest`; follow-up review: `tests/Feature/ReaderTextFollowUpTest.php` (57).

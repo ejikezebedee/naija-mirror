@@ -118,7 +118,9 @@ final class ReaderText
      * Parameters that name the page itself when a query has more than one ("v" in "watch?v=x&list=y", "story_fbid" in
      * "permalink.php?story_fbid=1&id=2"), first match wins; otherwise the first parameter of the query.
      */
-    private const PAGE_PARAMETERS = ['v', 'story_fbid', 'fbid', 'p', 'page_id', 'article', 'id', 't', 'topic', 'item', 'video_id'];
+    private const PAGE_PARAMETERS = ['v', 'story_fbid', 'fbid', 'p', 'page_id', 'article', 'id', 't', 'topic', 'item', 'video_id',
+        // A search picks its page by what is searched ("x.com/search?src=typed_query&q=%23EndSARS"; final gate of PR 64, G64-1).
+        'q', 'query', 'search_query', 'keyword', 'tag'];
 
     /**
      * Path segments that name a kind of page, not an account: a path made only of them ("/watch", "/watch/live",
@@ -128,7 +130,21 @@ final class ReaderText
         'watch', 'live', 'view', 'read', 'item', 'items', 'story', 'article', 'show', 'index', 'permalink', 'photo', 'photos',
         'video', 'videos', 'post', 'posts', 'page', 'p', 'viewtopic', 'showthread', 'node', 'default', 'home', 'media', 'reel',
         'reels', 'embed', 'v', 'profile', 'playlist', 'attribution_link',
+        // Searches, hashtags and similar pages with no account, picked by their query ("x.com/search?q=%23EndSARS",
+        // "youtube.com/results?search_query=x", "facebook.com/search/top?q=x"): never shortened to their path (G64-1).
+        'search', 'results', 'explore', 'hashtag', 'top', 'latest', 'keyword', 'tags', 'tag', 'discover', 'trending', 'find',
     ];
+
+    /**
+     * The last path segment of a redirect endpoint ("google.com/url", "youtube.com/redirect", "vk.com/away.php"): with a
+     * full address in its query it is a wrapper, whose own page is no one's (isCarrier()).
+     */
+    private const REDIRECT_ENDPOINTS = ['url', 'redirect', 'redir', 'away', 'out', 'outgoing', 'l', 'link', 'go', 'goto', 'r', 'exit', 'leave',
+        'click', 'jump', 'external', 'redirect_to'];
+
+    /** Hosts whose every address is a link wrapper: with an address it carries, its own page is no one's (isCarrier()). */
+    private const WRAPPER_HOSTS = ['l.facebook.com', 'lm.facebook.com', 'l.instagram.com', 'l.messenger.com', 'l.wl.co', 'href.li',
+        'webcache.googleusercontent.com', 'out.reddit.com', 't.umblr.com', 'away.vk.com', 'cdn.ampproject.org'];
 
     /** Whether a host is on a shared platform (ArticleSource::WHOLE_HOST_PLATFORMS, by any of its names). */
     private static function sharedHost(string $host): bool
@@ -728,6 +744,41 @@ final class ReaderText
     }
 
     /**
+     * Whether an address is a wrapper that only leads to the addresses it carries: an archive or cache copy
+     * (archiveTarget()), a host whose every address is a link wrapper (WRAPPER_HOSTS: "l.facebook.com/l.php?u=..."), or a
+     * redirect endpoint (REDIRECT_ENDPOINTS: "google.com/url", "youtube.com/redirect") with a full address in its query.
+     * An address that carries nothing (a short link, "bit.ly/abc") is a page of its own.
+     */
+    private static function isCarrier(string $address): bool
+    {
+        $parts = parse_url($address);
+        if (! is_array($parts) || self::carriedBy($address) === []) {
+            return false;
+        }
+        if (self::archiveTarget($address, $parts) !== null) {
+            return true;
+        }
+        $host = RegistrableDomain::normalHost((string) ($parts['host'] ?? ''));
+        foreach (self::WRAPPER_HOSTS as $wrapper) {
+            if (RegistrableDomain::hostMatches($host, $wrapper)) {
+                return true;
+            }
+        }
+        $segments = array_values(array_filter(explode('/', strtolower((string) ($parts['path'] ?? ''))), fn (string $segment) => $segment !== ''));
+        if ($segments === [] || count($segments) > 2 || ! in_array((string) preg_replace('/\.[a-z0-9]{1,5}$/', '', (string) end($segments)), self::REDIRECT_ENDPOINTS, true)) {
+            return false;
+        }
+        foreach (explode('&', (string) ($parts['query'] ?? '')) as $parameter) {
+            $value = self::fullyDecoded(str_contains($parameter, '=') ? substr($parameter, (int) strpos($parameter, '=') + 1) : '');
+            if (preg_match('~^\s*(?:https?:)?//~i', $value) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The page an archive or cache copy is of, rebuilt from the rest of its address (path, query and fragment), or null:
      * any address written in the path ("web.archive.org/web/2024id_/https://...", "archive.ph/2024.12.01/https://...",
      * "example.com/https%3A%2F%2F..."), a Wayback or archive.today copy written without the scheme
@@ -875,7 +926,9 @@ final class ReaderText
     /**
      * The pages of addresses kept unlinked, for pageIn() and pageOfUrl(): every written form of every address each one
      * leads to (addressesOf(): a movement's statement given as a redirect or an archive copy keeps the page it leads to
-     * unlinked; eighth review of PR 64, R7-2), each with the first written form of that address.
+     * unlinked; eighth review of PR 64, R7-2), each with the first written form of that address. A wrapper (a redirect,
+     * an archive or cache copy: isCarrier()) gives only what it carries, never its own page: "google.com/url" kept
+     * unlinked would unlink every other redirect of the story and the pages they lead to (final gate, G64-1).
      *
      * @param  iterable<string>  $urls
      * @return array<string, string>
@@ -885,6 +938,9 @@ final class ReaderText
         $set = [];
         foreach ($urls as $url) {
             foreach (self::addressesOf((string) $url) as $address) {
+                if (self::isCarrier($address)) {
+                    continue; // only what it carries (G64-1)
+                }
                 $forms = self::pagesOf($address);
                 foreach ($forms as $form) {
                     $set[$form] ??= $forms[0];

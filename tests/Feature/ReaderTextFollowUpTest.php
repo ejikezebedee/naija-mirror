@@ -1219,4 +1219,84 @@ class ReaderTextFollowUpTest extends TestCase
         // A fragment that is no hashbang is not a page.
         $this->assertTrue($reader->mayLink('https://twitter.com/#ipobusa'));
     }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function unlinkedWrappersAndAnOrdinaryOne(): array
+    {
+        $post = 'https://www.facebook.com/ipob/posts/2';
+        $report = 'https://www.reuters.com/world/africa/x';
+
+        return [
+            'google' => ['https://www.google.com/url?q='.$post.'&sa=D', 'https://www.google.com/url?q='.$report.'&sa=D'],
+            'youtube' => ['https://www.youtube.com/redirect?q='.rawurlencode($post), 'https://www.youtube.com/redirect?q='.rawurlencode($report)],
+            'facebook' => ['https://l.facebook.com/l.php?u='.rawurlencode($post).'&h=AT0', 'https://l.facebook.com/l.php?u='.rawurlencode($report).'&h=AT1'],
+            'archive' => ['https://web.archive.org/web/20241201000000/'.$post, 'https://web.archive.org/web/20241201000000/'.$report],
+        ];
+    }
+
+    #[DataProvider('unlinkedWrappersAndAnOrdinaryOne')]
+    public function test_an_unlinked_wrapper_keeps_only_what_it_carries_unlinked(string $unlinked, string $ordinary): void
+    {
+        // Final gate of PR 64, G64-1 (regression against main): an unlinked source at a redirect also put the redirect's own
+        // page ("google.com/url") in the unlinked set, so every other redirect of the story, and the page it leads to,
+        // were shown unlinked.
+        $owner = $this->staff(Role::Owner);
+        $article = $this->storyCiting($unlinked, 'wrapper-'.md5($unlinked));
+        $wrapped = $article->sourceRecords()->create(['title' => 'Report', 'url' => $ordinary, 'publisher' => 'Reuters', 'source_type' => 'media', 'position' => 2]);
+        $direct = $article->sourceRecords()->create(['title' => 'Report', 'url' => 'https://www.reuters.com/world/africa/x', 'publisher' => 'Reuters', 'source_type' => 'media', 'position' => 3]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertFalse($sources->firstWhere('id', $wrapped->id)->isShownUnlinked($sources));
+        $this->assertFalse($sources->firstWhere('id', $direct->id)->isShownUnlinked($sources));
+        $reader = ReaderText::forSources($sources);
+        $this->assertTrue($reader->mayLink($ordinary));
+        $this->assertNull($reader->named('See '.$ordinary.' for it.'));
+        $this->assertNull(\App\Services\Newsroom\ProfileLinks::problem($ordinary, 'Me'));
+        $this->signIn($owner)->post(route('admin.sources.store', $article), ['title' => 'Other', 'url' => str_replace('/x', '/y', $ordinary), 'publisher' => 'Reuters', 'source_type' => 'media'])
+            ->assertSessionHasNoErrors();
+        // What it carries stays unlinked.
+        $this->assertFalse($reader->mayLink('https://m.facebook.com/ipob/posts/2'));
+        $this->assertNotNull(\App\Services\Newsroom\ProfileLinks::problem('https://www.facebook.com/ipob/posts/2', 'Me'));
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function queryOnlyPages(): array
+    {
+        return [
+            'x search' => ['https://x.com/search?q=%23FreeNnamdiKanu', 'https://x.com/search?q=%23EndSARS'],
+            'x search, another order' => ['https://x.com/search?src=typed_query&q=%23FreeNnamdiKanu', 'https://twitter.com/search?src=typed_query&q=%23EndSARS'],
+            'youtube results' => ['https://www.youtube.com/results?search_query=biafra+referendum', 'https://www.youtube.com/results?search_query=lagos+traffic'],
+            'facebook search' => ['https://www.facebook.com/search/top?q=ipob', 'https://www.facebook.com/search/top?q=endsars'],
+            'instagram explore' => ['https://www.instagram.com/explore/search/keyword/?q=biafra', 'https://www.instagram.com/explore/search/keyword/?q=lagos'],
+        ];
+    }
+
+    #[DataProvider('queryOnlyPages')]
+    public function test_a_search_page_keeps_its_query(string $unlinked, string $other): void
+    {
+        // G64-1, related case: a statement at x.com/search?q=%23FreeNnamdiKanu was kept as "twitter.com/search", which
+        // unlinked every other search, a separate #EndSARS source included.
+        $article = $this->storyCiting($unlinked, 'search-'.md5($unlinked));
+        $source = $article->sourceRecords()->create(['title' => 'Search', 'url' => $other, 'publisher' => 'Daily Report', 'source_type' => 'media', 'position' => 2]);
+        $sources = $article->sourceRecords()->get();
+        $this->assertFalse($sources->firstWhere('id', $source->id)->isShownUnlinked($sources));
+        $reader = ReaderText::forSources($sources);
+        $this->assertTrue($reader->mayLink($other));
+        $this->assertNull($reader->named('See '.$other.' now.'));
+        // The search itself stays unlinked, under any name.
+        $this->assertFalse($reader->mayLink(str_replace(['https://x.com', 'https://www.'], ['https://twitter.com', 'https://m.'], $unlinked)));
+    }
+
+    public function test_the_scheduler_keeps_the_site_list_worked_out(): void
+    {
+        // Final gate, G64-3: the first author page after a release (a new RULES_VERSION) worked the whole site list out.
+        $this->storyCiting('https://www.facebook.com/ipob/posts/2', 'warm-site-list');
+        $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->map(fn ($event) => (string) $event->command);
+        $this->assertTrue($events->contains(fn (string $command) => str_contains($command, 'newsroom:warm-unlinked-pages')));
+        $this->artisan('newsroom:warm-unlinked-pages')->assertSuccessful();
+        // A new process (nothing remembered in it) reads the stored list without working anything out.
+        (new \ReflectionProperty(\App\Services\Newsroom\SiteUnlinkedPages::class, 'known'))->setValue(null, null);
+        \App\Services\Newsroom\SiteUnlinkedPages::$storiesWorkedOut = 0;
+        $this->assertArrayHasKey('facebook.com/ipob/posts/2', \App\Services\Newsroom\SiteUnlinkedPages::get()['pages']);
+        $this->assertSame(0, \App\Services\Newsroom\SiteUnlinkedPages::$storiesWorkedOut);
+    }
 }
