@@ -161,3 +161,4 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
 require __DIR__.'/admin.php';
+require __DIR__.'/advertiser.php';

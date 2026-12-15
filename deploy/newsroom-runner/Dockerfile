@@ -70,7 +70,7 @@ RUN chown -R root:root /opt/newsroom /usr/local/bin/newsroom-run /usr/local/bin/
 #   stage-home/                           the AI stages' home (Claude Code's own settings and session records)
 #   state/                                root only: timetable switch, claims (one start per desk per day), locks
 RUN install -d -o root -g root -m 755 /var/lib/newsroom /var/lib/newsroom/desks /var/lib/newsroom/desks/beats \
- && for d in main beats/africa beats/asia beats/americas beats/europe-mideast beats/nigeria beats/igbo; do \
+ && for d in main beats/africa beats/asia beats/americas beats/europe-mideast beats/nigeria beats/igbo beats/oceania beats/science beats/accountability; do \
       install -d -o root -g root -m 755 "/var/lib/newsroom/desks/$d" \
    && install -d -o 10001 -g 10000 -m 755 "/var/lib/newsroom/desks/$d/run" \
    && install -o 10001 -g 10000 -m 644 /dev/null "/var/lib/newsroom/desks/$d/NEWSROOM-LOG.md" \

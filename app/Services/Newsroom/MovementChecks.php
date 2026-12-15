@@ -38,6 +38,15 @@ namespace App\Services\Newsroom;
 final class MovementChecks
 {
     /**
+     * Letters of other scripts that look like Latin ones (Unicode confusables, the common ones), read as the Latin letter
+     * in an address (seventh review of PR 64, F5: "fаcebook.com" with a Cyrillic "а"). Used only to compare text with
+     * addresses (readableText()), never to change what readers see.
+     */
+    private const LOOK_ALIKES = ['а' => 'a', 'е' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x', 'і' => 'i', 'ј' => 'j', 'ѕ' => 's', 'ԁ' => 'd', 'ӏ' => 'l', 'һ' => 'h', 'ԛ' => 'q', 'ԝ' => 'w', 'к' => 'k', 'в' => 'b', 'м' => 'm', 'т' => 't', 'н' => 'h', 'ɡ' => 'g', 'А' => 'A', 'В' => 'B', 'Е' => 'E', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'Х' => 'X', 'У' => 'Y', 'І' => 'I', 'Ј' => 'J', 'Ѕ' => 'S', 'Ԁ' => 'D', 'Ԛ' => 'Q', 'Ԝ' => 'W', 'α' => 'a', 'ο' => 'o', 'ρ' => 'p', 'ν' => 'v', 'ι' => 'i', 'κ' => 'k', 'υ' => 'u', 'χ' => 'x', 'τ' => 't', 'ε' => 'e', 'Α' => 'A', 'Β' => 'B', 'Ε' => 'E', 'Ζ' => 'Z', 'Η' => 'H', 'Ι' => 'I', 'Κ' => 'K', 'Μ' => 'M', 'Ν' => 'N', 'Ο' => 'O', 'Ρ' => 'P', 'Τ' => 'T', 'Υ' => 'Y', 'Χ' => 'X', 'օ' => 'o', 'ս' => 'u', 'հ' => 'h', 'ı' => 'i', 'ɑ' => 'a', 'ȷ' => 'j',
+        // Latin letters that look like others, and small capitals (eighth review of PR 64, R7-6).
+        'ƅ' => 'b', 'Ƅ' => 'b', 'ᴏ' => 'o', 'ᴄ' => 'c', 'ᴜ' => 'u', 'ᴠ' => 'v', 'ᴡ' => 'w', 'ᴢ' => 'z', 'ꜱ' => 's', 'ᴋ' => 'k', 'ᴍ' => 'm', 'ᴛ' => 't', 'ᴀ' => 'a', 'ᴇ' => 'e'];
+
+    /**
      * True attribution verbs: the words are someone's claim, not the desk's (review round 1, findings 5 and 7: verbs that
      * do not attribute a claim, such as urge, warn, demand, announce and declare, are not here).
      */
@@ -454,15 +463,13 @@ final class MovementChecks
     }
 
     /**
-     * The first of $domains whose address a text names, or null (review round 1, findings 2, 3, 9 and 14; round 2,
-     * finding 2): any subdomain ("news.ipob.org"), after HTML entities are decoded ("ipob&#46;org"), Markdown backslash
-     * escapes removed ("ipob\.org"), invisible characters and combining marks removed ("ip&#x34F;ob.org", "ipób.org"),
-     * the ideographic and small full stops read as dots ("ipob。org") and defanged forms read as dots ("ipob[.]org",
-     * "ipob(.)org", "ipob{.}org", "ipob dot org").
-     *
-     * @param  list<string>  $domains
+     * A text as namedAddress() reads it: HTML entities decoded, Markdown backslash escapes removed, compatibility forms
+     * folded (NFKD: full-width "ｆｂ.com" is "fb.com"), invisible characters and combining marks removed, the ideographic
+     * and small full stops and defanged dots ("[.]", "(dot)", " dot ") read as dots, and a dot written with spaces joined
+     * ("ipob . org", "ipob. org", but not the sentence break "IPOB. Org"). Shared with ReaderText::deobfuscate(), so every
+     * check reads one text the same way.
      */
-    public static function namedAddress(string $text, array $domains): ?string
+    public static function readableText(string $text): string
     {
         $text = TextChecks::clean($text);
         for ($i = 0; $i < 3; $i++) {
@@ -472,19 +479,52 @@ final class MovementChecks
             }
             $text = $decoded;
         }
-        $text = TextChecks::clean((string) preg_replace('/\\\\(?=[\p{P}\p{S}])/u', '', $text));
+        $text = TextChecks::clean(preg_replace('/\\\\(?=[\p{P}\p{S}])/u', '', $text) ?? $text);
         $decomposed = \Normalizer::normalize($text, \Normalizer::FORM_KD);
         $text = is_string($decomposed) ? $decomposed : $text;
         // Combining marks and default-ignorable code points (Unicode DerivedCoreProperties) that display as nothing.
-        $text = (string) preg_replace('/[\p{Mn}\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}'
-            .'\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}]/u', '', $text);
-        $text = str_replace(["\u{3002}", "\u{FF61}", "\u{FE52}"], '.', $text);
-        $text = (string) preg_replace('/\s*(?:\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\})\s*|\s+dot\s+/iu', '.', $text);
+        $text = preg_replace('/[\p{Mn}\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}'
+            .'\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}]/u', '', $text) ?? $text;
+        // Full stops of other scripts and dot-like signs (middle dots, the bullet operator, Syriac stops; R7-6) read as dots.
+        $text = str_replace(["\u{3002}", "\u{FF61}", "\u{FE52}", "\u{00B7}", "\u{30FB}", "\u{FF65}", "\u{2219}", "\u{0701}", "\u{0702}", "\u{2E31}"], '.', $text);
+        // Look-alike slashes (seventh review of PR 64, F5) and letters of other scripts that look like Latin ones in an
+        // address ("fаcebook.com" with a Cyrillic "а"): read as the slash and letters they show.
+        $text = str_replace(["\u{2215}", "\u{2044}", "\u{29F8}", "\u{2571}", "\u{27CB}", "\u{1735}"], '/', $text);
+        $text = strtr($text, self::LOOK_ALIKES);
+        $text = preg_replace('/\s*(?:\[\s*(?:\.|dot)\s*\]|\(\s*(?:\.|dot)\s*\)|\{\s*(?:\.|dot)\s*\})\s*|\s+dot\s+/iu', '.', $text) ?? $text;
+        // A dot with a space before it ("ipob . org", "ipob .org"), or after it before a small letter ("ipob. org"), joins
+        // the address; a full stop before a capital ("IPOB. Org") is a sentence break and stays one.
+        $text = preg_replace('/(?<=[\p{L}\p{N}])(?:\s+\.\s*|\.\s+(?=\p{Ll}))(?=[\p{L}\p{N}])/u', '.', $text) ?? $text;
+        // A slash written with spaces inside an address ("facebook.com / ipob / posts / 2") joins it (F5).
+        $text = preg_replace('~(?<=[\p{L}\p{N}])(?:\s+/\s*|\s*/\s+)(?=[\p{L}\p{N}])~u', '/', $text) ?? $text;
+
+        return $text;
+    }
+
+    /**
+     * The first of $domains whose address a text names, or null (review round 1, findings 2, 3, 9 and 14; round 2,
+     * finding 2): any subdomain ("news.ipob.org"), after HTML entities are decoded ("ipob&#46;org"), Markdown backslash
+     * escapes removed ("ipob\.org"), invisible characters and combining marks removed ("ip&#x34F;ob.org", "ipób.org"),
+     * the ideographic and small full stops read as dots ("ipob。org") and defanged forms read as dots ("ipob[.]org",
+     * "ipob(.)org", "ipob{.}org", "ipob dot org"), and a dot written with spaces ("ipob . org", "ipob .org", "ipob. org",
+     * but not the sentence break "IPOB. Org"). $alsoInWord adds characters an address may not be followed by (ReaderText
+     * passes "_" for pages: "watch?v=abc_2" is not "watch?v=abc"). With $page, a dot followed by such a character also
+     * continues the term, as in a path ("facebook.com/ipob.usa" is not "facebook.com/ipob"; seventh review of PR 64, F7),
+     * while a full stop after it still ends it. A regex failure counts as naming the address, so text never passes
+     * unchecked.
+     *
+     * @param  list<string>  $domains
+     */
+    public static function namedAddress(string $text, array $domains, string $alsoInWord = '', bool $page = false): ?string
+    {
+        $text = self::readableText($text);
+        $word = '[\p{L}\p{N}'.preg_quote($alsoInWord, '/').'-]';
+        $after = $page ? '(?!'.$word.'|\.'.$word.')' : '(?!'.$word.')';
         foreach ($domains as $domain) {
             if (trim($domain) === '') {
                 continue;
             }
-            if (preg_match('/(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}-]+\.)*'.preg_quote($domain, '/').'(?![\p{L}\p{N}-])/iu', $text) === 1) {
+            if (preg_match('/(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}-]+\.)*'.preg_quote($domain, '/').$after.'/iu', $text) !== 0) {
                 return $domain;
             }
         }

@@ -210,7 +210,10 @@ test('corrections are filed only for the desk\'s own AI stories, within the limi
   assert.deepEqual(filed[0].body, { type: 'correction', note });
 });
 
-test('a retraction unpublishes with the retraction flag, at most once a day', async () => {
+// PR 79 review, PR79-1: the runner no longer holds back a second retraction of the day (that kept a false story live);
+// every checked retraction is sent, and the site files at most its daily number of retraction notes (past it, the
+// story still goes down, without the note, and the desk is paused).
+test('a retraction unpublishes with the retraction flag; the site, not the runner, limits retraction notes', async () => {
   const t = setup();
   await preflight({ d: t.d, api: t.api, now: NOW });
   const listed = { stories: [{ id: 41, ai_generated: true }, { id: 44, ai_generated: true }] };
@@ -221,8 +224,8 @@ test('a retraction unpublishes with the retraction flag, at most once a day', as
   checkAll(t.d);
   await corrections({ d: t.d, api: t.api });
   const un = t.calls.filter((c) => c.path.endsWith('/unpublish'));
-  assert.equal(un.length, 1);
-  assert.deepEqual(un[0].body, { reason: note, retraction: true });
+  assert.deepEqual(un.map((c) => c.path), ['/stories/41/unpublish', '/stories/44/unpublish']);
+  for (const c of un) assert.deepEqual(c.body, { reason: note, retraction: true });
 });
 
 test('the log lists outcomes, dropped stories and pages that tried to instruct the newsroom', async () => {
