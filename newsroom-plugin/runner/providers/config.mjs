@@ -65,7 +65,7 @@ export function loadProviderConfig(configDir) {
 export function defaults() {
   return {
     provider: DEFAULT_PROVIDER,
-    openai_compatible: { enabled: false, base_url: null, model: null, billing: 'local', key_file: null, price_usd_per_million_tokens: null, max_turns: 80, request_timeout_seconds: 600, fetch_max_chars: 40000 },
+    openai_compatible: { enabled: false, base_url: null, model: null, billing: 'local', key_file: null, price_usd_per_million_tokens: null, max_turns: 80, request_timeout_seconds: 600, fetch_max_chars: 40000, max_tokens_param: 'max_tokens' },
     codex_cli: { enabled: false, model: null, codex_home: null, max_turns: 80 },
     caps: { run_tokens: null, day_tokens: null, run_usd: null, day_usd: null },
   };
@@ -81,12 +81,18 @@ export function validateProviderConfig(raw) {
     if (!PROVIDERS.includes(raw.provider)) errors.push(`provider must be one of ${PROVIDERS.join(', ')}`);
     else config.provider = raw.provider;
   }
-  const oc = raw.openai_compatible ?? {};
-  if (typeof oc !== 'object' || Array.isArray(oc)) errors.push('openai_compatible must be an object');
-  else Object.assign(config.openai_compatible, oc);
-  const cx = raw.codex_cli ?? {};
-  if (typeof cx !== 'object' || Array.isArray(cx)) errors.push('codex_cli must be an object');
-  else Object.assign(config.codex_cli, cx);
+  // Only known settings are taken: a typo (max_turn, enable) or an extra (extra_headers) is refused, never ignored (PR77-7).
+  const section = (name, extra = []) => {
+    const v = raw[name] ?? {};
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) { errors.push(`${name} must be an object`); return; }
+    const allowed = new Set([...Object.keys(config[name]), ...extra]);
+    for (const k of Object.keys(v)) {
+      if (!allowed.has(k)) errors.push(`unknown setting "${name}.${k}" in providers.json (allowed: ${[...allowed].join(', ')})`);
+      else config[name][k] = v[k];
+    }
+  };
+  section('openai_compatible');
+  section('codex_cli', ['command']);
   const caps = raw.caps ?? {};
   if (typeof caps !== 'object' || Array.isArray(caps)) errors.push('caps must be an object');
   else {
@@ -111,9 +117,12 @@ export function validateProviderConfig(raw) {
     if (typeof p.model !== 'string' || !/^[\w.:/@+-]{1,200}$/.test(p.model)) errors.push('openai_compatible.model must name the model (letters, digits and . : / @ + - _)');
     if (!['local', 'metered'].includes(p.billing)) errors.push('openai_compatible.billing must be "local" or "metered"');
     if (p.billing === 'local' && url && !isLocalUrl(p.base_url)) errors.push(`openai_compatible.billing is "local" but ${url.hostname} is not on this machine or the local network; a remote service may bill per use: set "billing": "metered" with money caps (only with the owner's written approval of the spending)`);
-    if (p.key_file !== null && p.key_file !== undefined && (typeof p.key_file !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(p.key_file) || /api[_-]?key|auth[_-]?token/i.test(p.key_file))) {
-      errors.push('openai_compatible.key_file must be a plain file name in the secrets folder (not containing "api_key" or "auth_token")');
+    // A name ending in .key, so it can never be a newsroom key file (research.token ...) or the Claude token
+    // (claude_oauth_token) of the same folder (PR77-4); the value is checked again when it is read (providers/index.mjs).
+    if (p.key_file !== null && p.key_file !== undefined && (typeof p.key_file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,71}\.key$/.test(p.key_file) || /api[_-]?key|auth[_-]?token|token/i.test(p.key_file))) {
+      errors.push('openai_compatible.key_file must be a plain file name ending in .key in the secrets folder, for example openai_compatible.key (never a .token file or the Claude token)');
     }
+    if (!['max_tokens', 'max_completion_tokens'].includes(p.max_tokens_param)) errors.push('openai_compatible.max_tokens_param must be "max_tokens" (most servers) or "max_completion_tokens" (OpenAI\'s newer models)');
     if (!posInt(p.max_turns) || p.max_turns > 400) errors.push('openai_compatible.max_turns must be a whole number from 1 to 400');
     if (!posInt(p.request_timeout_seconds) || p.request_timeout_seconds > 3600) errors.push('openai_compatible.request_timeout_seconds must be a whole number from 1 to 3600');
     if (!posInt(p.fetch_max_chars) || p.fetch_max_chars > 400000) errors.push('openai_compatible.fetch_max_chars must be a whole number from 1 to 400000');

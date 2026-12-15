@@ -25,12 +25,15 @@ export const validCount = (v) => typeof v === 'number' && Number.isInteger(v) &&
 export const validUsage = (u) => !!u && validCount(u.input) && validCount(u.output);
 
 // Any server that speaks the /chat/completions format with tool calls (OpenAI, Ollama, LM Studio, vLLM and others).
-export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 600000, fetchFn = globalThis.fetch, retryWaitsMs = [5000, 20000, 60000] }) {
+// maxTokens (from the loop: what is left of the stage's share) is sent as max_tokens, or as max_completion_tokens for a
+// server that wants that name (openai_compatible.max_tokens_param).
+export function openAiCompatible({ baseUrl, model, key = null, timeoutMs = 600000, fetchFn = globalThis.fetch, retryWaitsMs = [5000, 20000, 60000], maxTokensParam = 'max_tokens' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/chat/completions`;
   return {
     name: 'openai-compatible',
-    async turn({ messages, tools }) {
-      const body = JSON.stringify({ model, messages, ...(tools.length ? { tools: toOpenAiTools(tools), tool_choice: 'auto' } : {}) });
+    async turn({ messages, tools, maxTokens }) {
+      const limit = Number.isInteger(maxTokens) && maxTokens > 0 ? { [maxTokensParam === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens']: maxTokens } : {};
+      const body = JSON.stringify({ model, messages, ...(tools.length ? { tools: toOpenAiTools(tools), tool_choice: 'auto' } : {}), ...limit });
       // A request that got no answer (time limit, lost connection) may still have been processed and billed: such
       // attempts are counted (lostAttempts), so the loop can report the stage's usage as incomplete (review of PR 77).
       let lostAttempts = 0;

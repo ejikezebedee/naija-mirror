@@ -24,7 +24,7 @@ const num = (v) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? 
 
 export function modelFromEnv(env = process.env) {
   if (env.NM_PROVIDER === 'openai-compatible') {
-    return openAiCompatible({ baseUrl: env.NM_PROVIDER_BASE_URL, model: env.NM_PROVIDER_MODEL, key: env[KEY_ENV] || null, timeoutMs: (num(env.NM_PROVIDER_TIMEOUT_S) ?? 600) * 1000 });
+    return openAiCompatible({ baseUrl: env.NM_PROVIDER_BASE_URL, model: env.NM_PROVIDER_MODEL, key: env[KEY_ENV] || null, timeoutMs: (num(env.NM_PROVIDER_TIMEOUT_S) ?? 600) * 1000, maxTokensParam: env.NM_PROVIDER_MAX_TOKENS_PARAM === 'max_completion_tokens' ? 'max_completion_tokens' : 'max_tokens' });
   }
   if (env.NM_PROVIDER === 'codex-cli') {
     let cmd = ['codex'];

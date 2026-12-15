@@ -69,6 +69,20 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
     if (prices) usage.usd += (u.input * prices.input + u.output * prices.output) / 1e6;
     onUsage({ ...usage });
   };
+  // What the next request may use (PR77-3): the stage's share left, less the estimated size of what will be sent
+  // (about three characters a token, on the high side), in tokens and, with prices, in money. A request that cannot
+  // fit is not sent; one that fits is told the most it may write (max_tokens). Without caps there is no limit.
+  const MIN_OUTPUT = 256;
+  const room = (messages) => {
+    const sent = Math.ceil(messages.reduce((n, m) => n + JSON.stringify(m).length, 0) / 3);
+    let out = Infinity;
+    if (budget.tokens !== null && budget.tokens !== undefined) out = Math.min(out, budget.tokens - usage.tokens - sent);
+    if (budget.usd !== null && budget.usd !== undefined && prices) {
+      const usdLeft = budget.usd - usage.usd - (sent * prices.input) / 1e6;
+      out = Math.min(out, usdLeft < 0 ? -1 : prices.output > 0 ? (usdLeft * 1e6) / prices.output : Infinity);
+    }
+    return { sent, out: out === Infinity ? Infinity : Math.floor(out) };
+  };
   const overBudget = () => (budget.tokens !== null && budget.tokens !== undefined && usage.tokens >= budget.tokens)
     || (budget.usd !== null && budget.usd !== undefined && usage.usd >= budget.usd);
   const { prompt } = loadCommand(plugin, command, args);
@@ -79,8 +93,10 @@ export async function runStage({ command, args, plugin, roots, model, maxTurns =
     const messages = [{ role: 'system', content: system }, { role: 'user', content: task }];
     for (let turn = 1; turn <= maxTurns; turn++) {
       if (overBudget()) throw new BudgetReached(`the stage reached its share of the token or money cap after ${usage.tokens} tokens`);
+      const fit = room(messages);
+      if (fit.out < MIN_OUTPUT) throw new BudgetReached(`the stage's share of the token or money cap cannot fit another model request (about ${fit.sent} tokens to send; ${usage.tokens} tokens used)`);
       let r;
-      try { r = await model.turn({ messages, tools }); } catch (e) {
+      try { r = await model.turn({ messages, tools, ...(fit.out === Infinity ? {} : { maxTokens: fit.out }) }); } catch (e) {
         if (e instanceof ModelError && e.kind === 'provider') { usage.incomplete = true; onUsage({ ...usage }); }
         throw e;
       }

@@ -64,6 +64,9 @@ export function makeProvider(config, { plugin, settings, claudeCmd = ['claude'],
         if (key === null && env[KEY_ENV]) key = String(env[KEY_ENV]).trim();
         if (key !== null && !/^[\x21-\x7e]{8,1000}$/.test(key)) throw new Error('the OpenAI-compatible key is not one line of printable characters');
         if (key !== null && /^sk-ant-/i.test(key)) throw new Error('the OpenAI-compatible key file holds an Anthropic key; this provider never uses one');
+        // Never a newsroom key (PR77-4): by its prefix (app/Models/NewsroomToken.php PREFIX), and by its value against the
+        // keys installed in the same secrets folder (read.newsroomKeys, from the runner).
+        if (key !== null && (/^nmr_/i.test(key) || (read.newsroomKeys?.() ?? []).includes(key))) throw new Error('the OpenAI-compatible key is a newsroom key; a newsroom key is never given to an AI provider');
         return { kind: key ? 'openai-compatible-key' : 'openai-compatible-none', env: key ? { [KEY_ENV]: key } : {}, secretValues: key ? [key] : [] };
       },
       invocation({ command, args, budget }) {
@@ -77,6 +80,7 @@ export function makeProvider(config, { plugin, settings, claudeCmd = ['claude'],
             NM_PROVIDER_MAX_TURNS: String(p.max_turns),
             NM_PROVIDER_TIMEOUT_S: String(p.request_timeout_seconds),
             NM_FETCH_MAX_CHARS: String(p.fetch_max_chars),
+            NM_PROVIDER_MAX_TOKENS_PARAM: p.max_tokens_param ?? 'max_tokens',
             ...(p.billing === 'metered' ? { NM_PRICE_IN: String(p.price_usd_per_million_tokens.input), NM_PRICE_OUT: String(p.price_usd_per_million_tokens.output) } : {}),
           },
         };

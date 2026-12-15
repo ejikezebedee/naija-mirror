@@ -333,7 +333,18 @@ test('AP-6: the stage stops at its budget and at its turn limit', async () => {
   const roots = stageRoots();
   const loop = () => ({ calls: [call('TodoWrite', { todos: [] })], usage: { input: 400, output: 200 } });
   const model = scripted(Array.from({ length: 50 }, loop));
-  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 1500, usd: null } }), /share of the token or money cap after 1800 tokens/);
+  // About 3,500 tokens of instructions go with every request: with 5,000 tokens a few turns run, then the next request
+  // no longer fits what is left and is not sent (PR77-3).
+  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 5000, usd: null } }), /share of the token or money cap cannot fit another model request/);
+  assert.ok(model.seen.length >= 2 && model.seen.length < 5, `${model.seen.length} requests`);
+  const tiny = scripted(Array.from({ length: 50 }, loop));
+  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: tiny, budget: { tokens: 1500, usd: null } }), /cannot fit another model request/);
+  assert.equal(tiny.seen.length, 0, 'a first request larger than the whole share is never sent');
+  // A server that counts more than the estimate (its own tokenizer) can pass the share by that difference in one
+  // request; the check after the turn then stops the stage (the residual risk in AI-PROVIDERS.md).
+  const after = scripted(Array.from({ length: 50 }, () => ({ calls: [call('TodoWrite', { todos: [] })], usage: { input: 40000, output: 200 } })));
+  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: after, budget: { tokens: 40000, usd: null } }), /share of the token or money cap after 40200 tokens/);
+  assert.equal(after.seen.length, 1);
   const priced = scripted(Array.from({ length: 50 }, loop));
   await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: priced, budget: { tokens: null, usd: 0.001 }, prices: { input: 1, output: 1 } }), /cap/);
   await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: scripted(Array.from({ length: 50 }, loop)), maxTurns: 3 }), /stopped after 3 turns without a final report/);
@@ -725,4 +736,92 @@ test('AP-21: token counts must be whole and not negative; a server that sends an
   const r = await runStage({ command: 'research', args: DATE, plugin, roots, model: { turn: async () => ({ text: 'x'.repeat(400), toolCalls: [], usage: { input: 100, output: -200 } }) } });
   assert.equal(r.usage.estimated, true);
   assert.ok(r.usage.tokens >= 100 && r.usage.output >= 0, JSON.stringify(r.usage));
+});
+
+// Full Claude review of PR 77 with an adversarial verifier (forwarded 2026-12-15): PR77-3, -4, -6, -7
+
+test('AP-22 (PR77-3): each model request is limited to what is left of the stage share: max_tokens is sent, and a request too large to fit is not sent', async () => {
+  const roots = stageRoots();
+  const seen = [];
+  const model = { turn: async ({ maxTokens }) => { seen.push(maxTokens); return { text: 'done', toolCalls: [], usage: { input: 100, output: 10 } }; } };
+  await runStage({ command: 'research', args: DATE, plugin, roots, model, budget: { tokens: 30000, usd: null } });
+  assert.ok(Number.isInteger(seen[0]) && seen[0] > 0 && seen[0] < 30000, `max output ${seen[0]}`);
+  // Money: $1 left at $2.50 / $10 per million: at most about 100,000 output tokens, less what the input costs.
+  const usdSeen = [];
+  await runStage({ command: 'research', args: DATE, plugin, roots, model: { turn: async ({ maxTokens }) => { usdSeen.push(maxTokens); return { text: 'done', toolCalls: [], usage: { input: 100, output: 10 } }; } }, budget: { tokens: null, usd: 1 }, prices: { input: 2.5, output: 10 } });
+  assert.ok(usdSeen[0] > 0 && usdSeen[0] <= 100000, `max output ${usdSeen[0]}`);
+  // No caps: no limit is sent (the Claude-like default for a local model with no money cap is not changed).
+  const free = [];
+  await runStage({ command: 'research', args: DATE, plugin, roots, model: { turn: async ({ maxTokens }) => { free.push(maxTokens); return { text: 'done', toolCalls: [], usage: { input: 1, output: 1 } }; } } });
+  assert.equal(free[0], undefined);
+  // A tool result too large for what is left: the next request is refused before it is sent.
+  fs.writeFileSync(path.join(roots.write, 'big.txt'), Array.from({ length: 1500 }, () => 'x'.repeat(100)).join('\n'));
+  let calls = 0;
+  const greedy = { turn: async () => { calls++; return { text: '', toolCalls: [call('Read', { file_path: path.join(roots.write, 'big.txt') })], usage: { input: 100, output: 10 } }; } };
+  await assert.rejects(runStage({ command: 'research', args: DATE, plugin, roots, model: greedy, budget: { tokens: 20000, usd: null } }), /cannot fit another model request/);
+  assert.equal(calls, 1, 'the oversized second request was never sent');
+  // The client sends the limit under the name the server wants.
+  const bodies = [];
+  const fetchFn = async (u, init) => { bodies.push(JSON.parse(init.body)); return { status: 200, ok: true, text: async () => JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'x' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) }; };
+  await openAiCompatible({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', fetchFn, retryWaitsMs: [] }).turn({ messages: [], tools: [], maxTokens: 1234 });
+  await openAiCompatible({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', fetchFn, retryWaitsMs: [], maxTokensParam: 'max_completion_tokens' }).turn({ messages: [], tools: [], maxTokens: 99 });
+  await openAiCompatible({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', fetchFn, retryWaitsMs: [] }).turn({ messages: [], tools: [] });
+  assert.equal(bodies[0].max_tokens, 1234);
+  assert.equal(bodies[1].max_completion_tokens, 99);
+  assert.equal(bodies[1].max_tokens, undefined);
+  assert.equal(bodies[2].max_tokens, undefined);
+  assert.deepEqual(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_tokens_param: 'max_completion_tokens' } }).errors, []);
+  assert.match(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_tokens_param: 'limit' } }).errors.join(' '), /max_tokens_param/);
+  const inv = makeProvider(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_tokens_param: 'max_completion_tokens' } }).config, { plugin, settings: 's', nodeCmd: 'node' }).invocation({ command: 'research', args: DATE, budget: { tokens: 100, usd: null } });
+  assert.equal(inv.env.NM_PROVIDER_MAX_TOKENS_PARAM, 'max_completion_tokens');
+});
+
+test('AP-23 (PR77-4): the provider key can never be a newsroom key or the Claude token', async () => {
+  const remote = { ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, base_url: 'https://models.example.com/v1', billing: 'metered', price_usd_per_million_tokens: { input: 1, output: 1 } }, caps: { run_tokens: 1e6, day_tokens: 2e6, run_usd: 1, day_usd: 2 } };
+  for (const f of ['publish.token', 'research.token', 'verify.token', 'claude_oauth_token', 'openai.txt', 'x.token.key.token', '.key']) {
+    assert.match(validateProviderConfig({ ...remote, openai_compatible: { ...remote.openai_compatible, key_file: f } }).errors.join(' '), /key_file/, f);
+  }
+  for (const f of ['openai_compatible.key', 'ollama.key', 'my-service_2.key']) assert.deepEqual(validateProviderConfig({ ...remote, openai_compatible: { ...remote.openai_compatible, key_file: f } }).errors, [], f);
+  // A key file that holds a newsroom key is refused, whatever its name, and the run starts nothing.
+  const s = setup({ providers: { ...remote, openai_compatible: { ...remote.openai_compatible, key_file: 'other.key' } }, secrets: { claude: false, extra: { 'other.key': KEYS.publish } } });
+  const f1 = fakeExec();
+  const r1 = await runDesk({ ...s, exec: f1.exec });
+  assert.equal(f1.calls.filter((c) => c.kind === 'stage').length, 0);
+  assert.ok(r1.problems.some((p) => /newsroom key/.test(p)), r1.problems.join('\n'));
+  // ... also a newsroom key without the nmr_ prefix, recognised by its value.
+  const plain = 'abcdefghijklmnopqrstuvwxyz0123';
+  const s2 = setup({ providers: { ...remote, openai_compatible: { ...remote.openai_compatible, key_file: 'other.key' } }, secrets: { claude: false, extra: { 'other.key': plain } } });
+  const rt = path.join(s2.secretsDir, 'research.token');
+  fs.chmodSync(rt, 0o600); fs.writeFileSync(rt, plain + '\n'); fs.chmodSync(rt, 0o400);
+  const f2 = fakeExec();
+  const r2 = await runDesk({ ...s2, exec: f2.exec });
+  assert.equal(f2.calls.filter((c) => c.kind === 'stage').length, 0);
+  assert.ok(r2.problems.some((p) => /newsroom key/.test(p)), r2.problems.join('\n'));
+  // The environment route too.
+  const p = makeProvider(validateProviderConfig(remote).config, { plugin, settings: 's', nodeCmd: 'node' });
+  assert.throws(() => p.credential({ secret: () => null }, { NM_OPENAI_COMPATIBLE_KEY: KEYS.verify }), /newsroom key/);
+  assert.throws(() => p.credential({ secret: () => null }, { NM_OPENAI_COMPATIBLE_KEY: CLAUDE_TOKEN }), /Anthropic key/);
+});
+
+test('AP-24 (PR77-6): WebFetch refuses an address written as a private or reserved IP number before connecting', async () => {
+  let got = 0;
+  const get = async () => { got++; return { status: 200, headers: { 'content-type': 'text/plain' }, body: Buffer.from('x') }; };
+  for (const u of ['http://198.18.0.1/', 'https://198.19.255.1/x', 'http://192.0.0.8/', 'http://224.0.0.1/', 'http://240.0.0.1/', 'http://0.1.2.3/', 'http://203.0.113.5/']) {
+    assert.match(await webFetchTool({ url: u, prompt: 'x' }, { get }), /blocked|private or reserved/, u);
+  }
+  assert.equal(got, 0, 'no connection was attempted');
+  assert.match(await webFetchTool({ url: 'https://8.8.8.8/', prompt: 'x' }, { get }), /page text/);
+  // A redirect to such an address is refused too.
+  const hop = async (url) => (url.includes('example.com') ? { status: 302, headers: { location: 'http://198.18.0.1/' }, body: Buffer.alloc(0) } : get());
+  got = 0;
+  assert.match(await webFetchTool({ url: 'https://example.com/', prompt: 'x' }, { get: hop }), /private or reserved/);
+  assert.equal(got, 0);
+});
+
+test('AP-25 (PR77-7): an unknown setting inside openai_compatible or codex_cli is refused (typos are not ignored)', () => {
+  const e1 = validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, max_turn: 10 } }).errors.join(' ');
+  assert.match(e1, /unknown setting "openai_compatible.max_turn"/);
+  assert.match(validateProviderConfig({ ...LOCAL_OC, openai_compatible: { ...LOCAL_OC.openai_compatible, extra_headers: { a: 'b' } } }).errors.join(' '), /openai_compatible.extra_headers/);
+  assert.match(validateProviderConfig({ provider: 'claude-code', codex_cli: { enable: true } }).errors.join(' '), /unknown setting "codex_cli.enable"/);
+  assert.deepEqual(validateProviderConfig(LOCAL_OC).errors, []);
 });

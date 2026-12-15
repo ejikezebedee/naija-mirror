@@ -225,6 +225,11 @@ export function readSecret(dir, name, strict) {
   return fs.readFileSync(file, 'utf8').trim();
 }
 
+// The newsroom keys installed in the secrets folder (whichever exist), so a provider key file holding one is refused.
+export function newsroomKeys(dir, strict) {
+  return ['research', 'verify', 'publish'].map((role) => readSecret(dir, `${role}.token`, strict)).filter(Boolean);
+}
+
 export function readToken(dir, role, strict) {
   const v = readSecret(dir, `${role}.token`, strict);
   if (v === null) throw new Error(`the ${role} key is not installed (${path.join(dir, `${role}.token`)}); see SERVER-RUNNER.md`);
@@ -644,7 +649,7 @@ export async function runDesk(input = {}) {
   const cfg = prov.config;
   if (cfg.provider === 'codex-cli' && ids) return refuse('Provider codex-cli uses the owner\'s own Codex sign-in and runs only on his PC, not in the server box');
   const provider = makeProvider(cfg, { plugin: o.plugin, settings: path.join(o.plugin, 'runner', 'run-settings.json'), claudeCmd: o.claudeCmd ?? ['claude'], nodeCmd: o.nodeCmd ?? process.execPath });
-  const read = { claudeToken: () => readClaudeToken(o.secretsDir, strict), secret: (n) => readSecret(o.secretsDir, n, strict) };
+  const read = { claudeToken: () => readClaudeToken(o.secretsDir, strict), secret: (n) => readSecret(o.secretsDir, n, strict), newsroomKeys: () => newsroomKeys(o.secretsDir, strict) };
   let token = null;
   let otherCredential = null;
   try {
@@ -1289,7 +1294,7 @@ async function selfCheckIn(o, { turn, holder = 0 }) {
     }
     if (!provider.usesClaude) {
       try {
-        const c = provider.credential({ claudeToken: () => readClaudeToken(o.secretsDir, strict), secret: (n) => readSecret(o.secretsDir, n, strict) }, o.env ?? process.env);
+        const c = provider.credential({ claudeToken: () => readClaudeToken(o.secretsDir, strict), secret: (n) => readSecret(o.secretsDir, n, strict), newsroomKeys: () => newsroomKeys(o.secretsDir, strict) }, o.env ?? process.env);
         line(true, `${provider.name} credential: ${c.kind}${c.secretValues.length ? ` (${c.secretValues[0].length} characters)` : ''}`);
       } catch (e) { line(false, `${provider.name} credential: ${e.message}`); }
     }
@@ -1318,7 +1323,7 @@ async function selfCheckIn(o, { turn, holder = 0 }) {
     } catch (e) { line(false, `newsroom API: ${e.message}`); }
     if (provider.name === 'openai-compatible' && prov.errors.length === 0) {
       try {
-        const c = provider.credential({ claudeToken: () => null, secret: (n) => readSecret(o.secretsDir, n, strict) }, o.env ?? process.env);
+        const c = provider.credential({ claudeToken: () => null, secret: (n) => readSecret(o.secretsDir, n, strict), newsroomKeys: () => newsroomKeys(o.secretsDir, strict) }, o.env ?? process.env);
         const p = prov.config.openai_compatible;
         const { openAiCompatible } = await import('../agent/models.mjs');
         const m = (o.modelFactory ?? openAiCompatible)({ baseUrl: p.base_url, model: p.model, key: c.env.NM_OPENAI_COMPATIBLE_KEY ?? null, timeoutMs: 120000, retryWaitsMs: [] });

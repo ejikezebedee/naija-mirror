@@ -9,8 +9,9 @@
 //  * Any tool input that carries the provider key (as written or %-encoded) is refused: the key never leaves in a
 //    request the model makes.
 //  * WebFetch follows redirects itself and puts every hop to the guard's checkUrl() again; it connects only to public
-//    addresses (each DNS answer is checked at connect time, so a public name that points to a private address is
-//    refused; review of 2026-12-12 named this gap for the Claude path).
+//    addresses: an address written as an IP number is checked before connecting (Node does not look such a host up,
+//    so the DNS check below never sees it; PR77-6), and for a name each DNS answer is checked at connect time, so a
+//    public name that points to a private address is refused (review of 2026-12-12 named this gap for the Claude path).
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -315,9 +316,18 @@ export function htmlToText(html) {
   return { title, og, text };
 }
 
+// The host of an address when it is written as an IP number (IPv6 without its brackets), else null.
+export function ipLiteral(url) {
+  let host;
+  try { host = new URL(url).hostname.replace(/^\[|\]$/g, ''); } catch { return null; }
+  return net.isIP(host) ? host : null;
+}
+
 function getOnce(url, { timeoutMs, maxBytes }) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
+    const literal = ipLiteral(url);
+    if (literal && privateAddress(literal)) { const e = new Error(`${literal} is a private or reserved address`); e.code = 'EPRIVATE'; reject(e); return; }
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.request(u, { method: 'GET', lookup: safeLookup, timeout: timeoutMs, headers: { 'user-agent': 'Mozilla/5.0 (compatible; NaijaMirrorNewsroom/1.0; +https://thenaijamirror.com)', accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5', 'accept-encoding': 'gzip, deflate, br' } }, (res) => {
       const chunks = []; let size = 0; let done = false;
@@ -346,6 +356,8 @@ export async function webFetchTool({ url, prompt }, { maxChars = 40000, timeoutM
   for (let hop = 0; hop <= 5; hop++) {
     const bad = checkUrl(current);
     if (bad) return `Newsroom guard blocked this address (${current}): ${bad}`;
+    const literal = ipLiteral(current);
+    if (literal && privateAddress(literal)) return `could not fetch ${current}: ${literal} is a private or reserved address`;
     let r;
     try { r = await get(current, { timeoutMs, maxBytes }); } catch (e) { return `could not fetch ${current}: ${e.code === 'EPRIVATE' ? e.message : e.message || e.code}`; }
     if (r.status >= 300 && r.status < 400 && r.headers.location) { current = new URL(r.headers.location, current).href; continue; }
