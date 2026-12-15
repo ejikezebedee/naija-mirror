@@ -1,5 +1,25 @@
 # Changelog
 
+## Not released: the three medium security findings fixed (branch `claude/security-medium-fixes`, 2026-12-15)
+
+- **What changes for staff and advertisers:** to replace an authenticator app, make new recovery codes, or (for an
+  administrator) reset someone's two-step sign-in, you type your password again first; it is remembered for 15
+  minutes. Five wrong passwords lock the check for 15 minutes. You get an email each time your two-step sign-in or
+  password changes. (SEC-M1)
+- **What changes in the newsroom:** a fact-check verdict is shown to readers only after a second person, not the one
+  who saved it and not the story's author, signs it off, for exactly the verdict they saw. On a published fact check
+  only an editor can change the verdict, and the change needs a new sign-off. The automated newsroom does not write
+  fact checks, so its publishing is unchanged. (SEC-M2)
+- **Behind the scenes:** the CI workflow's actions are pinned to fixed commits, and the production image build has its
+  own build cache. (SEC-M3)
+- **Code:** `ConfirmPasswordController`, `RequirePasswordToReplaceMfa`, `PasswordReauth`; `ArticleWorkflow::saveFactCheck`,
+  `signOffFactCheck`, `mayEditFactCheck`; migration `2026_12_15_000200_fact_checks_saved_by` (one nullable column).
+  Details and scope: `docs/security/AUDIT-2026-12.md` section 6.
+- **Tests:** new `MfaChangeConfirmationTest` (9), `FactCheckSecondPersonTest` (9), `WorkflowPinningTest` (4), each
+  written first and seen failing. `AuthTest`, `PasskeysTest`, `WorkflowTest`, `PageCacheTest` follow the new steps
+  (password confirmation, verdict fingerprint) with unchanged assertions.
+- **Rollback:** revert the merge commit; the added column can stay.
+
 ## Not released: staff-typed page text follows MV-10 (branch `claude/seo-release`, 2026-12-15)
 
 - **What changes for readers:** the About, Editorial policy, Privacy notice and Corrections policy pages, whose text staff type in Admin → Settings, never link to a movement's website or to the page of a source a story shows unlinked, and never show such an address. A link becomes its plain words, an address in the text becomes "[address not shown]", and a paragraph that still names one (for example written across bold or italics) is replaced by the usual withheld note. Ordinary links are unchanged. The check is the site's list, the same one staff profile links use (the known movement websites, every website marked as a movement's on any story, every page shown unlinked), and it runs each time the page is shown, so a website marked later is covered at once.

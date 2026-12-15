@@ -39,7 +39,7 @@ This is the running list of the work done and the work still open on The Naija M
 | ENG-03 | Global newsroom: regions and subjects (Eurasia, Caribbean, Pacific, Indigenous, science, business, accountability, Igbo diaspora), more local and regional sources; no empty hubs | session "Global newsroom expansion" | **live** (PR #78); still thin: some Pacific islands, UK, Spain, Greece, diaspora and Indigenous sources outside a few regions |
 | ENG-04 | AI newsroom that can use more than one AI provider (Claude Code stays the default; OpenAI-compatible and Codex providers off by default), plus checks on the safety and cost controls | session "Provider-independent AI newsroom adapter" | **live** (PR #77), other providers off. The owner must choose any provider or spending |
 | ENG-05 | Advertising: audit of the existing ad manager, then an advertiser portal (accounts, campaigns, approval, budgets, counting, reports, invoices, sponsored labels); payment providers prepared but off | session "Advertising audit and self-service advertiser portal" | **live** (PR #76), payments off. The owner must decide the payment provider, prices and advertiser terms |
-| ENG-06 | Security audit of everything, with fixes for every confirmed critical or high finding | session "Enterprise security audit" | **live** (PR #79); medium findings SEC-M1 (MFA changes need a password re-check), SEC-M2 (fact-check verdicts need a second person), SEC-M3 (pin CI actions, separate image build cache) still open |
+| ENG-06 | Security audit of everything, with fixes for every confirmed critical or high finding | session "Enterprise security audit" | **live** (PR #79); the three medium findings SEC-M1 (two-step changes ask for the password again, limited per account, emailed), SEC-M2 (a fact-check verdict needs a second person, in `ArticleWorkflow`), SEC-M3 (CI actions pinned to commit SHAs, own image cache scope) are fixed on branch `claude/security-medium-fixes`: **in review** |
 | ENG-07 | Front page refresh and the new editorial sections (Beyond the Headlines, Global Watch, The Unreported World, Africa Unfiltered, Global Investigations, Power & Accountability, Heritage & Identity, Science & Innovation) | not started | **blocked** until PRs #65 to #72 merge, because they change the same templates. A section opens only once it has real stories, so it is never an empty indexed page |
 | ENG-08 | Google Discover eligibility, automatic internal links, image SEO, and the SEO dashboard working from real data | SEO session, as a follow-up to #65 to #72 | **in progress** |
 | ENG-09 | Restore drill repeated after this round of releases | — | open |
@@ -50,7 +50,7 @@ This is the running list of the work done and the work still open on The Naija M
 
 | Criterion | State |
 |---|---|
-| No unresolved critical security problems | met for the audit of 2026-12 (0 critical; the 1 high fixed in PR #79); 3 medium open (SEC-M1 to M3) |
+| No unresolved critical security problems | met for the audit of 2026-12 (0 critical; the 1 high fixed in PR #79); the 3 medium (SEC-M1 to M3) fixed on `claude/security-medium-fixes`, in review; 14 low open |
 | All required automated tests pass | yes for `main` at `6d91e18` (CI above) |
 | No broken story addresses | checked on each release; old `/article/...` links forward |
 | No loss of stories, users or media | backups before every release; the restore drill passed earlier (ENG-09 repeats it) |

@@ -44,8 +44,10 @@ class NewsroomNotifier
         $this->send($this->staff()->filter(fn (User $u) => $u->canAccess($ability)), new NewsroomNotice($kind, $title, $url));
     }
 
-    /** Something changed on the person's own sign-in (a passkey added): always by email too. */
-    /** Always emailed too (NewsroomNotice::via). $url: where the person checks it; their account page if not given. */
+    /**
+     * Something changed on the person's own sign-in (a passkey, their authenticator, recovery codes, password): always
+     * by email too (NewsroomNotice::via). $url: where the person checks it; their account page if not given.
+     */
     public function security(User $user, string $title, ?string $url = null): void
     {
         $this->send(collect([$user]), new NewsroomNotice('security', $title, $url ?? route('admin.account')));

@@ -526,11 +526,6 @@ class ArticleWorkflow
     }
 
     /**
-     * Record a revision snapshot. Also used for changes made outside update() (sources, live
-     * updates) so that every contributor to the approved content is known. The full content hash
-     * (fields + tags + sources + live updates) is stored with the snapshot for contributor detection.
-     */
-    /**
      * Who may write a fact-check verdict (SEC-M2). Before publication: anyone who may edit the story, or a fact-checker.
      * Once the story is public the verdict is what readers rely on, so only an editor of its section may change it.
      */
@@ -613,6 +608,11 @@ class ArticleWorkflow
         return $check;
     }
 
+    /**
+     * Record a revision snapshot. Also used for changes made outside update() (sources, live
+     * updates) so that every contributor to the approved content is known. The full content hash
+     * (fields + tags + sources + live updates) is stored with the snapshot for contributor detection.
+     */
     public function snapshot(?User $actor, Article $article, string $event): void
     {
         ArticleRevision::create([
