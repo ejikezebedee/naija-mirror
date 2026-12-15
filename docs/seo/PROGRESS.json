@@ -1,0 +1,214 @@
+{
+ "schema": "naija-mirror-seo-progress/1",
+ "generated": "2026-12-15",
+ "note": "Implementation progress for the SEO programme. 'in_pr' means reviewed and CI-tested in that pull request, not merged or deployed. Issue details: docs/seo/issues.json (PR 65).",
+ "verdict": "CONDITIONALLY READY",
+ "deployed": false,
+ "pull_requests": [
+  {
+   "number": 65,
+   "branch": "claude/seo-indexing-directives",
+   "head": "154726a98f513e9852a78635aa7ccb3302f97b49",
+   "issues": [
+    "SEO-001",
+    "SEO-002",
+    "SEO-003",
+    "SEO-004"
+   ],
+   "phases": [
+    1,
+    2,
+    6
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 66,
+   "branch": "claude/seo-structured-data",
+   "head": "911934d011f951f7fa9e0c3e221d0072116b2e11",
+   "issues": [
+    "SEO-007",
+    "SEO-008"
+   ],
+   "phases": [
+    3
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 67,
+   "branch": "claude/seo-editor-panel",
+   "head": "39190e4124b921fbcd2cc1af74721a5cb38ea1ff",
+   "issues": [
+    "SEO-014"
+   ],
+   "phases": [
+    5,
+    6
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 68,
+   "branch": "claude/seo-automation",
+   "head": "c3955f2cb3e842d5068b12c1cdc664a61337010f",
+   "issues": [
+    "SEO-012",
+    "SEO-021"
+   ],
+   "phases": [
+    4,
+    10,
+    13
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 69,
+   "branch": "claude/seo-google-data",
+   "head": "36baf723e8d7d366ac9e6c260763bc488e3510e8",
+   "issues": [
+    "SEO-016"
+   ],
+   "phases": [
+    11,
+    12
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 70,
+   "branch": "claude/seo-centre",
+   "head": "0d54a61caa10e847652b73e35344b8004a79051f",
+   "issues": [
+    "SEO-013"
+   ],
+   "phases": [
+    4
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 71,
+   "branch": "claude/seo-nigerian-states",
+   "head": "526c681f80046d869e43c033211a9af92933eaa6",
+   "issues": [],
+   "phases": [
+    8
+   ],
+   "ci": "green",
+   "merged": false
+  },
+  {
+   "number": 75,
+   "branch": "claude/seo-discover-images",
+   "head": "3f81797951ba0ecbeb1a3d20fadf3f61b4be64f6",
+   "issues": [],
+   "phases": [
+    2,
+    4,
+    6
+   ],
+   "ci": "green",
+   "merged": false,
+   "note": "Follow-up for the owner's brief of 2026-12-14: Discover readiness, image sitemap body photos, accurate modified dates"
+  }
+ ],
+ "issues": {
+  "SEO-001": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-002": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-003": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-004": {
+   "status": "in_pr",
+   "pr": 65
+  },
+  "SEO-005": {
+   "status": "open: editorial (photos missing)"
+  },
+  "SEO-006": {
+   "status": "open: editorial (photos under 1200 px)"
+  },
+  "SEO-007": {
+   "status": "in_pr",
+   "pr": 66
+  },
+  "SEO-008": {
+   "status": "in_pr",
+   "pr": 66
+  },
+  "SEO-009": {
+   "status": "won't fix (deliberate)"
+  },
+  "SEO-010": {
+   "status": "open: nginx MIME, needs server change via staging"
+  },
+  "SEO-011": {
+   "status": "won't fix (deliberate)"
+  },
+  "SEO-012": {
+   "status": "in_pr",
+   "pr": 68
+  },
+  "SEO-013": {
+   "status": "in_pr",
+   "pr": 70
+  },
+  "SEO-014": {
+   "status": "in_pr",
+   "pr": 67
+  },
+  "SEO-015": {
+   "status": "deferred"
+  },
+  "SEO-016": {
+   "status": "in_pr",
+   "pr": 69
+  },
+  "SEO-017": {
+   "status": "blocked: owner input"
+  },
+  "SEO-018": {
+   "status": "blocked: owner decision"
+  },
+  "SEO-019": {
+   "status": "blocked: owner input"
+  },
+  "SEO-020": {
+   "status": "deferred"
+  },
+  "SEO-021": {
+   "status": "in_pr",
+   "pr": 68
+  }
+ },
+ "owner_inputs": [
+  "ownership, funding and legal publisher identity (SEO-017)",
+  "editorial board and real staff bios",
+  "official social profiles for Organization sameAs",
+  "security contact for security.txt (SEO-019)",
+  "HSTS decision (SEO-018)",
+  "connect Google Search Console (and optionally GA4)",
+  "save a PageSpeed Insights API key",
+  "submit sitemaps in Search Console; check /feed.xml is not submitted as a sitemap",
+  "AI-crawler policy in robots.txt, only if wanted"
+ ],
+ "main_includes": [
+  "PR 73 (merged 2026-12-14, merge commit 6d91e181f455b69d529e364f3d0660133b3e93c5)",
+  "PRs 76, 77, 78, 79, 82 and 64 (main at 5de0754, merged into every SEO branch on 2026-12-15)"
+ ]
+}
