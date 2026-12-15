@@ -17,11 +17,11 @@
         <thead><tr><th scope="col">Source</th><th scope="col">Supports</th><th scope="col">Retrieved</th></tr></thead>
         <tbody>
         @foreach($official as $item)
-            <tr><td><a href="{{ $item['url'] }}" rel="noopener noreferrer external">{{ parse_url($item['url'], PHP_URL_HOST) ?: $item['url'] }}</a> <span class="muted">official page</span></td>
+            <tr><td>{{ \App\Services\Newsroom\StaffPageText::link($item['url'], parse_url($item['url'], PHP_URL_HOST) ?: $item['url']) }} <span class="muted">official page</span></td>
                 <td><a href="{{ $item['record']->url() }}">{{ $item['record']->title }}</a></td><td>—</td></tr>
         @endforeach
         @foreach($sources as $source)
-            <tr><td>@if($source->url)<a href="{{ $source->url }}" rel="noopener noreferrer external">{{ $source->source_name }}</a>@else{{ $source->source_name }}@endif @if($source->document_title)<br><span class="muted">{{ $source->document_title }}</span>@endif</td>
+            <tr><td>{{ \App\Services\Newsroom\StaffPageText::link($source->url, $source->source_name) }} @if($source->document_title)<br><span class="muted">{{ $source->document_title }}</span>@endif</td>
                 <td><a href="{{ $source->sourceable->url() }}">{{ $source->sourceable->title }}</a></td>
                 <td>{{ $source->retrieved_on?->format('j M Y') }}</td></tr>
         @endforeach

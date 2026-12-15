@@ -11,6 +11,7 @@ use App\Models\PublicCommitment;
 use App\Models\PublicProject;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Newsroom\StaffPageText;
 use App\Support\Podcast;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,7 +99,7 @@ class PublicApiController
 
     public function breaking(): JsonResponse
     {
-        return $this->json(['data' => array_map(fn (array $a) => ['headline' => $a['headline'], 'label' => $a['label'], 'url' => $a['url'],
+        return $this->json(['data' => array_map(fn (array $a) => ['headline' => $a['headline'], 'label' => $a['label'], ...self::staffUrl('url', $a['url']),
             'expires_at' => date(DATE_ATOM, $a['expires'])], BreakingAlert::stillShowing(BreakingAlert::forBar()))]);
     }
 
@@ -109,7 +110,7 @@ class PublicApiController
         return $this->json(['data' => Election::query()->live()->orderByDesc('election_date')->limit(200)->get()
             ->map(fn (Election $e) => ['name' => $e->name, 'slug' => $e->slug, 'type' => $e->election_type, 'scope' => $e->scope,
                 'date' => $e->election_date ? substr((string) $e->election_date, 0, 10) : null, 'country' => $countries[$e->country_id] ?? null,
-                'url' => $e->url(), 'official_url' => $e->official_url])->values()]);
+                'url' => $e->url(), ...self::staffUrl('official_url', $e->official_url)])->values()]);
     }
 
     public function publicProjects(Request $request): JsonResponse
@@ -125,9 +126,9 @@ class PublicApiController
             'title' => $p->title, 'slug' => $p->slug, 'url' => $p->url(), 'sector' => $p->sector, 'state' => $p->state, 'lga' => $p->lga,
             'agency' => $p->agency, 'contractor' => $p->contractor, 'status' => $p->project_status,
             'budget_ngn' => $p->amountsVerified() ? $p->budget_ngn : null, 'released_ngn' => $p->amountsVerified() ? $p->released_ngn : null,
-            'spent_ngn' => $p->amountsVerified() ? $p->spent_ngn : null, 'amount_source_url' => $p->amount_source_url,
+            'spent_ngn' => $p->amountsVerified() ? $p->spent_ngn : null, ...self::staffUrl('amount_source_url', $p->amount_source_url),
             'expected_completion_on' => $p->expected_completion_on?->toDateString(), 'completed_on' => $p->completed_on?->toDateString(),
-            'official_url' => $p->official_url, 'verified_at' => $p->verified_at?->toAtomString(),
+            ...self::staffUrl('official_url', $p->official_url), 'verified_at' => $p->verified_at?->toAtomString(),
         ]);
     }
 
@@ -136,7 +137,7 @@ class PublicApiController
         return $this->json(['data' => PublicCommitment::query()->live()->with('figure')->orderByDesc('made_on')->limit(500)->get()
             ->map(fn (PublicCommitment $p) => ['title' => $p->title, 'slug' => $p->slug, 'url' => $p->url(), 'made_by' => $p->who(),
                 'made_on' => $p->made_on?->toDateString(), 'deadline_on' => $p->deadline_on?->toDateString(), 'sector' => $p->sector,
-                'state' => $p->state, 'assessment' => $p->commitment_status, 'official_url' => $p->official_url])->values()]);
+                'state' => $p->state, 'assessment' => $p->commitment_status, ...self::staffUrl('official_url', $p->official_url)])->values()]);
     }
 
     public function budgets(Request $request): JsonResponse
@@ -148,12 +149,27 @@ class PublicApiController
             ->when($filters['state'] ?? null, fn ($q, $v) => $q->where('state', $v))
             ->orderByDesc('fiscal_year')->limit(1000)->get()
             ->map(fn (BudgetLine $b) => ['title' => $b->title, 'year' => $b->fiscal_year, 'government' => $b->state, 'sector' => $b->sector, 'agency' => $b->agency,
-                'approved_ngn' => $b->approved_ngn, 'released_ngn' => $b->released_ngn, 'spent_ngn' => $b->spent_ngn, 'official_url' => $b->official_url])->values()]);
+                'approved_ngn' => $b->approved_ngn, 'released_ngn' => $b->released_ngn, 'spent_ngn' => $b->spent_ngn, ...self::staffUrl('official_url', $b->official_url)])->values()]);
     }
 
     public function openapi(): JsonResponse
     {
         return $this->json(json_decode((string) file_get_contents(resource_path('api/openapi-v1.json')), true) + ['servers' => [['url' => url('/api/v1')]]]);
+    }
+
+    /**
+     * An address staff typed for a record, as the HTML pages show it (MV-10, StaffPageText::mayLink): given when the
+     * site's list allows it; a movement's website, one marked as a movement's on any story, or the page of a source a
+     * story shows unlinked is null with "<field>_withheld": true, so it can be told apart from a missing address.
+     *
+     * @return array<string, string|bool|null>
+     */
+    private static function staffUrl(string $field, ?string $url): array
+    {
+        $url = filled($url) ? (string) $url : null;
+        $withheld = $url !== null && ! StaffPageText::mayLink($url);
+
+        return [$field => $withheld ? null : $url, $field.'_withheld' => $withheld];
     }
 
     /** Summary fields only: full text stays on the site (syndication is licensed). */

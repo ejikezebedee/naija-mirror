@@ -93,7 +93,11 @@ class SitemapService
                 ->where(fn ($q) => $q->whereIn('category_id', $ids)->when($hub, fn ($q) => $q->orWhere('kind', 'podcast'))
                     ->when($igboTopics !== [], fn ($q) => $q->orWhereHas('tags', fn ($t) => $t->whereIn('tags.slug', $igboTopics))))
                 ->max('publish_at');
-            // The Autonomist Movements hub is listed once, below.
+            // The Autonomist Movements hub is listed once, below. The Podcast hub is noindex until it has a public episode
+            // (podcast.blade.php), so until then it stays out of the sitemap, as other empty pages do.
+            if ($hub && ! \App\Support\Podcast::episodes()->exists()) {
+                continue;
+            }
             if ($latest && $category->url() !== route('movements')) {
                 yield ['loc' => $category->url(), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
             }

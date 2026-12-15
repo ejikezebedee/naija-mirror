@@ -21,7 +21,7 @@
     </dl>
 
     @if($promise->quote)
-        <blockquote class="acc-quote"><p class="preserve">{{ $promise->quote }}</p>@if($promise->official_url)<footer><a href="{{ $promise->official_url }}" rel="noopener noreferrer external">Where this was said</a></footer>@endif</blockquote>
+        <blockquote class="acc-quote"><p class="preserve">{{ $promise->quote }}</p>@if($promise->official_url)<footer>{{ \App\Services\Newsroom\StaffPageText::link($promise->official_url, 'Where this was said') }}</footer>@endif</blockquote>
     @endif
     @if($promise->summary)
         <section class="pol-section" aria-labelledby="acc-assessment"><h2 id="acc-assessment">Our assessment</h2><p class="preserve">{{ $promise->summary }}</p></section>

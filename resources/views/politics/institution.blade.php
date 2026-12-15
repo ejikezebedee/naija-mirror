@@ -13,7 +13,7 @@
     </header>
     <dl class="pol-facts">
         <div><dt>Country</dt><dd><a href="{{ $institution->country->url() }}">{{ $institution->country->name }}</a></dd></div>
-        @if($institution->official_url)<div><dt>Official website</dt><dd><a href="{{ $institution->official_url }}" rel="noopener" target="_blank">{{ parse_url($institution->official_url, PHP_URL_HOST) }}</a></dd></div>@endif
+        @if($institution->official_url)<div><dt>Official website</dt><dd>{{ \App\Services\Newsroom\StaffPageText::link($institution->official_url, (string) parse_url($institution->official_url, PHP_URL_HOST), 'rel="noopener" target="_blank"') }}</dd></div>@endif
     </dl>
     @include('politics.partials.summary', ['text' => $institution->summary, 'label' => 'Summary by The Naija Mirror'])
     @include('politics.partials.offices', ['offices' => $current, 'show' => 'figure', 'title' => 'Current officeholders'])
