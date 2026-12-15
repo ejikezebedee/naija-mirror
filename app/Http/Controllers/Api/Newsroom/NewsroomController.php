@@ -479,12 +479,15 @@ class NewsroomController
         // NM-SEC-01, PR 79 review PR79-1: a take-down is never limited or refused by the desk state; only the retraction
         // note counts towards the server's daily limit. At the limit the story still goes down and the desk is paused
         // (below); only the note is not filed.
-        if ($article->status !== ArticleStatus::Archived) {
+        // PR 79 round 3, PR79-R2-6: the take-down is logged once, when the story actually goes down; a repeated call (the
+        // runner's busy retry) on a story that is already archived is marked as a retry instead.
+        $alreadyDown = $article->status === ArticleStatus::Archived;
+        if (! $alreadyDown) {
             $input = $this->workflow->currentInput($article);
             $input['status'] = ArticleStatus::Archived->value;
             $article = $this->workflow->update($desk, $article, $input, $article->revision, 'newsroom_unpublished');
+            $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
         }
-        $this->audit->record('newsroom.unpublished', $article, ['token' => $token->id, 'reason' => Str::limit($data['reason'], 300)], $desk);
         $retractionNotFiled = false;
         if ($request->boolean('retraction')) {
             try {
@@ -498,7 +501,7 @@ class NewsroomController
             } else {
                 // The story is down either way (that already happened and is audited); only the note was not filed: the
                 // daily retraction limit is reached, or another correction held the lock.
-                $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'], $desk);
+                $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'] + ($alreadyDown ? ['retry' => true] : []), $desk);
                 $retractionNotFiled = true;
                 // Fail closed: a retraction stops the desk until the owner resumes it whether or not its note was filed
                 // (a filed note pauses it through the Correction model hook).

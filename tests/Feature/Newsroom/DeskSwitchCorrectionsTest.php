@@ -149,6 +149,32 @@ class DeskSwitchCorrectionsTest extends TestCase
     }
 
     /**
+     * PR 79 round 3, PR79-R2-6: busy retries of one take-down do not each log a new take-down. `newsroom.unpublished` is
+     * written once, when the story actually goes down; a repeated "note not filed" row is marked as a retry.
+     */
+    public function test_busy_retries_of_a_retraction_log_one_take_down(): void
+    {
+        $article = $this->publishedStory();
+        $body = ['reason' => 'The figures were wrong; story retracted.', 'retraction' => true];
+        $held = Cache::lock('newsroom-corrections', 30);
+        $this->assertTrue($held->get());
+        foreach ([1, 2, 3] as $attempt) {
+            $this->api('POST', '/stories/'.$article->id.'/unpublish', $body, $this->publishSecret, 'retract-busy-audit')
+                ->assertStatus(503)->assertJsonPath('error.code', 'busy');
+        }
+        $held->release();
+        $this->api('POST', '/stories/'.$article->id.'/unpublish', $body, $this->publishSecret, 'retract-busy-audit')->assertOk();
+
+        $this->assertSame(1, AuditLog::query()->where('event', 'newsroom.unpublished')->count());
+        $notFiled = AuditLog::query()->where('event', 'newsroom.retraction_not_filed')->orderBy('id')->get();
+        $this->assertCount(3, $notFiled);
+        $this->assertArrayNotHasKey('retry', (array) $notFiled[0]->context);
+        $this->assertTrue((bool) ($notFiled[1]->context['retry'] ?? false));
+        $this->assertTrue((bool) ($notFiled[2]->context['retry'] ?? false));
+        $this->assertSame(1, Correction::query()->where('type', 'retraction')->count());
+    }
+
+    /**
      * PR 79 review, PR79-1: at the daily retraction limit a retraction by unpublish still takes the story down (the safe
      * direction) and pauses the desk; only the note is not filed (200, retraction_filed: false).
      */

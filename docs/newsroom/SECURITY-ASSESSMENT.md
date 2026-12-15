@@ -77,7 +77,7 @@ The server fetches source pages and Commons files whose addresses come from a ma
 * Web content is data, never instructions: the agents' prompts and the `untrusted-content` skill say so.
 * More important than prompts: even a fully fooled AI stage has no shell, no token and no way to reach the server. The worst it can do is write a bad story file, and that story must still pass the server gates and a separate verifier.
 * The verifier is a **separate Claude process per story**. It can read only the frozen copy of that one story and the plugin, never the research notes or other stories. A page that tried to instruct the verifier (`injection_seen`) turns the verdict into a fail.
-* Corrections and retractions are checked the same way by a separate process before the runner files them; at most 5 corrections and 1 retraction a day, enforced by the runner and, since the security audit of 2026-12 (`docs/security/AUDIT-2026-12.md`), by the server as well.
+* Corrections and retractions are checked the same way by a separate process before the runner files them; at most 5 corrections a day, enforced by the runner and, since the security audit of 2026-12 (`docs/security/AUDIT-2026-12.md`), by the server as well; at most 1 retraction note a day, enforced by the server (a retraction past it still takes the story down, without its note, and pauses the desk).
 * Pages that try to instruct a stage are written to the run log for the owner.
 
 ### 2.7 Commons photos (`App\Services\Newsroom\CommonsImporter`)

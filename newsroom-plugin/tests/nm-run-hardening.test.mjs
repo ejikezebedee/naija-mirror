@@ -285,6 +285,84 @@ test('PR79-5: a retraction answered "busy" stays open for a later run', async ()
   assert.equal(t.calls.filter((c) => c.path.endsWith('/unpublish')).length, 2);
 });
 
+test('PR79-R2-1: a "busy" retraction keeps its frozen copy and check through the pause, resume and re-freeze, and is filed with the same key', async () => {
+  const t = setup();
+  t.script.revisions[45] = 1;
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  const note = 'This report is retracted: the figures were wrong.';
+  write(t.d, 'corrections', 'corr-45.json', { action: 'retraction', note, sources: ['https://a.example/x'] });
+  const first = run.correctionsToCheck({ d: t.d });
+  for (const x of first) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 503, code: 'busy' });
+  await run.corrections({ d: t.d, api: t.api });
+  assert.match(run.loadState(t.d).corrections['corr-45.json'].outcome, /not filed yet: busy/);
+  // The busy take-down paused the desk: the next run stops at preflight.
+  t.script.status.desk.paused = true;
+  assert.equal((await run.preflight({ d: t.d, api: t.api, now: NOW })).code, 10);
+  // The owner resumes. The take-down raised the story's revision, and the corrections stage writes its proposal again
+  // in other words; the runner re-freezes open proposals.
+  t.script.status.desk.paused = false;
+  t.script.revisions[45] = 2;
+  assert.equal((await run.preflight({ d: t.d, api: t.api, now: NOW })).code, 0);
+  write(t.d, 'corrections', 'corr-45.json', { action: 'retraction', note: 'This report is withdrawn: its figures were wrong.', sources: ['https://a.example/x'] });
+  assert.deepEqual(run.correctionsToCheck({ d: t.d }), [], 'no new check: the frozen copy and its check are kept');
+  await run.corrections({ d: t.d, api: t.api });
+  assert.equal(run.loadState(t.d).corrections['corr-45.json'].outcome, 'filed');
+  const sent = t.calls.filter((c) => c.path === '/stories/45/unpublish');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].raw, sent[0].raw, 'the same body, so nm-api sends the same Idempotency-Key');
+  assert.equal(sent[0].body.reason, note);
+  assert.equal('revision' in sent[0].body, false);
+  // A retraction's frozen copy never carries a revision (unpublish does not send one).
+  assert.equal('revision' in JSON.parse(fs.readFileSync(path.join(t.d.runner, 'corrections', 'corr-45.json'), 'utf8')), false);
+});
+
+test('PR79-R2-3: an unclear 5xx is "outcome unknown": retried only with the same request, never proposed again under a new one', async () => {
+  const t = setup();
+  t.script.revisions[41] = 3;
+  await run.preflight({ d: t.d, api: t.api, now: NOW });
+  const note = 'An earlier version of this report said 70 people died. It was 72.';
+  write(t.d, 'corrections', 'corr-41.json', { action: 'correction', note, sources: ['https://a.example/x'] });
+  for (const x of run.correctionsToCheck({ d: t.d })) write(t.d, 'corrections-check', path.join(x.folder, `cchk-${x.story_id}.json`), { verdict: 'pass', problems: [], checked_sources: ['https://a.example/x'] });
+  t.script.story.push({ status: 500, code: 'server_error' });
+  await run.corrections({ d: t.d, api: t.api });
+  let e = run.loadState(t.d).corrections['corr-41.json'];
+  assert.notEqual(e.done, true);
+  assert.equal(e.unknown, true);
+  assert.match(e.outcome, /outcome unknown/);
+  assert.doesNotMatch(e.outcome, /refused/);
+  // A later run the same day: a reworded proposal is not frozen again; the same request is sent again.
+  write(t.d, 'corrections', 'corr-41.json', { action: 'correction', note: 'An earlier version of this report gave 70 deaths; the figure is 72.', sources: ['https://a.example/x'] });
+  assert.deepEqual(run.correctionsToCheck({ d: t.d }), []);
+  t.script.story.push({ status: 409, code: 'idempotency_outcome_unknown' });
+  await run.corrections({ d: t.d, api: t.api });
+  const sent = t.calls.filter((c) => c.path === '/stories/41/corrections');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].raw, sent[0].raw);
+  e = run.loadState(t.d).corrections['corr-41.json'];
+  assert.equal(e.unknown, true);
+  assert.notEqual(e.done, true);
+  // The next day: the log says the outcome is unknown (not "never filed"), and a new proposal for the story is not
+  // frozen or checked, so it can never go out under a new key.
+  const next = '2026-12-12';
+  const d2 = run.dirs(t.desk, next);
+  await run.preflight({ d: d2, api: t.api, now: new Date('2026-12-12T07:00:00Z') });
+  run.report({ d: d2, desk: t.desk, date: next });
+  const log = fs.readFileSync(path.join(t.desk, 'NEWSROOM-LOG.md'), 'utf8').split('\n');
+  assert.equal(log.filter((l) => l.startsWith('- [CORRECTION DROPPED]')).length, 0);
+  const unknown = log.filter((l) => l.startsWith('- [CORRECTION OUTCOME UNKNOWN]'));
+  assert.equal(unknown.length, 1);
+  assert.match(unknown[0], /corr-41\.json.*story 41.*2026-12-11.*may already/);
+  assert.doesNotMatch(unknown[0], /never filed|proposes it again/);
+  write(d2, 'corrections', 'corr-41.json', { action: 'correction', note: 'Correction: the death toll was 72, not 70 as first reported.', sources: ['https://a.example/x'] });
+  assert.deepEqual(run.correctionsToCheck({ d: d2 }), []);
+  const blocked = run.loadState(d2).corrections['corr-41.json'];
+  assert.equal(blocked.done, true);
+  assert.match(blocked.outcome, /2026-12-11 has an unknown outcome/);
+  await run.corrections({ d: d2, api: t.api });
+  assert.equal(t.calls.filter((c) => c.path === '/stories/41/corrections').length, 2);
+});
+
 test('PR79-3: a correction still open when its day ends is reported as dropped, once, in the next day\'s log', async () => {
   const t = setup();
   await run.preflight({ d: t.d, api: t.api, now: NOW });
