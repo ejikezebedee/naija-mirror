@@ -51,6 +51,11 @@ export const DEFAULT_SCHEDULE = {
     { desk: 'europe-mideast', at: '09:01', enabled: false },
     { desk: 'asia', at: '11:00', enabled: false },
     { desk: 'americas', at: '13:00', enabled: false },
+    // Worldwide coverage (2026-12-14): three more beats, also off. Switching on more than six desks in all also needs a
+    // higher max_starts_per_day (at most 14); every desk switched on uses the owner's plan allowance.
+    { desk: 'oceania', at: '09:02', enabled: false },
+    { desk: 'science', at: '11:01', enabled: false },
+    { desk: 'accountability', at: '13:01', enabled: false },
   ],
 };
 

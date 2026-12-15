@@ -178,7 +178,18 @@
                     @foreach(\App\Models\Article::ILLUSTRATIONS as $s)<option @selected(old('illustration', $article->illustration) === $s)>{{ $s }}</option>@endforeach
                 </select></label>
                 <label>Topic tags (comma separated)<input name="tags" maxlength="500" value="{{ old('tags', $tagList) }}"></label>
-                <label class="check"><input type="checkbox" name="featured" value="1" @checked(old('featured', $article->featured))> Lead story on the homepage</label>
+                <label class="check"><input type="checkbox" name="featured" value="1" @checked(old('featured', $article->featured)) aria-describedby="featured-help"> Lead story on the homepage</label>
+                @php($featuredUntil = $article->exists && $article->featured ? \App\Services\HomePage::featuredUntil($article) : null)
+                <p class="muted" id="featured-help" data-featured-until>
+                    @if($featuredUntil && $featuredUntil->isFuture())
+                        Lead until {{ \App\Services\HomePage::displayTime($featuredUntil) }}, then automatic. Saving the story renews it.
+                    @elseif($featuredUntil)
+                        Lead expired {{ \App\Services\HomePage::displayTime($featuredUntil) }}; the homepage picks its lead automatically now. Save the story to make it lead again for {{ \App\Services\HomePage::choiceHours() }} hours.
+                    @else
+                        Leads the homepage for {{ \App\Services\HomePage::choiceHours() }} hours from saving, then automatic.
+                    @endif
+                    A lead chosen on the Front page screen comes first.
+                </p>
                 <label class="check"><input type="checkbox" name="indexable" value="1" @checked(old('indexable', $article->indexable))> Allow search indexing</label>
                 <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
                 @if($article->exists && $article->comments_enabled)

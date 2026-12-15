@@ -99,8 +99,9 @@ class SectionController
             return redirect()->to($profile->publicUrl(), 301);
         }
         $ids = $user->bylineAccountIds();
-        abort_unless(Article::query()->visible()->whereIn('user_id', $ids)->exists(), 404);
-        $articles = $this->paginate($request, $this->articles()->whereIn('user_id', $ids));
+        // Paid content is never listed under a journalist (it carries the sponsor's credit, not a byline).
+        abort_unless(Article::query()->visible()->bylined()->whereIn('user_id', $ids)->exists(), 404);
+        $articles = $this->paginate($request, $this->articles()->bylined()->whereIn('user_id', $ids));
 
         return view('author', ['author' => $user, 'articles' => $articles]);
     }
@@ -167,6 +168,7 @@ class SectionController
         return ListingPaginator::for($request, $query, (int) config('site.per_page'), $keep, $allowEmptyFirstPage);
     }
 
+    /** @return Builder<Article> */
     private function articles(): Builder
     {
         return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');

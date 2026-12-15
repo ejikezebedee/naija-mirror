@@ -1,15 +1,15 @@
 # Handover — start here
 
-Last updated: **2026-12-12 evening, releases of PRs #38 to #46** (see 5f). Read this first in a new session, then `docs/infrastructure/README.md`
+Last updated: **2026-12-15 10:17Z, release of PR #79** (`sha-046c9afd545a`). The current list of done and open work is `docs/ENGINEERING-REGISTER.md`; it replaces the release notes below where they differ. Read this first in a new session, then `docs/infrastructure/README.md`
 (server runbook) and `CHANGELOG.md`. Secrets are never in this file: it only says where they are.
 
 ## 1. Where things stand
 
 | Area | State |
 |---|---|
-| Live site | https://thenaijamirror.com, image **`sha-ff6df94be498`** (PR #48 getID3 security update, released 2026-12-12 16:22Z). Rollback target: **`sha-1ebcde4a4263`** (PRs #43 to #46), then `sha-42a4634195c1`, `sha-db83a7a2c500`, `sha-1239f0af4100`, `sha-0acdaa6668aa`, `sha-3c81c689dc8b`, `sha-dd125820138a` — read 5b/5e/5f before rolling back |
+| Live site | https://thenaijamirror.com, image **`sha-046c9afd545a`** (PR #79, released 2026-12-15 10:17Z). Rollback target: **`sha-f6284cd09919`** (PR #76), then `sha-599369e83e02` (PR #77). Roll back with `ssh kvm4 /root/bin/naija-mirror-deploy production <tag>` |
 | Staging | https://staging.thenaijamirror.com (password-protected, `noindex`); the release script sends each image there first |
-| Code | `main` = `1ebcde4` (PR #46). Everything up to PR #46 merged and released. Open: PR #35 (reader comments), PR #41 (this handover), PR #47 (server runner, not installed) |
+| Code | `main` = `6d91e18` (PR #73), all released. Open: PR #64 (MV-10 follow-up), PRs #65 to #72 (SEO programme); see `docs/ENGINEERING-REGISTER.md` |
 | Content | Stories by the owner and by the AI newsroom (22 AI stories went live on 2026-12-12, see 5f); old `/article/...` links forward. No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |

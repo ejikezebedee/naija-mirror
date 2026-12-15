@@ -134,7 +134,7 @@ class SearchIndex
             'excerpt' => (string) $article->excerpt,
             'section' => (string) $article->category->name,
             'topics' => $article->tags->pluck('name')->values()->all(),
-            'author' => (string) $article->author->name,
+            'author' => $article->isSponsored() ? (string) $article->sponsor : (string) $article->author->name,
             'body' => mb_substr($article->body_format === 'markdown' ? $this->renderer->plainText(TextChecks::withoutAiNote((string) $article->body)) : TextChecks::withoutAiNote((string) $article->body), 0, 20000),
         ];
     }

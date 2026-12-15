@@ -36,6 +36,14 @@ class GlobalCoverageTest extends TestCase
         $this->assertSame(['western-sahara'], $regions['africa']['groups']['Disputed territory']);
         $this->assertCount(53, array_merge(...array_values($regions['asia']['groups'])));
         $this->assertCount(58, array_merge(...array_values($regions['americas']['groups'])));
+        // Worldwide coverage (2026-12-14): Europe and Oceania, both carried by the World section.
+        $this->assertSame(['Northern Europe', 'Western Europe', 'Southern Europe', 'Eastern Europe'], array_keys($regions['europe']['groups']));
+        $this->assertCount(44, array_unique(array_merge(...array_values($regions['europe']['groups']))));
+        $this->assertSame(['Australia and New Zealand', 'Melanesia', 'Micronesia', 'Polynesia'], array_keys($regions['oceania']['groups']));
+        $this->assertCount(21, array_unique(array_merge(...array_values($regions['oceania']['groups']))));
+        $this->assertSame(['world', 'world'], [$regions['europe']['section'], $regions['oceania']['section']]);
+        $this->assertNotContains('russia', array_merge(...array_values($regions['europe']['groups'])), 'Russia stays under Asia, as in the owner\'s list');
+        $this->assertCount(230, config('coverage.countries'));
         // Every listed place has a name, and every named place is listed.
         $listed = array_values(array_unique(array_merge(...array_map(fn ($r) => array_merge(...array_values($r['groups'])), array_values($regions)))));
         $this->assertEqualsCanonicalizing(array_keys(config('coverage.countries')), $listed);
@@ -165,7 +173,10 @@ class GlobalCoverageTest extends TestCase
             ->assertSee($inSection->title)->assertDontSee($elsewhere->title)->assertDontSee($draft->title)
             ->assertSee('noindex,follow', false);
         $this->get('/autonomist-movements/kenya')->assertOk()->assertSee('No stories yet.')->assertSee('noindex,follow', false);
+        // France has a country page since worldwide coverage (2026-12-14), but its movements concern overseas territories,
+        // so it still has no movement story list (review finding PR78-1).
         $this->get('/autonomist-movements/france')->assertNotFound();
+        $this->get('/autonomist-movements/england')->assertNotFound();
         $this->get('/autonomist-movements/atlantis')->assertNotFound();
     }
 
@@ -200,6 +211,38 @@ class GlobalCoverageTest extends TestCase
         $this->get('/sections/americas')->assertOk()->assertSee('Territories and dependencies')->assertSee('Falkland Islands (Islas Malvinas)');
         $this->category('business');
         $this->get('/sections/business')->assertOk()->assertDontSee('Filter by country');
+    }
+
+    public function test_the_world_section_offers_european_and_pacific_places_and_their_pages_follow_the_thin_page_rule(): void
+    {
+        config(['site.indexable' => true]);
+        $world = $this->category('world');
+        $this->get('/sections/world')->assertOk()->assertSee('Filter by country or territory (65)')
+            ->assertSeeInOrder(['<h2>Northern Europe</h2>', '<h2>Eastern Europe</h2>', '<h2>Australia and New Zealand</h2>', '<h2>Polynesia</h2>'], false)
+            ->assertSee(route('country', 'germany'), false)->assertSee(route('country', 'fiji'), false);
+        $this->category('asia');
+        $this->get('/sections/asia')->assertOk()->assertDontSee(route('country', 'germany'), false);
+
+        // A new country page: empty, it exists but is kept out of search indexes and out of the sitemap.
+        $this->get('/countries/germany')->assertOk()->assertSee('<h1>Germany</h1>', false)
+            ->assertSee('The Naija Mirror / <a href="'.$world->url(), false)->assertSee('noindex,follow', false);
+        $this->get('/countries/kosovo')->assertOk()->assertSee('recognised by some countries and not by others');
+        $germany = Tag::query()->create(['name' => 'Germany', 'slug' => 'germany']);
+        foreach (range(1, 2) as $i) {
+            $this->published($this->staff(), $world, ['title' => 'Berlin story '.$i])->tags()->attach($germany);
+        }
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get('/countries/germany')->assertOk()->assertSee('noindex,follow', false);
+        $this->assertStringNotContainsString(route('country', 'germany'), $this->get('/sitemaps/pages.xml')->assertOk()->getContent());
+        // With three stories it is indexable and listed.
+        $this->published($this->staff(), $world, ['title' => 'Berlin story 3'])->tags()->attach($germany);
+        app(\App\Services\ContentCache::class)->bump();
+        $this->get('/countries/germany')->assertOk()->assertDontSee('noindex,follow', false);
+        $this->assertStringContainsString('<loc>'.route('country', 'germany').'</loc>', $this->get('/sitemaps/pages.xml')->assertOk()->getContent());
+        $this->assertStringNotContainsString(route('country', 'fiji'), $this->get('/sitemaps/pages.xml')->getContent());
+
+        // The desk may now tag European and Pacific places; a place the site does not cover is still left out.
+        $this->assertSame(['england'], \App\Services\Newsroom\PackageRules::unknownCountries(['countries' => ['germany', 'fiji', 'england']]));
     }
 
     public function test_the_seeder_puts_asia_and_americas_under_world(): void
@@ -250,6 +293,36 @@ class GlobalCoverageTest extends TestCase
         $this->assertStringContainsString('<loc>'.route('movements.country', 'nigeria').'</loc>', $xml);
         $this->assertStringNotContainsString('/topics/ghana', $xml);
         $this->assertStringNotContainsString(route('movements.country', 'kenya'), $xml);
+    }
+
+    public function test_countries_whose_movements_are_overseas_territories_never_get_a_movement_list(): void
+    {
+        // Review finding PR78-1: France, Portugal, Spain and the United Kingdom became country slugs on 2026-12-14. Their
+        // movement groups are territories (the Canary Islands, Madeira, Reunion, Chagos), so even with three movement
+        // stories tagged with the country, there is no "Autonomist Movements: Spain" list: 404, not linked, not in the sitemap.
+        config(['site.indexable' => true]);
+        $author = $this->staff();
+        foreach (['france' => 'France', 'portugal' => 'Portugal', 'spain' => 'Spain', 'united-kingdom' => 'United Kingdom'] as $slug => $name) {
+            $this->assertTrue(Coverage::isCountry($slug), $slug);
+            $this->assertFalse(Coverage::hasMovementFilter($slug), $slug);
+            $tag = Tag::query()->create(['name' => $name, 'slug' => $slug]);
+            foreach (range(1, 3) as $i) {
+                $this->published($author, $this->movements(), ['title' => $name.' territory story '.$i])->tags()->attach($tag);
+            }
+        }
+        app(\App\Services\ContentCache::class)->bump();
+        $hub = $this->get('/autonomist-movements')->assertOk()->assertSee('Spain territory story 1');
+        $xml = $this->get('/sitemaps/pages.xml')->assertOk()->getContent();
+        foreach (['france', 'portugal', 'spain', 'united-kingdom'] as $slug) {
+            $this->get('/autonomist-movements/'.$slug)->assertNotFound();
+            $hub->assertDontSee(route('movements.country', $slug), false);
+            $this->assertStringNotContainsString(route('movements.country', $slug), $xml);
+            // The country page itself is unaffected: it lists the stories and, with three, is indexable.
+            $this->get('/countries/'.$slug)->assertOk()->assertDontSee('noindex,follow', false);
+        }
+        $this->assertStringContainsString('<loc>'.route('country', 'spain').'</loc>', $xml);
+        // Yemen, the other group outside Africa, was a country before 2026-12-14 and keeps its list.
+        $this->assertTrue(Coverage::hasMovementFilter('yemen'));
     }
 
     public function test_the_hub_its_country_lists_and_the_sitemap_include_sub_sections(): void
