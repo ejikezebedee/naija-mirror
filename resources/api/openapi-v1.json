@@ -29,8 +29,8 @@
     "/topics": {"get": {"summary": "Topics with at least one published story", "responses": {"200": {"description": "Topics and story counts"}}}},
     "/authors": {"get": {"summary": "Writers with published stories", "responses": {"200": {"description": "Writers"}}}},
     "/podcasts/episodes": {"get": {"summary": "Published podcast episodes with audio file details", "parameters": [{"name": "page", "in": "query", "schema": {"type": "integer"}}], "responses": {"200": {"description": "A page of episodes"}}}},
-    "/breaking-news": {"get": {"summary": "Breaking-news alerts showing on the site now", "responses": {"200": {"description": "Active alerts"}}}},
-    "/elections": {"get": {"summary": "Verified election records from the political database", "responses": {"200": {"description": "Elections"}}}},
+    "/breaking-news": {"get": {"summary": "Breaking-news alerts showing on the site now", "responses": {"200": {"description": "Active alerts. url is null with url_withheld true when the alert's own link is not given out."}}}},
+    "/elections": {"get": {"summary": "Verified election records from the political database", "responses": {"200": {"description": "Elections. official_url is null with official_url_withheld true when the address is not given out."}}}},
     "/public-projects": {
       "get": {
         "summary": "Verified public projects (Government Accountability Centre)",
@@ -42,12 +42,12 @@
         "responses": {"200": {"description": "A page of projects. Amounts are whole naira and are given only when the document that states them is recorded (amount_source_url); otherwise they are null.", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/PublicProject"}}}}}}}}
       }
     },
-    "/promises": {"get": {"summary": "Verified promises and our assessment", "responses": {"200": {"description": "Promises"}}}},
+    "/promises": {"get": {"summary": "Verified promises and our assessment", "responses": {"200": {"description": "Promises. official_url is null with official_url_withheld true when the address is not given out."}}}},
     "/budgets": {
       "get": {
         "summary": "Verified budget lines: approved vs released vs spent",
         "parameters": [{"name": "year", "in": "query", "schema": {"type": "integer"}}, {"name": "state", "in": "query", "schema": {"type": "string"}}],
-        "responses": {"200": {"description": "Budget lines; amounts are whole naira"}}
+        "responses": {"200": {"description": "Budget lines; amounts are whole naira. official_url is null with official_url_withheld true when the address is not given out."}}
       }
     }
   },
@@ -64,8 +64,9 @@
           "released_ngn": {"type": ["integer", "null"], "description": "Null unless amount_source_url is set"},
           "spent_ngn": {"type": ["integer", "null"], "description": "Null unless amount_source_url is set"},
           "amount_source_url": {"type": ["string", "null"], "format": "uri", "description": "The official document that states the amounts"},
+          "amount_source_url_withheld": {"type": "boolean", "description": "True when an address was recorded but is not given out (the site does not link it)"},
           "expected_completion_on": {"type": ["string", "null"], "format": "date"}, "completed_on": {"type": ["string", "null"], "format": "date"},
-          "official_url": {"type": ["string", "null"], "format": "uri"}, "verified_at": {"type": ["string", "null"], "format": "date-time"}
+          "official_url": {"type": ["string", "null"], "format": "uri"}, "official_url_withheld": {"type": "boolean", "description": "True when an address was recorded but is not given out (the site does not link it)"}, "verified_at": {"type": ["string", "null"], "format": "date-time"}
         }
       },
       "Article": {

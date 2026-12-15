@@ -33,29 +33,75 @@ class SeoAddressFollowUpsTest extends TestCase
         return ($parts['path'] ?? '').(isset($parts['query']) ? '?'.$parts['query'] : '');
     }
 
-    public function test_a_trailing_slash_on_an_address_the_app_forwards_reaches_the_final_address_in_one_hop(): void
+    /** The forwarding cases: story, legacy story, fixed redirect, politics sub-section, state topic. */
+    private function forwardingAddresses(): array
     {
-        config(['site.indexable' => true]);
-        $editor = $this->staff();
-        $story = $this->published($editor, $this->category('business'), ['slug' => 'current-slug']);
+        $story = $this->published($this->staff(), $this->category('business'), ['slug' => 'current-slug']);
         DB::table('article_slug_history')->insert(['article_id' => $story->id, 'slug' => 'earlier-slug', 'created_at' => now()]);
         $politics = $this->category('politics');
         $this->category('elections', $politics);
         $imo = Tag::query()->create(['name' => 'Imo State', 'slug' => 'imo-state']);
         $story->tags()->attach($imo);
 
+        return ['/news/earlier-slug', '/article/current-slug', '/rss.xml', '/sections/elections', '/topics/imo-state'];
+    }
+
+    public function test_a_trailing_slash_on_an_address_the_app_forwards_reaches_the_final_address_in_one_hop(): void
+    {
+        config(['site.indexable' => true]);
         $cases = [
-            '/news/earlier-slug/?utm_source=x' => '/news/current-slug?utm_source=x',
-            '/article/current-slug/?utm_source=x' => '/news/current-slug?utm_source=x',
-            '/rss.xml/?utm_source=x' => '/feed.xml?utm_source=x',
-            '/sections/elections/?utm_source=x' => '/politics/elections?utm_source=x',
-            '/topics/imo-state/?utm_source=x' => '/countries/nigeria/imo?utm_source=x',
+            '/news/earlier-slug' => '/news/current-slug?utm_source=x',
+            '/article/current-slug' => '/news/current-slug?utm_source=x',
+            '/rss.xml' => '/feed.xml',
+            '/sections/elections' => '/politics/elections',
+            '/topics/imo-state' => '/countries/nigeria/imo',
         ];
+        $this->assertSame(array_keys($cases), $this->forwardingAddresses());
         foreach ($cases as $from => $to) {
-            $response = $this->raw('GET', 'http://localhost'.$from);
+            $response = $this->raw('GET', 'http://localhost'.$from.'/?utm_source=x');
             $this->assertSame(301, $response->getStatusCode(), $from);
             $this->assertSame($to, self::pathOf($response->headers->get('Location')), $from);
             $this->assertSame(200, $this->raw('GET', 'http://localhost'.$to)->getStatusCode(), $to.' is final');
+        }
+    }
+
+    public function test_a_trailing_slash_address_ends_exactly_where_the_same_address_without_the_slash_ends(): void
+    {
+        config(['site.indexable' => true]);
+        foreach ($this->forwardingAddresses() as $path) {
+            foreach (['?utm_source=x&utm_medium=y', '?page=2&utm_source=x', '?q=abc', ''] as $query) {
+                $plain = $this->raw('GET', 'http://localhost'.$path.$query);
+                $slash = $this->raw('GET', 'http://localhost'.$path.'/'.$query);
+                $this->assertSame(301, $slash->getStatusCode(), $path.'/'.$query);
+                if ($plain->isRedirection()) {
+                    $this->assertSame(self::pathOf($plain->headers->get('Location')), self::pathOf($slash->headers->get('Location')), $path.'/'.$query);
+                } else {
+                    // Not forwarded (here: a page the state page does not have): the usual 301 to the plain address, which answers the same.
+                    $this->assertSame($path.$query, self::pathOf($slash->headers->get('Location')), $path.'/'.$query);
+                }
+            }
+        }
+    }
+
+    public function test_the_trailing_slash_pass_starts_no_session(): void
+    {
+        config(['site.indexable' => true]);
+        $addresses = $this->forwardingAddresses();
+        $dir = storage_path('framework/testing/slash-sessions-'.bin2hex(random_bytes(4)));
+        @mkdir($dir, 0777, true);
+        config(['session.driver' => 'file', 'session.files' => $dir]);
+        try {
+            foreach ($addresses as $path) {
+                foreach (['GET', 'HEAD'] as $method) {
+                    $response = $this->raw($method, 'http://localhost'.$path.'/?utm_source=x');
+                    $this->assertSame(301, $response->getStatusCode(), $method.' '.$path);
+                    $this->assertSame([], $response->headers->getCookies(), $method.' '.$path.' sets no cookie');
+                }
+            }
+            $this->assertSame([], array_values(array_diff((array) scandir($dir), ['.', '..'])), 'no session was written');
+        } finally {
+            array_map('unlink', glob($dir.'/*') ?: []);
+            @rmdir($dir);
         }
     }
 
@@ -81,12 +127,24 @@ class SeoAddressFollowUpsTest extends TestCase
         foreach (['imo-one', 'imo-two'] as $slug) {
             $this->published($editor, $this->category('business'), ['slug' => $slug])->tags()->attach($imo);
         }
+        $state = route('nigeria.state', 'imo');
 
-        $this->get('/topics/imo-state?page=2')->assertStatus(301)->assertRedirect(route('nigeria.state', 'imo').'?page=2');
-        $this->get(route('nigeria.state', 'imo').'?page=2')->assertOk();
+        $this->get('/topics/imo-state?page=2')->assertStatus(301)->assertRedirect($state.'?page=2');
+        $this->get($state.'?page=2')->assertOk();
+        $this->get('/topics/imo-state')->assertStatus(301)->assertRedirect($state);
+        // A page the state page does not have is a 404 at once (and its slash address reaches that 404 in one hop).
         $this->get('/topics/imo-state?page=3')->assertNotFound();
-        $this->get('/topics/imo-state?page=999999')->assertNotFound();
-        $this->get('/topics/imo-state')->assertStatus(301)->assertRedirect(route('nigeria.state', 'imo'));
+        $slash = $this->raw('GET', 'http://localhost/topics/imo-state/?page=3');
+        $this->assertSame(301, $slash->getStatusCode());
+        $this->assertSame(404, $this->raw('GET', 'http://localhost'.self::pathOf($slash->headers->get('Location')))->getStatusCode());
+
+        // A page number that is not one (ListingPaginator::pageToForward) is dropped, as on main: on to the state page.
+        foreach (['page=abc', 'page=02', 'page[]=2', 'page=999999', 'page=1', 'page='] as $query) {
+            $this->get('/topics/imo-state?'.$query)->assertStatus(301)->assertRedirect($state);
+            $slash = $this->raw('GET', 'http://localhost/topics/imo-state/?'.$query);
+            $this->assertSame(301, $slash->getStatusCode(), $query);
+            $this->assertSame(self::pathOf($state), self::pathOf($slash->headers->get('Location')), $query.' with a slash');
+        }
     }
 
     public function test_the_podcast_page_is_in_the_sitemap_only_while_it_may_be_indexed(): void

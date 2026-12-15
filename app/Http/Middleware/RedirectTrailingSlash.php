@@ -27,9 +27,10 @@ use Throwable;
  * An address the app itself forwards (an earlier slug of a story, /article/<slug>, a section shown elsewhere such as a
  * politics sub-section, a topic that is a country or state page, a merged author profile, the fixed redirects such as
  * /rss.xml) also goes to its final address in one hop (follow-up URL-1 of the SEO release): for those routes only, the
- * request is let through and the app's own permanent redirect is sent on, with the query the reader sent kept (the
- * page number stays the app's to decide). Rendering a page on the way is never a reading (ArticleViewCounter is
- * silenced for that pass), and when the plain address turns out to be a page the usual 301 to it is sent instead.
+ * request is let through and the app's own permanent redirect is sent on unchanged, so the slash address ends exactly
+ * where the same address without the slash ends, query included. That pass leaves nothing behind: no reading is counted
+ * (ArticleViewCounter is silenced), no session is kept (it runs on the array session driver) and the forward carries
+ * no cookie. When the plain address turns out to be a page, the usual 301 to it is sent instead.
  *
  * The redirect uses a relative Location, so it never depends on the Host header (this middleware runs before the
  * trusted-host check, like RedirectFrontControllerPaths). Leading slashes and backslashes are collapsed to one "/", so
@@ -63,10 +64,7 @@ class RedirectTrailingSlash
         if (! $table && ! $this->mayForward($request)) {
             return $plain;
         }
-        $response = $this->withoutReading(fn () => $next($request));
-        if ($response instanceof RedirectResponse && ! $table) {
-            $response->setTargetUrl(self::withQuery($response->getTargetUrl(), $request));
-        }
+        $response = $table ? $next($request) : $this->withoutTrace(fn () => $next($request));
 
         return $response->isRedirection() || $response->getStatusCode() === 410 ? $response : $plain;
     }
@@ -86,34 +84,35 @@ class RedirectTrailingSlash
             || str_contains($route->getActionName(), \Illuminate\Routing\RedirectController::class);
     }
 
-    /** Run the app without counting a story reading: a page rendered here is answered with a redirect, not shown. */
-    private function withoutReading(Closure $pass): Response
+    /**
+     * Run the app for a forward without leaving a trace: no story reading is counted (a page rendered here is answered
+     * with a redirect, not shown), no session is stored (the array driver keeps it in memory for this pass only) and the
+     * answer sets no cookie.
+     */
+    private function withoutTrace(Closure $pass): Response
     {
         $counter = app()->bound(ArticleViewCounter::class) ? app(ArticleViewCounter::class) : null;
         app()->instance(ArticleViewCounter::class, new class extends ArticleViewCounter
         {
             public function count(int $articleId, bool $bot): void {}
         });
+        $driver = config('session.driver');
+        config(['session.driver' => 'array']);
         try {
-            return $pass();
+            $response = $pass();
         } finally {
+            config(['session.driver' => $driver]);
             if ($counter !== null) {
                 app()->instance(ArticleViewCounter::class, $counter);
             } else {
                 app()->forgetInstance(ArticleViewCounter::class);
             }
         }
-    }
+        foreach ($response->headers->getCookies() as $cookie) {
+            $response->headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
+        }
 
-    /** The app's forward with every query parameter the reader sent that it does not set itself (but the page number). */
-    private static function withQuery(string $location, Request $request): string
-    {
-        $sent = $request->query->all();
-        unset($sent['page']);
-        parse_str((string) parse_url($location, PHP_URL_QUERY), $set);
-        $missing = array_diff_key($sent, $set);
-
-        return $missing === [] ? $location : $location.(str_contains($location, '?') ? '&' : '?').http_build_query($missing);
+        return $response;
     }
 
     private function inRedirectTable(string $path): bool

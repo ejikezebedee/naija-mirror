@@ -85,9 +85,9 @@ class SectionController
             // A state's page has its own number of pages: a page it does not have is a 404 here, not a forward to one
             // (follow-up URL-2 of the SEO release).
             $state = \App\Support\NigerianStates::stateOfTag($tag);
-            // ListingPaginator::requestedPage gives the page the state page would show, and is a 404 for a number it refuses.
-            abort_if($state !== null && $request->query->has('page')
-                && ListingPaginator::requestedPage($request) > \App\Support\NigerianStates::pageCount($state), 404);
+            // Only a real page number past the last page is a 404; one that is not a page number is dropped, as everywhere
+            // (ListingPaginator::pageToForward).
+            abort_if($state !== null && $page !== null && $page > \App\Support\NigerianStates::pageCount($state), 404);
 
             return redirect()->to($tag->url().($page !== null ? '?page='.$page : ''), 301);
         }
