@@ -80,6 +80,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
         ->whereIn('action', ['submit', 'approve', 'reject', 'pause', 'resume', 'end'])->name('ads.transition');
     Route::get('/ads/campaigns/{campaign}/report.csv', [Admin\AdController::class, 'export'])->name('ads.export');
     Route::post('/ads/campaigns/{campaign}/creatives', [Admin\AdController::class, 'storeCreative'])->name('ads.creatives.store');
+    Route::get('/ads/creatives/{creative}/preview', [Admin\AdController::class, 'previewCreative'])->name('ads.creatives.preview');
     Route::post('/ads/creatives/{creative}/{decision}', [Admin\AdController::class, 'decideCreative'])->whereIn('decision', ['approve', 'reject'])->name('ads.creatives.decide');
     Route::post('/ads/advertisers', [Admin\AdController::class, 'storeAdvertiser'])->name('ads.advertisers.store');
     Route::put('/ads/advertisers/{advertiser}', [Admin\AdController::class, 'updateAdvertiser'])->name('ads.advertisers.update');

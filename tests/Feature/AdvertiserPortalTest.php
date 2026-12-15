@@ -588,6 +588,8 @@ class AdvertiserPortalTest extends TestCase
         $this->assertMatchesRegularExpression('#<a rel="sponsored nofollow noopener noreferrer" href="https://bank\.example/school">#', $html);
         $this->assertStringNotContainsString('href="https://evil.example"', $html, 'the advertiser\'s own text cannot add links');
         $this->assertStringNotContainsString('<h1>Not a heading', $html, 'or headings');
+        $this->assertSame("Line\n\\# Not a heading\n\\> nor a quote", \App\Http\Controllers\Admin\SponsoredRequestController::escapeMarkdown("Line\r# Not a heading\r\n> nor a quote"),
+            'a lone CR (a line ending for CommonMark) cannot slip a heading past the escaping');
     }
 
     public function test_the_sign_up_checkbox_does_not_refer_to_rules_that_do_not_exist(): void
@@ -636,6 +638,47 @@ class AdvertiserPortalTest extends TestCase
 
         $other = $this->advertiser('Other Co');
         $this->signIn($manager)->post("/admin/ads/advertisers/{$other->id}/members/{$member->id}/restore")->assertNotFound();
+    }
+
+    public function test_advertising_reviewers_see_a_private_preview_of_staged_portal_artwork(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $this->signIn($member)->post('/advertiser/campaigns', $this->booking())->assertSessionHasNoErrors();
+        $campaign = AdCampaign::query()->latest('id')->firstOrFail();
+        $this->upload($member, $campaign->id)->assertSessionHasNoErrors();
+        $creative = $campaign->creatives()->firstOrFail();
+        $this->assertSame(Media::STAGING, $creative->media->status);
+
+        $preview = "/admin/ads/creatives/{$creative->id}/preview";
+        $this->app['auth']->forgetGuards();
+        $this->get($preview)->assertRedirect();
+        $commercial = $this->staff(Role::CommercialManager);
+        $this->signIn($commercial)->get("/admin/ads/campaigns/{$campaign->id}")->assertOk()->assertSee($preview);
+        $response = $this->signIn($commercial)->get($preview)->assertOk();
+        $this->assertStringStartsWith('image/', (string) $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+
+        $this->signIn($this->staff(Role::Editor))->get($preview)->assertForbidden();
+        $this->signIn($member)->get($preview)->assertForbidden();
+    }
+
+    public function test_an_advert_whose_image_was_deleted_on_rejection_cannot_be_approved(): void
+    {
+        $advertiser = $this->advertiser();
+        $member = $this->member($advertiser);
+        $this->signIn($member)->post('/advertiser/campaigns', $this->booking())->assertSessionHasNoErrors();
+        $campaign = AdCampaign::query()->latest('id')->firstOrFail();
+        $this->upload($member, $campaign->id)->assertSessionHasNoErrors();
+        $creative = $campaign->creatives()->firstOrFail();
+
+        $approver = $this->staff(Role::Owner);
+        $this->signIn($approver)->post("/admin/ads/creatives/{$creative->id}/reject", ['reason' => 'Misleading claim'])->assertSessionHasNoErrors();
+        $this->assertSame(Media::REJECTED, $creative->media->fresh()->status);
+
+        $this->signIn($approver)->get("/admin/ads/campaigns/{$campaign->id}")->assertOk()->assertDontSee('Approve advert');
+        $this->signIn($approver)->post("/admin/ads/creatives/{$creative->id}/approve")->assertSessionHasErrors('creative');
+        $this->assertSame('rejected', $creative->fresh()->status);
     }
 
     // ------------------------------------------------------------------ providers stay off

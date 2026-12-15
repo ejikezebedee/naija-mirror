@@ -83,6 +83,8 @@ class SponsoredRequestController
      */
     public static function escapeMarkdown(string $text): string
     {
+        // CommonMark also ends a line at a lone CR; normalise first so every line start below is seen.
+        $text = preg_replace('/\r\n?/', "\n", $text) ?? '';
         $text = preg_replace('/([\\\\`*_\[\]<])/', '\\\\$1', $text) ?? '';
 
         return preg_replace('/^(\s*)([#>+=-])/m', '$1\\\\$2', $text) ?? '';

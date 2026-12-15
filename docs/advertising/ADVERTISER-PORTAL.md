@@ -36,7 +36,7 @@ What staff got:
 - a *Sponsored requests* page;
 - an *Ad revenue* page (owner, administrator, commercial manager and finance manager only), showing month by month what was delivered, invoiced, paid, still unpaid and overdue, overall and per advertiser;
 - a campaign booked by an advertiser cannot be approved until staff have set a price;
-- approving an uploaded advert also approves its picture; rejecting it deletes the private picture.
+- staff who manage or approve adverts see the advertiser's picture privately before approving it; approving an uploaded advert also approves its picture; rejecting it deletes the private picture, and that advert can then no longer be approved (the advertiser uploads new artwork).
 
 Privacy: counting is still done by the site itself, with no cookies, no tracking codes and no outside advertising company. Bots are left out, and there are limits per reader and per internet address each day, plus limits on how fast forms can be sent.
 

@@ -194,6 +194,9 @@ class AdController
         if ($decision === 'approve' && config('newsroom.independent_approval') && (int) $creative->created_by === (int) $request->user()->id) {
             throw ValidationException::withMessages(['creative' => 'Another colleague must approve an advert you added.']);
         }
+        if ($decision === 'approve' && ! in_array($creative->media->status, [Media::STAGING, Media::APPROVED], true)) {
+            throw ValidationException::withMessages(['creative' => 'This advert\'s image was deleted when it was rejected. New artwork has to be uploaded as a new advert.']);
+        }
         if ($decision === 'approve' && ($problem = AdCreative::imageProblem($creative->media, $creative->size))) {
             throw ValidationException::withMessages(['creative' => $problem]);
         }
@@ -214,6 +217,24 @@ class AdController
         $this->cache->bump();
 
         return back()->with('message', $decision === 'approve' ? 'Advert approved.' : 'Advert rejected.');
+    }
+
+    /**
+     * A private look at an advert's image while it is still in staging (uploaded by the advertiser in the portal), for
+     * the staff who manage or approve adverts; MediaController's staging preview is for newsroom uploaders only.
+     */
+    public function previewCreative(AdCreative $creative): \Symfony\Component\HttpFoundation\Response
+    {
+        abort_unless(Gate::any(['ads.manage', 'ads.approve']), 403);
+        $media = $creative->media;
+        $variant = collect($media->variants ?? [])->sortBy('width')->first(fn ($v) => in_array($v['format'], ['webp', 'jpeg'], true));
+        abort_if($variant === null || $media->status !== Media::STAGING, 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($variant['path'], null, [
+            'Cache-Control' => 'private, no-store',
+            'Content-Type' => $variant['format'] === 'webp' ? 'image/webp' : 'image/jpeg',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     // ---------------------------------------------------------------- reports

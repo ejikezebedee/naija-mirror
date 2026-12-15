@@ -77,12 +77,13 @@
     @forelse($campaign->creatives as $creative)
         @php($cs = $byCreative[$creative->id] ?? null)
         <div class="ads-creative">
-            <img src="{{ $creative->media->url(600) }}" alt="{{ $creative->media->alt }}" width="{{ min(300, \App\Models\AdCreative::dimensions($creative->size)[0]) }}" loading="lazy">
+            @php($staged = $creative->media->status === \App\Models\Media::STAGING)
+            @if($staged || $creative->media->isPublic())<img src="{{ $staged ? route('admin.ads.creatives.preview', $creative) : $creative->media->url(600) }}" alt="{{ $creative->media->alt }}" width="{{ min(300, \App\Models\AdCreative::dimensions($creative->size)[0]) }}" loading="lazy">@else<p class="muted">Image deleted when the advert was rejected.</p>@endif
             <div>
                 <p><strong>{{ $creative->name }}</strong> · {{ \App\Models\AdCreative::SIZES[$creative->size] ?? $creative->size }} · <span class="pill">{{ ucfirst($creative->status) }}</span></p>
                 <p class="muted">Links to {{ $creative->click_url }} · {{ number_format((int) ($cs->impressions ?? 0)) }} impressions · {{ number_format((int) ($cs->clicks ?? 0)) }} clicks</p>
                 @if($creative->rejection_reason)<p class="muted">Rejected: {{ $creative->rejection_reason }}</p>@endif
-                @if($canApprove && $creative->status !== 'approved')<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'approve']) }}">@csrf<button>Approve advert</button></form>@endif
+                @if($canApprove && $creative->status !== 'approved' && ($staged || $creative->media->isPublic()))<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'approve']) }}">@csrf<button>Approve advert</button></form>@endif
                 @if($canApprove && $creative->status !== 'rejected')<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'reject']) }}" class="filter">@csrf<input name="reason" maxlength="500" placeholder="Reason" aria-label="Reason for rejecting this advert"><button>Reject advert</button></form>@endif
             </div>
         </div>
