@@ -17,8 +17,9 @@ use Illuminate\Support\Collection;
  *  - Score: TOPIC_WEIGHT for every topic two stories share, SECTION_WEIGHT when they are in the same section; ties go to
  *    the newer story. Candidates: the newest TOPIC_POOL stories sharing a topic and the newest SECTION_POOL of the section.
  *  - In the text ("Also read:", App\Services\Content\AlsoRead\AlsoRead): at most IN_BODY links, only to a strong match
- *    (two shared topics, or one plus the same section), only where the story has room between its paragraphs, and never
- *    in paid, live, fact-check or podcast stories.
+ *    (two shared topics, or one plus the same section) that search engines may index (Article::indexable(): never a
+ *    story an editor set to noindex), only where the story has room between its paragraphs, and never in paid, live,
+ *    fact-check or podcast stories.
  *  - Under the text ("Related reporting"): at most GRID more stories, never one already linked in the text.
  *  - So a story carries at most IN_BODY + GRID automatic links, each to a different story.
  *  - The link text is always the other story's full headline: no keyword anchors, no keyword lists, nothing added to the
@@ -56,7 +57,7 @@ class RelatedStories
      */
     public function for(Article $article): array
     {
-        return $this->cache->remember('related:v2:'.$article->id, fn () => $this->choose($article));
+        return $this->cache->remember('related:v3:'.$article->id, fn () => $this->choose($article));
     }
 
     /**
@@ -118,7 +119,8 @@ class RelatedStories
             })->values();
 
         $room = in_array($article->kind, self::NO_LINKS_IN_TEXT, true) ? 0 : AlsoRead::slots(AlsoRead::paragraphs($article), self::IN_BODY);
-        $inBody = $scored->filter(fn (array $c) => $c['topics'] >= 2 || ($c['topics'] >= 1 && $c['section']))->take($room)->pluck('story');
+        $inBody = $scored->filter(fn (array $c) => (bool) $c['story']->indexable && ($c['topics'] >= 2 || ($c['topics'] >= 1 && $c['section'])))
+            ->take($room)->pluck('story');
         $grid = $scored->pluck('story')->reject(fn (Article $a) => $inBody->contains('id', $a->id))->take(self::GRID);
 
         return ['in_body' => $inBody->values(), 'grid' => $grid->values()];
