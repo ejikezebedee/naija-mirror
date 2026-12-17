@@ -26,7 +26,7 @@ final class Navigation
             return self::build();
         }
 
-        return app(\App\Services\ContentCache::class)->remember('nav:v4', fn () => self::build(), 300, 3600);
+        return app(\App\Services\ContentCache::class)->remember('nav:v5', fn () => self::build(), 300, 3600);
     }
 
     /**
@@ -34,7 +34,10 @@ final class Navigation
      */
     public static function build(): array
     {
-        $categories = Category::query()->orderBy('position')->orderBy('id')->get(['id', 'parent_id', 'name', 'slug']);
+        // One query: each section with PoliticsTopics::FLAG (has a visible story), so an empty politics sub-section is not
+        // linked (PoliticsTopics::linkable).
+        $categories = PoliticsTopics::withFlag(Category::query()->select(['id', 'parent_id', 'name', 'slug']))
+            ->orderBy('position')->orderBy('id')->get();
         // Category::url() reads the parent (politics topics); give each its parent from this one query, no N+1.
         $byId = $categories->keyBy('id');
         foreach ($categories as $category) {
@@ -60,9 +63,10 @@ final class Navigation
                     }
                 }
             }
-            // A section's own sub-sections follow (Igbo News: its six; World: Asia and Americas).
+            // A section's own sub-sections follow (Igbo News: its six; World: Asia and Americas). A politics sub-section
+            // only once it has a visible story (PoliticsTopics): an empty one is a noindex page, not a menu entry.
             $parent = isset($entry['section']) ? $bySlug->get($entry['section']) : null;
-            foreach ($parent ? $categories->where('parent_id', $parent->id) : [] as $child) {
+            foreach ($parent ? PoliticsTopics::linkableOnly($categories->where('parent_id', $parent->id)) : [] as $child) {
                 $named[$child->slug] = true;
                 $sub[] = ['label' => (string) $child->name, 'url' => $child->url()];
             }
