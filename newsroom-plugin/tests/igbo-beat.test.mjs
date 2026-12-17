@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadBeat, renderIgboBeat, pages, REFERENCES } from '../bin/nm-coverage.mjs';
 import { serverShape } from '../bin/nm-run.mjs';
+import { checkUrl } from '../hooks/guard-rules.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.join(plugin, '..');
@@ -81,4 +82,44 @@ test('the runner keeps a package\'s also_in for the server', () => {
   const shaped = serverShape({ headline: 'h', section: 'politics', also_in: ['igbo-politics'], stray: 1 });
   assert.deepEqual(shaped.also_in, ['igbo-politics']);
   assert.equal(shaped.stray, undefined);
+});
+
+test('owner request of 2026-12-17: every Google Alert of his digest is a daily feed, with the Arusi junk filtered out', () => {
+  const gn = beat.google_news;
+  const alerts = gn.alerts.map((a) => a.alert);
+  for (const a of ['Arusi', 'Igbo festival', 'Igbo event', 'Ohanaeze Ndigbo', 'Igbo pre-colonial', '"Nnamdi Kanu" AND "Sokoto Correctional" OR "Sokoto Prison"', '"Nnamdi Kanu" AND "Court of Appeal" OR "Supreme Court"', 'Igbo-Ukwu']) {
+    assert.ok(alerts.includes(a), `alert ${a}`);
+  }
+  for (const a of gn.alerts) {
+    assert.ok(serverSlugs.includes(a.subsection), `${a.alert}: ${a.subsection}`);
+    assert.ok(!/\bAND\b/.test(a.query), `${a.alert}: Google News search has no AND operator`);
+    // The Kanu alerts fall under the server's movement guard, like the watch topics.
+    assert.equal(Boolean(a.movement_watch), /Nnamdi Kanu/.test(a.alert), `${a.alert}: movement watch`);
+  }
+  const arusi = gn.alerts.find((a) => a.alert === 'Arusi');
+  assert.match(arusi.query, /^Arusi Igbo OR shrine OR deity /, 'Arusi results must mention Igbo, a shrine or a deity');
+  assert.match(arusi.query, /-Аруся/, 'drops the Russian YouTube channel');
+  assert.match(arusi.note, /keep a result only when it is about Igbo arusi/i);
+  assert.match(gn.alerts_note, /older than 48 hours/);
+  assert.match(gn.alerts_note, /email is never read/);
+  // The guard hook must let the desk fetch every alert feed.
+  const feed = (q) => gn.feed.replace('{query}', encodeURIComponent(q).replace(/%20/g, '+'));
+  for (const a of gn.alerts) assert.equal(checkUrl(feed(a.query)), null, `${a.alert}: the guard allows its feed`);
+  const page = renderIgboBeat(beat);
+  assert.match(page, /### The owner's Google Alerts \(fetch every day\)/);
+  assert.ok(page.includes('https://news.google.com/rss/search?q=%22Nnamdi+Kanu%22+%22Sokoto+Correctional%22+OR+%22Sokoto+Prison%22+when:3d&hl=en-NG&gl=NG&ceid=NG:en'));
+  assert.ok(page.includes('-%D0%90%D1%80%D1%83%D1%81%D1%8F'), 'Cyrillic exclusion is URL-encoded');
+  const sokoto = beat.watch_topics.find((t) => /Sokoto/.test(t.topic));
+  assert.equal(sokoto.movement_watch, true);
+  assert.match(sokoto.note, /movements_open/);
+  for (const topic of ['Igbo events', 'Igbo pre-colonial history', 'Arusi (Igbo deities and shrines)']) {
+    assert.equal(beat.watch_topics.find((t) => t.topic === topic)?.alert, true, topic);
+  }
+  assert.match(beat.watch_topics.find((t) => t.topic === 'Igbo pre-colonial history').note, /opinion/);
+});
+
+test('renderIgboBeat leaves out the alerts table when the registry has no alerts', () => {
+  const { alerts, ...rest } = beat.google_news;
+  assert.ok(alerts.length);
+  assert.doesNotMatch(renderIgboBeat({ ...beat, google_news: rest }), /owner's Google Alerts \(fetch/);
 });
