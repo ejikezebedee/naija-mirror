@@ -93,6 +93,9 @@ class HomePage
     /** Rule 2: stories with an approved photo looked at for the automatic lead. */
     private const LEAD_PHOTO_POOL = 10;
 
+    /** Rule 2: kinds the photo preference never lifts into the lead (paid and opinion content). */
+    private const NOT_LIFTED_FOR_PHOTO = [ArticleKind::Sponsored->value, ArticleKind::Opinion->value];
+
     /** Candidates looked at when spreading the side stories across sections (rule 4). */
     private const SIDE_POOL = 40;
 
@@ -215,11 +218,15 @@ class HomePage
      * Rule 2: the newest story of the query whose lead photo readers can see (Media::isPublic, so not the section card),
      * or null. Looks at the newest LEAD_PHOTO_POOL stories with an approved photo.
      *
+     * Only reporting is lifted this way: a sponsored (paid) post or an opinion piece usually has a photo while news often
+     * does not, so letting them through would put paid or opinion content in the lead over newer news (review of
+     * feature/google-ready, finding 1). They can still lead as before, by being chosen, featured or simply the newest.
+     *
      * @param  Builder<Article>  $query
      */
     private function newestWithPhoto(Builder $query): ?Article
     {
-        return $query->whereHas('leadMedia', fn (Builder $m) => $m->where('status', Media::APPROVED)->whereNotNull('variants'))
+        return $query->whereNotIn('kind', self::NOT_LIFTED_FOR_PHOTO)->whereHas('leadMedia', fn (Builder $m) => $m->where('status', Media::APPROVED)->whereNotNull('variants'))
             ->limit(self::LEAD_PHOTO_POOL)->get()->first(fn (Article $a) => $a->leadMedia?->isPublic() === true);
     }
 

@@ -149,9 +149,10 @@ export function serverShape(pkg) {
 // Sections where the site needs the full neutrality checklist (config newsroom_api.gates.neutrality_sections and
 // EditorialGates::needsNeutrality, which also counts a section's sub-sections): politics, accountability and the Igbo
 // politics and courts pages, plus the politics sub-sections the site has (2026-12-17: Nigerian politics stories are now
-// filed in nigeria, elections, governance and public-policy). Opinion is a kind, handled below.
+// filed in nigeria, elections, governance and public-policy). The opinion section stays on the list (review R2-72;
+// the site does not ask for it there, so the runner is the only check), and any story of kind opinion is handled below.
 export const NEUTRALITY_SECTIONS = Object.freeze([
-  'politics', 'accountability', 'igbo-politics', 'igbo-courts',
+  'politics', 'accountability', 'opinion', 'igbo-politics', 'igbo-courts',
   'nigeria', 'elections', 'governance', 'public-policy', 'african-politics', 'european-politics',
   'international-politics', 'geopolitics', 'investigations', 'fact-check',
 ]);

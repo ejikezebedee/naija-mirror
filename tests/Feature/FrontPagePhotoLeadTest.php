@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Media;
@@ -40,11 +41,11 @@ class FrontPagePhotoLeadTest extends TestCase
         ]);
     }
 
-    private function story(Category $category, string $title, int $minutesAgo, ?Media $photo = null): Article
+    private function story(Category $category, string $title, int $minutesAgo, ?Media $photo = null, ArticleKind $kind = ArticleKind::News): Article
     {
         return $this->published($this->editor, $category, ['title' => $title, 'slug' => Str::slug($title),
             'publish_at' => now()->subMinutes($minutesAgo), 'first_published_at' => now()->subMinutes($minutesAgo),
-            'lead_media_id' => $photo?->id]);
+            'lead_media_id' => $photo?->id, 'kind' => $kind->value]);
     }
 
     /** @return array<string, mixed> */
@@ -119,6 +120,32 @@ class FrontPagePhotoLeadTest extends TestCase
         Setting::put('home.lead_id', $newest->id, $this->editor->id);
         $this->assertSame($newest->id, $this->build()['lead']->id);
         $this->assertContains($old->id, $this->shownIds($this->build()));
+    }
+
+    public function test_a_sponsored_or_opinion_story_with_a_photo_is_never_lifted_over_newer_news(): void
+    {
+        // Review of feature/google-ready, finding 1: paid and opinion pieces usually carry a photo, news often does not.
+        $world = $this->category('world');
+        $news = $this->story($world, 'Summit opens in Geneva', 10);
+        $paid = $this->story($world, 'A message from our sponsor', 600, $this->photo(), ArticleKind::Sponsored);
+        $column = $this->story($world, 'Why the summit will fail', 300, $this->photo(), ArticleKind::Opinion);
+
+        $page = $this->build();
+        $this->assertSame($news->id, $page['lead']->id, 'all stories: the newest news leads, not the paid or opinion piece');
+        $shown = $this->shownIds($page);
+        $this->assertContains($paid->id, $shown, 'no story leaves the page');
+        $this->assertContains($column->id, $shown);
+
+        // The same in the Nigeria and South-East branch.
+        $igbo = $this->category('igbo');
+        $home = $this->story($igbo, 'Ohanaeze meets governors in Enugu', 20);
+        $this->story($igbo, 'Sponsored: Enugu trade fair', 120, $this->photo(), ArticleKind::Sponsored);
+        $this->story($igbo, 'Opinion: the South-East needs a port', 90, $this->photo(), ArticleKind::Opinion);
+        $this->assertSame($home->id, $this->build()['lead']->id, 'home stories: the newest news leads');
+
+        // A news-type story with a photo is still preferred over the paid and opinion pieces.
+        $withPhoto = $this->story($igbo, 'Anambra assembly passes budget', 200, $this->photo(), ArticleKind::Analysis);
+        $this->assertSame($withPhoto->id, $this->build()['lead']->id);
     }
 
     public function test_the_front_page_shows_the_photo_lead_first(): void

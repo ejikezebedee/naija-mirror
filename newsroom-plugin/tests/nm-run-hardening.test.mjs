@@ -610,6 +610,16 @@ test('2026-12-17: every politics sub-section and the Igbo politics and courts pa
   assert.deepEqual(run.neutralityToConfirm(pkg('Story', { section: 'technology' })), []);
 });
 
+test('R2-72 kept (review of feature/google-ready, finding 2): a story in the opinion section needs all four neutrality points, whatever its kind', () => {
+  assert.ok(run.NEUTRALITY_SECTIONS.includes('opinion'));
+  for (const neutrality of [undefined, {}, { claims_attributed: true }]) {
+    const p = pkg('Column', { section: 'opinion', kind: 'analysis', ...(neutrality ? { neutrality } : {}) });
+    assert.deepEqual(run.neutralityToConfirm(p), run.NEUTRALITY_KEYS);
+  }
+  assert.deepEqual(run.neutralityToConfirm(pkg('Column', { section: 'Opinion', kind: 'news' })), run.NEUTRALITY_KEYS, 'case does not matter');
+  assert.deepEqual(run.neutralityToConfirm(pkg('Column', { section: 'technology', kind: 'opinion' })), run.NEUTRALITY_KEYS, 'kind opinion anywhere');
+});
+
 test('R2-54: a same-day rerun that reuses the ids c1, c2 ... handles the new stories, not the earlier ones', async () => {
   const t = setup({ remaining: 3 });
   await ready(t, ['c1', 'c2']);
