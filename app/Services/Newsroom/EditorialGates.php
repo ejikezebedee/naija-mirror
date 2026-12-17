@@ -884,14 +884,9 @@ class EditorialGates
     public function g5Rights(array $p): GateResult
     {
         $byId = $this->sourcesById($p);
-        $reasons = [];
-        $excerpts = array_map(fn (array $s) => $s['excerpt'], array_values($byId));
         $texts = $this->readerTexts($p) + $this->coverTexts($p);
 
-        $run = TextChecks::copiedRun(array_values($texts), $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
-        if ($run !== null) {
-            $reasons[] = config('newsroom_api.gates.copy_run_words').' or more consecutive words copied from a source: "'.mb_substr($run, 0, 160).'"';
-        }
+        $reasons = self::copyReasons($texts, $byId);
 
         $perSource = [];
         $declared = [];
@@ -966,6 +961,34 @@ class EditorialGates
     }
 
     /**
+     * G5's copy check, one reason per copied run (TextChecks::copiedRuns()), at most `copy_runs_listed` of them and then
+     * one line with how many more there are: every reason starts as the single reason did before, "12 or more
+     * consecutive words copied from a source: "<the words>"", and adds the source and the text the run is in, so one
+     * revision round can fix every run at once. The gate fails exactly when it did when only the first run was named.
+     *
+     * @param  array<string, string>  $texts  label (headline, summary, body, cover caption, cover alt text) => text
+     * @param  array<array-key, array{excerpt: string}>  $byId  sourcesById()
+     * @return list<string>
+     */
+    private static function copyReasons(array $texts, array $byId): array
+    {
+        if ($texts === []) {
+            return [];
+        }
+        $runWords = (int) config('newsroom_api.gates.copy_run_words');
+        $runs = TextChecks::copiedRuns($texts, array_map(fn (array $s): string => $s['excerpt'], $byId), $runWords);
+        $listed = max(1, (int) config('newsroom_api.gates.copy_runs_listed', 10));
+        $reasons = array_map(fn (array $run): string => $runWords.' or more consecutive words copied from a source: "'.mb_substr($run['words'], 0, 160).'"'
+            .' (source '.$run['source'].', in the '.$run['text'].')', array_slice($runs, 0, $listed));
+        if (count($runs) > $listed) {
+            $reasons[] = 'and '.(count($runs) - $listed).' more runs of '.$runWords.' or more consecutive words copied from the source excerpts (only the first '
+                .$listed.' are listed): rebuild every sentence that reports an excerpt';
+        }
+
+        return $reasons;
+    }
+
+    /**
      * The gates that read a cover, for a cover added to a story that is already published (POST /stories/{id}/cover,
      * NewsroomCovers). $p is the story's package (or, for a story without one, its headline, summary, body, section and
      * kind with no source excerpts) with the new image as image_media_id and its text recorded by withCover(). Only the
@@ -993,10 +1016,7 @@ class EditorialGates
         if (($p['image_media_id'] ?? null) === null || ! is_array($p['cover'] ?? null)) {
             $g5[] = 'there is no image';
         }
-        $run = $cover === [] ? null : TextChecks::copiedRun(array_values($cover), $excerpts, (int) config('newsroom_api.gates.copy_run_words'));
-        if ($run !== null) {
-            $g5[] = config('newsroom_api.gates.copy_run_words').' or more consecutive words copied from a source: "'.mb_substr($run, 0, 160).'"';
-        }
+        array_push($g5, ...self::copyReasons($cover, $this->sourcesById($p)));
         array_push($g5, ...$this->imageReasons($p));
 
         $g7 = [];

@@ -126,3 +126,19 @@ test('the reporter rules do not contradict each other or verification-protocol (
   assert.match(pkg, /only when that day is the day of the story's main event/);
   assert.match(numbers, /Never publish such a fact unattributed/);
 });
+
+test('G5 lists every copied run: the skill, the reporter and the revise stage say so, with the server cap', () => {
+  const listed = gate('copy_runs_listed');
+  assert.ok(listed >= 2, 'the server lists more than one copied run');
+  const g5 = section(pkg, 'Your own words (G5)');
+  assert.match(g5, new RegExp(`lists every such run it finds \\(up to ${listed},`));
+  assert.doesNotMatch(g5, /names only the first run/);
+  // A revision that adds or replaces an excerpt is told to check it against the text (the losses of 2026-12-16/17).
+  assert.match(g5, /compare every excerpt you add or replace/);
+  const gates = read(repo, 'app', 'Services', 'Newsroom', 'EditorialGates.php');
+  assert.match(gates, /self::copyReasons\(\$texts, \$byId\)/, 'g5Rights lists every run');
+  for (const file of [read(plugin, 'agents', 'reporter.md'), read(plugin, 'commands', 'revise.md')]) {
+    assert.doesNotMatch(file, /\*\*first\*\* copied run/);
+    assert.match(file, /lists every copied run/);
+  }
+});

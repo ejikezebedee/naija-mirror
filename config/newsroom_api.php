@@ -104,6 +104,8 @@ return [
         'excerpt_max_words' => 25,
         // G5: shared run of this many words with any excerpt fails; at most max_quotes quotations, each under quote_max_words.
         'copy_run_words' => 12,
+        // G5 names every copied run, up to this many (then how many more), so one revision round can fix them all.
+        'copy_runs_listed' => 10,
         'max_quotes_per_source' => 1,
         'quote_max_words' => 14,
         // G7: lengths.

@@ -9,7 +9,8 @@ namespace App\Services\Newsroom;
  *
  * - copiedRun(): a run of N consecutive words shared with any excerpt fails, outside quotations attributed to a
  *   speaker in the same sentence ("said", "told", "stressed" ...); the quotations are exactly those quotations()
- *   finds, so every span exempt from the copy check is also held to the quote rules (G5);
+ *   finds, so every span exempt from the copy check is also held to the quote rules (G5); copiedRuns() gives every
+ *   such run (G5 lists them all, so one revision can fix them all);
  * - unsupportedFigure(): every figure in the story, in digits or in words (with currency/unit, dates, scales such as
  *   "bn"), must appear in one excerpt with the same value and unit; vague quantity words ("dozens", "several",
  *   "majority" ...) only when an excerpt uses the same word.
@@ -138,6 +139,49 @@ final class TextChecks
         }
 
         return null;
+    }
+
+    /**
+     * Every run of $runLength or more consecutive words that a story text shares with a source text, in the order of
+     * the story texts, read exactly as copiedRun() reads them (the same words, the same exempt quotations): the result
+     * is empty exactly when copiedRun() gives null. Overlapping shared windows are joined into one maximal run, so a
+     * copied 20-word sentence is one run, not nine. Each run names the story text it is in (the key of $storyTexts) and
+     * the source whose text holds its first $runLength words (the key of $sourceTexts; the first such source).
+     *
+     * @param  array<string, string>  $storyTexts  label => text
+     * @param  array<array-key, string>  $sourceTexts  source id => text
+     * @return list<array{words: string, text: string, source: string}>
+     */
+    public static function copiedRuns(array $storyTexts, array $sourceTexts, int $runLength): array
+    {
+        $windows = [];
+        foreach ($sourceTexts as $sourceId => $sourceText) {
+            $words = self::words($sourceText);
+            for ($i = 0; $i + $runLength <= count($words); $i++) {
+                $windows[implode(' ', array_slice($words, $i, $runLength))] ??= (string) $sourceId;
+            }
+        }
+        $found = [];
+        foreach ($storyTexts as $label => $text) {
+            foreach (self::unquoted($text) as $segment) {
+                $words = self::words($segment);
+                $window = fn (int $i): string => implode(' ', array_slice($words, $i, $runLength));
+                for ($i = 0; $i + $runLength <= count($words); $i++) {
+                    if (! isset($windows[$window($i)])) {
+                        continue;
+                    }
+                    $last = $i;
+                    while ($last + 1 + $runLength <= count($words) && isset($windows[$window($last + 1)])) {
+                        $last++;
+                    }
+                    $run = implode(' ', array_slice($words, $i, $last - $i + $runLength));
+                    $found[$label.'|'.$run] ??= ['words' => $run, 'text' => (string) $label, 'source' => $windows[$window($i)]];
+                    $i = $last;
+                }
+            }
+        }
+
+        return array_values($found);
     }
 
     /**

@@ -475,6 +475,58 @@ class EditorialGatesTest extends TestCase
         $this->assertStringContainsString('not a declared quote', $reasons($this->validPackage(['body' => self::BODY."\n\nThe governor said \"we will cut rates soon\" in Abuja."])));
     }
 
+    public function test_g5_lists_every_copied_run_with_its_source_and_text(): void
+    {
+        $fromS1 = 'The Central Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday.';
+        $fromS2 = 'Headline inflation eased to 24.2 percent in November, the National Bureau of Statistics reported on Monday.';
+        $prefix = '12 or more consecutive words copied from a source: "';
+
+        // Two copied sentences from two sources: both are named in one report, so one revision can fix both.
+        $result = $this->gates->g5Rights($this->validPackage(['body' => self::BODY."\n\n".$fromS1."\n\n".$fromS2]));
+        $this->assertFalse($result->pass);
+        $this->assertSame([
+            $prefix.'the central bank of nigeria raised its benchmark interest rate to 27 5 per cent on tuesday" (source S1, in the body)',
+            $prefix.'headline inflation eased to 24 2 percent in november the national bureau of statistics reported on monday" (source S2, in the body)',
+        ], $result->reasons);
+
+        // The headline and summary are read too, each run named with its text; a whole copied sentence is one run.
+        $headline = $this->gates->g5Rights($this->validPackage(['headline' => 'Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday']));
+        $this->assertSame([$prefix.'bank of nigeria raised its benchmark interest rate to 27 5 per cent on tuesday" (source S1, in the headline)'], $headline->reasons);
+
+        // Exempt quotations stay exempt; text that is not copied passes as before.
+        $quote = ['text' => 'raised its benchmark interest rate', 'source_id' => 'S1', 'speaker' => 'Monetary policy committee'];
+        $this->assertTrue($this->gates->g5Rights($this->validPackage(['quotes' => [$quote], 'body' => self::BODY."\n\nThe committee said it \"raised its benchmark interest rate\" after the meeting."]))->pass);
+
+        // At most copy_runs_listed runs are listed, then how many more there are.
+        config(['newsroom_api.gates.copy_runs_listed' => 1]);
+        $capped = $this->gates->g5Rights($this->validPackage(['body' => self::BODY."\n\n".$fromS1."\n\n".$fromS2]))->reasons;
+        $this->assertCount(2, $capped);
+        $this->assertStringContainsString('(source S1, in the body)', $capped[0]);
+        $this->assertStringStartsWith('and 1 more runs of 12 or more consecutive words copied', $capped[1]);
+    }
+
+    public function test_copied_runs_finds_every_run_exactly_where_copied_run_finds_one(): void
+    {
+        $sources = ['S1' => 'a b c d e f g h i j k l m n', 'S2' => 'one two three four five six seven eight nine ten eleven twelve'];
+        $runs = TextChecks::copiedRuns(['body' => 'x a b c d e f g h i j k l m n y. Then one two three four five six seven eight nine ten eleven twelve.'], $sources, 12);
+        $this->assertSame([
+            ['words' => 'a b c d e f g h i j k l m n', 'text' => 'body', 'source' => 'S1'],
+            ['words' => 'one two three four five six seven eight nine ten eleven twelve', 'text' => 'body', 'source' => 'S2'],
+        ], $runs);
+
+        // The same reading as copiedRun(): nothing when it finds nothing, and its run starts the first listed run.
+        foreach (['He said "a b c d e f g h i j k l" today.', 'a b c d e f g h i j k', 'x a b c d e f g h i j k l y'] as $text) {
+            $first = TextChecks::copiedRun([$text], array_values($sources), 12);
+            $all = TextChecks::copiedRuns(['body' => $text], $sources, 12);
+            $this->assertSame($first === null, $all === [], $text);
+            if ($first !== null) {
+                $this->assertStringStartsWith($first, $all[0]['words']);
+            }
+        }
+        // The same copied run in two texts is named once per text.
+        $this->assertCount(2, TextChecks::copiedRuns(['headline' => 'a b c d e f g h i j k l', 'summary' => 'a b c d e f g h i j k l'], $sources, 12));
+    }
+
     public function test_g5_quote_rules_cover_every_quote_style_and_the_headline_and_summary(): void
     {
         $reasons = fn (array $p) => implode(' | ', $this->gates->g5Rights($this->validPackage($p))->reasons);
