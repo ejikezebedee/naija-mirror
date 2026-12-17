@@ -362,3 +362,20 @@ test('the search-edit stage and the search-editor agent are wired as the other s
   assert.ok(linux.indexOf("list('search-flags')") < linux.indexOf("runner('prepare', ['research'])"));
   assert.match(linux, /stage\('search-edit', 'work'\)/);
 });
+
+test('the copy check matches the server\'s TextChecks::copiedRun on pinned cases (results taken from the PHP code)', () => {
+  // Expected values are what TextChecks::copiedRun($texts, $excerpts, 12) returned on 2026-12-17 (app at f1ebb6c): the
+  // first 12 words of the copied run, or null. sharedRuns gives the whole run, which starts with the same 12 words.
+  const ex = [{ id: 's1', text: 'The governor said the state would spend 27.5 billion naira on new roads and bridges across the region next year' }];
+  const php = 'the state would spend 27 5 billion naira on new roads and';
+  const cases = {
+    attributed: ['The commissioner said: "the state would spend 27.5 billion naira on new roads and bridges across the region next year".', null],
+    unattributed: ['Officials met. "The state would spend 27.5 billion naira on new roads and bridges across the region next year".', php],
+    paragraphs: ['The state would spend 27.5 billion naira on new roads\n\nand bridges across the region next year, officials met.', php],
+    decimal: ['The state would spend 27.5 billion naira on new roads and then stop.', php],
+  };
+  for (const [what, [text, expected]] of Object.entries(cases)) {
+    const run = sharedRuns({ body: text }, ex, 12)[0]?.run ?? null;
+    assert.equal(run === null ? null : run.split(' ').slice(0, 12).join(' '), expected, what);
+  }
+});
