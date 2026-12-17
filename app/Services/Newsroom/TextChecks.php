@@ -145,12 +145,13 @@ final class TextChecks
      * Every run of $runLength or more consecutive words that a story text shares with a source text, in the order of
      * the story texts, read exactly as copiedRun() reads them (the same words, the same exempt quotations): the result
      * is empty exactly when copiedRun() gives null. Overlapping shared windows are joined into one maximal run, so a
-     * copied 20-word sentence is one run, not nine. Each run names the story text it is in (the key of $storyTexts) and
-     * the source whose text holds its first $runLength words (the key of $sourceTexts; the first such source).
+     * copied 20-word sentence is one run, not nine. Each run names the story text it is in (the key of $storyTexts),
+     * every source whose text holds one of its $runLength-word windows (the keys of $sourceTexts; for each window the
+     * first such source, so a run stitched across two overlapping excerpts names both), and how often it is in that text.
      *
      * @param  array<string, string>  $storyTexts  label => text
      * @param  array<array-key, string>  $sourceTexts  source id => text
-     * @return list<array{words: string, text: string, source: string}>
+     * @return list<array{words: string, text: string, sources: list<string>, count: int}>
      */
     public static function copiedRuns(array $storyTexts, array $sourceTexts, int $runLength): array
     {
@@ -171,11 +172,15 @@ final class TextChecks
                         continue;
                     }
                     $last = $i;
+                    $sources = [$windows[$window($i)]];
                     while ($last + 1 + $runLength <= count($words) && isset($windows[$window($last + 1)])) {
                         $last++;
+                        $sources[] = $windows[$window($last)];
                     }
                     $run = implode(' ', array_slice($words, $i, $last - $i + $runLength));
-                    $found[$label.'|'.$run] ??= ['words' => $run, 'text' => (string) $label, 'source' => $windows[$window($i)]];
+                    $key = $label.'|'.$run;
+                    $found[$key] ??= ['words' => $run, 'text' => (string) $label, 'sources' => array_values(array_unique($sources)), 'count' => 0];
+                    $found[$key]['count']++;
                     $i = $last;
                 }
             }

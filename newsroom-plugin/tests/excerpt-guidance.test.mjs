@@ -141,4 +141,5 @@ test('G5 lists every copied run: the skill, the reporter and the revise stage sa
     assert.doesNotMatch(file, /\*\*first\*\* copied run/);
     assert.match(file, /lists every copied run/);
   }
+  assert.match(read(plugin, 'commands', 'revise.md'), new RegExp(`lists every copied run, each with its source and the text it is in, up to ${listed}\\)`));
 });

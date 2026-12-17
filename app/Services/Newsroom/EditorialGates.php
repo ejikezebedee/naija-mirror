@@ -978,8 +978,17 @@ class EditorialGates
         $runWords = (int) config('newsroom_api.gates.copy_run_words');
         $runs = TextChecks::copiedRuns($texts, array_map(fn (array $s): string => $s['excerpt'], $byId), $runWords);
         $listed = max(1, (int) config('newsroom_api.gates.copy_runs_listed', 10));
-        $reasons = array_map(fn (array $run): string => $runWords.' or more consecutive words copied from a source: "'.mb_substr($run['words'], 0, 160).'"'
-            .' (source '.$run['source'].', in the '.$run['text'].')', array_slice($runs, 0, $listed));
+        $reasons = array_map(function (array $run) use ($runWords): string {
+            $words = mb_strlen($run['words']) > 160 ? mb_substr($run['words'], 0, 157).'...' : $run['words'];
+            $times = match ($run['count']) {
+                1 => '',
+                2 => 'twice ',
+                default => $run['count'].' times ',
+            };
+
+            return $runWords.' or more consecutive words copied from a source: "'.$words.'"'
+                .' ('.(count($run['sources']) > 1 ? 'sources ' : 'source ').implode(' and ', $run['sources']).', '.$times.'in the '.$run['text'].')';
+        }, array_slice($runs, 0, $listed));
         if (count($runs) > $listed) {
             $reasons[] = 'and '.(count($runs) - $listed).' more runs of '.$runWords.' or more consecutive words copied from the source excerpts (only the first '
                 .$listed.' are listed): rebuild every sentence that reports an excerpt';

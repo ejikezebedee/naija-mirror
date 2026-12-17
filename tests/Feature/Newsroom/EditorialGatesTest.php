@@ -493,9 +493,27 @@ class EditorialGatesTest extends TestCase
         $headline = $this->gates->g5Rights($this->validPackage(['headline' => 'Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday']));
         $this->assertSame([$prefix.'bank of nigeria raised its benchmark interest rate to 27 5 per cent on tuesday" (source S1, in the headline)'], $headline->reasons);
 
-        // Exempt quotations stay exempt; text that is not copied passes as before.
-        $quote = ['text' => 'raised its benchmark interest rate', 'source_id' => 'S1', 'speaker' => 'Monetary policy committee'];
-        $this->assertTrue($this->gates->g5Rights($this->validPackage(['quotes' => [$quote], 'body' => self::BODY."\n\nThe committee said it \"raised its benchmark interest rate\" after the meeting."]))->pass);
+        // An attributed quotation stays exempt even when it is 12 or more words of an excerpt; without a speech word it is copying.
+        $quote = ['text' => 'of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday', 'source_id' => 'S1', 'speaker' => 'Monetary policy committee'];
+        $quoted = '"of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday"';
+        $attributed = $this->gates->g5Rights($this->validPackage(['quotes' => [$quote], 'body' => self::BODY."\n\nThe committee said the Bank ".$quoted.' after the meeting.']));
+        $this->assertTrue($attributed->pass, json_encode($attributed->reasons));
+        $unattributed = $this->gates->g5Rights($this->validPackage(['quotes' => [$quote], 'body' => self::BODY."\n\nThe headline about the Bank ".$quoted.' came after the meeting.']));
+        $this->assertSame([$prefix.'bank of nigeria raised its benchmark interest rate to 27 5 per cent on tuesday" (source S1, in the body)'], $unattributed->reasons);
+
+        // The same run twice is named once with how often; a run stitched across two excerpts names both; a long run is cut with "...".
+        $twice = $this->gates->g5Rights($this->validPackage(['body' => self::BODY."\n\n".$fromS1."\n\nAgain: ".$fromS1]))->reasons;
+        $this->assertStringEndsWith('(source S1, twice in the body)', $twice[0]);
+        $this->assertCount(1, $twice);
+        $sources = $this->validPackage()['sources'];
+        $sources[1]['excerpt'] = 'interest rate to 27.5 per cent on Tuesday, the monetary policy committee said after a two-day meeting in Abuja.';
+        $stitched = $this->gates->g5Rights($this->validPackage(['sources' => $sources, 'body' => self::BODY."\n\nThe Central Bank of Nigeria raised its benchmark interest rate to 27.5 per cent on Tuesday, the monetary policy committee said after a two-day meeting in Abuja."]))->reasons;
+        $this->assertCount(1, $stitched);
+        $this->assertStringEndsWith('(sources S1 and S2, in the body)', $stitched[0]);
+        $long = str_repeat('alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu ', 4);
+        $sources[1]['excerpt'] = $long;
+        $cut = $this->gates->g5Rights($this->validPackage(['sources' => $sources, 'body' => self::BODY."\n\n".$long]))->reasons;
+        $this->assertStringContainsString('...", (source S2, in the body)', str_replace('..."', '...",', $cut[0]));
 
         // At most copy_runs_listed runs are listed, then how many more there are.
         config(['newsroom_api.gates.copy_runs_listed' => 1]);
@@ -510,9 +528,11 @@ class EditorialGatesTest extends TestCase
         $sources = ['S1' => 'a b c d e f g h i j k l m n', 'S2' => 'one two three four five six seven eight nine ten eleven twelve'];
         $runs = TextChecks::copiedRuns(['body' => 'x a b c d e f g h i j k l m n y. Then one two three four five six seven eight nine ten eleven twelve.'], $sources, 12);
         $this->assertSame([
-            ['words' => 'a b c d e f g h i j k l m n', 'text' => 'body', 'source' => 'S1'],
-            ['words' => 'one two three four five six seven eight nine ten eleven twelve', 'text' => 'body', 'source' => 'S2'],
+            ['words' => 'a b c d e f g h i j k l m n', 'text' => 'body', 'sources' => ['S1'], 'count' => 1],
+            ['words' => 'one two three four five six seven eight nine ten eleven twelve', 'text' => 'body', 'sources' => ['S2'], 'count' => 1],
         ], $runs);
+        // Numeric source ids come back as strings.
+        $this->assertSame(['7'], TextChecks::copiedRuns(['body' => 'a b c d e f g h i j k l'], ['7' => 'a b c d e f g h i j k l'], 12)[0]['sources']);
 
         // The same reading as copiedRun(): nothing when it finds nothing, and its run starts the first listed run.
         foreach (['He said "a b c d e f g h i j k l" today.', 'a b c d e f g h i j k', 'x a b c d e f g h i j k l y'] as $text) {
