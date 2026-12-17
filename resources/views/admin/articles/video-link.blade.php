@@ -15,6 +15,7 @@
         {{-- type="text" (not "url"): the browser would refuse a link pasted without https:// or with the app's share text; the server checks it. --}}
         <input type="text" inputmode="url" name="video_url" required maxlength="500" value="{{ old('video_url') }}" placeholder="https://www.youtube.com/watch?v=… or https://www.tiktok.com/@name/video/…" autocomplete="off" autocapitalize="off" spellcheck="false" data-video-link-url>
     </label>
+    <p class="muted" data-video-link-tiktok-note>For TikTok, use the link from the Share button or the address bar (tiktok.com/@name/video/…). A TikTok link without the account name (such as tiktok.com/embed/…) cannot fill in the headline, caption or picture: type the headline yourself.</p>
     {{-- Always in the page (empty until there is news): screen readers announce changes only in a live region they already know. --}}
     <div role="status" aria-live="polite" data-video-link-status></div>
     <div class="button-row">
@@ -24,12 +25,12 @@
     <label>Headline
         <input name="title" maxlength="200" value="{{ old('title') }}" data-video-link-title>
     </label>
-    <p class="muted">Filled in with the video's title when the link is pasted. Change it as you like. If it stays empty, the video's own title is used.</p>
+    <p class="muted">Filled in with the video's title when the link is pasted. Change it as you like. If it stays empty, the video's own title is used. Type words here, not the link.</p>
 
     <label>Short text (optional)
-        <textarea name="text" rows="4" maxlength="5000">{{ old('text') }}</textarea>
+        <textarea name="text" rows="4" maxlength="5000" data-video-link-text>{{ old('text') }}</textarea>
     </label>
-    <p class="muted">A few words about the video. Plain text; leave a blank line between paragraphs. A credit line (“Video: ” and the channel or account name) is added below it.</p>
+    <p class="muted">A few words about the video. For a TikTok video, its caption is filled in here: change or remove it as you like. Plain text; leave a blank line between paragraphs. A credit line (“Video: ” and the channel or account name) is added below it.</p>
 
     <label>Section<select name="category_id" required>
         @foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) old('category_id', $defaultCategory) === (string) $c->id)>{{ $c->parent ? $c->parent->name.' / ' : '' }}{{ $c->name }}</option>@endforeach

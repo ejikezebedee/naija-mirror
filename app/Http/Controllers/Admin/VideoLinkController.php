@@ -10,6 +10,8 @@ use App\Models\Media;
 use App\Models\User;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Media\VideoLinks;
+use App\Support\TikTok;
+use App\Support\VideoLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,8 @@ use Illuminate\View\View;
 /**
  * "Post a video": a story made from a YouTube or TikTok link in one short form. The link is checked and reduced to its
  * canonical form (App\Services\Media\VideoLinks, TikTok short links opened on the server), the title and channel name
- * are read from the platform's oEmbed endpoint (the person can change the headline), the thumbnail becomes the lead
+ * are read from the platform's oEmbed endpoint, or for TikTok from the video's page when oEmbed leaves them out (the
+ * person can change the headline; a TikTok caption is offered as the short text), the thumbnail becomes the lead
  * photo through the normal image pipeline when that works, and the story is written through ArticleWorkflow like every
  * other story: who may publish, approvals and every editorial rule are decided there. The uploaded-video studio
  * (VideoController) is a different feature.
@@ -32,6 +35,9 @@ class VideoLinkController
 {
     /** A link the same person posted this many minutes ago or less is not posted again (a double press). */
     private const REPEAT_MINUTES = 10;
+
+    /** Refused as a headline: a link on its own (the owner once pasted the video link there). */
+    public const LINK_AS_HEADLINE = 'Type a headline in words; the link goes in the Video link box';
 
     public function __construct(
         private readonly ArticleWorkflow $workflow,
@@ -50,7 +56,7 @@ class VideoLinkController
         ]);
     }
 
-    /** The video's platform and title for the form, looked up when a link is pasted (admin.js). */
+    /** The video's platform, title and caption for the form, looked up when a link is pasted (admin.js). */
     public function lookup(Request $request): JsonResponse
     {
         Gate::authorize('create', Article::class);
@@ -69,6 +75,7 @@ class VideoLinkController
             'url' => $video->url,
             'title' => $details['title'],
             'author' => $details['author'],
+            'text' => $details['text'],
         ]);
     }
 
@@ -89,8 +96,17 @@ class VideoLinkController
             'title.max' => 'The headline can be at most 200 characters.',
         ]);
 
-        $video = $this->videos->resolve($data['video_url']);
         $action = $data['publish_action'] ?? null;
+        $title = trim((string) ($data['title'] ?? ''));
+        if (self::isOnlyALink($title)) {
+            // "Fill in from the link" replaces it with the video's title; saving is refused with a plain message.
+            if ($action !== 'lookup') {
+                throw ValidationException::withMessages(['title' => self::LINK_AS_HEADLINE]);
+            }
+            $title = '';
+        }
+
+        $video = $this->videos->resolve($data['video_url']);
 
         // A second press of the button (a slow connection, a double tap) must not post the same video twice.
         if ($action !== 'lookup') {
@@ -102,14 +118,15 @@ class VideoLinkController
         }
 
         $details = $this->videos->details($video);
-        $title = trim((string) ($data['title'] ?? ''));
+        $typedText = trim((string) ($data['text'] ?? ''));
 
-        // "Fill in from the link" (the form without JavaScript): show the form again with the headline filled in.
+        // "Fill in from the link" (the form without JavaScript): show the form again with the headline (and, for TikTok,
+        // the caption as the short text) filled in, for the person to check and change.
         if ($action === 'lookup') {
             return redirect()->route('admin.post-video')->withInput([
                 'video_url' => $video->url,
                 'title' => $title !== '' ? $title : $details['title'],
-                'text' => $data['text'] ?? '',
+                'text' => $typedText !== '' ? (string) $data['text'] : $details['text'],
                 'category_id' => $data['category_id'],
             ])->with('message', $details['title'] !== ''
                 ? 'Found the '.$video->platformName().' video. Check the headline, then publish or save.'
@@ -155,7 +172,7 @@ class VideoLinkController
 
         // The thumbnail is the lead photo only when it went through the image pipeline and, for a story going public,
         // was approved; otherwise the story has no photo (the player then has no poster).
-        $photo = $this->videos->importThumbnail($video, $details['thumbnail'], $user, $title, $credit);
+        $photo = $this->videos->importThumbnail($video, $details['thumbnails'], $user, $title, $credit);
         if ($photo !== null && $status->isPublicState() && $photo->status !== Media::APPROVED) {
             $photo = null;
         }
@@ -176,6 +193,23 @@ class VideoLinkController
         }
 
         return redirect()->route('admin.edit', $article)->with('message', $message);
+    }
+
+    /**
+     * True when the headline is nothing but a web address: one word that starts with a scheme or "www.", is a site
+     * address followed by a path (tiktok.com/@name/...), or is a YouTube or TikTok link.
+     */
+    private static function isOnlyALink(string $title): bool
+    {
+        if ($title === '' || preg_match('/\s/u', $title) === 1) {
+            return false;
+        }
+
+        return preg_match('~^(?:[a-z][a-z0-9+.-]*://|www\.)~i', $title) === 1
+            // site.example/page; "4.5/5" or "₦1.2k/litre" is not an address (the last dotted part must be letters).
+            || preg_match('~^(?:[\p{L}\p{N}-]++\.)++\p{L}{2,}+/~u', $title) === 1
+            || VideoLink::fromUrl($title) !== null
+            || TikTok::isShortLink($title);
     }
 
     /** "Publish now" is offered when a save would publish at once: single-editor mode, for editors who may approve. */

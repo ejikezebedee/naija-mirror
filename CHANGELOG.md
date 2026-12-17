@@ -1,5 +1,33 @@
 # Changelog
 
+## Not released: TikTok videos get their headline, caption and picture again (branch `fix/tiktok-details`, 2026-12-17)
+
+- **Problem seen live (2026-12-17).** TikTok's oEmbed answer now leaves out the title, account name and thumbnail
+  (only `version, type, width, height, html, provider_url, provider_name, embed_product_id, embed_type`). On "Post a
+  video" the headline stayed empty, the owner pasted the video link as the headline, and the story had no picture.
+- **Fix.** `App\Services\Media\VideoLinks::details()` still asks oEmbed first and prefers its values. For TikTok, when
+  the title, account name or thumbnail is missing, it reads the video's own page once through `SafeFetcher`
+  (`https://www.tiktok.com/@name/video/<id>` only, redirects must stay on www.tiktok.com, HTML only, at most 1.5 MB,
+  6-second limit, the fetcher's own user agent) and uses only the `__UNIVERSAL_DATA_FOR_REHYDRATION__` JSON block
+  (bounded match on that one script tag, `json_decode` with depth 128, every field type-checked). The block must
+  describe the same video id as the link. From it: the headline (the caption's first sentence without links, hashtags,
+  @mentions, emoji and extra spaces, cut on a word boundary to 200 characters; empty when nothing is left), the caption
+  as the short text, the account name (nickname, else @handle), the cover picture (only from TikTok's image hosts,
+  `tiktokcdn.com`, `tiktokcdn-us.com`, `tiktokcdn-eu.com`, as before) and the upload time. Any failure gives the old
+  empty values. YouTube is unchanged (oEmbed only).
+- **Post a video screen.** The short text is prefilled with the TikTok caption (by the lookup when a link is pasted,
+  and by "Fill in from the link" without JavaScript) when it is empty; the person can change or remove it. A headline
+  that is only a link is refused: "Type a headline in words; the link goes in the Video link box"; "Fill in from the
+  link" and the page's script replace such a headline with the video's title. The lookup answer gains `text` and
+  `uploaded_at`.
+- **Tests.** `tests/Feature/PostVideoTest.php`: bare oEmbed plus page JSON fills headline, account, picture and upload
+  time; a page about another video id is ignored; a picture on a non-allowed host is not used; broken, unclosed,
+  too-deep, wrongly typed, oversized, non-HTML and error pages give empty values without an error; headline rules; a
+  link as the headline is refused; YouTube never reads a page.
+- **Not verified.** The page was read with the fetcher's own user agent from a development machine on 2026-12-17
+  (200, about 400 KB, block present, id matching). Whether TikTok answers the production server the same way with
+  that user agent is checked only after release.
+
 ## Not released: post YouTube and TikTok videos from their link (branch `feature/video-links`, 2026-12-17)
 
 - **"Post a video".** A new newsroom screen (Publishing → Post a video, `/admin/post-video`; also on the Overview

@@ -6,8 +6,10 @@ use App\Enums\Role;
 use App\Models\Article;
 use App\Models\AuditLog;
 use App\Models\Media;
+use App\Services\Media\VideoLinks;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -419,5 +421,300 @@ class PostVideoTest extends TestCase
         $story = Article::query()->latest('id')->first();
         $this->assertSame($staged->id, $story->lead_media_id);
         $this->assertSame(Media::APPROVED, $staged->fresh()->status);
+    }
+    /** What TikTok's oEmbed endpoint answers since December 2026: no title, account name or thumbnail. */
+    private const BARE_OEMBED = [
+        'version' => '1.0', 'type' => 'video', 'width' => '340', 'height' => '700', 'html' => '<blockquote class="tiktok-embed"></blockquote>',
+        'provider_url' => 'https://www.tiktok.com', 'provider_name' => 'TikTok', 'embed_product_id' => self::TT, 'embed_type' => 'video',
+    ];
+
+    private const CAPTION = "🚀 Lagos traders open before dawn. Prices are up 📈 for @mama_iyabo.\nGet the guide: https://shop.example/l/guide #lagos #naija #fyp";
+
+    /** @return array<string, mixed> the video item TikTok puts in its page */
+    private function tikTokItem(array $overrides = []): array
+    {
+        return array_replace([
+            'id' => self::TT, 'createTime' => '1765000000', 'desc' => self::CAPTION,
+            'author' => ['uniqueId' => 'naijamirror', 'nickname' => 'Naija Mirror'],
+            'video' => [
+                'cover' => 'https://p16-common-sign.tiktokcdn-eu.com/tos/cover.jpeg?x-expires=1&x-signature=abc',
+                'originCover' => 'https://p19-common-sign.tiktokcdn-eu.com/tos/origin.jpeg?x-expires=1&x-signature=def',
+            ],
+        ], $overrides);
+    }
+
+    /** A TikTok video page with the rehydration block, as www.tiktok.com serves it. */
+    private function tikTokPageHtml(mixed $item): string
+    {
+        $data = ['__DEFAULT_SCOPE__' => [
+            'webapp.app-context' => ['language' => 'en'],
+            'webapp.video-detail' => ['itemInfo' => ['itemStruct' => $item], 'statusCode' => 0, 'statusMsg' => ''],
+        ]];
+
+        return '<!DOCTYPE html><html><head><title>TikTok</title><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">'
+            .json_encode($data, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).'</script></head><body><div id="app"></div></body></html>';
+    }
+
+    /**
+     * TikTok as it answers today: a bare oEmbed answer, the video page from $page, pictures from its image hosts
+     * ($cover answers for the full-size "cover" host, p16; by default a picture).
+     */
+    private function fakeBareTikTok(\Closure $page, ?\Closure $cover = null): void
+    {
+        // A fresh fake each time: stubs added to an existing fake come after the earlier ones, which would still answer.
+        Http::swap(new HttpFactory($this->app->make('events')));
+        Http::fake([
+            'www.tiktok.com/oembed*' => fn () => Http::response(self::BARE_OEMBED, 200, ['Content-Type' => 'application/json']),
+            'www.tiktok.com/@naijamirror/video/'.self::TT => $page,
+            'p19-common-sign.tiktokcdn-eu.com/*' => fn () => Http::response($this->jpeg(720, 1280), 200, ['Content-Type' => 'image/jpeg']),
+            'p16-common-sign.tiktokcdn-eu.com/*' => $cover ?? fn () => Http::response($this->jpeg(720, 1280), 200, ['Content-Type' => 'image/jpeg']),
+            '*' => Http::response('unexpected', 500),
+        ]);
+    }
+
+    private function html(string $body): \Closure
+    {
+        return fn () => Http::response($body, 200, ['Content-Type' => 'text/html; charset=utf-8']);
+    }
+
+    public function test_tiktok_without_oembed_title_reads_the_headline_caption_account_and_picture_from_the_video_page(): void
+    {
+        $this->fakeBareTikTok($this->html($this->tikTokPageHtml($this->tikTokItem())));
+        $editor = $this->staff(Role::Editor);
+        $link = 'https://www.tiktok.com/@naijamirror/video/'.self::TT.'?is_from_webapp=1';
+
+        $this->signIn($editor)->postJson('/admin/post-video/lookup', ['video_url' => $link])->assertOk()->assertExactJson([
+            'ok' => true, 'platform' => 'TikTok', 'url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT,
+            // The first sentence, without emoji, links, hashtags, @mentions or the full stop.
+            'title' => 'Lagos traders open before dawn',
+            'author' => 'Naija Mirror',
+            // The caption as the owner wrote it, for the short text.
+            'text' => self::CAPTION,
+        ]);
+        // Only the canonical page on www.tiktok.com was read, asking for HTML.
+        Http::assertSent(fn (Request $r) => $r->url() === 'https://www.tiktok.com/@naijamirror/video/'.self::TT
+            && str_contains($r->header('Accept')[0] ?? '', 'text/html'));
+
+        // Without JavaScript: "Fill in from the link" fills in the headline and the short text.
+        $section = $this->category()->id;
+        $this->post('/admin/post-video', ['video_url' => $link, 'title' => '', 'text' => '', 'category_id' => $section, 'publish_action' => 'lookup'])
+            ->assertRedirect(route('admin.post-video'))
+            ->assertSessionHasInput('title', 'Lagos traders open before dawn')->assertSessionHasInput('text', self::CAPTION);
+        // Words the person typed are kept.
+        $this->post('/admin/post-video', ['video_url' => $link, 'title' => 'Mine', 'text' => 'My words', 'category_id' => $section, 'publish_action' => 'lookup'])
+            ->assertSessionHasInput('title', 'Mine')->assertSessionHasInput('text', 'My words');
+
+        // Saved with an empty headline: the page's headline, account name and picture (the full-size cover) are used.
+        $this->post('/admin/post-video', ['video_url' => $link, 'title' => '', 'category_id' => $section, 'publish_action' => 'publish'])
+            ->assertSessionHasNoErrors();
+        $article = Article::query()->sole();
+        $this->assertSame('Lagos traders open before dawn', $article->title);
+        $this->assertSame('Video: Naija Mirror', $article->body);
+        $this->assertNotNull($article->lead_media_id);
+        $this->assertSame(Media::APPROVED, $article->leadMedia?->status);
+        Http::assertSent(fn (Request $r) => str_starts_with($r->url(), 'https://p16-common-sign.tiktokcdn-eu.com/tos/cover.jpeg'));
+        // The smaller picture is not fetched when the full-size one works.
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'origin.jpeg'));
+        foreach (Http::recorded() as [$request]) {
+            $this->assertContains(parse_url($request->url(), PHP_URL_HOST), ['www.tiktok.com', 'p16-common-sign.tiktokcdn-eu.com']);
+        }
+    }
+
+    public function test_tiktok_cover_that_cannot_be_fetched_falls_back_to_the_other_picture(): void
+    {
+        // The full-size cover's signed address has expired (403): the smaller "originCover" is used instead.
+        $this->fakeBareTikTok($this->html($this->tikTokPageHtml($this->tikTokItem())), fn () => Http::response('expired', 403, ['Content-Type' => 'text/plain']));
+
+        $this->signIn($this->staff(Role::Editor))->post('/admin/post-video', [
+            'video_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT, 'title' => '', 'category_id' => $this->category()->id, 'publish_action' => 'publish',
+        ])->assertSessionHasNoErrors();
+        $article = Article::query()->sole();
+        $this->assertNotNull($article->lead_media_id);
+        $this->assertSame(Media::APPROVED, $article->leadMedia?->status);
+        Http::assertSent(fn (Request $r) => str_starts_with($r->url(), 'https://p16-common-sign.tiktokcdn-eu.com/tos/cover.jpeg'));
+        Http::assertSent(fn (Request $r) => str_starts_with($r->url(), 'https://p19-common-sign.tiktokcdn-eu.com/tos/origin.jpeg'));
+    }
+
+    public function test_tiktok_link_without_the_account_name_gives_empty_values_and_reads_no_page(): void
+    {
+        $this->fakeBareTikTok($this->html($this->tikTokPageHtml($this->tikTokItem())));
+        $editor = $this->staff(Role::Editor);
+        $embed = 'https://www.tiktok.com/embed/v2/'.self::TT;
+
+        foreach ([$embed, 'https://www.tiktok.com/embed/'.self::TT, 'https://www.tiktok.com/player/v1/'.self::TT] as $link) {
+            $this->signIn($editor)->postJson('/admin/post-video/lookup', ['video_url' => $link])->assertOk()->assertExactJson([
+                'ok' => true, 'platform' => 'TikTok', 'url' => $embed, 'title' => '', 'author' => '', 'text' => '',
+            ]);
+        }
+        // The headline is typed; the story has no picture. Only the oEmbed endpoint was asked, never a page or picture.
+        $this->post('/admin/post-video', ['video_url' => $embed, 'title' => 'Our headline', 'category_id' => $this->category()->id, 'publish_action' => 'publish'])
+            ->assertSessionHasNoErrors();
+        $this->assertNull(Article::query()->sole()->lead_media_id);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertStringStartsWith('https://www.tiktok.com/oembed?', $request->url());
+        }
+        // The form says so.
+        $this->get('/admin/post-video')->assertOk()->assertSee('A TikTok link without the account name', false);
+    }
+
+    public function test_tiktok_page_about_another_video_is_ignored(): void
+    {
+        $this->fakeBareTikTok($this->html($this->tikTokPageHtml($this->tikTokItem(['id' => '7309999999999999999']))));
+        $editor = $this->staff(Role::Editor);
+        $form = ['video_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT, 'category_id' => $this->category()->id, 'publish_action' => 'publish'];
+
+        $this->signIn($editor)->postJson('/admin/post-video/lookup', ['video_url' => $form['video_url']])
+            ->assertOk()->assertExactJson(['ok' => true, 'platform' => 'TikTok', 'url' => $form['video_url'], 'title' => '', 'author' => '', 'text' => '']);
+        $this->post('/admin/post-video', $form + ['title' => ''])->assertSessionHasErrors('title');
+        $this->assertDatabaseCount('articles', 0);
+
+        $this->post('/admin/post-video', $form + ['title' => 'Our headline'])->assertSessionHasNoErrors();
+        $this->assertNull(Article::query()->sole()->lead_media_id);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'tiktokcdn'));
+    }
+
+    public function test_tiktok_page_picture_on_another_host_is_not_used(): void
+    {
+        $this->fakeBareTikTok($this->html($this->tikTokPageHtml($this->tikTokItem(['video' => [
+            'originCover' => 'https://evil.example/cover.jpeg',
+            'cover' => 'https://p16.tiktokcdn.com.evil.example/cover.jpeg',
+        ]]))));
+        $editor = $this->staff(Role::Editor);
+
+        $this->signIn($editor)->post('/admin/post-video', [
+            'video_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT, 'title' => '', 'category_id' => $this->category()->id, 'publish_action' => 'publish',
+        ])->assertSessionHasNoErrors();
+        $article = Article::query()->sole();
+        // The words are still used; the picture is not.
+        $this->assertSame('Lagos traders open before dawn', $article->title);
+        $this->assertNull($article->lead_media_id);
+        $this->assertDatabaseCount('media', 0);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'evil.example'));
+    }
+
+    public function test_unusable_tiktok_pages_give_empty_values_without_an_error(): void
+    {
+        $deep = str_repeat('[', 300).str_repeat(']', 300);
+        $pages = [
+            'broken JSON' => $this->html('<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__": {</script></html>'),
+            'no data block' => $this->html('<html><body>Please wait…</body></html>'),
+            'block never closed' => $this->html('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"a":1}'),
+            'nested too deep' => $this->html('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":'.$deep.'}</script>'),
+            'item not an object' => $this->html($this->tikTokPageHtml('a string')),
+            'wrong field types' => $this->html($this->tikTokPageHtml(['id' => self::TT, 'desc' => ['x'], 'author' => 'Naija Mirror', 'video' => ['cover' => 42], 'createTime' => 'soon'])),
+            'too large' => $this->html(str_repeat('a', VideoLinks::PAGE_BYTES + 1)),
+            'not HTML' => fn () => Http::response(json_encode(['id' => self::TT]), 200, ['Content-Type' => 'application/json']),
+            'error page' => fn () => Http::response('blocked', 403, ['Content-Type' => 'text/html']),
+            'empty caption' => $this->html($this->tikTokPageHtml($this->tikTokItem(['desc' => '']))),
+        ];
+        $editor = $this->staff(Role::Editor);
+
+        foreach ($pages as $case => $page) {
+            $this->fakeBareTikTok($page);
+            $this->signIn($editor)->postJson('/admin/post-video/lookup', ['video_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT])
+                ->assertOk()->assertExactJson([
+                    'ok' => true, 'platform' => 'TikTok', 'url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT,
+                    'title' => '', 'author' => $case === 'empty caption' ? 'Naija Mirror' : '', 'text' => '',
+                ]);
+        }
+
+        // A caption that is not valid UTF-8 gives no headline and no text.
+        $this->assertSame('', VideoLinks::headline("Lagos \xC3\x28 market"));
+        $this->assertSame('', VideoLinks::caption("Lagos \xC3\x28 market"));
+    }
+
+    public function test_headline_rules_for_captions(): void
+    {
+        $this->assertSame('Lagos market at dawn', VideoLinks::headline('Lagos market at dawn #lagos #naija #fyp'));
+        $this->assertSame('', VideoLinks::headline('🔥🔥 #fyp @someone https://x.example/a'));
+        // A short first sentence ("Wow!", "Mr.") is not a headline on its own.
+        $this->assertSame('Wow! Look at this market in Lagos today', VideoLinks::headline('Wow! Look at this market in Lagos today. More soon.'));
+        $this->assertSame('Mr. Obi speaks in Onitsha', VideoLinks::headline('Mr. Obi speaks in Onitsha. Watch.'));
+        $this->assertSame('Is this the best suya in Abuja?', VideoLinks::headline("\n\n#food\nIs this the best suya in Abuja? 🤤\nTell me below"));
+        // Links without https:// and @mentions go; e-mail addresses and accented letters stay whole.
+        $this->assertSame('Ça va, see now', VideoLinks::headline('Ça va @ada.obi, see shop.example/l/x now'));
+        // Cut on a word boundary to the headline limit.
+        $long = VideoLinks::headline(str_repeat('market ', 60));
+        $this->assertLessThanOrEqual(VideoLinks::HEADLINE_MAX, mb_strlen($long));
+        $this->assertMatchesRegularExpression('/^(market )+market…$/', $long);
+        // The short text keeps the owner's words, emoji, hashtags and links; control and direction-override characters go.
+        $this->assertSame("Hi 🚀 #fyp https://x.example\n\nBye", VideoLinks::caption("  Hi 🚀 #fyp https://x.example\r\n\r\n\r\n\x07Bye\u{202E}  "));
+
+        // Prices, ratings, fractions and episode numbers are words, not links; real addresses without https:// still go.
+        $this->assertSame('Petrol now ₦1.2k/litre in Lagos', VideoLinks::headline('Petrol now ₦1.2k/litre in Lagos #fuel'));
+        $this->assertSame('Rating 4.5/5 for this jollof spot', VideoLinks::headline('Rating 4.5/5 for this jollof spot'));
+        $this->assertSame('Price: $4.99/month for Netflix Naija', VideoLinks::headline('Price: $4.99/month for Netflix Naija'));
+        $this->assertSame('Watch Ep.1/2 of our Abuja series', VideoLinks::headline('Watch Ep.1/2 of our Abuja series'));
+        $this->assertSame('Order at now', VideoLinks::headline('Order at shop.co.uk/naija-mirror now'));
+        // ©, ® and ™ are signs, not emoji; a keycap emoji goes whole (no bare "1" is left).
+        $this->assertSame('Hello ™ brand © 2026', VideoLinks::headline('Hello ™ brand © 2026'));
+        $this->assertSame('Top pick in Lagos', VideoLinks::headline('Top 1️⃣ pick in Lagos'));
+        // The cut never parts a letter from its accent (o + combining dot below): the letter goes whole.
+        $marked = VideoLinks::headline(str_repeat('a', 198)."o\u{0323}bc");
+        $this->assertSame(str_repeat('a', 198).'…', $marked);
+        $this->assertLessThanOrEqual(VideoLinks::HEADLINE_MAX, mb_strlen($marked));
+    }
+
+    public function test_long_or_hostile_captions_are_handled_quickly(): void
+    {
+        // A page may hold up to PAGE_BYTES of caption. Runs of "a-" with a dotted word at the end once took seconds per
+        // 100,000 characters in the link pattern; the caption is now cut first and the pattern does not backtrack.
+        $hostile = str_repeat('a-', 750_000).' x.yz/'.str_repeat('. a', 100_000);
+        $started = microtime(true);
+        $this->assertNotSame('', VideoLinks::headline($hostile));
+        $this->assertLessThanOrEqual(VideoLinks::TEXT_MAX, mb_strlen(VideoLinks::caption($hostile)));
+        // The link pattern on its own also stays fast on the whole text (no backtracking limit error: null).
+        $this->assertNotNull(preg_replace(VideoLinks::BARE_LINK, ' ', $hostile));
+        $this->assertNotNull(preg_replace(VideoLinks::BARE_LINK, ' ', str_repeat('ab.', 500_000).'/'));
+        $this->assertLessThan(2.0, microtime(true) - $started);
+        // A long caption still gives its first sentence.
+        $this->assertSame('Lagos traders open before dawn', VideoLinks::headline('Lagos traders open before dawn. '.str_repeat('Prices are up 4.5/5 ', 20_000)));
+    }
+
+    public function test_a_link_is_not_accepted_as_the_headline(): void
+    {
+        $this->fakeTikTok();
+        $editor = $this->staff(Role::Editor);
+        $section = $this->category()->id;
+        $link = 'https://www.tiktok.com/@naijamirror/video/'.self::TT;
+
+        foreach ([$link, 'www.tiktok.com/@naijamirror/video/'.self::TT, 'tiktok.com/@naijamirror/video/'.self::TT, 'https://youtu.be/'.self::YT, 'vm.tiktok.com/ZMabc123/'] as $title) {
+            $this->signIn($editor)->post('/admin/post-video', ['video_url' => $link, 'title' => $title, 'category_id' => $section, 'publish_action' => 'publish'])
+                ->assertSessionHasErrors(['title' => 'Type a headline in words; the link goes in the Video link box']);
+        }
+        $this->assertDatabaseCount('articles', 0);
+
+        // "Fill in from the link" replaces a pasted link with the video's title.
+        $this->post('/admin/post-video', ['video_url' => $link, 'title' => $link, 'category_id' => $section, 'publish_action' => 'lookup'])
+            ->assertSessionHasNoErrors()->assertSessionHasInput('title', 'Lagos market at dawn');
+
+        // Headlines that merely contain a link or a dotted word are fine, and so is a one-word rating or price.
+        $this->post('/admin/post-video', ['video_url' => $link, 'title' => 'Naija.com turns 3.5', 'category_id' => $section, 'publish_action' => 'draft'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Naija.com turns 3.5', Article::query()->sole()->title);
+        foreach (['4.5/5', '₦1.2k/litre'] as $title) {
+            $this->post('/admin/post-video', ['video_url' => 'https://youtu.be/'.self::YT, 'title' => $title, 'category_id' => $section, 'publish_action' => 'lookup'])
+                ->assertSessionHasNoErrors()->assertSessionHasInput('title', $title);
+        }
+    }
+
+    public function test_youtube_details_never_read_a_page(): void
+    {
+        $this->fakeYouTube();
+        $this->signIn($this->staff(Role::Editor))->postJson('/admin/post-video/lookup', ['video_url' => 'https://youtu.be/'.self::YT])
+            ->assertOk()->assertExactJson([
+                'ok' => true, 'platform' => 'YouTube', 'url' => 'https://www.youtube.com/watch?v='.self::YT,
+                'title' => 'Senate debates the budget', 'author' => 'Naija Mirror TV', 'text' => '',
+            ]);
+        Http::assertSentCount(1);
+
+        // YouTube not answering: still only its oEmbed endpoint was asked.
+        Http::swap(new HttpFactory($this->app->make('events')));
+        $this->fakeYouTube(false);
+        $this->postJson('/admin/post-video/lookup', ['video_url' => 'https://youtu.be/'.self::YT])
+            ->assertOk()->assertJson(['title' => '', 'author' => '', 'text' => '']);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertStringStartsWith('https://www.youtube.com/oembed?', $request->url());
+        }
     }
 }
