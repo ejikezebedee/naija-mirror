@@ -535,7 +535,8 @@
   // The same test as the server's: one word that is a web address is not a headline.
   function onlyALink(value) {
     value = value.trim();
-    return value !== '' && !/\s/.test(value) && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|[^\s\/.]+(?:\.[^\s\/.]+)+\/)/i.test(value);
+    // site.example/page is an address; "4.5/5" or "₦1.2k/litre" is not (the last dotted part must be letters).
+    return value !== '' && !/\s/.test(value) && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\/)/iu.test(value);
   }
 
   var busy = false;

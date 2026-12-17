@@ -29,6 +29,10 @@ use Illuminate\Validation\ValidationException;
  *   malware scan, re-encoding that removes metadata, derivatives), downloaded from i.ytimg.com or TikTok's image hosts
  *   only. Any failure leaves the story without a photo; the player then shows no poster.
  *
+ * Known limit: a TikTok link without the account name (m.tiktok.com/v/<id>.html, /embed/<id>, /player/v1/<id>) is kept
+ * as TikTok's player address; there is no video page to read, so while TikTok's oEmbed answer stays bare such a link
+ * gives no headline, caption or picture and the person types the headline.
+ *
  * Nothing here runs when a reader opens a page: these lookups happen only when a staff member saves or looks up a link.
  */
 class VideoLinks
@@ -43,6 +47,14 @@ class VideoLinks
     /** The most of a TikTok video page that is read (the page is about 400 KB today). */
     public const PAGE_BYTES = 1_500_000;
 
+    /**
+     * A web address without https:// ("shop.example/l/guide", "site.co.uk/x"): dotted parts ending in a domain ending of
+     * letters, then "/". Prices, ratings and episodes ("₦1.2k/litre", "4.5/5", "Ep.1/2") are not addresses. A match
+     * never starts inside a word, a dotted name or a run of hyphens, and nothing is given back once taken (possessive
+     * runs and group: no backtracking, no deep matcher stack), so the work stays in proportion to the text's length.
+     */
+    public const BARE_LINK = '~(?<![\p{L}\p{N}_@.-])(?:[\p{L}\p{N}-]++\.)++\p{L}{2,}+/\S*~u';
+
     /** The deepest nesting accepted in the page's JSON block. */
     private const JSON_DEPTH = 128;
 
@@ -51,6 +63,12 @@ class VideoLinks
 
     /** The longest short text "Post a video" accepts. */
     public const TEXT_MAX = 5000;
+
+    /**
+     * The most of a caption that the headline and short-text rules look at (characters). Real captions are at most a
+     * few thousand characters; the cut keeps every pattern's work small whatever a page or oEmbed answer contains.
+     */
+    private const CAPTION_READ = 2 * self::TEXT_MAX;
 
     private const IMAGE_BYTES = 5_000_000;
 
@@ -94,12 +112,12 @@ class VideoLinks
     }
 
     /**
-     * The video's title (a headline), channel or account name, thumbnail address, caption (TikTok: the text the owner
-     * wrote, for the story's short text) and upload time (ISO 8601, TikTok page only). oEmbed values come first; for
-     * TikTok, what oEmbed leaves out is taken from the video's page when that can be read safely. Empty strings (and
-     * nulls) for anything that cannot be had.
+     * The video's title (a headline), channel or account name, thumbnail addresses (best first) and caption (TikTok:
+     * the text the owner wrote, for the story's short text). oEmbed values come first; for TikTok, what oEmbed leaves
+     * out is taken from the video's page when that can be read safely. Empty strings (and an empty list) for anything
+     * that cannot be had.
      *
-     * @return array{title: string, author: string, thumbnail: ?string, text: string, uploaded_at: ?string}
+     * @return array{title: string, author: string, thumbnails: list<string>, text: string}
      */
     public function details(VideoLink $video): array
     {
@@ -110,16 +128,15 @@ class VideoLinks
             // A TikTok "title" is the whole caption: the headline is made from its words.
             'title' => $video->isTikTok() ? self::headline($caption) : self::plain($caption, self::HEADLINE_MAX),
             'author' => self::plain($data['author_name'] ?? null, 120),
-            'thumbnail' => is_string($thumbnail) && $this->thumbnailDomain($video, $thumbnail) !== null ? $thumbnail : null,
+            'thumbnails' => is_string($thumbnail) && $this->thumbnailDomain($video, $thumbnail) !== null ? [$thumbnail] : [],
             'text' => $video->isTikTok() ? self::caption($caption) : '',
-            'uploaded_at' => null,
         ];
 
-        if ($video->isTikTok() && ($details['title'] === '' || $details['author'] === '' || $details['thumbnail'] === null)) {
+        if ($video->isTikTok() && ($details['title'] === '' || $details['author'] === '' || $details['thumbnails'] === [])) {
             $page = $this->tikTokPage($video);
             if ($page !== null) {
                 foreach ($page as $key => $value) {
-                    if ($details[$key] === '' || $details[$key] === null) {
+                    if ($details[$key] === '' || $details[$key] === []) {
                         $details[$key] = $value;
                     }
                 }
@@ -154,7 +171,7 @@ class VideoLinks
      * What the TikTok video page says about the video, or null when the page cannot be read or does not describe this
      * very video. Only www.tiktok.com is asked (redirects stay on it), at most PAGE_BYTES, HTML only.
      *
-     * @return array{title: string, author: string, thumbnail: ?string, text: string, uploaded_at: ?string}|null
+     * @return array{title: string, author: string, thumbnails: list<string>, text: string}|null
      */
     private function tikTokPage(VideoLink $video): ?array
     {
@@ -186,22 +203,23 @@ class VideoLinks
             $name = '@'.$handle;
         }
 
-        $thumbnail = null;
+        // "cover" is the full-size still (the code review of 2026-12-17 measured 1080x1920 against 540x960 for "originCover"):
+        // both are offered, the larger first, so a picture that cannot be had (an expired signature) has a fallback.
+        $thumbnails = [];
         $media = is_array($item['video'] ?? null) ? $item['video'] : [];
-        foreach (['originCover', 'cover'] as $key) {
+        foreach (['cover', 'originCover'] as $key) {
             $address = $media[$key] ?? null;
-            if (is_string($address) && strlen($address) <= 2048 && $this->thumbnailDomain($video, $address) !== null) {
-                $thumbnail = $address;
-                break;
+            if (is_string($address) && strlen($address) <= 2048 && $this->thumbnailDomain($video, $address) !== null
+                && ! in_array($address, $thumbnails, true)) {
+                $thumbnails[] = $address;
             }
         }
 
         return [
             'title' => self::headline($desc),
             'author' => $name,
-            'thumbnail' => $thumbnail,
+            'thumbnails' => $thumbnails,
             'text' => self::caption($desc),
-            'uploaded_at' => self::uploadedAt($item['createTime'] ?? null),
         ];
     }
 
@@ -242,20 +260,6 @@ class VideoLinks
         return is_array($item) ? $item : null;
     }
 
-    /** A TikTok createTime (Unix seconds, a number or a string of digits) as ISO 8601, or null when it is not plausible. */
-    private static function uploadedAt(mixed $value): ?string
-    {
-        if (is_string($value) && preg_match('/^\d{9,11}$/', $value) === 1) {
-            $value = (int) $value;
-        }
-        // TikTok started in 2016; a time in the future is not an upload time.
-        if (! is_int($value) || $value < 1_451_606_400 || $value > time() + 86_400) {
-            return null;
-        }
-
-        return (new \DateTimeImmutable('@'.$value))->format(DATE_ATOM);
-    }
-
     /**
      * A headline made from a caption: without links, hashtags, @mentions, emoji or extra spaces; the first sentence of
      * the first line that has words left (a sentence of at least three words); cut on a word boundary to HEADLINE_MAX
@@ -266,13 +270,16 @@ class VideoLinks
         if (! mb_check_encoding($caption, 'UTF-8')) {
             return '';
         }
+        $caption = mb_substr($caption, 0, self::CAPTION_READ);
         $text = (string) preg_replace(['/\R/u', '/[^\P{Cc}\n]+/u', '/\p{Cf}+/u'], ["\n", ' ', ''], $caption);
         $text = (string) preg_replace([
+            '~[0-9#*]\x{FE0F}?\x{20E3}~u',                                                    // keycap emoji (1️⃣), whole
             '~(?:https?://|www\.)\S+~iu',                                                  // links
-            '~(?<![\p{L}\p{N}_@])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/\S*~u',                 // links without https:// (site.com/page)
+            self::BARE_LINK,                                                               // links without https:// (site.com/page)
             '~(?<![\p{L}\p{N}_&])#[\p{L}\p{N}_]+~u',                                         // hashtags
             '~(?<![\p{L}\p{N}_.])@[\p{L}\p{N}_](?:[\p{L}\p{N}_.]*[\p{L}\p{N}_])?~u',         // @mentions
-            '~[\p{Extended_Pictographic}\x{1F1E6}-\x{1F1FF}\x{1F3FB}-\x{1F3FF}\x{FE00}-\x{FE0F}\x{20E3}]~u', // emoji
+            // Emoji, but not the signs © ® ™ ‼ ⁉ that Unicode also counts as pictographs (their emoji selector goes).
+            '~(?![\x{00A9}\x{00AE}\x{2122}\x{203C}\x{2049}])[\p{Extended_Pictographic}\x{1F1E6}-\x{1F1FF}\x{1F3FB}-\x{1F3FF}\x{FE00}-\x{FE0F}\x{20E3}]~u',
         ], ' ', $text);
 
         $line = '';
@@ -308,6 +315,10 @@ class VideoLinks
 
         if (mb_strlen($headline) > self::HEADLINE_MAX) {
             $cut = mb_substr($headline, 0, self::HEADLINE_MAX - 1);
+            // Not between a letter and its accent (Yoruba "ọ" written as o + a combining dot): that letter goes whole.
+            if (preg_match('/^\p{M}/u', mb_substr($headline, self::HEADLINE_MAX - 1, 1)) === 1) {
+                $cut = (string) preg_replace('/\X$/u', '', $cut);
+            }
             $space = mb_strrpos($cut, ' ');
             if ($space !== false && $space >= (int) (self::HEADLINE_MAX / 2)) {
                 $cut = mb_substr($cut, 0, $space);
@@ -333,6 +344,7 @@ class VideoLinks
         if (! mb_check_encoding($caption, 'UTF-8')) {
             return '';
         }
+        $caption = mb_substr($caption, 0, self::CAPTION_READ);
         $text = (string) preg_replace(
             ['/\r\n?/u', '/[^\P{Cc}\n\t]+/u', '/[\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u', '/\n{3,}/u'],
             ["\n", '', '', "\n\n"],
@@ -345,8 +357,10 @@ class VideoLinks
     /**
      * The video's thumbnail as a library image (for the story's lead photo), or null when it cannot be had safely.
      * Approved at once when $uploader may approve media and the image passed every check.
+     *
+     * @param  list<string>  $thumbnails  the addresses details() found, best first (TikTok: each is tried in turn)
      */
-    public function importThumbnail(VideoLink $video, ?string $thumbnail, User $uploader, string $alt, string $credit): ?Media
+    public function importThumbnail(VideoLink $video, array $thumbnails, User $uploader, string $alt, string $credit): ?Media
     {
         if (! $uploader->canAccess('media.upload')) {
             return null;
@@ -354,7 +368,7 @@ class VideoLinks
         $candidates = $video->isYouTube()
             // The widest still YouTube makes, then the one every video has.
             ? ['https://i.ytimg.com/vi/'.$video->id.'/maxresdefault.jpg', 'https://i.ytimg.com/vi/'.$video->id.'/hqdefault.jpg']
-            : ($thumbnail !== null && $thumbnail !== '' ? [$thumbnail] : []);
+            : array_slice(array_values(array_filter($thumbnails, fn (string $address): bool => $address !== '')), 0, 2);
 
         foreach ($candidates as $address) {
             $domain = $this->thumbnailDomain($video, $address);

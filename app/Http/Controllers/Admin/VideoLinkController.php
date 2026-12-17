@@ -76,7 +76,6 @@ class VideoLinkController
             'title' => $details['title'],
             'author' => $details['author'],
             'text' => $details['text'],
-            'uploaded_at' => $details['uploaded_at'],
         ]);
     }
 
@@ -173,7 +172,7 @@ class VideoLinkController
 
         // The thumbnail is the lead photo only when it went through the image pipeline and, for a story going public,
         // was approved; otherwise the story has no photo (the player then has no poster).
-        $photo = $this->videos->importThumbnail($video, $details['thumbnail'], $user, $title, $credit);
+        $photo = $this->videos->importThumbnail($video, $details['thumbnails'], $user, $title, $credit);
         if ($photo !== null && $status->isPublicState() && $photo->status !== Media::APPROVED) {
             $photo = null;
         }
@@ -207,7 +206,8 @@ class VideoLinkController
         }
 
         return preg_match('~^(?:[a-z][a-z0-9+.-]*://|www\.)~i', $title) === 1
-            || preg_match('~^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/~u', $title) === 1
+            // site.example/page; "4.5/5" or "₦1.2k/litre" is not an address (the last dotted part must be letters).
+            || preg_match('~^(?:[\p{L}\p{N}-]++\.)++\p{L}{2,}+/~u', $title) === 1
             || VideoLink::fromUrl($title) !== null
             || TikTok::isShortLink($title);
     }

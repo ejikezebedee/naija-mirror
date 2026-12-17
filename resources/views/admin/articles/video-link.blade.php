@@ -15,6 +15,7 @@
         {{-- type="text" (not "url"): the browser would refuse a link pasted without https:// or with the app's share text; the server checks it. --}}
         <input type="text" inputmode="url" name="video_url" required maxlength="500" value="{{ old('video_url') }}" placeholder="https://www.youtube.com/watch?v=… or https://www.tiktok.com/@name/video/…" autocomplete="off" autocapitalize="off" spellcheck="false" data-video-link-url>
     </label>
+    <p class="muted" data-video-link-tiktok-note>For TikTok, use the link from the Share button or the address bar (tiktok.com/@name/video/…). A TikTok link without the account name (such as tiktok.com/embed/…) cannot fill in the headline, caption or picture: type the headline yourself.</p>
     {{-- Always in the page (empty until there is news): screen readers announce changes only in a live region they already know. --}}
     <div role="status" aria-live="polite" data-video-link-status></div>
     <div class="button-row">
