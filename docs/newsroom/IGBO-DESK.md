@@ -55,7 +55,21 @@ automated desk will **not** write the Kanu court stories until the owner decides
 them by hand at any time (in Courts & justice, from court records and reliable outlets). If the owner switches the
 movements desk on, such stories are marked `"movement": true` and wait for a person's approval.
 
+## The owner's Google Alerts as daily feeds (17 December 2026)
+
+The owner showed his Google Alerts digest and asked: "Look at news you have not been publishing, get all this news
+everyday from this place, get this once now and publish them." His email is still not read. Each of his eight alerts
+(Arusi, Igbo festival, Igbo event, Ohanaeze Ndigbo, Igbo pre-colonial, "Nnamdi Kanu" with Sokoto Correctional or Sokoto
+Prison, "Nnamdi Kanu" with the Court of Appeal or Supreme Court, Igbo-Ukwu) is now a Google News search feed in
+`igbo-beat.json` (`google_news.alerts`), listed in `igbo-beat.md` under "The owner's Google Alerts (fetch every day)",
+with three new watch topics (Igbo events, Igbo pre-colonial history, Arusi) and a Sokoto watch topic beside the court
+one. The bare "Arusi" alert is mostly unrelated (a Russian YouTube channel, "Аруся Кавказ"), so its feed asks for
+`Arusi Igbo OR shrine OR deity` and excludes that channel's words, and the rule keeps only results about Igbo arusi.
+Results are leads only: older events (digests carry pieces from 2023) and opinion columns are dropped, and both Kanu
+feeds stay behind the movement guard. A test checks that the guard hook lets the desk fetch every feed.
+
 ## Not done
 
-* The optional Google Alerts RSS input (IG-4) was skipped at the coordinator's request to save the owner's usage.
+* The optional Google Alerts RSS input (IG-4) was skipped at the coordinator's request to save the owner's usage; the
+  alerts are covered by the Google News search feeds above instead (same topics, no email, no paid service).
 * Playwright browser tests were not run (see CHANGELOG).

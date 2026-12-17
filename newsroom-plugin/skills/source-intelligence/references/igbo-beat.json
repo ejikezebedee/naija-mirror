@@ -26,12 +26,46 @@
       "note": "Ordinary court reporting: facts from court records and reliable outlets only. The server's movement guard names Nnamdi Kanu, so the automated desk may file this only while status.json shows sections.movements_open: true, marked \"movement\": true; while it is false, leave it out (a human editor can write it)."
     },
     {
+      "topic": "Nnamdi Kanu: Sokoto Correctional Facility",
+      "alert": true,
+      "requested": "2026-12-17",
+      "searches": [
+        "Nnamdi Kanu Sokoto Correctional",
+        "Nnamdi Kanu Sokoto Prison"
+      ],
+      "subsection": "igbo-courts",
+      "movement_watch": true,
+      "note": "Same rule as the court topic above: the server's movement guard names Nnamdi Kanu, so file only while status.json shows sections.movements_open: true, marked \"movement\": true; otherwise leave it out. Visits, statements and conditions of detention are reported from named, attributed sources only."
+    },
+    {
       "topic": "Igbo-Ukwu",
       "alert": true,
       "searches": [
         "Igbo-Ukwu"
       ],
       "subsection": "igbo-heritage"
+    },
+    {
+      "topic": "Igbo pre-colonial history",
+      "alert": true,
+      "requested": "2026-12-17",
+      "searches": [
+        "Igbo pre-colonial"
+      ],
+      "subsection": "igbo-heritage",
+      "note": "Needs a news peg (a find, an exhibition, a lecture, a museum or a court decision). Columns and essays that only mention pre-colonial Igbo society are opinion: never in the Igbo section."
+    },
+    {
+      "topic": "Arusi (Igbo deities and shrines)",
+      "alert": true,
+      "requested": "2026-12-17",
+      "searches": [
+        "Arusi Igbo",
+        "Arusi shrine",
+        "Arusi deity"
+      ],
+      "subsection": "igbo-heritage",
+      "note": "The owner's alert for the bare word \"Arusi\" mostly returns unrelated items (for example a Russian YouTube channel, \"Аруся Кавказ\"). Keep a result only when it is about Igbo arusi (deities, shrines, their priests or festivals); drop everything else, and never use YouTube or a video channel as a source."
     },
     {
       "topic": "Lejja iron smelting",
@@ -68,6 +102,18 @@
         "Ofala festival"
       ],
       "subsection": "igbo-culture"
+    },
+    {
+      "topic": "Igbo events",
+      "alert": true,
+      "requested": "2026-12-17",
+      "searches": [
+        "Igbo event",
+        "Ndieze",
+        "Igbo chieftaincy title"
+      ],
+      "subsection": "igbo-culture",
+      "note": "Ceremonies, chieftaincy titles, councils of traditional rulers, end-of-year gatherings and community events of Igbo people at home and abroad. Report what took place, who organised it and what was said, attributed. Political endorsements at such events go in igbo-politics with the neutrality checklist."
     },
     {
       "topic": "Igbo cultural activities",
@@ -213,6 +259,10 @@
     {
       "requested": "2026-12-13",
       "request": "you can go to eastern Nigeria local news too"
+    },
+    {
+      "requested": "2026-12-17",
+      "request": "Look at news you have not been publishing, get all this news everyday from this place, get this once now and publish them."
     }
   ],
   "google_news": {
@@ -235,6 +285,55 @@
       "Ofala festival",
       "New Yam festival Igbo",
       "Igbo language"
+    ],
+    "alerts_note": "The owner's own Google Alerts, copied word for word from his daily digest (his email is never read). Fetch each feed every day like the search feeds above. A result is a lead only: drop it when the event is older than 48 hours (digests also carry old pieces, such as items from 2023), when it is opinion, or when the alert says to drop it.",
+    "alerts": [
+      {
+        "alert": "Arusi",
+        "query": "Arusi Igbo OR shrine OR deity -Аруся -Кавказ",
+        "subsection": "igbo-heritage",
+        "note": "The bare alert returns mostly junk (a Russian YouTube channel, \"Аруся Кавказ\"); the query asks for Igbo, shrine or deity and drops that channel. Still keep a result only when it is about Igbo arusi, and never cite YouTube."
+      },
+      {
+        "alert": "Igbo festival",
+        "query": "Igbo festival",
+        "subsection": "igbo-culture"
+      },
+      {
+        "alert": "Igbo event",
+        "query": "Igbo event",
+        "subsection": "igbo-culture"
+      },
+      {
+        "alert": "Ohanaeze Ndigbo",
+        "query": "Ohanaeze Ndigbo",
+        "subsection": "igbo-politics"
+      },
+      {
+        "alert": "Igbo pre-colonial",
+        "query": "Igbo pre-colonial",
+        "subsection": "igbo-heritage",
+        "note": "Opinion columns are common here: skip them."
+      },
+      {
+        "alert": "\"Nnamdi Kanu\" AND \"Sokoto Correctional\" OR \"Sokoto Prison\"",
+        "query": "\"Nnamdi Kanu\" \"Sokoto Correctional\" OR \"Sokoto Prison\"",
+        "subsection": "igbo-courts",
+        "movement_watch": true,
+        "note": "Movement guard: only while sections.movements_open is true."
+      },
+      {
+        "alert": "\"Nnamdi Kanu\" AND \"Court of Appeal\" OR \"Supreme Court\"",
+        "query": "\"Nnamdi Kanu\" \"Court of Appeal\" OR \"Supreme Court\"",
+        "subsection": "igbo-courts",
+        "movement_watch": true,
+        "note": "Movement guard: only while sections.movements_open is true."
+      },
+      {
+        "alert": "Igbo-Ukwu",
+        "query": "Igbo-Ukwu",
+        "subsection": "igbo-heritage"
+      }
     ]
   }
 }

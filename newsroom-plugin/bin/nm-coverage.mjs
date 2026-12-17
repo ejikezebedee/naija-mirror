@@ -201,6 +201,12 @@ export function renderIgboBeat(beat) {
     lines.push('', '## Google News (discovery only)', '', cell(gn.note), '',
       'Search feeds to fetch every day (also fetch the feed for a watch-topic search, replacing the query):', '',
       ...gn.queries.map((q) => `- "${cell(q)}": ${feed(q)}`));
+    if (gn.alerts?.length) {
+      // Owner's request of 2026-12-17: his Google Alerts as standing daily feeds, each with its own filter or rule.
+      lines.push('', '### The owner\'s Google Alerts (fetch every day)', '', cell(gn.alerts_note ?? ''), '',
+        '| Alert (as the owner set it) | Feed | Sub-section | Rule |', '|---|---|---|---|',
+        ...gn.alerts.map((a) => `| ${cell(a.alert)} | ${feed(a.query)} | \`${a.subsection}\` | ${cell([a.movement_watch ? 'Movement watch.' : '', a.note ?? ''].filter(Boolean).join(' '))} |`));
+    }
   }
   lines.push('', '## Sub-sections', '', ...Object.entries(beat.subsections).map(([slug, name]) => `- \`${slug}\`: ${name}`), '',
     '## Outlets to read first', '', 'Prefer these local and national outlets to international media. Tiers in `SKILL.md` still apply; an address must be opened and checked before it is cited.', '',
