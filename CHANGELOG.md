@@ -1,5 +1,40 @@
 # Changelog
 
+## Not released: post YouTube and TikTok videos from their link (branch `feature/video-links`, 2026-12-17)
+
+- **"Post a video".** A new newsroom screen (Publishing → Post a video, `/admin/post-video`; also on the Overview
+  page) makes a story from a YouTube or TikTok link: paste the link, the headline fills in from the video's own title,
+  add a few words if you like, choose the section, then Publish now (or Send for review / Save as draft). The story is
+  a News story written through `ArticleWorkflow` like every other (same permissions: `articles.create` to use the
+  screen, publishing and approvals decided by the workflow; no new permission). The body ends with a credit line
+  "Video: <channel or account name>". `Admin\VideoLinkController`, view `admin/articles/video-link`.
+- **TikTok beside YouTube.** The editor's video field is now "Video link (YouTube or TikTok)" (same `video_url`
+  column, no migration). Only genuine TikTok video links are accepted (`www/m.tiktok.com/@name/video/<digits>`,
+  `m.tiktok.com/v/<id>.html`, embed and player links); lookalike hosts, photo posts and non-numeric ids are refused.
+  TikTok short links (`vm.tiktok.com`, `vt.tiktok.com`, `tiktok.com/t/...`) are opened on the server one redirect at a
+  time (at most 3, each restricted to tiktok.com, through `SafeFetcher`; new additive method
+  `SafeFetcher::redirectTarget`). `App\Support\TikTok`, value object `App\Support\VideoLink`, `Article::featuredVideo()`
+  (`Article::videoId()` still means YouTube). Existing YouTube stories render exactly as before.
+- **No tracking before Play.** A TikTok video is a click-to-load placeholder like YouTube: nothing is requested from
+  TikTok until the reader presses Play; `site.js` then inserts TikTok's official player
+  (`https://www.tiktok.com/player/v1/<id>`, 9:16). CSP `frame-src` now also allows `https://www.tiktok.com`. The
+  Cookies page says so.
+- **Title and photo from the video.** When a staff member saves or looks up a link (never when a reader opens a page),
+  the server asks only `www.youtube.com/oembed` or `www.tiktok.com/oembed` (through `SafeFetcher`, 6-second limit) for
+  the title, channel name and thumbnail. The thumbnail becomes the story's lead photo only through the normal image
+  pipeline (`MediaIngestor`: type check, size limits, malware scan, re-encoding that removes metadata, derivatives),
+  downloaded from `i.ytimg.com` or TikTok's image hosts only; approved at once for people who may approve media. If any
+  of this fails, the person types the headline and the story has no photo. `App\Services\Media\VideoLinks`.
+- **VideoObject for search.** The story's structured data gains a `VideoObject` only when the name, a thumbnail (the
+  story's own lead photo) and the upload date are all real. TikTok ids carry the time the video was made, so TikTok
+  stories with a photo get one; YouTube links and YouTube's oEmbed give no upload date, so YouTube stories get none
+  (rather than an invented date).
+- Tests: `TikTokLinkTest` (link parsing, lookalike hosts, short links, placeholder), `PostVideoTest` (permissions,
+  validation, workflow, oEmbed and thumbnails faked with `Http::fake`, short-link safety, story page with no request to
+  TikTok or YouTube, CSP, VideoObject). Not tested against the live YouTube or TikTok services.
+- No migration. Rollback: revert the commit (or redeploy the previous image); stories saved with a TikTok link then
+  show no video until the change is back.
+
 ## Not released: Google-ready front page and politics links (branch `feature/google-ready`, 2026-12-17)
 
 - **No more links to empty politics pages.** Search Console showed 63 pages "Excluded by noindex", most of them politics

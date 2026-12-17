@@ -85,8 +85,9 @@
         <p class="notice" role="note">This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>
     @endif
 
-    @if($article->videoId())
-        {!! \App\Support\YouTube::placeholder($article->videoId(), $article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', '(min-width: 900px) 790px, 100vw', false) : null) !!}
+    {{-- Featured video (YouTube or TikTok): a click-to-load placeholder, nothing requested from the platform before Play. --}}
+    @if($featuredVideo = $article->featuredVideo())
+        {!! $featuredVideo->placeholder($article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', $featuredVideo->isTikTok() ? '(min-width: 400px) 340px, 100vw' : '(min-width: 900px) 790px, 100vw', false) : null) !!}
     @elseif($article->leadMedia?->isPublic())
         <figure class="lead-figure">
             {!! \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, (string) $article->leadMedia->alt, '(min-width: 900px) 790px, calc(100vw - 32px)', false, true) !!}

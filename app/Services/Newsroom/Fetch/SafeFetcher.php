@@ -157,6 +157,33 @@ final class SafeFetcher
     }
 
     /**
+     * One request that does not follow a redirect: the absolute address a redirect answer (301, 302, 303, 307, 308)
+     * points to, or null when the answer is not a redirect. The same address rules as get() apply to $url (https, port
+     * 443, public addresses only, pinned connection, `$requiredHost` when given); the caller checks the target before
+     * asking for it in turn. Used to open short links (App\Services\Media\VideoLinks) without reading the page they lead
+     * to: the body is never returned, and a body over $maxBytes stops the transfer.
+     */
+    public function redirectTarget(string $url, ?string $requiredHost = null, ?float $timeout = null, int $maxBytes = 65_536): ?string
+    {
+        $timeout = $timeout === null ? (float) self::TIMEOUT : max(0.5, min((float) self::TIMEOUT, $timeout));
+        $requiredHost = $requiredHost === null ? null : strtolower($requiredHost);
+        $uri = $this->parse($url);
+        $response = $this->send($uri, $this->check($uri, $requiredHost), $maxBytes, null, $timeout);
+        $status = $response->getStatusCode();
+        $location = $response->getHeaderLine('Location');
+        $response->getBody()->close();
+
+        if (! in_array($status, self::REDIRECT_STATUSES, true)) {
+            return null;
+        }
+        if ($location === '') {
+            throw new FetchException('redirect without a location');
+        }
+
+        return (string) UriResolver::resolve($uri, $this->parse($location));
+    }
+
+    /**
      * The seconds to wait before asking again after a 429: the Retry-After header (a number of seconds or an HTTP date),
      * at least 1 and at most RATE_LIMIT_MAX_WAIT; without a usable header 2 seconds, then 4.
      */

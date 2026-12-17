@@ -501,3 +501,50 @@
     });
   });
 })();
+
+/*
+ * "Post a video" (Admin\VideoLinkController): when a link is pasted or typed, ask the server for the video's title
+ * (it reads the platform's oEmbed answer) and fill in the headline if it is still empty. Without JavaScript the
+ * "Fill in from the link" button does the same with a page reload.
+ */
+(function () {
+  var form = document.querySelector('[data-video-link-form]');
+  if (!form) return;
+  var input = form.querySelector('[data-video-link-url]');
+  var title = form.querySelector('[data-video-link-title]');
+  var status = form.querySelector('[data-video-link-status]');
+  var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
+  var last = '';
+  if (!input || !title || !status) return;
+
+  function say(text) {
+    status.textContent = text;
+    status.hidden = !text;
+  }
+
+  function lookUp() {
+    var url = input.value.trim();
+    if (!url || url === last) return;
+    last = url;
+    say('Looking up the video…');
+    var body = new FormData();
+    body.append('video_url', url);
+    fetch(form.getAttribute('data-lookup-url'), { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token }, body: body })
+      .then(function (response) { return response.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        if (input.value.trim() !== url) return;
+        if (!data || !data.ok) {
+          say((data && (data.message || (data.errors && data.errors.video_url && data.errors.video_url[0]))) || 'This link could not be checked. You can still type a headline and save.');
+          return;
+        }
+        if (data.title && !title.value.trim()) title.value = data.title;
+        say(data.title
+          ? 'Found the ' + data.platform + ' video' + (data.author ? ' by ' + data.author : '') + '. Check the headline, then publish or save.'
+          : 'This is a ' + data.platform + ' video, but its title could not be read. Type a headline.');
+      })
+      .catch(function () { say('This link could not be checked just now. You can still type a headline and save.'); });
+  }
+
+  input.addEventListener('paste', function () { window.setTimeout(lookUp, 0); });
+  input.addEventListener('change', lookUp);
+})();

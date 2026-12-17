@@ -45,6 +45,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/podcast-audio', [Admin\PodcastAudioController::class, 'chunk'])->middleware('throttle:300,1')->name('podcast-audio.chunk');
     Route::post('/articles/{article}/revisions/{revision}/restore', [Admin\ArticleController::class, 'restore'])->name('revisions.restore');
     Route::post('/render-preview', [Admin\ArticleController::class, 'renderPreview'])->name('render-preview');
+    // "Post a video": a story from a YouTube or TikTok link (VideoLinkController; the uploaded-video studio is /videos).
+    Route::get('/post-video', [Admin\VideoLinkController::class, 'create'])->name('post-video');
+    Route::post('/post-video', [Admin\VideoLinkController::class, 'store'])->middleware('throttle:30,1')->name('post-video.store');
+    Route::post('/post-video/lookup', [Admin\VideoLinkController::class, 'lookup'])->middleware('throttle:30,1')->name('post-video.lookup');
 
     Route::post('/articles/{article}/corrections', [Admin\ArticleExtrasController::class, 'storeCorrection'])->name('corrections.store');
     Route::post('/articles/{article}/sources', [Admin\ArticleExtrasController::class, 'storeSource'])->name('sources.store');

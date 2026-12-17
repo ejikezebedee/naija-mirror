@@ -231,9 +231,9 @@
             </div>
             <div class="panel" id="video">
                 <h2>Featured video</h2>
-                <label>YouTube link (optional)<input type="url" name="video_url" maxlength="255" value="{{ old('video_url', $article->video_url) }}" placeholder="https://www.youtube.com/watch?v=…"></label>
-                <p class="muted">Shown at the top of the article. Readers see a play button; nothing loads from YouTube until they press it (privacy-enhanced mode). To place a video inside the text, put the YouTube link on a line of its own, or use the Video button in the toolbar.</p>
-                @if($article->videoId())<p class="muted">Current: <a href="{{ $article->video_url }}" rel="noopener" target="_blank">{{ $article->video_url }}</a></p>@endif
+                <label>Video link (YouTube or TikTok, optional)<input type="url" name="video_url" maxlength="500" value="{{ old('video_url', $article->video_url) }}" placeholder="https://www.youtube.com/watch?v=… or https://www.tiktok.com/@name/video/…"></label>
+                <p class="muted">Shown at the top of the article. Readers see a play button; nothing loads from YouTube or TikTok until they press it (YouTube plays in privacy-enhanced mode). TikTok short links (vm.tiktok.com/…) are opened for you. To place a YouTube video inside the text, put the YouTube link on a line of its own, or use the Video button in the toolbar.</p>
+                @if($article->featuredVideo())<p class="muted">Current ({{ $article->featuredVideo()->platformName() }}): <a href="{{ $article->video_url }}" rel="noopener" target="_blank">{{ $article->video_url }}</a></p>@endif
             </div>
             <div class="panel">
                 <h2>Search appearance</h2>

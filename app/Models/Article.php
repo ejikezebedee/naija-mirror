@@ -441,6 +441,12 @@ class Article extends Model
         return \App\Support\YouTube::id($this->video_url);
     }
 
+    /** Featured video on YouTube or TikTok (platform, id, address), when one is set; re-validated from the stored URL. */
+    public function featuredVideo(): ?\App\Support\VideoLink
+    {
+        return \App\Support\VideoLink::fromUrl($this->video_url);
+    }
+
     public function imageAlt(): string
     {
         return $this->leadMedia && $this->leadMedia->isPublic() ? (string) $this->leadMedia->alt : '';

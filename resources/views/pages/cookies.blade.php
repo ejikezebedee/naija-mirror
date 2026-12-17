@@ -56,6 +56,7 @@
 
         <h3>Embedded videos</h3>
         <p>Videos from YouTube are not loaded until you press <strong>Play</strong> on a particular video. Pressing Play is your choice for that video only: it loads the player from youtube-nocookie.com, and Google may then store information on your device. Nothing from YouTube is loaded in advance, and nothing is remembered between videos.</p>
+        <p>Videos from TikTok work the same way: nothing is loaded from TikTok until you press <strong>Play</strong> on a particular video. Pressing Play loads TikTok's player from tiktok.com for that video only, and TikTok may then store information on your device. Nothing from TikTok is loaded in advance, and nothing is remembered between videos.</p>
     </section>
 
     <p class="muted">More detail is in our <a href="{{ route('privacy') }}">privacy notice</a>.</p>

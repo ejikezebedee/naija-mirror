@@ -127,6 +127,8 @@ caption{text-align:left;font:700 16px var(--serif);padding:4px 0 8px}
 .video-embed.is-ready figcaption{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:11px;text-align:right;background:linear-gradient(transparent,#000a)}
 .video-embed.is-ready figcaption a{color:#fff}
 .video-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+/* TikTok videos are vertical: a 9:16 player, centred, no wider than TikTok's own embed (App\Support\TikTok). */
+.video-embed--vertical.is-ready{aspect-ratio:9/16;max-width:340px;margin-left:auto;margin-right:auto}
 .cover-preview{margin:0 0 12px}.cover-preview img{max-width:100%;height:auto;border:1px solid var(--line)}
 .cover-preview figcaption{font-size:12px;color:var(--muted);margin-top:4px}
 .cover-upload{border-top:1px solid var(--line);padding-top:10px}.cover-upload summary{cursor:pointer;font-weight:bold;font-size:13px;margin-bottom:10px}
