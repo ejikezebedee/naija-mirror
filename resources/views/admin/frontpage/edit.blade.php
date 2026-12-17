@@ -30,7 +30,7 @@
             @endif
             <details class="placement-rules"><summary>How empty places are filled</summary>
                 <ol>
-                    <li>Lead: a story marked "Lead story on the homepage" and saved in the last {{ \App\Services\HomePage::choiceHours() }} hours; otherwise the newest Nigeria or South-East story of the last {{ \App\Services\HomePage::HOME_DESK_LEAD_HOURS }} hours; otherwise the newest story.</li>
+                    <li>Lead: a story marked "Lead story on the homepage" and saved in the last {{ \App\Services\HomePage::choiceHours() }} hours; otherwise the newest Nigeria or South-East story of the last {{ \App\Services\HomePage::HOME_DESK_LEAD_HOURS }} hours; otherwise the newest story. In these last two, a story of the last {{ \App\Services\HomePage::HOME_DESK_LEAD_HOURS }} hours with its own photo goes first, so the lead readers see first on a phone has a picture; the story it passes over moves down the page.</li>
                     <li>Nigeria &amp; South East: the newest stories filed in Igbo News or Nigeria, or with the Nigeria, South-East or another Igbo News topic.</li>
                     <li>The three stories beside the lead: the newest, but no two from the same section and not the lead's section. After them, the newest stories from every desk, international included.</li>
                 </ol>

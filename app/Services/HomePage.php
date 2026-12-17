@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\Media;
 use App\Models\Setting;
 use App\Support\Coverage;
 use App\Support\EditorialSections;
@@ -26,7 +27,12 @@ use Illuminate\Support\Facades\DB;
  * Placement rules (audit brief of 2026-12-13, P1 item 8 and P2 item 11), written here and on the Front page screen:
  *  1. Editors' choices come first: the lead, the pinned top stories and the "Nigeria & South East" picks.
  *  2. Without a chosen lead: the featured story, else the newest Nigeria or South-East story of the last
- *     HOME_DESK_LEAD_HOURS hours, else the newest story.
+ *     HOME_DESK_LEAD_HOURS hours, else the newest story. Within each of the last two, a story with its own photograph
+ *     comes first (2026-12-17: on a phone the lead is the first thing a reader sees, and a lead without a photo shows
+ *     the "No photograph" section card, read as "images don't display"): the newest Nigeria or South-East story of the
+ *     last HOME_DESK_LEAD_HOURS hours that has a photo, else the newest one without; then the newest story of the last
+ *     HOME_DESK_LEAD_HOURS hours that has a photo, else the newest story. An older story is never pulled up for its
+ *     photo, and the story it passes over keeps its place in the blocks below (nothing leaves the page).
  *  3. "Nigeria & South East" (HOME_DESK_SIZE stories, right under the lead): the editors' picks, then the newest
  *     stories about Nigeria or the South-East (self::homeDesk). International coverage keeps its places below.
  *  4. The stories beside the lead, when not pinned: newest first, but no two from the same section and not the lead's
@@ -84,6 +90,9 @@ class HomePage
     /** How recent a Nigeria or South-East story must be to become the automatic lead (rule 2). */
     public const HOME_DESK_LEAD_HOURS = 24;
 
+    /** Rule 2: stories with an approved photo looked at for the automatic lead. */
+    private const LEAD_PHOTO_POOL = 10;
+
     /** Candidates looked at when spreading the side stories across sections (rule 4). */
     private const SIDE_POOL = 40;
 
@@ -102,10 +111,14 @@ class HomePage
         $chosenAt = self::chosenAt();
         $chosenLead = $curation['lead_id'] ? $this->articles()->whereKey($curation['lead_id'])->whereNotIn('id', $this->shown)->first() : null;
         $cutoff = now()->subHours(self::choiceHours());
+        $recent = now()->subHours(self::HOME_DESK_LEAD_HOURS);
+        // Rule 2: editors' choices as they are; in the automatic places, a story with a photo first (same window).
         $lead = ($chosenLead && self::isFresh($chosenLead->publish_at, $chosenAt['lead']) ? $chosenLead : null)
             ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)
                 ->where(fn (Builder $q) => $q->where('publish_at', '>=', $cutoff)->orWhere('featured_at', '>=', $cutoff))->first()
-            ?? self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', now()->subHours(self::HOME_DESK_LEAD_HOURS))->first()
+            ?? $this->newestWithPhoto(self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', $recent))
+            ?? self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', $recent)->first()
+            ?? $this->newestWithPhoto($this->articles()->whereNotIn('id', $this->shown)->where('publish_at', '>=', $recent))
             ?? $this->articles()->whereNotIn('id', $this->shown)->first();
         if ($lead) {
             $this->shown[] = $lead->id;
@@ -196,6 +209,18 @@ class HomePage
                 return;
             }
         }
+    }
+
+    /**
+     * Rule 2: the newest story of the query whose lead photo readers can see (Media::isPublic, so not the section card),
+     * or null. Looks at the newest LEAD_PHOTO_POOL stories with an approved photo.
+     *
+     * @param  Builder<Article>  $query
+     */
+    private function newestWithPhoto(Builder $query): ?Article
+    {
+        return $query->whereHas('leadMedia', fn (Builder $m) => $m->where('status', Media::APPROVED)->whereNotNull('variants'))
+            ->limit(self::LEAD_PHOTO_POOL)->get()->first(fn (Article $a) => $a->leadMedia?->isPublic() === true);
     }
 
     /**
