@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   sharedRuns, longestRun, attributionHeadline, packageFindings, reviewPackage, searchFlags, searchReview, searchReportLines,
-  readerBody, figureTokens, unquoted,
+  readerBody, figuresOf, unquoted, headlineCredits, watchedIn, WATCH, LOADED_TERMS, countWords, withoutClosingLines,
 } from '../bin/nm-search.mjs';
 import { dirs, report } from '../bin/nm-run.mjs';
 
@@ -110,9 +110,56 @@ test('packageFindings lists what Google would object to and nothing for a clean 
   assert.ok(!packageFindings(pkg({ summary: 'Kano lawmakers approved the plan on Tuesday, 16 December, and sent it to Governor Abba Yusuf.' })).some((f) => f.type === 'relative_time' && f.field === 'summary'));
 });
 
-test('figureTokens reads digits, number words and vague quantities like the server, and "one of" is no figure', () => {
-  assert.deepEqual([...figureTokens('N5bn, 1,500 people, two-thirds, several, one of them')].sort(), ['1,500', '5', 'several', 'two'].sort());
-  assert.ok(figureTokens('at least one firefighter').has('one'));
+test('figuresOf reads figures as value, scale and currency, tells dates from counts, and "one of" is no figure', () => {
+  const keys = (t) => figuresOf(t).map((f) => `${f.kind}:${f.cur}${f.num}${f.scale}`);
+  assert.deepEqual(keys('N5bn, 1,500 people, two-thirds, several, one of them'), ['n:ngn5b', 'n:1500', 'w:two-thirds', 'w:several']);
+  assert.deepEqual(keys('N5 million and N5 billion'), ['n:ngn5m', 'n:ngn5b']);
+  assert.deepEqual(keys('on 16 December 2026, 16 people'), ['d:16', 'd:2026', 'n:16']);
+  assert.deepEqual(keys('twenty-one soldiers and five million naira'), ['n:21', 'n:5m']);
+  assert.deepEqual(keys('10:30am, Dec. 4, 45 per cent, $3m'), ['d:10:30', 'd:4', 'n:45%', 'n:usd3m']);
+  assert.deepEqual(keys('at least one firefighter'), ['n:1']);
+  assert.deepEqual(keys('the one who came, one-off'), []);
+});
+
+test('countWords is the server\'s word count; withoutClosingLines stays fast on a hostile Sources line', () => {
+  assert.equal(countWords("Don't stop: N5bn, Kano-based firms (2026)."), 6);
+  const hostile = `Body text.\n\nSources: https://a${'andhttps://a'.repeat(40)}!`;
+  const t0 = Date.now();
+  withoutClosingLines(hostile);
+  withoutClosingLines(`Body.\n\nSources: ${'https://a|'.repeat(3000)}!`);
+  withoutClosingLines(`Body.\n\n${"'a b c ".repeat(4000)}`);
+  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+  const t1 = Date.now();
+  unquoted(`He said ${"'a b c ".repeat(4000)}`);
+  assert.ok(Date.now() - t1 < 1500, `quotations took ${Date.now() - t1} ms`);
+});
+
+test('sharedRuns counts a run only when one excerpt has all its words in a row; the speech window is 150 bytes', () => {
+  const story = { body: 'a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12' };
+  const split = [{ id: 's1', text: 'a1 a2 a3 a4 a5 a6 a7 a8 a9' }, { id: 's2', text: 'a4 a5 a6 a7 a8 a9 a10 a11 a12' }];
+  assert.equal(longestRun(story, split), 9, 'two excerpts never make one run of 12');
+  assert.deepEqual(sharedRuns(story, split).map((r) => r.source_id), ['s1', 's2']);
+  // "said" 60 characters but 180 bytes before the quotation: outside the server's 150-byte window, so not exempt.
+  const quote = '"one two three four five six seven eight nine ten eleven twelve"';
+  assert.ok(unquoted(`The chief said ${'ẹ'.repeat(60)} ${quote}`).join('').includes('eleven twelve'));
+  assert.ok(!unquoted(`The chief said ${'e'.repeat(60)} ${quote}`).join('').includes('eleven twelve'));
+});
+
+test('headlineCredits accepts only the main-clause credit forms the server reads', () => {
+  for (const h of ['IPOB says sit-at-home is over in the South-East', 'IPOB: sit-at-home is over', 'According to IPOB, sit-at-home is over',
+    'Sit-at-home is over, IPOB says', 'Sit-at-home is over — says IPOB', 'Sit-at-home is over, according to IPOB.']) assert.ok(headlineCredits(h, 'IPOB'), h);
+  for (const h of ['Sit-at-home is over as IPOB members return', 'IPOB on the end of sit-at-home in Anambra', 'Police say IPOB claims are false, residents report'])
+    assert.ok(!headlineCredits(h, 'IPOB'), h);
+});
+
+test('the watched names and loaded words are the server\'s (config/autonomist_movements.php)', () => {
+  const config = fs.readFileSync(path.join(plugin, '..', 'config', 'autonomist_movements.php'), 'utf8');
+  const quoted = (block) => [...block.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+  const watch = /'watch' => \[([\s\S]*?)\n    \],/.exec(config)[1];
+  assert.deepEqual(WATCH.names, quoted(/'names' => \[([\s\S]*?)\]/.exec(watch)[1]));
+  assert.deepEqual(WATCH.acronyms, quoted(/'acronyms' => \[([\s\S]*?)\]/.exec(watch)[1]));
+  assert.deepEqual(LOADED_TERMS, quoted(/'loaded_terms' => \[([\s\S]*?)\n    \],/.exec(config)[1]));
+  assert.deepEqual(watchedIn('Biafran youths, ipob, IPOB and the Polisario Front'), ['Biafra', 'Polisario', 'IPOB']);
 });
 
 test('reviewPackage accepts an honest rewrite: new headline, reworded body, a background claim', () => {
@@ -131,18 +178,24 @@ test('reviewPackage undoes a rewrite that touches evidence or adds anything the 
     ['the section changed', (a) => { a.section = 'politics'; }, /"section" was changed/],
     ['a claim lost a source', (a) => { a.claims[0].source_ids = ['s1']; }, /claim k1: "source_ids"/],
     ['a claim removed', (a) => { a.claims.pop(); }, /claim k2 was removed/],
-    ['a new figure', (a) => { a.body = a.body.replace('three hours', 'three hours and 40 minutes'); }, /new figure or quantity "40"/],
+    ['a new figure', (a) => { a.body = a.body.replace('three hours', 'three hours and 40 minutes'); }, /new figure "40" in the story/],
     ['a new quantity word', (a) => { a.body = a.body.replace('Health workers', 'Many health workers'); }, /"many"/],
     ['a new quotation', (a) => { a.body = a.body.replace('the assembly said', 'the assembly said "it is done"'); }, /new quotation/],
     ['a new link', (a) => { a.body = a.body.replace('Lawmakers', '[Lawmakers](https://example.com/x)'); }, /new link/],
     ['Sources line changed', (a) => { a.body = a.body.replace('[Daily Trust](https://dailytrust.com/kano-health)', ''); }, /closing Sources line/],
     ['copied run', (a) => { a.body = `${EX1} again.\n\n${a.body}`; }, /words in a row/],
     ['headline too long', (a) => { a.headline = 'x'.repeat(120); }, /headline has 120/],
-    ['new consequential claim on one website', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: true, source_ids: ['s1'] }); }, /fewer than 2 websites/],
+    ['new consequential claim', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: true, source_ids: ['s1', 's2'] }); }, /must be background/],
+    ['new claim without a weight', (a) => { a.claims.push({ id: 'k9', text: 'x', source_ids: ['s1'] }); }, /must be background/],
+    ['N5bn made N5 trillion', (a) => { a.body = a.body.replace('a N5bn health', 'a N5 trillion health'); }, /new figure "n5 trillion"/],
+    ['a date day used as a count', (a) => { a.body = a.body.replace('Health workers in', '16 health workers in'); }, /new figure "16"/],
+    ['twenty-one from twenty and one', (a) => { a.body = a.body.replace('Health workers in', 'Twenty-one health workers in'); }, /new figure "twenty-one"/],
+    ['a watched movement name added', (a) => { a.body = a.body.replace('Health workers in', 'IPOB and health workers in'); }, /watched movement "IPOB"/],
+    ['an oversized body', (a) => { a.body = `${'word '.repeat(9000)}${a.body}`; }, /longer than 40000 characters/],
     ['new claim citing an unknown source', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: false, source_ids: ['s7'] }); }, /must cite sources/],
-    ['new claim with a new credit', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: false, source_ids: ['s1'], attributed_to: 'Someone' }); }, /credits a name/],
+    ['new claim with a new credit', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: false, source_ids: ['s1'], attributed_to: 'Someone' }); }, /may not credit anyone/],
     ['an address in the headline', (a) => { a.headline = 'Kano assembly passes health budget, see punchng.com for more'; }, /new web address punchng\.com/],
-    ['a figure in a claim text', (a) => { a.claims[1].text = 'The governor will sign it within 48 hours.'; }, /new figure or quantity "48"/],
+    ['a figure in a claim text', (a) => { a.claims[1].text = 'The governor will sign it within 48 hours.'; }, /new figure "48" in the claims/],
     ['not an object', () => null, /not a JSON object/],
   ];
   for (const [what, change, why] of cases) {
@@ -162,6 +215,56 @@ test('reviewPackage undoes a rewrite that touches evidence or adds anything the 
   assert.ok(reviewPackage(credited, uncredited).problems.some((p) => /requires it to credit/.test(p)));
   const rephrased = structuredClone(credited); rephrased.headline = 'Gunmen attacked Orlu market on 16 December, Imo Trumpeta says';
   assert.equal(reviewPackage(credited, rephrased).ok, true);
+  // The name still in the headline, but not as a credit the server reads: undone.
+  const loose = structuredClone(credited); loose.headline = 'Imo Trumpeta on the gunmen attack at Orlu market on 16 December';
+  assert.ok(reviewPackage(credited, loose).problems.some((p) => /as the server reads a credit/.test(p)));
+  // A credited claim keeps its wording; no new claim may credit anyone.
+  const reworded = structuredClone(credited); reworded.claims[0].text = 'Gunmen attacked a market.';
+  assert.ok(reviewPackage(credited, reworded).problems.some((p) => /credited to Imo Trumpeta; its text may not change/.test(p)));
+});
+
+test('a movement story is reworded only: no new claim, no longer body, no loaded word, and never flagged as thin', () => {
+  const before = pkg({ movement: true, section: 'autonomist-movements', headline: 'IPOB says Monday sit-at-home order in the South-East is suspended',
+    claims: [{ id: 'k1', text: 'IPOB said the order is suspended.', consequential: true, source_ids: ['s1'], attributed_to: 'IPOB' }] });
+  assert.ok(!packageFindings(before).some((f) => f.type === 'thin'));
+  const cases = [
+    ['a new claim', (a) => { a.claims.push({ id: 'k9', text: 'Shops opened.', consequential: false, source_ids: ['s1'] }); }, /movement story gets no new claims/],
+    ['a longer body', (a) => { a.body = a.body.replace('Sources:', `${'Residents in the region went about their business as usual. '.repeat(6)}\n\nSources:`); }, /not made longer/],
+    ['a loaded word', (a) => { a.body = a.body.replace('Health workers in', 'Brave health workers in'); }, /loaded word "brave"/],
+  ];
+  for (const [what, change, why] of cases) {
+    const after = structuredClone(before); change(after);
+    const v = reviewPackage(before, after);
+    assert.ok(v.problems.some((p) => why.test(p)), `${what}: ${v.problems.join(' | ')}`);
+  }
+  const reworded = structuredClone(before); reworded.body = reworded.body.replace('Lawmakers in Kano approved', 'Kano lawmakers backed');
+  assert.deepEqual(reviewPackage(before, reworded), { ok: true, problems: [] });
+});
+
+test('search-review fails closed: a rewrite it cannot read is undone, and if the step fails every rewrite is undone', () => {
+  const { d } = runFolder();
+  const good = pkg({ headline: 'Punch reports Kano assembly passed N5bn health budget' });
+  write(path.join(d.work, 'pkg-c1.json'), good);
+  write(path.join(d.work, 'pkg-c2.json'), pkg({ headline: 'Daily Trust reports Kano budget passed', slug: 'kano-budget-two' }));
+  assert.deepEqual(searchFlags({ d, ids: ['c1', 'c2'] }), ['c1', 'c2']);
+  const g = structuredClone(good); g.headline = 'Kano assembly passes N5bn health budget after three-hour debate';
+  write(path.join(d.work, 'pkg-c1.json'), g);
+  // Notes the old code could not print, and a package nested too deep to compare.
+  write(path.join(d.work, 'search-c1.json'), '{"changes":[{"toString":1},["x"],7],"injection_seen":{"toString":1}}');
+  write(path.join(d.work, 'pkg-c2.json'), `{"headline":"x","summary":"y","body":"z","claims":[],"deep":${'['.repeat(20000)}${']'.repeat(20000)}}`);
+  const out = Object.fromEntries(searchReview({ d }));
+  assert.equal(out.c1, 'rewritten');
+  assert.match(out.c2, /^rewrite undone/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(d.work, 'pkg-c2.json'), 'utf8')).headline, 'Daily Trust reports Kano budget passed');
+
+  // The step itself fails (it cannot write its summary): every flagged package is put back before the error.
+  const second = runFolder();
+  write(path.join(second.d.work, 'pkg-c1.json'), good);
+  assert.deepEqual(searchFlags({ d: second.d, ids: ['c1'] }), ['c1']);
+  write(path.join(second.d.work, 'pkg-c1.json'), g);
+  fs.mkdirSync(path.join(second.d.runner, 'search', 'summary.json'));
+  assert.throws(() => searchReview({ d: second.d }));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(second.d.work, 'pkg-c1.json'), 'utf8')), good);
 });
 
 function runFolder() {
