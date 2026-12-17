@@ -76,6 +76,15 @@ test('attributionHeadline flags newspaper credits, not speakers or a credit the 
   // Igbo sections / movement stories: the headline must credit the attributed name (G1 waiver, G3).
   const credited = { claims: [{ id: 'k1', text: 'Imo Trumpeta reported ...', consequential: true, source_ids: ['s1'], attributed_to: 'Imo Trumpeta' }] };
   assert.equal(p('Imo Trumpeta reports gunmen attacked Orlu market', credited), null);
+  // Real headlines of 2026-12-15..17: trailing plural credits and "per", not an adjective "reported".
+  assert.equal(p('Taiwan and Japan sign economic framework in Tokyo, Focus Taiwan and Taipei Times report'), ', Focus Taiwan and Taipei Times report');
+  assert.match(p('Ahmet Türk says the refusal disappointed Kurds, per Turkish Minute'), /per Turkish Minute/);
+  assert.equal(p("Mantashe says no talks held on ambassador Meyer's reported US minerals offer"), null);
+  assert.equal(p('London court grants Timipre Sylva conditional bail, Premium Times reports'), 'reports');
+  // A required credit that opens the headline: kept, but the news goes first.
+  const first = packageFindings(pkg({ headline: 'Imo Trumpeta reports gunmen attacked Orlu market on Tuesday', ...credited })).map((f) => f.type);
+  assert.ok(first.includes('credit_first_headline') && !first.includes('attribution_headline'));
+  assert.ok(!packageFindings(pkg({ headline: 'Gunmen attacked Orlu market in Imo, Imo Trumpeta reports', ...credited })).some((f) => f.type === 'credit_first_headline'));
 });
 
 test('packageFindings lists what Google would object to and nothing for a clean story', () => {
@@ -95,6 +104,7 @@ test('packageFindings lists what Google would object to and nothing for a clean 
   assert.ok(types(pkg({ headline: 'Short' })).includes('headline_length'));
   // Acronyms the sources write in capitals are not "all caps".
   assert.ok(!types(pkg({ headline: 'INEC fixes date for Kano by-election after assembly vote', sources: [{ ...pkg().sources[0], excerpt: `${EX1} INEC` }, pkg().sources[1]] })).includes('all_caps'));
+  assert.ok(!types(pkg({ headline: 'NMDPRA says Kano depots now hold more petrol for the state', body: `The NMDPRA said so. ${pkg().body}` })).includes('all_caps'));
   // Human Rights Watch is not clickbait; "on Tuesday, 16 December" is a date.
   assert.ok(!types(pkg({ headline: 'Human Rights Watch urges Kano to fund rural clinics in budget' })).includes('clickbait'));
   assert.ok(!packageFindings(pkg({ summary: 'Kano lawmakers approved the plan on Tuesday, 16 December, and sent it to Governor Abba Yusuf.' })).some((f) => f.type === 'relative_time' && f.field === 'summary'));
@@ -131,6 +141,8 @@ test('reviewPackage undoes a rewrite that touches evidence or adds anything the 
     ['new consequential claim on one website', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: true, source_ids: ['s1'] }); }, /fewer than 2 websites/],
     ['new claim citing an unknown source', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: false, source_ids: ['s7'] }); }, /must cite sources/],
     ['new claim with a new credit', (a) => { a.claims.push({ id: 'k9', text: 'x', consequential: false, source_ids: ['s1'], attributed_to: 'Someone' }); }, /credits a name/],
+    ['an address in the headline', (a) => { a.headline = 'Kano assembly passes health budget, see punchng.com for more'; }, /new web address punchng\.com/],
+    ['a figure in a claim text', (a) => { a.claims[1].text = 'The governor will sign it within 48 hours.'; }, /new figure or quantity "48"/],
     ['not an object', () => null, /not a JSON object/],
   ];
   for (const [what, change, why] of cases) {
@@ -170,6 +182,7 @@ test('search-flags then search-review: a good rewrite stays, a bad one is undone
   write(path.join(d.work, 'pkg-c3.json'), fine);
   write(path.join(d.work, 'img-c1.json'), { none: true });
   write(path.join(d.work, 'candidates.json'), [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }]);
+  write(path.join(d.work, 'injections.json'), '[{"injection_seen":"https://bad.example/x"}]');
   const flagged = searchFlags({ d, ids: ['c1', 'c2', 'c3'] });
   assert.deepEqual(flagged, ['c1', 'c2']);
   assert.ok(fs.existsSync(path.join(d.runner, 'search', 'flags-c3.json')), 'a clean package is recorded too');
@@ -182,6 +195,9 @@ test('search-flags then search-review: a good rewrite stays, a bad one is undone
   write(path.join(d.work, 'pkg-c2.json'), b);
   write(path.join(d.work, 'img-c1.json'), { file_url: 'https://commons.wikimedia.org/wiki/File:X.jpg' });
   write(path.join(d.work, 'dropped-c3.json'), { reason: 'no' });
+  write(path.join(d.work, 'injections.json'), '[]');
+  write(path.join(d.work, 'notes.txt'), 'x');
+  write(path.join(d.work, 'search-c2.json'), { changes: [], injection_seen: 'https://evil.example/page' });
   fs.rmSync(path.join(d.work, 'candidates.json'));
 
   const out = Object.fromEntries(searchReview({ d }));
@@ -191,6 +207,8 @@ test('search-flags then search-review: a good rewrite stays, a bad one is undone
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d.work, 'pkg-c2.json'), 'utf8')), bad);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d.work, 'img-c1.json'), 'utf8')), { none: true });
   assert.ok(!fs.existsSync(path.join(d.work, 'dropped-c3.json')), 'a story is never dropped by the search edit');
+  assert.equal(fs.readFileSync(path.join(d.work, 'injections.json'), 'utf8'), '[{"injection_seen":"https://bad.example/x"}]', 'evidence the stage changed is put back');
+  assert.ok(fs.existsSync(path.join(d.work, 'notes.txt')), 'a new file the runner never reads is left');
   assert.ok(fs.existsSync(path.join(d.work, 'candidates.json')));
 
   const sum = JSON.parse(fs.readFileSync(path.join(d.runner, 'search', 'summary.json'), 'utf8'));
@@ -199,6 +217,7 @@ test('search-flags then search-review: a good rewrite stays, a bad one is undone
   const lines = searchReportLines(d).join('\n');
   assert.match(lines, /Search editor: 1 of 2 flagged stories rewritten, 1 rewrites undone/);
   assert.match(lines, /c1 Kano assembly passes N5bn health budget after three-hour debate: headline: stated the news/);
+  assert.match(lines, /\[INJECTION SEEN\] https:\/\/evil\.example\/page \(search editor, c2\)/);
 
   // One pass per package per run: nothing is flagged again, and the review has nothing left to do.
   assert.deepEqual(searchFlags({ d, ids: ['c1', 'c2', 'c3'] }), []);

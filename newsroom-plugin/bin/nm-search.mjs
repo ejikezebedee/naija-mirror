@@ -189,8 +189,10 @@ export function longestRun(storyTexts, excerpts) {
 
 // A headline that credits a news report rather than stating the news: "X reports ...", "... according to X",
 // "reportedly", "media reports", "report says".
-const OUTLET_CREDIT = /\b(?:according to|reportedly|media reports?|reports? say|report says|reports? claim|it was reported|sources say|sources said)\b/i;
-const REPORTS = /\breport(?:s|ed)\b/i;
+const OUTLET_CREDIT = /\b(?:according to|reportedly|media reports?|reports? say|report says|reports? claim|it was reported|sources say|sources said)\b|,\s*per\s+[^,]{2,80}$|,\s+[^,]{2,80}\breport\.?$/i;
+// "reports" / "reported" as a verb ("Punch reports ...", "..., Vanguard reported"), not as an adjective ("Meyer's
+// reported offer", "the reported deal").
+const REPORTS = /(?<!(?:'s|’s|\bthe|\ba|\ban|\bits|\btheir|\bhis|\bher)\s)\breport(?:s|ed)\b/i;
 const CLICKBAIT = /\b(?:shocking|you won'?t believe|here'?s why|here is why|what happened next|jaw[- ]dropping|must[- ]see|breaking news|just in|goes viral|mind[- ]blowing|unbelievable|bombshell|see photos|see video)\b|^\s*breaking\b/i;
 const RELATIVE_TIME = /\b(?:yesterday|today|tomorrow|tonight|last night|this (?:morning|afternoon|evening|week|weekend)|last week|next week)\b|\b(?:on|last|this|next) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b(?!,?\s+\d{1,2}\b)/i;
 const STOPWORDS = new Set('the a an and or of in on at to for from by with as is are was were be been has have had it its that this these those into over after before about than says said will would could new'.split(' '));
@@ -220,6 +222,18 @@ export function attributionHeadline(pkg) {
   return m ? m[0] : null;
 }
 
+// A credit the server requires that opens the headline with "reports" ("Tamil Guardian reports police summoned ..."):
+// it stays, but the news goes first and the credit last ("Police summon ..., Tamil Guardian reports"), so the key
+// names lead. Returns the name, or null.
+export function creditFirstHeadline(pkg) {
+  const h = normalised(pkg.headline);
+  for (const name of requiredCredits(pkg).flatMap(creditForms)) {
+    const n = normalised(name);
+    if (n !== '' && new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} (?:reports|reported|report)\\b`).test(h)) return name;
+  }
+  return null;
+}
+
 // Excerpts whose facts the body does not use yet (at least 3 of their content words are missing from it): the
 // material a thin story can be built out from, without anything new.
 function unusedExcerpts(pkg) {
@@ -246,6 +260,11 @@ export function packageFindings(pkg) {
     out.push({ type: 'attribution_headline', found: credit,
       fix: 'state the news itself in the headline and credit the outlet in the body; keep a credit only for an accusation, an unconfirmed claim or one side\'s figures, and then credit the person or body that made it, not the newspaper' });
   }
+  const first = creditFirstHeadline(pkg);
+  if (first) {
+    out.push({ type: 'credit_first_headline', name: first,
+      fix: `keep crediting ${first} (the server requires it), but put the news first and the credit last: "<the news>, ${first} reports"` });
+  }
   const bw = bodyWords(pkg);
   if (bw < SEARCH.thinWords) {
     out.push({ type: 'thin', body_words: bw, unused_excerpts: unusedExcerpts(pkg),
@@ -257,7 +276,10 @@ export function packageFindings(pkg) {
   }
   const h = clean(str(pkg.headline));
   const letters = h.replace(/[^\p{L}]/gu, '');
-  const capsWords = (h.match(/\b\p{Lu}{4,}\b/gu) ?? []).filter((w) => !excerpts.some((e) => e.text.includes(w)) && !outletNames(pkg).some((o) => o.includes(w)));
+  // An acronym the story or its sources also write in capitals (INEC, NEITI, NMDPRA) is a name, not shouting.
+  const written = [texts.body, ...excerpts.map((e) => e.text), ...outletNames(pkg),
+    ...(Array.isArray(pkg.sources) ? pkg.sources : []).filter(isObj).map((x) => str(x.title))].join(' ');
+  const capsWords = (h.match(/(?<![\p{L}\p{N}])\p{Lu}{4,}(?![\p{L}\p{N}])/gu) ?? []).filter((w) => !new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, 'u').test(written));
   if ((letters.length > 0 && letters.replace(/[^\p{Lu}]/gu, '').length / letters.length > 0.5) || capsWords.length > 0) {
     out.push({ type: 'all_caps', words: capsWords, fix: 'sentence case; capitals only for names and acronyms' });
   }
@@ -322,6 +344,12 @@ const stable = (v) => JSON.stringify(v, (k, x) => (isObj(x) ? Object.fromEntries
 const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const linksOf = (md) => new Set([...String(md ?? '').matchAll(/\]\(\s*<?([^()\s<>]+)>?/g)].map((m) => m[1]).concat(String(md ?? '').match(/https?:\/\/[^\s<>()[\]]+/g) ?? []));
 const CONFIRM = /could not independently confirm/i;
+// Web addresses and bare domain names ("punchng.com", "www.x.org", "https://..."), lower-cased.
+export function addressesIn(text) {
+  const t = clean(text).toLowerCase();
+  const found = t.match(/(?:https?:\/\/|www\.)[^\s<>()[\]"']+|(?<![\p{L}\p{N}@.-])(?:[a-z0-9-]+\.)+(?:com|org|net|ng|info|news|tv|co|io|africa|gov|edu|int|uk|za|ke|gh|fr|de|us|me|online|site|blog|xyz)(?![\p{L}\p{N}-])(?:\/[^\s<>()[\]"']*)?/gu) ?? [];
+  return new Set(found.map((a) => a.replace(/[.,;:]+$/, '')));
+}
 
 // Whether the rewritten package may replace the original: { ok, problems: [...] }.
 export function reviewPackage(before, after) {
@@ -365,9 +393,15 @@ export function reviewPackage(before, after) {
     for (const id of oldClaims.keys()) if (!seen.has(id)) problems.push(`claim ${id} was removed`);
   }
 
-  // No new figure, quantity word, quotation, link; the closing Sources line and the disclosure line kept.
-  const oldText = Object.values(readerTexts(before)).join('\n');
-  const newTexts = readerTexts(after);
+  // No new figure, quantity word, quotation, link or web address (claim texts included); the closing Sources line
+  // and the disclosure line kept.
+  const claimTexts = (p) => (Array.isArray(p.claims) ? p.claims : []).filter(isObj).map((c) => str(c.text));
+  const oldText = [...Object.values(readerTexts(before)), ...claimTexts(before)].join('\n');
+  const newTexts = { ...readerTexts(after), claims: claimTexts(after).join('\n') };
+  const oldAddresses = addressesIn([str(before.headline), str(before.summary), str(before.body), ...claimTexts(before)].join('\n'));
+  for (const a of addressesIn([str(after.headline), str(after.summary), str(after.body), ...claimTexts(after)].join('\n'))) {
+    if (!oldAddresses.has(a)) problems.push(`new web address ${oneLine(a, 120)}`);
+  }
   const excerpts = (Array.isArray(before.sources) ? before.sources : []).filter(isObj).map((s) => str(s.excerpt));
   const dates = dateTokens(before);
   const oldFigures = figureTokens(oldText);
@@ -375,7 +409,7 @@ export function reviewPackage(before, after) {
     if (oldFigures.has(token) || dates.has(token) || excerpts.some((e) => tokenIn(token, e))) continue;
     problems.push(`new figure or quantity "${token}" is in no excerpt`);
   }
-  const oldQuotes = new Set(Object.values(readerTexts(before)).flatMap(quotations).map(normalised));
+  const oldQuotes = new Set([...Object.values(readerTexts(before)), ...claimTexts(before)].flatMap(quotations).map(normalised));
   for (const q of Object.values(newTexts).flatMap(quotations)) {
     if (!oldQuotes.has(normalised(q))) problems.push(`new quotation "${oneLine(q, 80)}"; quotations may not be added or changed`);
   }
@@ -393,7 +427,7 @@ export function reviewPackage(before, after) {
   const bw = wordCount(str(after.body)); const bwas = wordCount(str(before.body));
   if ((bw < SEARCH.body.min || bw > SEARCH.body.max) && bwas >= SEARCH.body.min && bwas <= SEARCH.body.max) problems.push(`the body has ${bw} words (${SEARCH.body.min} to ${SEARCH.body.max})`);
   const exc = excerpts.map((text, i) => ({ id: String(i), text }));
-  const longBefore = longestRun(readerTexts(before), exc); const longAfter = longestRun(newTexts, exc);
+  const longBefore = longestRun(readerTexts(before), exc); const longAfter = longestRun(readerTexts(after), exc);
   if (longAfter >= SEARCH.serverCopyWords || (longAfter >= SEARCH.copyFlagWords && longAfter > longBefore)) {
     problems.push(`${longAfter} words in a row are the same as an excerpt (at most 8)`);
   }
@@ -432,7 +466,7 @@ export function searchFlags({ d, ids, skip = () => false }) {
     const excerpts = (Array.isArray(pkg.sources) ? pkg.sources : []).filter(isObj).map((x) => ({ id: str(x.id), text: str(x.excerpt) }));
     writeJson(path.join(s.root, `flags-${id}.json`), {
       id, findings, required_credits: requiredCredits(pkg),
-      before: { body_words: bodyWords(pkg), longest_shared_run: longestRun(texts, excerpts), attribution_headline: attributionHeadline(pkg) !== null, headline: oneLine(pkg.headline, 200) },
+      before: { body_words: bodyWords(pkg), longest_shared_run: longestRun(texts, excerpts), attribution_headline: attributionHeadline(pkg) !== null, credit_first: creditFirstHeadline(pkg) !== null, headline: oneLine(pkg.headline, 200) },
     });
     if (findings.length > 0) flagged.push(id);
   }
@@ -455,16 +489,19 @@ export function searchReview({ d }) {
   if (ids.length === 0) return [];
   const out = [];
   const allowed = new Set(ids.flatMap((id) => [`pkg-${id}.json`, `search-${id}.json`]));
-  // Any other file of work/ that the runner reads (packages, photos, drops, candidate lists) and that the stage
-  // changed, added or removed is put back as it was.
-  const watched = (f) => RUNNER_READS.test(f) && !allowed.has(f);
-  const frozen = new Set(listFiles(s.before).filter(watched));
+  // Every other file of work/ that was there before the stage (packages, photos, drops, candidate lists, injection
+  // notes, the research summary) and that the stage changed or removed is put back as it was. A file the stage added is
+  // removed when the runner would read it (a package, photo, drop or candidate list); any other new file is left (the
+  // runner never reads it).
+  const frozen = new Set(listFiles(s.before).filter((f) => !allowed.has(f)));
   for (const f of listFiles(d.work)) {
-    if (!watched(f)) continue;
-    const now = readText(path.join(d.work, f));
-    if (!frozen.has(f)) { fs.rmSync(path.join(d.work, f), { force: true }); out.push([f, 'added by the search edit: removed']); continue; }
+    if (allowed.has(f)) continue;
+    if (!frozen.has(f)) {
+      if (RUNNER_READS.test(f)) { fs.rmSync(path.join(d.work, f), { force: true }); out.push([f, 'added by the search edit: removed']); }
+      continue;
+    }
     const was = readText(path.join(s.before, f));
-    if (now !== was) { fs.writeFileSync(path.join(d.work, f), was ?? ''); out.push([f, 'changed by the search edit: put back']); }
+    if (readText(path.join(d.work, f)) !== was) { fs.writeFileSync(path.join(d.work, f), was ?? ''); out.push([f, 'changed by the search edit: put back']); }
   }
   for (const f of frozen) {
     if (!isFile(path.join(d.work, f))) { fs.writeFileSync(path.join(d.work, f), readText(path.join(s.before, f)) ?? ''); out.push([f, 'removed by the search edit: put back']); }
@@ -479,6 +516,7 @@ export function searchReview({ d }) {
     let after = null; try { after = JSON.parse(afterRaw ?? ''); } catch { after = null; }
     const note = readObj(path.join(d.work, `search-${id}.json`));
     result.changes = (Array.isArray(note?.changes) ? note.changes : []).slice(0, 12).map((c) => oneLine(c, 200)).filter(Boolean);
+    if (note?.injection_seen) result.injection_seen = oneLine(note.injection_seen, 300);
     if (afterRaw !== beforeRaw) {
       const r = reviewPackage(before, after);
       if (r.ok) result.outcome = 'rewritten';
@@ -492,7 +530,7 @@ export function searchReview({ d }) {
     const excerpts = (Array.isArray(final.sources) ? final.sources : []).filter(isObj).map((x) => ({ id: str(x.id), text: str(x.excerpt) }));
     const flags = readObj(path.join(s.root, `flags-${id}.json`));
     result.before = isObj(flags?.before) ? flags.before : null;
-    result.after = { body_words: bodyWords(final), longest_shared_run: longestRun(readerTexts(final), excerpts), attribution_headline: attributionHeadline(final) !== null, headline: oneLine(final.headline, 200) };
+    result.after = { body_words: bodyWords(final), longest_shared_run: longestRun(readerTexts(final), excerpts), attribution_headline: attributionHeadline(final) !== null, credit_first: creditFirstHeadline(final) !== null, headline: oneLine(final.headline, 200) };
     result.remaining = packageFindings(final).map((f) => f.type);
     writeJson(path.join(s.root, `result-${id}.json`), result);
     results.push(result);
@@ -512,6 +550,7 @@ export function summarise(results) {
     undone: n((r) => r.outcome === 'rewrite undone'),
     unchanged: n((r) => r.outcome === 'unchanged'),
     attribution_headlines: { before: n((r) => r.before?.attribution_headline), after: n((r) => r.after?.attribution_headline) },
+    credit_first_headlines: { before: n((r) => r.before?.credit_first), after: n((r) => r.after?.credit_first) },
     copied_9_or_more: { before: n((r) => (r.before?.longest_shared_run ?? 0) >= SEARCH.copyFlagWords), after: n((r) => (r.after?.longest_shared_run ?? 0) >= SEARCH.copyFlagWords) },
     median_body_words: { before: median(results.map((r) => r.before?.body_words)), after: median(results.map((r) => r.after?.body_words)) },
   };
@@ -523,11 +562,13 @@ export function searchReportLines(d) {
   const sum = readObj(path.join(s.root, 'summary.json'));
   if (!sum) return [];
   const lines = [`- Search editor: ${sum.rewritten} of ${sum.packages} flagged stories rewritten, ${sum.undone} rewrites undone (they broke a rule), ${sum.unchanged} unchanged; `
-    + `"X reports" headlines ${sum.attribution_headlines.before} → ${sum.attribution_headlines.after}; copied runs of 9+ words ${sum.copied_9_or_more.before} → ${sum.copied_9_or_more.after}; `
+    + `"X reports" headlines ${sum.attribution_headlines.before} → ${sum.attribution_headlines.after} (required credits put after the news ${sum.credit_first_headlines?.before ?? 0} → ${sum.credit_first_headlines?.after ?? 0}); copied runs of 9+ words ${sum.copied_9_or_more.before} → ${sum.copied_9_or_more.after}; `
     + `median length ${sum.median_body_words.before ?? '-'} → ${sum.median_body_words.after ?? '-'} words.`];
   for (const f of listFiles(s.root).filter((x) => /^result-.+\.json$/.test(x)).sort()) {
     const r = readObj(path.join(s.root, f));
-    if (!r || r.outcome === 'unchanged') continue;
+    if (!r) continue;
+    if (r.injection_seen) lines.push(`- [INJECTION SEEN] ${oneLine(r.injection_seen, 300)} (search editor, ${oneLine(r.id, 40)})`);
+    if (r.outcome === 'unchanged') continue;
     const what = r.outcome === 'rewritten' ? (r.changes.join('; ') || 'rewritten') : `undone: ${r.problems.slice(0, 2).join('; ')}`;
     lines.push(`  - ${oneLine(r.id, 40)} ${oneLine(r.after?.headline, 120)}: ${oneLine(what, 400)}`);
   }
