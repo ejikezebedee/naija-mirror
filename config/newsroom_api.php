@@ -162,6 +162,12 @@ return [
         'single_source' => ['autonomist-movements', 'igbo'],
         // No house editorials here, nor in any movement story.
         'no_opinion' => ['autonomist-movements', 'igbo'],
+        // Sub-sections the automated desk may never file in (2026-12-17), although their parent (politics) is allowed:
+        // a story there reads as a fact-check verdict or an investigation, which only the newsroom's own workflows give
+        // (a fact-check verdict signed off by a second person; an investigation with its records). The section itself
+        // and its own sub-sections are refused; the desk files Nigerian politics in nigeria, elections, governance or
+        // public-policy instead (newsroom-plugin, skill newsroom-package).
+        'human_only' => ['fact-check', 'investigations'],
         // When true, a movement story the gates accept goes to Review (a person approves it in the newsroom) instead of
         // being published. The owner decided on 2026-12-12 that movement stories publish on their own ("Automatic"), so
         // the default is false; NEWSROOM_MOVEMENT_HUMAN_REVIEW=true brings the review back.

@@ -228,7 +228,8 @@ final class Hubs
 
     /**
      * A link list entry from config ("section" => category slug, or "route" [+ "params"]); null when the section
-     * does not exist, so a missing section never becomes a broken link.
+     * does not exist, so a missing section never becomes a broken link, and null for a politics sub-section with no
+     * visible story yet (App\Support\PoliticsTopics), so a hub never links to an empty, noindex page.
      *
      * @param  array<string, mixed>  $link
      * @return array{label: string, url: string}|null
@@ -236,15 +237,16 @@ final class Hubs
     public static function link(array $link): ?array
     {
         if (isset($link['section'])) {
-            $category = Category::query()->with('parent')->where('slug', $link['section'])->first();
+            $category = PoliticsTopics::withFlag(Category::query()->with('parent'))->where('slug', $link['section'])->first();
 
-            return $category ? ['label' => (string) $link['label'], 'url' => $category->url()] : null;
+            return $category && PoliticsTopics::linkable($category) ? ['label' => (string) $link['label'], 'url' => $category->url()] : null;
         }
         if (isset($link['route'])) {
             if (str_starts_with((string) $link['route'], 'politics.topic')) {
                 $topic = ((array) ($link['params'] ?? []))[0] ?? null;
-                $exists = Category::query()->where('slug', $topic)->whereHas('parent', fn ($q) => $q->where('slug', 'politics'))->exists();
-                if (! $exists) {
+                $category = PoliticsTopics::withFlag(Category::query()->with('parent'))->where('slug', $topic)
+                    ->whereHas('parent', fn ($q) => $q->where('slug', 'politics'))->first();
+                if ($category === null || ! PoliticsTopics::linkable($category)) {
                     return null;
                 }
             }

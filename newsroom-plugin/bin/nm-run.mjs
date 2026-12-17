@@ -146,15 +146,27 @@ export function serverShape(pkg) {
   return out;
 }
 
-// The neutrality points the verifier must confirm itself (review R2-72): all four for politics, accountability and
-// opinion. The site also needs the checklist in their sub-sections (elections, governance, nigeria, ...), which the
-// runner cannot list, so for any other section every point the package itself claims is true must be confirmed too.
-const neutralityToConfirm = (pkg) => {
+// Sections where the site needs the full neutrality checklist (config newsroom_api.gates.neutrality_sections and
+// EditorialGates::needsNeutrality, which also counts a section's sub-sections): politics, accountability and the Igbo
+// politics and courts pages, plus the politics sub-sections the site has (2026-12-17: Nigerian politics stories are now
+// filed in nigeria, elections, governance and public-policy). The opinion section stays on the list (review R2-72;
+// the site does not ask for it there, so the runner is the only check), and any story of kind opinion is handled below.
+export const NEUTRALITY_SECTIONS = Object.freeze([
+  'politics', 'accountability', 'opinion', 'igbo-politics', 'igbo-courts',
+  'nigeria', 'elections', 'governance', 'public-policy', 'african-politics', 'european-politics',
+  'international-politics', 'geopolitics', 'investigations', 'fact-check',
+]);
+
+// The neutrality points the verifier must confirm itself (review R2-72): all four in NEUTRALITY_SECTIONS (also for a
+// story listed on igbo-politics or igbo-courts through `also_in`), for opinion and for movement stories, whatever the
+// package itself claims. In any other section every point the package claims is true must be confirmed too.
+export const neutralityToConfirm = (pkg) => {
   if (!isObj(pkg)) return [];
+  const section = String(pkg.section ?? '').toLowerCase();
   // global-coverage: every movement story needs the full checklist on the site, whatever its section.
-  if (pkg.movement === true || String(pkg.section ?? '').toLowerCase() === 'autonomist-movements') return NEUTRALITY_KEYS;
-  if (['politics', 'accountability', 'opinion'].includes(String(pkg.section ?? '').toLowerCase())
-    || String(pkg.kind ?? '').toLowerCase() === 'opinion') return NEUTRALITY_KEYS;
+  if (pkg.movement === true || section === 'autonomist-movements') return NEUTRALITY_KEYS;
+  if (NEUTRALITY_SECTIONS.includes(section) || String(pkg.kind ?? '').toLowerCase() === 'opinion') return NEUTRALITY_KEYS;
+  if (Array.isArray(pkg.also_in) && pkg.also_in.some((x) => NEUTRALITY_SECTIONS.includes(String(x ?? '').toLowerCase()))) return NEUTRALITY_KEYS;
   return isObj(pkg.neutrality) ? NEUTRALITY_KEYS.filter((k) => pkg.neutrality[k] === true) : [];
 };
 

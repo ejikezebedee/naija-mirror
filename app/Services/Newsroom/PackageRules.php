@@ -25,6 +25,12 @@ final class PackageRules
     public static function validate(array $input): array
     {
         $input = self::withKnownCountries($input);
+        // One spelling of the section for every check: the database matches slugs without regard to case or trailing
+        // spaces, the section rules (DeskSections: allowed, closed, human-only, no-opinion) compare exact strings. A
+        // "Fact-Check" or "fact-check " must not pass those rules and still land in the section (security review).
+        if (isset($input['section']) && is_string($input['section'])) {
+            $input['section'] = mb_strtolower(trim($input['section']));
+        }
         $max = (int) config('newsroom_api.gates.max_sources');
         /** @var list<string> $keys */
         $keys = (array) config('newsroom_api.gates.neutrality_checklist');
@@ -32,7 +38,7 @@ final class PackageRules
             'headline' => ['required', 'string', 'max:300'],
             'summary' => ['required', 'string', 'max:600'],
             'body' => ['required', 'string', 'max:40000'],
-            'section' => ['required', 'string', 'max:80'],
+            'section' => ['required', 'string', 'max:80', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
             'kind' => ['required', 'string', 'max:20'],
             'event_date' => ['required', 'string', 'max:40'],
             'slug' => ['nullable', 'string', 'max:120'],

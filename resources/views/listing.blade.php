@@ -39,11 +39,15 @@
             <nav class="topic-nav subsection-filter" aria-label="Filter {{ $category->parent?->name ?? $category->name }} by sub-section">
                 @foreach($subsectionFilter as $sub)<a href="{{ $sub['url'] }}" @if($sub['current']) aria-current="page" @endif>{{ $sub['name'] }}</a>@endforeach
             </nav>
-        @elseif($category->children->count())
-            <nav class="topic-nav" aria-label="{{ $category->name }} topics">
-                @foreach($category->children as $topic)<a href="{{ $topic->url() }}">{{ $topic->name }}</a>@endforeach
-                @if($category->isPolitics())<a href="{{ route('politics.data') }}" class="topic-data">Political database</a>@endif
-            </nav>
+        @else
+            {{-- Sub-sections: a politics one only once it has a visible story (App\Support\PoliticsTopics). --}}
+            @php($topics = \App\Support\PoliticsTopics::linkableOnly($category->children))
+            @if($topics !== [] || $category->isPolitics())
+                <nav class="topic-nav" aria-label="{{ $category->name }} topics">
+                    @foreach($topics as $topic)<a href="{{ $topic->url() }}">{{ $topic->name }}</a>@endforeach
+                    @if($category->isPolitics())<a href="{{ route('politics.data') }}" class="topic-data">Political database</a>@endif
+                </nav>
+            @endif
         @endif
         {{-- Region sections (Africa, Asia, Americas; World for Europe and the Pacific): a country filter (config/coverage.php). --}}
         @php($regionPlaces = \App\Support\Coverage::placesForCategory($category))

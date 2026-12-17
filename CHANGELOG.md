@@ -1,5 +1,32 @@
 # Changelog
 
+## Not released: Google-ready front page and politics links (branch `feature/google-ready`, 2026-12-17)
+
+- **No more links to empty politics pages.** Search Console showed 63 pages "Excluded by noindex", most of them politics
+  sub-sections (Nigeria, Elections, Governance, Fact check ...) with no story, linked from the header on every page. Now
+  a politics sub-section is linked (header, the All sections page, the topic bar on Politics, hub pages) only once it
+  has at least one published story. The pages themselves still open and stay out of Google while empty; none was
+  removed. One rule for all four places: `App\Support\PoliticsTopics`. Menu cache key `nav:v5`. Test:
+  `PoliticsTopicLinksTest`.
+- **The newsroom fills those sub-sections.** The automated desk now files Nigerian politics in the most specific of
+  Nigeria, Elections, Governance or Public policy (plain Politics only when none fits), so these pages get stories
+  Google can index. It may never file in Fact check or Investigations (those need a person's fact-check or
+  investigation workflow): the site refuses such a package (`newsroom_api.sections.human_only`, G7) and lists them in
+  `/status`. The runner now asks the independent verifier to confirm all four neutrality points in every politics
+  sub-section and in Igbo politics and courts, as the site requires. Tests: `CoverageDeskTest` (new test), runner test
+  in `nm-run-hardening.test.mjs`.
+- **A picture at the top of the front page on phones.** On a phone the first thing a reader sees is the lead story; it
+  was often a story without a photo, shown as the dark "No photograph" card, which looked like "images don't
+  display". The automatic lead now prefers the newest story of the last 24 hours that has its own photo (within the
+  same rule as before: Nigeria and South-East first). Editors' chosen and featured leads are unchanged, an older story
+  is never pulled up, and the story it passes over stays on the page lower down. Cache key `home:v8`. Test:
+  `FrontPagePhotoLeadTest`.
+- **AVIF pictures are cached by browsers.** AVIF copies of photos (`/storage/media/.../*.avif`) now get the same
+  one-year browser cache as WebP and JPEG (`deploy/nginx/security.conf`, mirroring the base image's static-file rule),
+  so phones do not download them again on every visit. Needs a new image build to take effect; not testable locally
+  (no nginx here).
+- No migration, no sitemap change. Rollback: revert the commits (or redeploy the previous image).
+
 ## Not released: review follow-ups of PR #89 (branch `claude/pr89-followups`, 2026-12-15)
 
 - **"Also read:" links only to indexable stories (PR89-01).** The links inside a story's text now go only to stories search engines may index (`Article::indexable()`): a story an editor set to noindex is never linked in the text. The "Related reporting" list under the story is unchanged. Cache key `related:v3`. Test: `AutomaticInternalLinksTest::test_a_story_an_editor_marked_not_indexable_is_never_linked_in_the_text`.

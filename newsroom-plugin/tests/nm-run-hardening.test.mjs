@@ -579,6 +579,47 @@ test('R2-72: a politics sub-section (elections, governance ...) or any package c
   assert.equal(run.readVerdict(file, { pkg: pkg('Story') }).verdict, 'pass');
 });
 
+test('2026-12-17: every politics sub-section and the Igbo politics and courts pages need all four neutrality points, whatever the package claims', () => {
+  const t = setup();
+  const file = path.join(t.d.verify, 'x', 'ver-x.json');
+  const pass = { verdict: 'pass', unsupported_statements: [], ...CLEAN, neutrality_notes: 'n' };
+  const subSections = ['nigeria', 'elections', 'governance', 'public-policy', 'african-politics', 'european-politics',
+    'international-politics', 'geopolitics', 'investigations', 'fact-check', 'igbo-politics', 'igbo-courts'];
+  // The runner's list matches the site's: politics, accountability, the Igbo politics and courts pages, and the politics sub-sections.
+  for (const section of ['politics', 'accountability', ...subSections]) assert.ok(run.NEUTRALITY_SECTIONS.includes(section), section);
+  for (const section of subSections) {
+    // The package claims no neutrality point at all (or only one): the verifier must still confirm all four.
+    for (const neutrality of [undefined, { claims_attributed: true }]) {
+      const p = pkg('Story', { section, ...(neutrality ? { neutrality } : {}) });
+      assert.deepEqual(run.neutralityToConfirm(p), run.NEUTRALITY_KEYS, `${section}: all four`);
+      write(t.d, 'verify', path.join('x', 'ver-x.json'), pass);
+      assert.equal(run.readVerdict(file, { pkg: p }), null, `${section}: no neutrality from the verifier is no verification`);
+      write(t.d, 'verify', path.join('x', 'ver-x.json'), { ...pass, neutrality: { ...NEUTRAL, facts_separate_from_analysis: false } });
+      const failed = run.readVerdict(file, { pkg: p });
+      assert.equal(failed.verdict, 'fail', section);
+      assert.match(failed.unsupported_statements.join(' '), /facts_separate_from_analysis/);
+      write(t.d, 'verify', path.join('x', 'ver-x.json'), { ...pass, neutrality: NEUTRAL });
+      assert.equal(run.readVerdict(file, { pkg: p }).verdict, 'pass', `${section}: confirmed`);
+    }
+  }
+  // A story listed on an Igbo neutrality page through also_in needs all four too; a business story with no claim, none.
+  assert.deepEqual(run.neutralityToConfirm(pkg('Story', { section: 'politics', also_in: ['igbo-politics'] })), run.NEUTRALITY_KEYS);
+  assert.deepEqual(run.neutralityToConfirm(pkg('Story', { section: 'business', also_in: ['igbo-courts'] })), run.NEUTRALITY_KEYS);
+  assert.deepEqual(run.neutralityToConfirm(pkg('Story', { section: 'business', also_in: ['igbo-culture'] })), []);
+  assert.deepEqual(run.neutralityToConfirm(pkg('Story', { section: 'Elections' })), run.NEUTRALITY_KEYS, 'case does not matter');
+  assert.deepEqual(run.neutralityToConfirm(pkg('Story', { section: 'technology' })), []);
+});
+
+test('R2-72 kept (review of feature/google-ready, finding 2): a story in the opinion section needs all four neutrality points, whatever its kind', () => {
+  assert.ok(run.NEUTRALITY_SECTIONS.includes('opinion'));
+  for (const neutrality of [undefined, {}, { claims_attributed: true }]) {
+    const p = pkg('Column', { section: 'opinion', kind: 'analysis', ...(neutrality ? { neutrality } : {}) });
+    assert.deepEqual(run.neutralityToConfirm(p), run.NEUTRALITY_KEYS);
+  }
+  assert.deepEqual(run.neutralityToConfirm(pkg('Column', { section: 'Opinion', kind: 'news' })), run.NEUTRALITY_KEYS, 'case does not matter');
+  assert.deepEqual(run.neutralityToConfirm(pkg('Column', { section: 'technology', kind: 'opinion' })), run.NEUTRALITY_KEYS, 'kind opinion anywhere');
+});
+
 test('R2-54: a same-day rerun that reuses the ids c1, c2 ... handles the new stories, not the earlier ones', async () => {
   const t = setup({ remaining: 3 });
   await ready(t, ['c1', 'c2']);
