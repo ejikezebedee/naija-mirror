@@ -504,7 +504,8 @@
 
 /*
  * "Post a video" (Admin\VideoLinkController): when a link is pasted or typed, ask the server for the video's title
- * (it reads the platform's oEmbed answer) and fill in the headline if it is still empty. Without JavaScript the
+ * and caption (oEmbed, or the TikTok page) and fill in the headline if it is still empty or holds only a link, and the
+ * short text (a TikTok caption) if it is still empty. Without JavaScript the
  * "Fill in from the link" button does the same with a page reload.
  * Saving can take a while (the server opens short links and copies the video's picture): after the first press every
  * button is disabled and a message asks to keep the page open, so a second tap cannot post the video twice (the
@@ -515,6 +516,7 @@
   if (!form) return;
   var input = form.querySelector('[data-video-link-url]');
   var title = form.querySelector('[data-video-link-title]');
+  var text = form.querySelector('[data-video-link-text]');
   var status = form.querySelector('[data-video-link-status]');
   var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
   var last = '';
@@ -528,6 +530,12 @@
     p.className = 'notice';
     p.textContent = text;
     status.appendChild(p);
+  }
+
+  // The same test as the server's: one word that is a web address is not a headline.
+  function onlyALink(value) {
+    value = value.trim();
+    return value !== '' && !/\s/.test(value) && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|[^\s\/.]+(?:\.[^\s\/.]+)+\/)/i.test(value);
   }
 
   var busy = false;
@@ -564,7 +572,8 @@
           say((data && (data.message || (data.errors && data.errors.video_url && data.errors.video_url[0]))) || 'This link could not be checked. You can still type a headline and save.');
           return;
         }
-        if (data.title && !title.value.trim()) title.value = data.title;
+        if (data.title && (!title.value.trim() || onlyALink(title.value))) title.value = data.title;
+        if (data.text && text && !text.value.trim()) text.value = data.text;
         say(data.title
           ? 'Found the ' + data.platform + ' video' + (data.author ? ' by ' + data.author : '') + '. Check the headline, then publish or save.'
           : 'This is a ' + data.platform + ' video, but its title could not be read. Type a headline.');

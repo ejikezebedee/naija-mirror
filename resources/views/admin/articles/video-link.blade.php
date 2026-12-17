@@ -24,12 +24,12 @@
     <label>Headline
         <input name="title" maxlength="200" value="{{ old('title') }}" data-video-link-title>
     </label>
-    <p class="muted">Filled in with the video's title when the link is pasted. Change it as you like. If it stays empty, the video's own title is used.</p>
+    <p class="muted">Filled in with the video's title when the link is pasted. Change it as you like. If it stays empty, the video's own title is used. Type words here, not the link.</p>
 
     <label>Short text (optional)
-        <textarea name="text" rows="4" maxlength="5000">{{ old('text') }}</textarea>
+        <textarea name="text" rows="4" maxlength="5000" data-video-link-text>{{ old('text') }}</textarea>
     </label>
-    <p class="muted">A few words about the video. Plain text; leave a blank line between paragraphs. A credit line (“Video: ” and the channel or account name) is added below it.</p>
+    <p class="muted">A few words about the video. For a TikTok video, its caption is filled in here: change or remove it as you like. Plain text; leave a blank line between paragraphs. A credit line (“Video: ” and the channel or account name) is added below it.</p>
 
     <label>Section<select name="category_id" required>
         @foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) old('category_id', $defaultCategory) === (string) $c->id)>{{ $c->parent ? $c->parent->name.' / ' : '' }}{{ $c->name }}</option>@endforeach
