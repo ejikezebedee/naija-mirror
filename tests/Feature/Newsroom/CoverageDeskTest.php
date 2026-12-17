@@ -68,6 +68,51 @@ class CoverageDeskTest extends TestCase
         $this->assertTrue($this->check(['section' => 'americas'])['ok']);
     }
 
+    public function test_the_nigerian_politics_sub_sections_are_accepted_and_fact_check_and_investigations_are_refused(): void
+    {
+        // 2026-12-17: the desk files Nigerian politics in nigeria, elections, governance or public-policy. They resolve
+        // through their parent (politics), so G7 accepts them (with the neutrality checklist politics needs).
+        $politics = $this->category('politics');
+        foreach (['nigeria', 'elections', 'governance', 'public-policy', 'fact-check', 'investigations'] as $slug) {
+            $this->category($slug, $politics);
+        }
+        foreach (['nigeria', 'elections', 'governance', 'public-policy'] as $slug) {
+            $answer = $this->check(['section' => $slug, 'neutrality' => self::NEUTRAL]);
+            $this->assertTrue($answer['gates']['G7']['pass'], $slug.': '.implode(' ', $answer['gates']['G7']['reasons']));
+            // ... and, as in politics, not without the checklist.
+            $this->assertStringContainsString('needs the full neutrality checklist', implode(' ', $this->check(['section' => $slug])['gates']['G7']['reasons']), $slug);
+        }
+
+        // A story there would read as a fact-check verdict or an investigation without the human workflow: refused,
+        // although politics, their parent, is allowed.
+        foreach (['fact-check', 'investigations'] as $slug) {
+            $answer = $this->check(['section' => $slug, 'neutrality' => self::NEUTRAL]);
+            $this->assertFalse($answer['ok'], $slug);
+            $this->assertStringContainsString('may not file in section "'.$slug.'"', implode(' ', $answer['gates']['G7']['reasons']));
+            $this->api('POST', '/packages', $this->validPackage(['section' => $slug, 'neutrality' => self::NEUTRAL]), $this->researchSecret)
+                ->assertStatus(422)->assertJsonPath('package.status', NewsroomPackage::REFUSED);
+        }
+        // A sub-section of one is refused too; /status lists them so the PC can plan.
+        $this->category('fact-check-2027', Category::query()->where('slug', 'fact-check')->firstOrFail());
+        $this->assertFalse($this->check(['section' => 'fact-check-2027', 'neutrality' => self::NEUTRAL])['gates']['G7']['pass']);
+        $this->api('GET', '/status', [], $this->researchSecret)->assertJsonPath('sections.human_only', ['fact-check', 'investigations']);
+
+        // Security review: the database matches slugs without regard to case or trailing spaces, the section rules compare
+        // exact strings. Another spelling is brought to the one spelling first, so it meets the same rules ...
+        foreach (['Fact-Check', ' fact-check ', 'INVESTIGATIONS'] as $spelling) {
+            $answer = $this->check(['section' => $spelling, 'neutrality' => self::NEUTRAL]);
+            $this->assertFalse($answer['ok'], $spelling);
+            $this->assertStringContainsString('may not file in section', implode(' ', $answer['gates']['G7']['reasons']), $spelling);
+        }
+        // ... and an allowed section in capitals still works ...
+        $this->assertTrue($this->check(['section' => 'Elections ', 'neutrality' => self::NEUTRAL])['gates']['G7']['pass']);
+        // ... while a section that is not a slug at all is refused before any gate runs.
+        foreach (['fact check', 'fact_check', "fact-check\u{00A0}"] as $odd) {
+            $this->api('POST', '/packages', $this->validPackage(['section' => $odd, 'neutrality' => self::NEUTRAL]), $this->researchSecret)
+                ->assertStatus(422);
+        }
+    }
+
     public function test_the_movements_section_is_closed_until_the_owner_switches_it_on(): void
     {
         $closed = $this->check(['section' => 'autonomist-movements', 'neutrality' => self::NEUTRAL]);

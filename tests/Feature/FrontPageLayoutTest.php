@@ -151,7 +151,9 @@ class FrontPageLayoutTest extends TestCase
         $this->category('africa');
         $this->category('accountability');
         $politics = $this->category('politics');
-        $this->category('elections', $politics);
+        // A politics sub-section is linked once it has a visible story (App\Support\PoliticsTopics, 2026-12-17).
+        $this->published($editor, $this->category('elections', $politics), ['title' => 'INEC fixes date', 'slug' => 'inec-fixes-date']);
+        $this->category('governance', $politics);
         $this->category('sports');
         app(ContentCache::class)->bump();
         $story = $this->published($editor, Category::query()->where('slug', 'asia')->firstOrFail(), ['title' => 'Asia story', 'slug' => 'asia-story']);
@@ -178,6 +180,7 @@ class FrontPageLayoutTest extends TestCase
         $politicsRow = $row('/politics', 'politics');
         $this->assertStringContainsString('href="'.route('politics.data').'"', $politicsRow);
         $this->assertStringContainsString('Elections', $politicsRow);
+        $this->assertStringNotContainsString('Governance', $politicsRow, 'an empty politics sub-section is not linked');
 
         // The active row-1 item is marked (underlined in the accent colour by the stylesheet).
         $html = $this->get('/sections/world')->getContent();
@@ -220,6 +223,8 @@ class FrontPageLayoutTest extends TestCase
         foreach (['elections', 'parties', 'courts'] as $slug) {
             $this->category($slug, $politics);
         }
+        // Elections has a story, so it is linked; the empty ones are not (App\Support\PoliticsTopics, 2026-12-17).
+        $this->published($this->staff(), Category::query()->where('slug', 'elections')->firstOrFail(), ['title' => 'INEC fixes date', 'slug' => 'inec-fixes-date']);
         $this->category('igbo');
 
         DB::flushQueryLog();
@@ -232,6 +237,7 @@ class FrontPageLayoutTest extends TestCase
         // The politics topics still link to their politics pages (Category::url() reads the parent).
         $politicsRow = collect($rows)->firstWhere('key', 'politics');
         $this->assertContains(Category::query()->where('slug', 'elections')->firstOrFail()->url(), array_column($politicsRow['sub'], 'url'));
+        $this->assertNotContains(route('politics.topic', 'parties'), array_column($politicsRow['sub'], 'url'));
         $this->assertContains(route('section', 'asia'), array_column(collect($rows)->firstWhere('key', 'world')['sub'], 'url'));
         $this->assertNotNull($world);
     }

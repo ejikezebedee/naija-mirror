@@ -16,6 +16,7 @@ use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\ListingPaginator;
 use App\Support\Navigation;
+use App\Support\PoliticsTopics;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class SectionController
     public function home(SchemaBuilder $schema): View
     {
         // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
-        $data = $this->cache->remember('home:v7', fn () => app(HomePage::class)->build());
+        $data = $this->cache->remember('home:v8', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
@@ -40,7 +41,9 @@ class SectionController
 
     public function politics(Request $request): View
     {
-        $category = Category::query()->with('children.parent')->where('slug', 'politics')->firstOrFail();
+        // The topic bar links only the sub-sections that have a visible story (PoliticsTopics::FLAG, one query).
+        $category = Category::query()->with(['children' => fn ($q) => PoliticsTopics::withFlag($q), 'children.parent'])
+            ->where('slug', 'politics')->firstOrFail();
         $ids = $category->children->pluck('id')->push($category->id)->all();
 
         return $this->listing($request, $this->articles()->whereIn('category_id', $ids), 'Politics', $category);

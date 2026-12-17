@@ -17,7 +17,9 @@ use App\Models\Setting;
  *    must be marked, need every claim on two different websites not run by a movement unless the claim is attributed
  *    to a movement and rests on its own statement (G3, owner decision of 2026-12-12), the neutrality checklist, no
  *    opinion, and go to Review for a person to approve only while movement_human_review is on (NewsroomPublisher);
- *  - `all_claims_corroborated`, `no_opinion`: further sections with those rules.
+ *  - `all_claims_corroborated`, `no_opinion`: further sections with those rules;
+ *  - `human_only`: sub-sections of an allowed section the desk may never use (fact-check, investigations: a story there
+ *    reads as a verdict or an investigation, which only the newsroom's human workflows give).
  * Gate G7 refuses a package filed against these rules; GET /status lists them so the PC can plan.
  */
 final class DeskSections
@@ -291,6 +293,9 @@ final class DeskSections
         if (array_intersect($names, self::closed()) !== []) {
             $reasons[] = 'section "'.$slug.'" is closed to the automated desk until the owner switches it on (see docs/newsroom/COVERAGE-DECISIONS.md)';
         }
+        if (self::humanOnly($slug)) {
+            $reasons[] = 'the automated desk may not file in section "'.$slug.'": its stories read as a fact-check verdict or an investigation, which only the newsroom\'s own workflows give; file Nigerian politics in nigeria, elections, governance or public-policy, else politics';
+        }
 
         $movement = self::isMovementStory($p);
         $terms = self::watchedTerms($p);
@@ -319,6 +324,32 @@ final class DeskSections
         }
 
         return $reasons;
+    }
+
+    /**
+     * Whether a section is one the desk may never use (config sections.human_only), or a sub-section of one. Matched on
+     * the slug and its parent's slug, so a human-only section under politics is refused although politics is allowed.
+     */
+    public static function humanOnly(string $slug): bool
+    {
+        $only = array_map('strval', (array) config('newsroom_api.sections.human_only', []));
+        if ($only === [] || $slug === '') {
+            return false;
+        }
+        if (in_array(mb_strtolower(trim($slug)), $only, true)) {
+            return true;
+        }
+        // Compare the slugs the database actually stores (the lookup ignores case), the section's own and its parent's.
+        $category = Category::query()->where('slug', $slug)->first(['slug', 'parent_id']);
+        if ($category === null) {
+            return false;
+        }
+        $names = [(string) $category->slug];
+        if ($category->parent_id !== null) {
+            $names[] = (string) Category::query()->whereKey($category->parent_id)->value('slug');
+        }
+
+        return array_intersect($names, $only) !== [];
     }
 
     /**
@@ -368,7 +399,7 @@ final class DeskSections
         return (bool) config('newsroom_api.sections.movement_human_review', false) && self::isMovementStory($p);
     }
 
-    /** @return array{allowed: list<string>, closed: list<string>, movements_open: bool, movements_desk: bool, movement_human_review: bool, movement_rules: list<string>, all_claims_corroborated: list<string>, single_source: list<string>, no_opinion: list<string>, max_countries: int} for GET /status */
+    /** @return array{allowed: list<string>, closed: list<string>, movements_open: bool, movements_desk: bool, movement_human_review: bool, movement_rules: list<string>, all_claims_corroborated: list<string>, single_source: list<string>, no_opinion: list<string>, human_only: list<string>, max_countries: int} for GET /status */
     public static function status(): array
     {
         $review = (bool) config('newsroom_api.sections.movement_human_review', false);
@@ -397,6 +428,7 @@ final class DeskSections
             'all_claims_corroborated' => array_values((array) config('newsroom_api.sections.all_claims_corroborated', [])),
             'single_source' => array_values((array) config('newsroom_api.sections.single_source', [])),
             'no_opinion' => array_values((array) config('newsroom_api.sections.no_opinion', [])),
+            'human_only' => array_values((array) config('newsroom_api.sections.human_only', [])),
             'max_countries' => (int) config('newsroom_api.max_countries'),
         ];
     }
