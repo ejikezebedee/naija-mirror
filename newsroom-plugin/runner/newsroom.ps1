@@ -187,6 +187,15 @@ try {
   } else {
     Write-Log "movements desk is off: movements stage skipped"
   }
+  # Search editor (owner, 2026-12-17): before the server's first check, the runner lists what would trouble Google
+  # Search or Google News in each new package (copied wording, "X reports" headlines, thin stories ...); the search-edit
+  # stage rewrites only those parts, once; the runner then undoes any rewrite that breaks a rule (bin/nm-search.mjs).
+  if (@(Get-RunnerList "search-flags").Count -gt 0) {
+    Invoke-Stage "search-edit" "work" | Out-Null
+    Invoke-Runner "search-review" @() | Out-Null
+  } else {
+    Write-Log "search editor: nothing to rewrite"
+  }
   Invoke-Runner "prepare" @("research") | Out-Null
   Invoke-Stage "revise" "work" | Out-Null          # one revision round for packages the server's check refused
   Invoke-Runner "prepare" @("research") | Out-Null

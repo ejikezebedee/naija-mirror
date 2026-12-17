@@ -89,6 +89,7 @@ function setup(extra = {}) {
 
 const FULL_LISTS = {
   'movements-desk': 'movements\n',
+  'search-flags': 'c1\n',
   'to-verify': 'c1\nc2\nnot a valid line!\n',
   'post-verify-pending': 'c1\n',
   'to-verify-revised': 'c1\n',
@@ -97,15 +98,15 @@ const FULL_LISTS = {
 
 // The order of newsroom.ps1 (main desk, movements desk on, two packages, one post-verify round, one correction).
 const EXPECTED = [
-  'runner:preflight', 'stage:research', 'runner:movements-desk', 'stage:movements', 'runner:prepare', 'stage:revise', 'runner:prepare',
-  'runner:submit', 'runner:to-verify', 'stage:verify', 'stage:verify', 'runner:publish', 'runner:post-verify-prepare',
+  'runner:preflight', 'stage:research', 'runner:movements-desk', 'stage:movements', 'runner:search-flags', 'stage:search-edit',
+  'runner:search-review', 'runner:prepare', 'stage:revise', 'runner:prepare', 'runner:submit', 'runner:to-verify', 'stage:verify', 'stage:verify', 'runner:publish', 'runner:post-verify-prepare',
   'runner:post-verify-pending', 'stage:revise', 'runner:prepare-revised', 'runner:submit-revised', 'runner:to-verify-revised',
   'stage:verify', 'runner:publish', 'stage:corrections', 'runner:corrections-to-check', 'stage:check-correction', 'runner:corrections',
   'runner:withdraw', 'runner:report',
 ];
 const ROLES = {
   preflight: ['research'], prepare: ['research'], submit: ['research'], publish: ['publish', 'verify'], 'post-verify-prepare': ['research'],
-  'prepare-revised': ['research'], 'submit-revised': ['research'], corrections: ['publish'], withdraw: ['research'], report: [],
+  'prepare-revised': ['research'], 'submit-revised': ['research'], corrections: ['publish'], withdraw: ['research'], report: [], 'search-review': [],
 };
 const tokenVars = (env) => Object.keys(env).filter((k) => k.startsWith('NM_TOKEN_')).sort();
 
@@ -126,6 +127,10 @@ test('SR-1: a main run follows newsroom.ps1 step for step', async () => {
   assert.equal(check.prompt, `/naija-mirror-newsroom:check-correction ${DATE} 56 56-0123456789ab`);
   assert.equal(check.env.NM_WRITE_ROOT, path.join(desk, 'run', DATE, 'corrections-check', '56-0123456789ab'));
   assert.equal(calls.find((c) => c.step === 'research').prompt, `/naija-mirror-newsroom:research ${DATE}`);
+  // The search editor (2026-12-17): one stage before the first check, writing only work/; its review step holds no key.
+  const searchEdit = calls.find((c) => c.step === 'search-edit');
+  assert.equal(searchEdit.prompt, `/naija-mirror-newsroom:search-edit ${DATE}`);
+  assert.equal(searchEdit.env.NM_WRITE_ROOT, path.join(desk, 'run', DATE, 'work'));
   assert.equal(calls.filter((c) => c.step === 'revise')[1].prompt, `/naija-mirror-newsroom:revise ${DATE} post-verify`);
   // The run log has the same lines as the PC's.
   const log = fs.readFileSync(path.join(desk, 'newsroom-runs.log'), 'utf8');

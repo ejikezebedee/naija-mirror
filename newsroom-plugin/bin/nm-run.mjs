@@ -7,6 +7,8 @@
 //   commands: preflight | prepare | submit | to-verify | publish | post-verify-prepare | post-verify-pending |
 //             prepare-revised | submit-revised | to-verify-revised | corrections-to-check | corrections | withdraw | report |
 //             movements-desk (prints "movements" when the owner's Movements desk is on in the saved status; no token)
+//             search-flags | search-review (the search editor's fixed checks around the search-edit stage, before the
+//             first prepare; no token; see nm-search.mjs)
 //             covers-list | covers-pending | covers-to-check | covers-propose | covers-verify | covers-submit |
 //             covers-report (covers for live stories without a photo, run by runner/covers.ps1; see nm-covers.mjs)
 //
@@ -31,6 +33,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { call as apiCall } from './nm-api.mjs';
 import { heldHosts } from './nm-coverage.mjs';
+import { searchFlags, searchReview, searchReportLines } from './nm-search.mjs';
 import { coverDirs, coversList, coversPending, coversToCheck, coversPropose, coversVerify, coversSubmit, coversReport } from './nm-covers.mjs';
 
 export const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -302,16 +305,18 @@ const PER_PACKAGE = ['work', 'checks', 'submitted', 'verify', 'verify-r2'];
 function archiveEarlierRun(d, state) {
   const prepared = path.join(d.runner, 'prepared');
   const superseded = path.join(d.runner, 'superseded');
+  // The search editor's flags, frozen copies and results (nm-search.mjs) are per package id too.
+  const search = path.join(d.runner, 'search');
   const used = (dir) => { try { return fs.readdirSync(dir).length > 0; } catch { return false; } };
   const run = Number.isInteger(state.run_number) && state.run_number > 0 ? state.run_number : 1;
-  if (Object.keys(state.packages).length === 0 && !PER_PACKAGE.some((s) => used(d[s])) && !used(prepared) && !used(superseded)) {
+  if (Object.keys(state.packages).length === 0 && !PER_PACKAGE.some((s) => used(d[s])) && !used(prepared) && !used(superseded) && !used(search)) {
     state.run_number = run;
     return;
   }
   let target = path.join(d.runner, 'earlier', `run-${run}`);
   if (fs.existsSync(target)) target += `-${Date.now()}`;
   fs.mkdirSync(target, { recursive: true });
-  for (const [name, dir] of [...PER_PACKAGE.map((s) => [s, d[s]]), ['prepared', prepared], ['superseded', superseded]]) {
+  for (const [name, dir] of [...PER_PACKAGE.map((s) => [s, d[s]]), ['prepared', prepared], ['superseded', superseded], ['search', search]]) {
     if (!fs.existsSync(dir)) continue;
     try { fs.renameSync(dir, path.join(target, name)); } catch {
       // A folder held open (for example by an Explorer window) cannot be renamed: copy it, then empty it.
@@ -1134,6 +1139,7 @@ export function report({ d, desk, date }) {
     saveState(d, state);
   }
   for (const u of injectionNotes(d)) lines.push(`- [INJECTION SEEN] ${u}`);
+  try { lines.push(...searchReportLines(d)); } catch (err) { lines.push(`- Search editor: its record could not be read (${oneLine(err?.message, 200)})`); }
   if (state.stopped) lines.push(`- Publishing stopped early: ${oneLine(state.stopped, 400)}`);
   lines.push(`\nSummary: ${counts.published} published, ${counts.other} not published.`);
   fs.appendFileSync(path.join(desk, 'NEWSROOM-LOG.md'), lines.join('\n') + '\n');
@@ -1149,6 +1155,7 @@ function parseArgs(argv) {
 
 const COMMANDS = ['preflight', 'prepare', 'submit', 'to-verify', 'publish', 'post-verify-prepare', 'post-verify-pending', 'prepare-revised',
   'submit-revised', 'to-verify-revised', 'corrections-to-check', 'corrections', 'withdraw', 'report', 'movements-desk',
+  'search-flags', 'search-review',
   'covers-list', 'covers-pending', 'covers-to-check', 'covers-propose', 'covers-verify', 'covers-submit', 'covers-report'];
 
 async function main() {
@@ -1173,6 +1180,15 @@ async function main() {
     if (command === 'covers-report') { const r = coversReport({ c, desk: path.resolve(desk), date }); process.stdout.write(`${r.added} covers added of ${r.total}\n`); }
     return 0;
   }
+  // The search editor (nm-search.mjs), before the server's first check: the ids with something to rewrite, one per
+  // line; then the review of what the search-edit stage rewrote. Packages already checked by the server are left alone.
+  if (command === 'search-flags') {
+    const state = loadState(d);
+    const sent = (id) => isObj(state.packages[id]) && Boolean(state.packages[id].check || state.packages[id].package_id || state.packages[id].submit_unknown);
+    searchFlags({ d, ids: packageIds(d), skip: sent }).forEach((id) => process.stdout.write(`${id}\n`));
+    return 0;
+  }
+  if (command === 'search-review') { print(searchReview({ d })); return 0; }
   if (command === 'preflight') { const r = await preflight({ d, api, now: new Date() }); process.stdout.write(r.message + '\n'); return r.code; }
   if (command === 'prepare') print(await prepare({ d, api }));
   if (command === 'submit') print(await submit({ d, api }));
