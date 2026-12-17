@@ -38,8 +38,9 @@ class ResponseHeaders
             "media-src 'self'",
             "font-src 'self'",
             "connect-src 'self'",
-            // Only the privacy-enhanced YouTube player, inserted after the reader presses Play (App\Support\YouTube).
-            "frame-src https://www.youtube-nocookie.com".$turnstile,
+            // Only the privacy-enhanced YouTube player and TikTok's official player, each inserted after the reader
+            // presses Play (App\Support\YouTube, App\Support\TikTok).
+            "frame-src https://www.youtube-nocookie.com https://www.tiktok.com".$turnstile,
             "object-src 'none'",
             "frame-ancestors 'none'",
             "base-uri 'self'",

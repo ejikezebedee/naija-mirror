@@ -28,6 +28,7 @@
                 <a href="{{ route('admin.articles') }}" @if(request()->routeIs('admin.articles', 'admin.edit', 'admin.revisions')) aria-current="page" @endif>Articles &amp; workflow</a>
             @endif
             @can('articles.create')<a href="{{ route('admin.create') }}" @if(request()->routeIs('admin.create') && request('kind') !== 'podcast') aria-current="page" @endif>Write article</a>@endcan
+            @can('articles.create')<a href="{{ route('admin.post-video') }}" @if(request()->routeIs('admin.post-video')) aria-current="page" @endif>Post a video</a>@endcan
             @can('articles.create')<a href="{{ route('admin.create', ['kind' => 'podcast']) }}" @if(request()->routeIs('admin.create') && request('kind') === 'podcast') aria-current="page" @endif>New podcast episode</a>@endcan
             @if($u->canAccess('newsroom.access'))<a href="{{ route('admin.calendar') }}" @if(request()->routeIs('admin.calendar')) aria-current="page" @endif>Editorial calendar</a>@endif
             <a href="{{ route('admin.assignments') }}" @if(request()->routeIs('admin.assignments*')) aria-current="page" @endif>Assignments @php($myOpen = \App\Models\Assignment::query()->active()->where('assignee_id', $u->id)->count())@if($myOpen)<span class="pill">{{ $myOpen }}</span>@endif</a>
