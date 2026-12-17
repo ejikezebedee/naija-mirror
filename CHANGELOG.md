@@ -1,5 +1,29 @@
 # Changelog
 
+## Not released: search editor in the automated newsroom (branch `feature/search-editor`, 2026-12-17)
+
+- **A search editor rewrites stories that would cause trouble with Google** (owner, 2026-12-17: "Assign an agent or
+  sub-agent that its job is to rewrite any news that will become an issue with google search"). It runs on every new
+  story after writing and before the site's own check, once per story, and rewrites (never drops) what Google Search
+  and Google News object to: wording shared with a source (9 or more words in a row; the site refuses 12), headlines
+  that credit a newspaper ("Punch reports ...", "according to ..."), thin one-source retellings (built out only from
+  the story's own sources), headline and summary length, all capitals, clickbait, repeated keywords, a summary that
+  repeats the headline, and "yesterday"/"on Tuesday" instead of a date. A credit the site requires (movement stories
+  and the Igbo sections) stays, with the news put first.
+- How: fixed checks with no AI (`newsroom-plugin/bin/nm-search.mjs`, runner steps `search-flags` and `search-review`)
+  find the problems and afterwards check the rewrite against a frozen copy; a rewrite that changes the evidence
+  (sources, quotes, section, kind, claim sources), adds a figure, quantity word, quotation, link or web address, drops
+  the "could not independently confirm" line or a required credit, or breaks the site's lengths or copy limit is undone.
+  The AI part is the new `search-edit` stage (`commands/search-edit.md`, agent `agents/search-editor.md`) on the
+  owner's Claude subscription like every other stage. Before/after figures go to `run/<date>/runner/search/` and a
+  "Search editor" line in the daily log. Wired into the server runner (`runner/linux/newsroom-run.mjs`) and
+  `runner/newsroom.ps1`.
+- Measured on the 80 packages the desks submitted from 15 to 17 December: all 80 under 300 words (median 174), 22 with
+  a copied run of 9+ words, 5 headlines crediting a newspaper and 17 opening with a required credit.
+- Tests: `newsroom-plugin/tests/search-editor.test.mjs` (new), step order in `server-runner.test.mjs` and
+  `server-runner-e2e.test.mjs`. No site code, no migration. Needs a runner update on the server
+  (`deploy/newsroom-runner`). Rollback: revert the commits and update the runner again.
+
 ## Not released: Google-ready front page and politics links (branch `feature/google-ready`, 2026-12-17)
 
 - **No more links to empty politics pages.** Search Console showed 63 pages "Excluded by noindex", most of them politics
