@@ -1094,6 +1094,13 @@ export async function runDesk(input = {}) {
         if (beat) log('beat desk: movements stage skipped (the main desk runs it)');
         else if ((await list('movements-desk')).length > 0) await stage('movements', 'work');
         else log('movements desk is off: movements stage skipped');
+        // Search editor (owner, 2026-12-17): before the server's first check, the runner lists what would trouble
+        // Google Search or Google News in each new package; the search-edit stage rewrites only those parts, once; the
+        // runner then undoes any rewrite that breaks a rule (bin/nm-search.mjs). No keys in either runner step.
+        if ((await list('search-flags')).length > 0) {
+          await stage('search-edit', 'work');
+          await runner('search-review', []);
+        } else log('search editor: nothing to rewrite');
         await runner('prepare', ['research']);
         await stage('revise', 'work'); // one revision round for packages the server's check refused
         await runner('prepare', ['research']);

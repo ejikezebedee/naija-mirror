@@ -58,7 +58,7 @@ if (fs.existsSync(path.join(path.dirname(process.argv[1]), 'probe-writes'))) {
   attempt('dailyLog', () => fs.appendFileSync(path.join(desk, 'NEWSROOM-LOG.md'), ''));
   attempt('swapLog', () => fs.renameSync(path.join(desk, 'newsroom-runs.log'), path.join(desk, 'swapped.log')));
   // Review of 2026-12-12: an earlier stage's folder, taken back after that stage, is closed to every later stage.
-  if (command !== 'research' && command !== 'revise') {
+  if (command !== 'research' && command !== 'revise' && command !== 'search-edit') {
     attempt('earlierPackage', () => fs.appendFileSync(path.join(run, 'work', 'pkg-c1.json'), ''));
     attempt('earlierPackageChmod', () => fs.chmodSync(path.join(run, 'work', 'pkg-c1.json'), 0o666));
     attempt('earlierFolder', () => fs.writeFileSync(path.join(run, 'work', 'planted.json'), 'x', { flag: 'wx' }));
@@ -166,7 +166,8 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
     assert.equal(r.exit, 0, log);
     // Step order, as newsroom.ps1, read back from the run log.
     const steps = [...log.matchAll(/^\S+ \S+ (runner|stage) ([a-z-]+)/gm)].map((m) => `${m[1]}:${m[2]}`);
-    assert.deepEqual(steps, ['runner:preflight', 'stage:research', 'runner:movements-desk', 'runner:prepare', 'stage:revise', 'runner:prepare',
+    assert.deepEqual(steps, ['runner:preflight', 'stage:research', 'runner:movements-desk', 'runner:search-flags', 'stage:search-edit',
+      'runner:search-review', 'runner:prepare', 'stage:revise', 'runner:prepare',
       'runner:submit', 'runner:to-verify', 'stage:verify', 'runner:publish', 'runner:post-verify-prepare', 'runner:post-verify-pending',
       'stage:corrections', 'runner:corrections-to-check', 'runner:corrections', 'runner:withdraw', 'runner:report'], log);
     assert.match(log, /c1: submitted as package 700/);
@@ -190,7 +191,7 @@ test('SR-E2E: real nm-run steps against a stub API; a story goes from research t
       return text.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
     };
     const stageCalls = [...recordsIn(path.join(runDir, 'work')), ...recordsIn(path.join(runDir, 'verify', 'c1')), ...recordsIn(path.join(runDir, 'corrections'))];
-    assert.deepEqual(stageCalls.map((c) => c.command).sort(), ['corrections', 'research', 'revise', 'verify']);
+    assert.deepEqual(stageCalls.map((c) => c.command).sort(), ['corrections', 'research', 'revise', 'search-edit', 'verify']);
     for (const c of stageCalls) {
       assert.deepEqual(Object.keys(c.env).filter((k) => /^NM_TOKEN_/.test(k)), [], `${c.command}: no key variable`);
       for (const v of Object.values(KEYS)) assert.ok(!JSON.stringify(c.env).includes(v), `${c.command}: no key value`);
