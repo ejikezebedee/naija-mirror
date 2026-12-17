@@ -84,7 +84,11 @@ class PostVideoTest extends TestCase
         $this->assertDatabaseCount('articles', 0);
 
         $editor = $this->staff(Role::Editor);
-        $this->signIn($editor)->get('/admin/post-video')->assertOk()->assertSee('Post a video')->assertSee('Publish now');
+        $page = $this->signIn($editor)->get('/admin/post-video')->assertOk()->assertSee('Post a video')->assertSee('Publish now')->getContent();
+        // A text field (the browser would refuse a link without https:// or with share text) and a live region that is
+        // always in the page, so screen readers announce the lookup message.
+        $this->assertMatchesRegularExpression('#<input type="text" inputmode="url" name="video_url"#', $page);
+        $this->assertMatchesRegularExpression('#<div role="status" aria-live="polite" data-video-link-status></div>#', $page);
         $this->signIn($this->staff(Role::Author))->get('/admin/post-video')->assertOk()->assertSee('Send for review')->assertDontSee('Publish now');
         $this->signIn($editor)->get('/admin')->assertSee(route('admin.post-video'), false);
         // With independent approval on, nobody publishes a new story alone: the screen offers review instead.
@@ -111,6 +115,8 @@ class PostVideoTest extends TestCase
         $this->assertSame('text', $article->body_format);
         $this->assertSame('Video: Naija Mirror TV', $article->body);
         $this->assertSame('Watch the video by Naija Mirror TV.', $article->excerpt);
+        // Only a video and a credit line: kept out of search engines until someone adds words, and the person is told.
+        $this->assertFalse($article->indexable);
         // Written through ArticleWorkflow: revision, audit trail and the recorded single-editor approval.
         $this->assertSame(1, $article->revision);
         $this->assertTrue(AuditLog::query()->where('event', 'article.created')->exists());
@@ -152,6 +158,7 @@ class PostVideoTest extends TestCase
         $this->assertSame('draft', $article->status->value);
         $this->assertSame("Traders open early.\n\nPrices are up.\n\nVideo: Naija Mirror", $article->body);
         $this->assertSame('Traders open early. Prices are up.', $article->excerpt);
+        $this->assertTrue($article->indexable);
         $this->assertTrue($article->featuredVideo()?->isTikTok());
         $this->assertNotNull($article->lead_media_id);
         Http::assertSent(fn (Request $r) => str_starts_with($r->url(), 'https://www.tiktok.com/oembed?') && $r['url'] === 'https://www.tiktok.com/@naijamirror/video/'.self::TT);
@@ -208,6 +215,9 @@ class PostVideoTest extends TestCase
 
         $this->signIn($author)->post('/admin/post-video', $form + ['publish_action' => 'publish'])->assertSessionHasErrors('status');
         $this->assertDatabaseCount('articles', 0);
+        // Refused before anything was copied: no picture left behind in the library, nothing downloaded.
+        $this->assertDatabaseCount('media', 0);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'i.ytimg.com'));
 
         $this->post('/admin/post-video', $form + ['publish_action' => 'review'])->assertSessionHasNoErrors();
         $article = Article::query()->sole();
@@ -272,7 +282,7 @@ class PostVideoTest extends TestCase
         $photo = Media::create([
             'uuid' => (string) Str::uuid(), 'status' => 'approved', 'original_name' => 'still.jpg', 'mime' => 'image/jpeg', 'size' => 1,
             'width' => 720, 'height' => 1280, 'sha256' => str_repeat('c', 64), 'alt' => 'Market', 'credit' => 'Video: Naija Mirror', 'license' => 'Thumbnail',
-            'scan_status' => 'clean', 'uploaded_by' => $user->id,
+            'scan_status' => 'clean', 'uploaded_by' => $user->id, 'source_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT,
             'variants' => [['format' => 'jpeg', 'width' => 720, 'height' => 1280, 'path' => 'media/v/720.jpg']],
         ]);
         $tiktok = $this->published($user, null, ['video_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT, 'lead_media_id' => $photo->id, 'title' => 'Market at dawn']);
@@ -286,10 +296,128 @@ class PostVideoTest extends TestCase
         $this->assertSame((new \DateTimeImmutable('@'.(((int) self::TT) >> 32)))->format(DATE_ATOM), $video['uploadDate']);
         $this->assertSame('https://www.tiktok.com/player/v1/'.self::TT, $video['embedUrl']);
         $this->assertStringContainsString('/media/v/720.jpg', $video['thumbnailUrl'][0]);
+        $this->assertArrayNotHasKey('url', $video);
         $this->assertSame($tiktok->url().'#video', $nodes->first(fn ($n) => isset($n['video']))['video']['@id'] ?? null);
+
+        // Any other photo (here: a different picture as the cover of a TikTok story) is not the video's thumbnail.
+        $other = $photo->replicate(['uuid', 'sha256']);
+        $other->fill(['uuid' => (string) Str::uuid(), 'sha256' => str_repeat('d', 64), 'source_url' => null])->save();
+        $plain = $this->published($user, null, ['video_url' => 'https://www.tiktok.com/@naijamirror/video/'.self::TT, 'lead_media_id' => $other->id, 'slug' => 'tt-other-photo']);
+        $this->assertStringNotContainsString('VideoObject', $this->get($plain->url())->assertOk()->getContent());
 
         // YouTube gives no upload date: no VideoObject rather than an invented one.
         $youtube = $this->published($user, null, ['video_url' => 'https://www.youtube.com/watch?v='.self::YT, 'lead_media_id' => $photo->id, 'slug' => 'yt-video']);
         $this->assertStringNotContainsString('VideoObject', $this->get($youtube->url())->assertOk()->getContent());
+    }
+
+    public function test_a_refused_save_copies_no_picture_into_the_library(): void
+    {
+        // With independent approval on, a new story cannot be published alone: the workflow refuses it, and it does so
+        // before the video's picture is downloaded or stored.
+        config(['newsroom.independent_approval' => true]);
+        $this->fakeYouTube();
+        $this->signIn($this->staff(Role::Editor))->post('/admin/post-video', [
+            'video_url' => 'https://youtu.be/'.self::YT, 'title' => 'Budget', 'category_id' => $this->category()->id, 'publish_action' => 'publish',
+        ])->assertSessionHasErrors('status');
+
+        $this->assertDatabaseCount('articles', 0);
+        $this->assertDatabaseCount('media', 0);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'i.ytimg.com'));
+    }
+
+    public function test_pressing_the_button_twice_posts_the_video_once(): void
+    {
+        $this->fakeYouTube();
+        $editor = $this->staff(Role::Editor);
+        $form = ['video_url' => 'https://youtu.be/'.self::YT, 'title' => '', 'category_id' => $this->category()->id, 'publish_action' => 'publish'];
+
+        $this->signIn($editor)->post('/admin/post-video', $form)->assertSessionHasNoErrors();
+        $first = Article::query()->sole();
+        // The same video again a moment later (the same link in another form): the story already posted is opened.
+        $this->post('/admin/post-video', ['video_url' => 'https://www.youtube.com/watch?v='.self::YT] + $form)
+            ->assertRedirect(route('admin.edit', $first))->assertSessionHas('message', fn ($m) => str_contains($m, 'already posted'));
+        $this->assertDatabaseCount('articles', 1);
+
+        // Later on, or by someone else, the same video can be posted again (a follow-up story).
+        $this->travel(11)->minutes();
+        $this->post('/admin/post-video', $form + ['text' => 'A follow-up.'])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('articles', 2);
+        $this->signIn($this->staff(Role::Editor))->post('/admin/post-video', $form)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('articles', 3);
+    }
+
+    public function test_links_without_https_or_inside_share_text_are_accepted(): void
+    {
+        $this->fakeTikTok();
+        $editor = $this->staff(Role::Editor);
+        $section = $this->category()->id;
+
+        // What TikTok's Share button copies: words, the short link without https://, hashtags.
+        $this->signIn($editor)->post('/admin/post-video', [
+            'video_url' => "Check out this video! vm.tiktok.com/ZMabc123/ #lagos", 'title' => '', 'category_id' => $section, 'publish_action' => 'draft',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('https://www.tiktok.com/@naijamirror/video/'.self::TT, Article::query()->sole()->video_url);
+
+        // Share text with no video link in it is still refused, without any request.
+        Http::fake();
+        $this->post('/admin/post-video', ['video_url' => 'Look at https://evil.example/video and tiktok.com.evil.com/@a/video/'.self::TT, 'title' => 'T', 'category_id' => $section, 'publish_action' => 'draft'])
+            ->assertSessionHasErrors('video_url');
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('articles', 1);
+    }
+
+    public function test_long_youtube_links_are_accepted(): void
+    {
+        $this->fakeYouTube();
+        $long = 'https://www.youtube.com/watch?v='.self::YT.'&list=PL'.str_repeat('x', 120).'&pp='.str_repeat('y', 150);
+        $this->assertGreaterThan(255, strlen($long));
+        $this->assertLessThanOrEqual(500, strlen($long));
+
+        $this->signIn($this->staff(Role::Editor))->post('/admin/post-video', [
+            'video_url' => $long, 'title' => 'Budget', 'category_id' => $this->category()->id, 'publish_action' => 'draft',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('https://www.youtube.com/watch?v='.self::YT, Article::query()->sole()->video_url);
+    }
+
+    public function test_a_picture_already_in_the_library_is_reused_only_when_the_editor_would_allow_it_as_a_cover(): void
+    {
+        $this->fakeYouTube();
+        $sha = hash('sha256', $this->jpeg());
+        $author = $this->staff(Role::Author);
+        $colleague = $this->staff(Role::Author);
+        $image = function (string $status, int $by, string $hash): Media {
+            $uuid = (string) Str::uuid();
+            $variant = 'media-staging/'.$uuid.'/1280.jpg';
+            Storage::disk('local')->put($variant, 'still');
+
+            return Media::create([
+                'uuid' => $uuid, 'status' => $status, 'original_name' => 'still.jpg', 'mime' => 'image/jpeg', 'size' => 1,
+                'width' => 1280, 'height' => 720, 'sha256' => $hash, 'alt' => 'Still', 'credit' => 'Video', 'license' => 'Thumbnail',
+                'scan_status' => 'clean', 'uploaded_by' => $by,
+                'variants' => $status === Media::REJECTED ? [] : [['format' => 'jpeg', 'width' => 1280, 'height' => 720, 'path' => $variant]],
+            ]);
+        };
+        $form = ['video_url' => 'https://youtu.be/'.self::YT, 'title' => 'Budget', 'category_id' => $this->category()->id, 'publish_action' => 'review'];
+
+        // An editor rejected this author's earlier copy: the story never gets the rejected image.
+        $rejected = $image(Media::REJECTED, $author->id, $sha);
+        $this->signIn($author)->post('/admin/post-video', $form)->assertSessionHasNoErrors();
+        $story = Article::query()->latest('id')->first();
+        $this->assertNotSame($rejected->id, $story->lead_media_id);
+        $this->assertSame(Media::STAGING, $story->leadMedia?->status);
+        $story->delete();
+        Media::query()->whereKeyNot($rejected->id)->delete();
+
+        // A colleague's staged copy: an author may not use it, so the story has no photo.
+        $staged = $image(Media::STAGING, $colleague->id, $sha);
+        $this->signIn($author)->post('/admin/post-video', $form)->assertSessionHasNoErrors();
+        $this->assertNull(Article::query()->latest('id')->first()->lead_media_id);
+        Article::query()->delete();
+
+        // An editor who may approve media may use (and so approves) it, as in the editor.
+        $this->signIn($this->staff(Role::Editor))->post('/admin/post-video', ['publish_action' => 'publish'] + $form)->assertSessionHasNoErrors();
+        $story = Article::query()->latest('id')->first();
+        $this->assertSame($staged->id, $story->lead_media_id);
+        $this->assertSame(Media::APPROVED, $staged->fresh()->status);
     }
 }

@@ -109,6 +109,26 @@ class ArticleWorkflow
         return $article;
     }
 
+    /**
+     * The checks create() makes before it saves (who may create, publish or approve in this section, embargoes and the
+     * other editorial rules), without saving or recording anything. A screen calls it to refuse a story before it does
+     * slow or lasting work: "Post a video" copies the video's picture into the library only after this passes, so a
+     * refused story leaves no image behind. create() still makes every check itself.
+     *
+     * @throws ValidationException|AuthorizationException
+     */
+    public function assertMayCreate(User $actor, array $input): void
+    {
+        Gate::forUser($actor)->authorize('create', Article::class);
+        $aiFlag = $actor->role === Role::AiDesk ? ['ai_generated' => true] : [];
+        $candidate = new Article(['user_id' => $actor->id] + $aiFlag + $this->only($input));
+        try {
+            $this->assertTransition($actor, null, $candidate, true, $candidate->currentContentHash($this->tagIds($input) ?? []));
+        } finally {
+            $this->directApproval = false;
+        }
+    }
+
     public function update(User $actor, Article $article, array $input, int $expectedRevision, string $event = 'updated'): Article
     {
         $this->refuseAiDeskOnHumanStory($actor, $article);

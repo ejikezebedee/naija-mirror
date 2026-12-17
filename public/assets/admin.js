@@ -506,6 +506,9 @@
  * "Post a video" (Admin\VideoLinkController): when a link is pasted or typed, ask the server for the video's title
  * (it reads the platform's oEmbed answer) and fill in the headline if it is still empty. Without JavaScript the
  * "Fill in from the link" button does the same with a page reload.
+ * Saving can take a while (the server opens short links and copies the video's picture): after the first press every
+ * button is disabled and a message asks to keep the page open, so a second tap cannot post the video twice (the
+ * server refuses a repeat as well).
  */
 (function () {
   var form = document.querySelector('[data-video-link-form]');
@@ -517,14 +520,38 @@
   var last = '';
   if (!input || !title || !status) return;
 
+  // The live region stays in the page; the message is a paragraph inside it, so screen readers announce it.
   function say(text) {
-    status.textContent = text;
-    status.hidden = !text;
+    status.replaceChildren();
+    if (!text) return;
+    var p = document.createElement('p');
+    p.className = 'notice';
+    p.textContent = text;
+    status.appendChild(p);
   }
+
+  var busy = false;
+  form.addEventListener('submit', function (event) {
+    if (busy) { event.preventDefault(); return; }
+    busy = true;
+    var submitter = event.submitter;
+    // Disabled a moment later, once the browser has taken the pressed button's value ("publish", "review"...) into
+    // what it sends: a button disabled before that would not be sent.
+    window.setTimeout(function () { form.querySelectorAll('button').forEach(function (b) { b.disabled = true; }); }, 0);
+    say(submitter && submitter.value === 'lookup' ? 'Looking up the video… keep this page open.' : 'Saving… this can take a few seconds. Keep this page open.');
+  });
+
+  // Coming back with the browser's Back button must not leave the form locked.
+  window.addEventListener('pageshow', function () {
+    if (!busy) return;
+    busy = false;
+    form.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+    say('');
+  });
 
   function lookUp() {
     var url = input.value.trim();
-    if (!url || url === last) return;
+    if (busy || !url || url === last) return;
     last = url;
     say('Looking up the video…');
     var body = new FormData();
@@ -532,7 +559,7 @@
     fetch(form.getAttribute('data-lookup-url'), { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token }, body: body })
       .then(function (response) { return response.json().catch(function () { return {}; }); })
       .then(function (data) {
-        if (input.value.trim() !== url) return;
+        if (busy || input.value.trim() !== url) return;
         if (!data || !data.ok) {
           say((data && (data.message || (data.errors && data.errors.video_url && data.errors.video_url[0]))) || 'This link could not be checked. You can still type a headline and save.');
           return;
@@ -542,7 +569,7 @@
           ? 'Found the ' + data.platform + ' video' + (data.author ? ' by ' + data.author : '') + '. Check the headline, then publish or save.'
           : 'This is a ' + data.platform + ' video, but its title could not be read. Type a headline.');
       })
-      .catch(function () { say('This link could not be checked just now. You can still type a headline and save.'); });
+      .catch(function () { if (!busy) say('This link could not be checked just now. You can still type a headline and save.'); });
   }
 
   input.addEventListener('paste', function () { window.setTimeout(lookUp, 0); });

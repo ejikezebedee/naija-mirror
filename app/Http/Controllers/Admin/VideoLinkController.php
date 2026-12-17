@@ -30,6 +30,9 @@ use Illuminate\View\View;
  */
 class VideoLinkController
 {
+    /** A link the same person posted this many minutes ago or less is not posted again (a double press). */
+    private const REPEAT_MINUTES = 10;
+
     public function __construct(
         private readonly ArticleWorkflow $workflow,
         private readonly VideoLinks $videos,
@@ -87,11 +90,22 @@ class VideoLinkController
         ]);
 
         $video = $this->videos->resolve($data['video_url']);
+        $action = $data['publish_action'] ?? null;
+
+        // A second press of the button (a slow connection, a double tap) must not post the same video twice.
+        if ($action !== 'lookup') {
+            $recent = Article::query()->where('user_id', $user->id)->where('video_url', $video->url)
+                ->where('created_at', '>=', now()->subMinutes(self::REPEAT_MINUTES))->latest('id')->first();
+            if ($recent !== null) {
+                return redirect()->route('admin.edit', $recent)->with('message', 'This video was already posted a moment ago, so it was not posted again. Here is the story.');
+            }
+        }
+
         $details = $this->videos->details($video);
         $title = trim((string) ($data['title'] ?? ''));
 
         // "Fill in from the link" (the form without JavaScript): show the form again with the headline filled in.
-        if (($data['publish_action'] ?? null) === 'lookup') {
+        if ($action === 'lookup') {
             return redirect()->route('admin.post-video')->withInput([
                 'video_url' => $video->url,
                 'title' => $title !== '' ? $title : $details['title'],
@@ -109,7 +123,7 @@ class VideoLinkController
             throw ValidationException::withMessages(['title' => 'Write a headline. The video\'s title could not be read from '.$video->platformName().'.']);
         }
 
-        $status = match ($data['publish_action'] ?? null) {
+        $status = match ($action) {
             'publish' => ArticleStatus::Published,
             'review' => ArticleStatus::Review,
             default => ArticleStatus::Draft,
@@ -117,14 +131,7 @@ class VideoLinkController
         $text = trim((string) preg_replace('/\r\n?/', "\n", (string) ($data['text'] ?? '')));
         $credit = 'Video: '.($details['author'] !== '' ? $details['author'] : $video->platformName());
 
-        // The thumbnail is the lead photo only when it went through the image pipeline and, for a story going public,
-        // was approved; otherwise the story has no photo (the player then has no poster).
-        $photo = $this->videos->importThumbnail($video, $details['thumbnail'], $user, $title, $credit);
-        if ($photo !== null && $status->isPublicState() && $photo->status !== Media::APPROVED) {
-            $photo = null;
-        }
-
-        $article = $this->workflow->create($user, [
+        $input = [
             'category_id' => (int) $data['category_id'],
             'title' => $title,
             'excerpt' => $text !== ''
@@ -136,9 +143,24 @@ class VideoLinkController
             'kind' => ArticleKind::News->value,
             'status' => $status->value,
             'video_url' => $video->url,
-            'lead_media_id' => $photo?->id,
-            'indexable' => true,
-        ]);
+            'lead_media_id' => null,
+            // A story that is only a video and a credit line has no words for search engines: it is kept out of them
+            // (noindex, no sitemap) until someone adds text in the editor and ticks "Allow search indexing".
+            'indexable' => $text !== '',
+        ];
+
+        // Every editorial rule first (who may publish in this section, approvals, embargoes), so a refused story does
+        // not leave a copied picture behind in the library.
+        $this->workflow->assertMayCreate($user, $input);
+
+        // The thumbnail is the lead photo only when it went through the image pipeline and, for a story going public,
+        // was approved; otherwise the story has no photo (the player then has no poster).
+        $photo = $this->videos->importThumbnail($video, $details['thumbnail'], $user, $title, $credit);
+        if ($photo !== null && $status->isPublicState() && $photo->status !== Media::APPROVED) {
+            $photo = null;
+        }
+
+        $article = $this->workflow->create($user, ['lead_media_id' => $photo?->id] + $input);
 
         $message = match ($article->status) {
             ArticleStatus::Published => 'Published. The video story is live on the site now.',
@@ -146,7 +168,14 @@ class VideoLinkController
             default => 'Saved as a draft. It is not public yet.',
         };
 
-        return redirect()->route('admin.edit', $article)->with('message', $message.($photo === null ? ' (No photo was added from the video.)' : ''));
+        if ($photo === null) {
+            $message .= ' No photo was added from the video.';
+        }
+        if (! $article->indexable) {
+            $message .= ' Search engines will not list it until it has some words of its own: add a few sentences in the editor and tick "Allow search indexing".';
+        }
+
+        return redirect()->route('admin.edit', $article)->with('message', $message);
     }
 
     /** "Publish now" is offered when a save would publish at once: single-editor mode, for editors who may approve. */

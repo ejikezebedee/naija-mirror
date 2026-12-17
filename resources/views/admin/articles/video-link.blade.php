@@ -12,9 +12,11 @@
 <form method="post" action="{{ route('admin.post-video.store') }}" class="panel" data-video-link-form data-lookup-url="{{ route('admin.post-video.lookup') }}">
     @csrf
     <label>Video link (YouTube or TikTok)
-        <input type="url" name="video_url" required maxlength="500" value="{{ old('video_url') }}" placeholder="https://www.youtube.com/watch?v=… or https://www.tiktok.com/@name/video/…" autocomplete="off" data-video-link-url>
+        {{-- type="text" (not "url"): the browser would refuse a link pasted without https:// or with the app's share text; the server checks it. --}}
+        <input type="text" inputmode="url" name="video_url" required maxlength="500" value="{{ old('video_url') }}" placeholder="https://www.youtube.com/watch?v=… or https://www.tiktok.com/@name/video/…" autocomplete="off" autocapitalize="off" spellcheck="false" data-video-link-url>
     </label>
-    <p class="notice" role="status" aria-live="polite" data-video-link-status hidden></p>
+    {{-- Always in the page (empty until there is news): screen readers announce changes only in a live region they already know. --}}
+    <div role="status" aria-live="polite" data-video-link-status></div>
     <div class="button-row">
         <button name="publish_action" value="lookup" formnovalidate data-video-link-lookup>Fill in from the link</button>
     </div>

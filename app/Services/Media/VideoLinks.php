@@ -60,7 +60,7 @@ class VideoLinks
      */
     public function resolve(string $url, string $field = 'video_url'): VideoLink
     {
-        $url = trim($url);
+        $url = self::linkIn($url);
         if (($video = VideoLink::fromUrl($url)) !== null) {
             return $video;
         }
@@ -153,6 +153,28 @@ class VideoLinks
         return null;
     }
 
+    /**
+     * The link in what was pasted. The apps' "Share" button often copies words with the link ("Check out this video!
+     * https://vm.tiktok.com/ZM.../"): when the text has spaces, the first word that is a YouTube or TikTok video address
+     * or a TikTok short link is used (it is then checked like any link). Otherwise the text itself, trimmed.
+     */
+    private static function linkIn(string $pasted): string
+    {
+        $pasted = trim($pasted);
+        if (! preg_match('/\s/u', $pasted)) {
+            return $pasted;
+        }
+        foreach (preg_split('/\s+/u', $pasted) ?: [] as $word) {
+            // Share texts sometimes wrap the link in brackets or end it with a full stop.
+            $word = trim($word, "()[]<>\"'.,;!");
+            if ($word !== '' && (VideoLink::fromUrl($word) !== null || TikTok::isShortLink($word))) {
+                return $word;
+            }
+        }
+
+        return $pasted;
+    }
+
     /** Follows a TikTok short link to the full video address, one checked hop at a time; null when it cannot. */
     private function openShortLink(string $url): ?string
     {
@@ -208,9 +230,11 @@ class VideoLinks
         try {
             $extension = ['image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? 'jpg';
             $file = new UploadedFile($path, $video->platform.'-'.$video->id.'.'.$extension, $mime, null, true);
-            // The same still is already in the library (the video was posted before): use it when this person may.
+            // The same still is already in the library (the video was posted before): use it when this person may
+            // choose it as a cover in the editor (the editor's rule: approved, or staged and their own or they may
+            // approve media). existingCopy() never returns a rejected image.
             $existing = $this->ingestor->existingCopy($file);
-            if ($existing !== null && $existing->status !== Media::APPROVED && (int) $existing->uploaded_by !== (int) $uploader->id) {
+            if ($existing !== null && ! self::mayUseAsCover($existing, $uploader)) {
                 return null;
             }
             $media = $existing ?? $this->ingestor->ingest($file, $uploader, $meta);
@@ -224,6 +248,14 @@ class VideoLinks
         }
 
         return $media;
+    }
+
+    /** Admin\ArticleController's cover rule: an image this person may choose as a story's cover. */
+    private static function mayUseAsCover(Media $media, User $user): bool
+    {
+        return $media->status === Media::APPROVED
+            || ($media->status === Media::STAGING
+                && ($user->canAccess('media.approve') || (int) $media->uploaded_by === (int) $user->id));
     }
 
     /** One line of plain text: no control characters or markup-like spacing, at most $max characters. */

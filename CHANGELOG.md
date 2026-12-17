@@ -28,7 +28,23 @@
 - **VideoObject for search.** The story's structured data gains a `VideoObject` only when the name, a thumbnail (the
   story's own lead photo) and the upload date are all real. TikTok ids carry the time the video was made, so TikTok
   stories with a photo get one; YouTube links and YouTube's oEmbed give no upload date, so YouTube stories get none
-  (rather than an invented date).
+  (rather than an invented date). The lead photo counts as the video's thumbnail only when it is the still copied from
+  that video (its recorded source is the video's address); the VideoObject has no `url` (not a Google property).
+  **Video rich results are not expected:** Google finds videos through an `<iframe>`/`<video>` present when the page
+  loads and asks sites not to rely on a click to load the video. Our player loads only after the reader presses Play
+  (the no-tracking rule comes first), so Search Console will probably report the video as not detected. Do not promise
+  video results in Google; the story itself is indexed as a normal news story.
+- **Review fixes (same branch).** Every editorial rule is checked before the video's picture is copied, so a refused
+  save (wrong section, embargo, no right to publish) leaves no image in the library (new non-writing check
+  `ArticleWorkflow::assertMayCreate`, the same checks `create()` makes). A second press of the button within 10 minutes
+  opens the story already posted instead of posting the video twice, and the form disables its buttons and says
+  "Saving… keep this page open" while the server works. A story posted with no text of its own is saved with "Allow
+  search indexing" off (noindex, not in sitemaps) and the owner is told to add a few sentences and tick it. Links pasted
+  without `https://`, or with the app's share text around them, are accepted (the field is now a text field; the server
+  takes the first YouTube or TikTok link in the text and checks it as before). YouTube links up to 500 characters
+  (long tracking parameters) are accepted, like the form allows. A thumbnail already in the library is reused only when
+  the person may choose it as a cover in the editor (same rule as the editor). The vertical TikTok player is no taller
+  than a short phone screen. The lookup message is announced by screen readers (the live region stays in the page).
 - Tests: `TikTokLinkTest` (link parsing, lookalike hosts, short links, placeholder), `PostVideoTest` (permissions,
   validation, workflow, oEmbed and thumbnails faked with `Http::fake`, short-link safety, story page with no request to
   TikTok or YouTube, CSP, VideoObject). Not tested against the live YouTube or TikTok services.
