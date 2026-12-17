@@ -336,12 +336,20 @@ final class DeskSections
         if ($only === [] || $slug === '') {
             return false;
         }
-        if (in_array($slug, $only, true)) {
+        if (in_array(mb_strtolower(trim($slug)), $only, true)) {
             return true;
         }
-        $parent = Category::query()->where('slug', $slug)->value('parent_id');
+        // Compare the slugs the database actually stores (the lookup ignores case), the section's own and its parent's.
+        $category = Category::query()->where('slug', $slug)->first(['slug', 'parent_id']);
+        if ($category === null) {
+            return false;
+        }
+        $names = [(string) $category->slug];
+        if ($category->parent_id !== null) {
+            $names[] = (string) Category::query()->whereKey($category->parent_id)->value('slug');
+        }
 
-        return $parent !== null && in_array((string) Category::query()->whereKey($parent)->value('slug'), $only, true);
+        return array_intersect($names, $only) !== [];
     }
 
     /**

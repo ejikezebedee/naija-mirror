@@ -96,6 +96,21 @@ class CoverageDeskTest extends TestCase
         $this->category('fact-check-2027', Category::query()->where('slug', 'fact-check')->firstOrFail());
         $this->assertFalse($this->check(['section' => 'fact-check-2027', 'neutrality' => self::NEUTRAL])['gates']['G7']['pass']);
         $this->api('GET', '/status', [], $this->researchSecret)->assertJsonPath('sections.human_only', ['fact-check', 'investigations']);
+
+        // Security review: the database matches slugs without regard to case or trailing spaces, the section rules compare
+        // exact strings. Another spelling is brought to the one spelling first, so it meets the same rules ...
+        foreach (['Fact-Check', ' fact-check ', 'INVESTIGATIONS'] as $spelling) {
+            $answer = $this->check(['section' => $spelling, 'neutrality' => self::NEUTRAL]);
+            $this->assertFalse($answer['ok'], $spelling);
+            $this->assertStringContainsString('may not file in section', implode(' ', $answer['gates']['G7']['reasons']), $spelling);
+        }
+        // ... and an allowed section in capitals still works ...
+        $this->assertTrue($this->check(['section' => 'Elections ', 'neutrality' => self::NEUTRAL])['gates']['G7']['pass']);
+        // ... while a section that is not a slug at all is refused before any gate runs.
+        foreach (['fact check', 'fact_check', "fact-check\u{00A0}"] as $odd) {
+            $this->api('POST', '/packages', $this->validPackage(['section' => $odd, 'neutrality' => self::NEUTRAL]), $this->researchSecret)
+                ->assertStatus(422);
+        }
     }
 
     public function test_the_movements_section_is_closed_until_the_owner_switches_it_on(): void
