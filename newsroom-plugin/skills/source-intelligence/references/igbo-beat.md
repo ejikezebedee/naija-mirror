@@ -8,6 +8,8 @@ The owner added on 2026-12-13: "go to google news too and get Igbo news but Igbo
 
 The owner added on 2026-12-13: "you can go to eastern Nigeria local news too"
 
+The owner added on 2026-12-17: "Look at news you have not been publishing, get all this news everyday from this place, get this once now and publish them."
+
 Look at this beat **every day**, like Nigeria. Candidates are **news only**: an event within 48 hours and a lead published within the last 72 hours, checked on the lead's own page. No evergreen essays about heritage or culture: a heritage story needs a news peg (a find, a ruling, an event, an announcement). Set `section` to `igbo` or the sub-section below; a story filed in another section (for example politics) may add `"also_in": ["<sub-section>"]` (at most 2) to appear on the Igbo page too. Ordinary rules apply: two independent sources, or one source credited by name with the "could not independently confirm" line (owner, 2026-12-13: `newsroom-package`, "One credited source is enough"), excerpts from the pages, no opinion pieces in the Igbo section, and the neutrality checklist for `igbo-politics` and `igbo-courts`.
 
 ## Watch topics
@@ -15,11 +17,15 @@ Look at this beat **every day**, like Nigeria. Candidates are **news only**: an 
 | Topic | In the owner's Google Alerts | Search for | Sub-section | Note |
 |---|---|---|---|---|
 | Nnamdi Kanu: Court of Appeal and Supreme Court | yes | "Nnamdi Kanu Court of Appeal", "Nnamdi Kanu Supreme Court" | `igbo-courts` | Ordinary court reporting: facts from court records and reliable outlets only. The server's movement guard names Nnamdi Kanu, so the automated desk may file this only while status.json shows sections.movements_open: true, marked "movement": true; while it is false, leave it out (a human editor can write it). |
+| Nnamdi Kanu: Sokoto Correctional Facility | yes | "Nnamdi Kanu Sokoto Correctional", "Nnamdi Kanu Sokoto Prison" | `igbo-courts` | Same rule as the court topic above: the server's movement guard names Nnamdi Kanu, so file only while status.json shows sections.movements_open: true, marked "movement": true; otherwise leave it out. Visits, statements and conditions of detention are reported from named, attributed sources only. |
 | Igbo-Ukwu | yes | "Igbo-Ukwu" | `igbo-heritage` |  |
+| Igbo pre-colonial history | yes | "Igbo pre-colonial" | `igbo-heritage` | Needs a news peg (a find, an exhibition, a lecture, a museum or a court decision). Columns and essays that only mention pre-colonial Igbo society are opinion: never in the Igbo section. |
+| Arusi (Igbo deities and shrines) | yes | "Arusi Igbo", "Arusi shrine", "Arusi deity" | `igbo-heritage` | The owner's alert for the bare word "Arusi" mostly returns unrelated items (for example a Russian YouTube channel, "Аруся Кавказ"). Keep a result only when it is about Igbo arusi (deities, shrines, their priests or festivals); drop everything else, and never use YouTube or a video channel as a source. |
 | Lejja iron smelting | yes | "Lejja iron smelting", "Lejja Enugu" | `igbo-heritage` |  |
 | Nri Kingdom | yes | "Nri Kingdom", "Eze Nri" | `igbo-heritage` |  |
 | Ohanaeze Ndigbo | yes | "Ohanaeze Ndigbo" | `igbo-politics` |  |
 | Igbo festival | yes | "Igbo festival", "New Yam festival Igbo", "Ofala festival" | `igbo-culture` |  |
+| Igbo events | yes | "Igbo event", "Ndieze", "Igbo chieftaincy title" | `igbo-culture` | Ceremonies, chieftaincy titles, councils of traditional rulers, end-of-year gatherings and community events of Igbo people at home and abroad. Report what took place, who organised it and what was said, attributed. Political endorsements at such events go in igbo-politics with the neutrality checklist. |
 | Igbo cultural activities | no | "Ofala festival", "Iri Ji festival", "New Yam festival", "Ikeji festival", "Mmanwu masquerade festival", "Igbo Day", "Ahiajoku lecture", "Igbo language day", "Igbo cultural festival", "Igbo cuisine", "Igbo art exhibition", "Igbo traditional ruler coronation", "Obi of Onitsha" | `igbo-culture` | Owner's request of 2026-12-13. Cultural activities are news when they happen or are announced: a festival held or dated, a lecture delivered, a coronation, an award, an exhibition, a language or cuisine event. Report what took place, who organised it and what was said, attributed; no evergreen essays. |
 | South-East states | no | "Anambra State government", "Enugu State government", "Imo State government", "Abia State government", "Ebonyi State government", "South-East Nigeria" | `south-east` |  |
 | Igbo diaspora | no | "Igbo diaspora", "Ndigbo abroad" | `igbo-diaspora` |  |
@@ -47,6 +53,21 @@ Search feeds to fetch every day (also fetch the feed for a watch-topic search, r
 - "Ofala festival": https://news.google.com/rss/search?q=Ofala+festival+when:3d&hl=en-NG&gl=NG&ceid=NG:en
 - "New Yam festival Igbo": https://news.google.com/rss/search?q=New+Yam+festival+Igbo+when:3d&hl=en-NG&gl=NG&ceid=NG:en
 - "Igbo language": https://news.google.com/rss/search?q=Igbo+language+when:3d&hl=en-NG&gl=NG&ceid=NG:en
+
+### The owner's Google Alerts (fetch every day)
+
+The owner's own Google Alerts, copied word for word from his daily digest (his email is never read). Fetch each feed every day like the search feeds above. A result is a lead only: drop it when the event is older than 48 hours (digests also carry old pieces, such as items from 2023), when it is opinion, or when the alert says to drop it.
+
+| Alert (as the owner set it) | Feed | Sub-section | Rule |
+|---|---|---|---|
+| Arusi | https://news.google.com/rss/search?q=Arusi+Igbo+OR+shrine+OR+deity+-%D0%90%D1%80%D1%83%D1%81%D1%8F+-%D0%9A%D0%B0%D0%B2%D0%BA%D0%B0%D0%B7+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-heritage` | The bare alert returns mostly junk (a Russian YouTube channel, "Аруся Кавказ"); the query asks for Igbo, shrine or deity and drops that channel. Still keep a result only when it is about Igbo arusi, and never cite YouTube. |
+| Igbo festival | https://news.google.com/rss/search?q=Igbo+festival+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-culture` |  |
+| Igbo event | https://news.google.com/rss/search?q=Igbo+event+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-culture` |  |
+| Ohanaeze Ndigbo | https://news.google.com/rss/search?q=Ohanaeze+Ndigbo+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-politics` |  |
+| Igbo pre-colonial | https://news.google.com/rss/search?q=Igbo+pre-colonial+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-heritage` | Opinion columns are common here: skip them. |
+| "Nnamdi Kanu" AND "Sokoto Correctional" OR "Sokoto Prison" | https://news.google.com/rss/search?q=%22Nnamdi+Kanu%22+%22Sokoto+Correctional%22+OR+%22Sokoto+Prison%22+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-courts` | Movement watch. Movement guard: only while sections.movements_open is true. |
+| "Nnamdi Kanu" AND "Court of Appeal" OR "Supreme Court" | https://news.google.com/rss/search?q=%22Nnamdi+Kanu%22+%22Court+of+Appeal%22+OR+%22Supreme+Court%22+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-courts` | Movement watch. Movement guard: only while sections.movements_open is true. |
+| Igbo-Ukwu | https://news.google.com/rss/search?q=Igbo-Ukwu+when:3d&hl=en-NG&gl=NG&ceid=NG:en | `igbo-heritage` |  |
 
 ## Sub-sections
 

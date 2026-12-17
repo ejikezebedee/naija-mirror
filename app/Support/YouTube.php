@@ -21,7 +21,7 @@ final class YouTube
     public static function id(?string $url): ?string
     {
         $url = trim((string) $url);
-        if ($url === '' || mb_strlen($url) > 255) {
+        if ($url === '' || mb_strlen($url) > 500) {
             return null;
         }
         if (! preg_match('#^https?://#i', $url)) {

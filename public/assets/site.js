@@ -26,6 +26,33 @@
 })();
 
 /*
+ * Click-to-load TikTok videos (App\Support\TikTok renders the placeholder). Nothing is requested from TikTok until
+ * the reader presses Play; TikTok's official player (www.tiktok.com/player/v1/<id>) is then inserted, sized 9:16.
+ * Without JavaScript the placeholder stays a plain "Watch on TikTok" link.
+ */
+(function () {
+  document.querySelectorAll('[data-tiktok]').forEach(function (box) {
+    var id = box.getAttribute('data-tiktok');
+    var button = box.querySelector('[data-tiktok-play]');
+    if (!button || !/^[0-9]{10,25}$/.test(id || '')) return;
+    button.hidden = false;
+    box.classList.add('is-ready');
+    button.addEventListener('click', function () {
+      var frame = document.createElement('iframe');
+      frame.src = 'https://www.tiktok.com/player/v1/' + id + '?autoplay=1&rel=0';
+      frame.title = box.getAttribute('data-title') || 'Video';
+      frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.loading = 'eager';
+      box.classList.add('is-playing');
+      box.replaceChildren(frame);
+      frame.focus();
+    });
+  });
+})();
+
+/*
  * Consent manager. Optional third-party scripts (currently only a GA4 tag, and only when the
  * owner has configured a measurement ID) load after the visitor explicitly accepts. The choice
  * is stored in localStorage; rejecting loads nothing. Choices can be made in the banner or on the

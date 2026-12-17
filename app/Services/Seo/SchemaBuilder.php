@@ -133,7 +133,15 @@ class SchemaBuilder
             ])->values()->all();
         }
 
+        $video = $this->video($article);
+        if ($video !== null) {
+            $node['video'] = ['@id' => $video['@id']];
+        }
+
         $graph = [$node, $this->breadcrumbs($article), $this->organization()];
+        if ($video !== null) {
+            $graph[] = $video;
+        }
 
         $check = $article->factCheck;
         // A claim withheld in full leaves the ClaimReview out (it has nothing to review); a withheld claimant leaves out
@@ -163,6 +171,40 @@ class SchemaBuilder
         }
 
         return ['@context' => 'https://schema.org', '@graph' => $graph];
+    }
+
+    /**
+     * The story's featured video (YouTube or TikTok) as a VideoObject, only when every value Google requires is real:
+     * the name (the headline the player is shown under), a thumbnail (the story's own lead photo, which the player shows
+     * as its poster; never an address on the platform, so the page names no third-party image), and the upload date.
+     * The lead photo counts as the video's thumbnail only when it is the still copied from this video ("Post a video"
+     * records the video's address as the image's source); any other photo would describe a different picture.
+     * No `url`: it is not one of Google's VideoObject properties, and the platform's page is not where it plays here.
+     * TikTok ids carry the time the video was made (App\Support\TikTok::createdAt); YouTube links and YouTube's oEmbed
+     * give no date, so a YouTube video is not described rather than given an invented date.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function video(Article $article): ?array
+    {
+        $video = $article->featuredVideo();
+        $uploaded = $video?->createdAt();
+        $lead = $article->leadMedia;
+        $thumbnail = $video !== null && $lead !== null && $lead->isPublic() && $lead->source_url === $video->url ? $lead->url() : null;
+        if ($video === null || $uploaded === null || $thumbnail === null || trim((string) $article->title) === '') {
+            return null;
+        }
+
+        return array_filter([
+            '@type' => 'VideoObject',
+            '@id' => $article->url().'#video',
+            'name' => $article->title,
+            'description' => $article->seo_description ?: $article->excerpt,
+            'thumbnailUrl' => [$thumbnail],
+            'uploadDate' => $uploaded->format(DATE_ATOM),
+            // MV-10: typed addresses pass the movement guard like every other address in structured data.
+            'embedUrl' => $this->guard()->allows($video->embedUrl()) ? $video->embedUrl() : null,
+        ], fn ($value) => $value !== null && $value !== '');
     }
 
     /**

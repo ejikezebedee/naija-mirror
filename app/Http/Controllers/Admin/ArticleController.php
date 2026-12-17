@@ -17,8 +17,8 @@ use App\Services\Media\AudioIngestor;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
+use App\Services\Media\VideoLinks;
 use App\Services\Seo\ArticleSeoInspector;
-use App\Support\YouTube;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +52,7 @@ class ArticleController
         private readonly MediaIngestor $ingestor,
         private readonly MediaPublisher $publisher,
         private readonly AudioIngestor $audioIngestor,
+        private readonly VideoLinks $videoLinks,
     ) {}
 
     public function index(Request $request): View
@@ -407,7 +408,7 @@ class ArticleController
             // A cover may still be awaiting approval while the article is a draft (checked again before publication).
             // Unapproved covers: only the uploader's own, unless the user may approve media.
             'lead_media_id' => ['nullable', 'integer', Rule::exists('media', 'id')->where(fn ($q) => self::constrainToCoverChoices($q, $request->user()))],
-            'video_url' => ['nullable', 'string', 'max:255'],
+            'video_url' => ['nullable', 'string', 'max:500'],
             'sponsor' => ['nullable', 'required_if:kind,sponsored', 'string', 'max:120'],
             'affiliate_links' => ['nullable', 'boolean'],
             'cover_file' => ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
@@ -495,13 +496,10 @@ class ArticleController
             $data['comments_enabled'] = $article !== null && $article->comments_enabled;
         }
 
-        // Featured video: only genuine YouTube links, stored in one canonical form.
+        // Featured video: only genuine YouTube or TikTok links (TikTok short links opened on the server), stored in one
+        // canonical form (App\Support\VideoLink).
         if (filled($data['video_url'] ?? null)) {
-            $videoId = YouTube::id($data['video_url']);
-            if ($videoId === null) {
-                throw ValidationException::withMessages(['video_url' => 'Enter a YouTube video link (youtube.com/watch?v=…, youtu.be/…, or a Shorts link).']);
-            }
-            $data['video_url'] = YouTube::canonical($videoId);
+            $data['video_url'] = $this->videoLinks->resolve((string) $data['video_url'])->url;
         } else {
             $data['video_url'] = null;
         }

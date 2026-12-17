@@ -501,3 +501,87 @@
     });
   });
 })();
+
+/*
+ * "Post a video" (Admin\VideoLinkController): when a link is pasted or typed, ask the server for the video's title
+ * and caption (oEmbed, or the TikTok page) and fill in the headline if it is still empty or holds only a link, and the
+ * short text (a TikTok caption) if it is still empty. Without JavaScript the
+ * "Fill in from the link" button does the same with a page reload.
+ * Saving can take a while (the server opens short links and copies the video's picture): after the first press every
+ * button is disabled and a message asks to keep the page open, so a second tap cannot post the video twice (the
+ * server refuses a repeat as well).
+ */
+(function () {
+  var form = document.querySelector('[data-video-link-form]');
+  if (!form) return;
+  var input = form.querySelector('[data-video-link-url]');
+  var title = form.querySelector('[data-video-link-title]');
+  var text = form.querySelector('[data-video-link-text]');
+  var status = form.querySelector('[data-video-link-status]');
+  var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
+  var last = '';
+  if (!input || !title || !status) return;
+
+  // The live region stays in the page; the message is a paragraph inside it, so screen readers announce it.
+  function say(text) {
+    status.replaceChildren();
+    if (!text) return;
+    var p = document.createElement('p');
+    p.className = 'notice';
+    p.textContent = text;
+    status.appendChild(p);
+  }
+
+  // The same test as the server's: one word that is a web address is not a headline.
+  function onlyALink(value) {
+    value = value.trim();
+    // site.example/page is an address; "4.5/5" or "₦1.2k/litre" is not (the last dotted part must be letters).
+    return value !== '' && !/\s/.test(value) && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\/)/iu.test(value);
+  }
+
+  var busy = false;
+  form.addEventListener('submit', function (event) {
+    if (busy) { event.preventDefault(); return; }
+    busy = true;
+    var submitter = event.submitter;
+    // Disabled a moment later, once the browser has taken the pressed button's value ("publish", "review"...) into
+    // what it sends: a button disabled before that would not be sent.
+    window.setTimeout(function () { form.querySelectorAll('button').forEach(function (b) { b.disabled = true; }); }, 0);
+    say(submitter && submitter.value === 'lookup' ? 'Looking up the video… keep this page open.' : 'Saving… this can take a few seconds. Keep this page open.');
+  });
+
+  // Coming back with the browser's Back button must not leave the form locked.
+  window.addEventListener('pageshow', function () {
+    if (!busy) return;
+    busy = false;
+    form.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+    say('');
+  });
+
+  function lookUp() {
+    var url = input.value.trim();
+    if (busy || !url || url === last) return;
+    last = url;
+    say('Looking up the video…');
+    var body = new FormData();
+    body.append('video_url', url);
+    fetch(form.getAttribute('data-lookup-url'), { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token }, body: body })
+      .then(function (response) { return response.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        if (busy || input.value.trim() !== url) return;
+        if (!data || !data.ok) {
+          say((data && (data.message || (data.errors && data.errors.video_url && data.errors.video_url[0]))) || 'This link could not be checked. You can still type a headline and save.');
+          return;
+        }
+        if (data.title && (!title.value.trim() || onlyALink(title.value))) title.value = data.title;
+        if (data.text && text && !text.value.trim()) text.value = data.text;
+        say(data.title
+          ? 'Found the ' + data.platform + ' video' + (data.author ? ' by ' + data.author : '') + '. Check the headline, then publish or save.'
+          : 'This is a ' + data.platform + ' video, but its title could not be read. Type a headline.');
+      })
+      .catch(function () { if (!busy) say('This link could not be checked just now. You can still type a headline and save.'); });
+  }
+
+  input.addEventListener('paste', function () { window.setTimeout(lookUp, 0); });
+  input.addEventListener('change', lookUp);
+})();
