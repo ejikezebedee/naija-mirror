@@ -314,6 +314,16 @@ test('WA-11: at the weekly limit only the day\'s probe (nigeria) starts until th
   const tried = readingOf([...h, { desk: 'nigeria', at: '2026-12-18T07:30', units: 0 }], now, limits);
   assert.equal(look(now, tried).allowed.size, 0);
   assert.deepEqual([...look(now, readingOf(h, now, limits), { allowance: { always: ['nigeria', 'asia'] } }).allowed], ['nigeria']);
+  // The next day Nigeria is broken and never reaches Claude: one other desk tries. Main tested it today already, or
+  // Nigeria was stopped by the limit itself: nobody else does.
+  assert.equal(look(now, tried, { settled: new Set(['nigeria']) }).allowed.size, 0);
+  const day2 = lagos('2026-12-19T07:45');
+  const day2h = [...h, { desk: 'nigeria', at: '2026-12-19T07:30', units: 0 }];
+  const broken = look(day2, readingOf(day2h, day2, limits), { settled: new Set(['nigeria']) });
+  assert.ok(broken.probe && broken.probe !== 'nigeria', String(broken.probe));
+  assert.deepEqual([...broken.allowed], [broken.probe]);
+  const refused = readingOf(day2h, day2, [...limits, { desk: 'nigeria', at: sec(day2) - 890, text: DATED }]);
+  assert.equal(look(day2, refused, { settled: new Set(['nigeria']) }).allowed.size, 0);
   const next = lagos('2026-12-19T07:00');
   assert.equal(look(next, readingOf(h, next, limits), { allowance: { always: [] } }).allowed.size, 1);
   // The probe could work: the limit is over, whatever the message said, and every planned desk may start.

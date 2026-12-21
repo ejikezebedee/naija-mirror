@@ -310,7 +310,7 @@ restart. Without the block, the values below are used:
 | To | Change |
 |---|---|
 | Let the desks use more or less each week | `units`. 95 million is nine tenths of the 105 million the desks used in the week that ran out (14 to 18 December 2026). Raise it if a week ends with the limit never reached; lower it if the limit comes before Monday |
-| Choose the desks that run every day | `always`, for example `["nigeria", "main"]`. Every desk here leaves less for the others (main alone needs about 90 million a week) |
+| Choose the desks that run every day | `always`, for example `["nigeria", "main"]`. Every desk here leaves less for the others (main alone needs about 90 million a week). Keep at least one desk here that is switched on: only these are sure to run every day |
 | Follow another reset time of your plan | `week_start`, a weekday and a time in Lagos (Claude, Settings, Usage shows it) |
 | Turn it off | `"enabled": false`: every desk runs at its time every day, as before 2026-12-21, also after the limit is reached |
 

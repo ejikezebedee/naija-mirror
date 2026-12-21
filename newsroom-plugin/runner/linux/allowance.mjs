@@ -346,7 +346,9 @@ export function decide({ now, config, timeZone, desks, reading, claims = {}, run
   const waiting = plan.planned.filter((d) => canStart.includes(d));
   const runningStill = sum([...running].map((d) => stillToUse(d, plan.costs[d] ?? 0)));
   const blocked = { ...plan.blocked };
-  const probe = limit ? plan.planned.find((d) => config.always.includes(d)) ?? plan.planned[0] ?? null : null;
+  // One that ended today without even reaching Claude (its folders refused, a crash) tested nothing: the next one tries.
+  const canTry = plan.planned.filter((d) => !idle.includes(d));
+  const probe = limit ? canTry.find((d) => config.always.includes(d)) ?? canTry[0] ?? null : null;
   for (const d of waiting) {
     if (limit && d !== probe) blocked[d] = 'limit';
     else if (limit) delete blocked[d];
