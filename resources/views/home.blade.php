@@ -31,6 +31,7 @@
             <details>
                 <summary>Jump to a section</summary>
                 <ul>
+                    <li><a href="{{ route('latest') }}">Latest updates</a></li>
                     @if($homeDesk->isNotEmpty())
                         <li><a href="#home-desk-title">Nigeria &amp; South East</a></li>
                     @endif

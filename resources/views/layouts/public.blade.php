@@ -24,6 +24,7 @@
 </head>
 <body class="mirror-edition">
 <a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#section-nav">Skip to sections</a>
 @php($breakingBar = \App\Models\BreakingAlert::stillShowing(app(\App\Services\ContentCache::class)->remember('breaking-bar', fn () => \App\Models\BreakingAlert::forBar(), 60, 120)))
 @if($breakingBar !== [])
 <div class="breaking-bar" role="region" aria-label="Breaking news" data-area="Breaking news bar">
@@ -62,7 +63,7 @@
     @php($navCategory = isset($article) && $article instanceof \App\Models\Article ? $article->category : ((isset($category) && $category instanceof \App\Models\Category) ? $category : null))
     @php($navCurrent = \App\Support\Navigation::current($navRows, $navHere, $navCategory))
     @php($navActive = collect($navRows)->firstWhere('key', $navCurrent))
-    <nav aria-label="Sections" class="nav nav-rows">
+    <nav aria-label="Sections" class="nav nav-rows" id="section-nav" tabindex="-1">
         <ul class="nav-row nav-primary">
             @foreach($navRows as $row)
                 <li><a href="{{ $row['url'] }}" @if($row['key'] === $navCurrent) class="is-active" aria-current="{{ $row['url'] === $navHere ? 'page' : 'true' }}"@endif>{{ $row['label'] }}</a></li>
@@ -139,6 +140,7 @@
         <a href="{{ route('privacy') }}">Privacy</a>
         <a href="{{ route('politics.data') }}">Political database</a>
         <a href="{{ route('feed') }}">RSS</a>
+        <a href="{{ route('latest') }}">Latest updates</a>
         <a href="{{ route('cookies') }}">Cookie settings</a>
     </nav>
     <small>© {{ now()->year }} {{ $publisher['name'] ?: config('app.name') }}</small>

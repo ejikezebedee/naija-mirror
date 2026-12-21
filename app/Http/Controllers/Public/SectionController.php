@@ -39,6 +39,25 @@ class SectionController
         ]);
     }
 
+    /** One bounded edition, filtered after selection so the desk counts and the list agree. */
+    public function latest(Request $request): \Illuminate\Http\Response
+    {
+        $desk = $request->query('desk', '');
+        abort_unless(is_string($desk) && strlen($desk) <= 100, 400);
+        $articles = Article::query()->visible()->where('kind', '!=', 'sponsored')
+            ->with('category:id,name,slug')
+            ->orderByDesc(DB::raw('COALESCE(first_published_at, publish_at)'))->orderByDesc('id')->limit(30)
+            ->get(['id', 'category_id', 'title', 'slug', 'kind', 'publish_at', 'first_published_at', 'revision']);
+        $desks = $articles->mapWithKeys(fn (Article $a) => [$a->category->slug => $a->category->name])->sort();
+        $version = hash('sha256', $articles->toJson());
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, follow'];
+        if ($request->query('check') === '1') {
+            return response($version, 200, $headers + ['Content-Type' => 'text/plain']);
+        }
+
+        return response()->view('latest', compact('articles', 'desk', 'desks', 'version'), 200, $headers);
+    }
+
     public function politics(Request $request): View
     {
         // The topic bar links only the sub-sections that have a visible story (PoliticsTopics::FLAG, one query).

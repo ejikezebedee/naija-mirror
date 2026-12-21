@@ -397,7 +397,7 @@ class SchemaBuilder
      * Multiple aspect ratios are recommended; we provide the largest derivatives available, and only those of at least
      * MIN_IMAGE_PIXELS (Google's Article structured data asks for images of at least 50,000 pixels, width times height).
      */
-    private function images(Article $article): array
+    public function images(Article $article): array
     {
         if ($article->leadMedia && $article->leadMedia->isPublic()) {
             return collect($article->leadMedia->variantsFor('jpeg'))
