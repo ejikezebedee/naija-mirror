@@ -277,21 +277,28 @@ them by hand: tell the agent.
 Your decision of 2026-12-21, after your Claude plan's weekly limit ran out on Thursday 18 December and no desk could work
 until Monday: the runner spreads your plan over the week, so the site gets news every day.
 
-* **Nigeria runs every day.** What it needs until the end of the week is kept aside first.
+* **Nigeria runs every day.** What it needs until the end of the week is kept aside first. The runner's own estimate never
+  stops it; only Claude's own limit can. So in a week in which the runs cost much more than usual, the week can go above
+  the figure in `units`.
 * **All other desks, the main desk too, take turns.** The one that has waited longest is first. Each day gets an even
   share of what is left of the week. The first in line runs even when it needs more than the day's share; the next days
   then get a little less. With the figures of December 2026 each of them, the main desk too, runs about every
   three to four days.
 * **A desk whose turn it is not** is shown as "held: weekly allowance". That is normal: no alert, no failure.
-* **When Claude says the weekly limit is reached**, no desk starts until the reset it names, and then they go on by
-  themselves. A desk that is working is never stopped for the allowance.
+* **A desk that ends without doing anything** (for example its folders are refused) gives its share to the others the same
+  day. When that happens to it twice in a row, or a limit cuts it off early twice in a row, it goes behind the others.
+* **When Claude says the weekly limit is reached**, the desks wait until the reset it names, and then they go on by
+  themselves. Only one desk (Nigeria) still starts, once a day at its time. While the limit holds that run stops at its first AI step
+  and publishes nothing, and you get the usual email that the usage limit was reached. If it can work (Claude lifted the
+  limit early, or you changed your plan), all desks go on. To try sooner: `newsroom-ctl run <desk>`. A desk that is
+  working is never stopped for the allowance.
 * **It is an estimate.** The runner counts what its own desks used, in "units" (input + cache writes + a tenth of cache
   reads + five times output). Claude's own meter cannot be seen from here, and your own use of Claude counts against the
   same limit. In a week in which you use Claude a lot, the limit can still come early.
 * If the usage cannot be read, all desks run by the timetable as before, and the container log says so once.
 
 `docker exec newsroom-runner newsroom-ctl status` shows how much of the week is used, today's desks, the held desks and the
-next reset. `newsroom-ctl run <desk>` still runs a held desk; it counts against the week.
+next reset. `newsroom-ctl run <desk>` still runs a held desk, also while the limit holds; it counts against the week.
 
 **To change it**, edit `/root/newsroom-runner/config/schedule.json` on the server. It is read again within a minute; no
 restart. Without the block, the values below are used:

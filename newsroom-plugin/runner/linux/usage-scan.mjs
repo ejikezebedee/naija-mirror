@@ -72,6 +72,11 @@ function keep(rows, [id, at, units]) {
   if (old) { old[1] = Math.min(old[1], at); old[2] = Math.max(old[2], units); } else rows.set(id, [id, at, units]);
 }
 
+// A file's cache entry is used only when it is whole: a damaged one is read again, it must not spoil every later reading.
+const number = (v) => Number.isFinite(v) && v >= 0;
+const whole = (f) => Array.isArray(f.rows) && f.rows.every((r) => Array.isArray(r) && typeof r[0] === 'string' && number(r[1]) && number(r[2]))
+  && Array.isArray(f.limits) && f.limits.every((l) => Array.isArray(l) && number(l[0]) && typeof l[1] === 'string');
+
 function listFiles(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
@@ -102,7 +107,7 @@ export async function scan({ stageHome, dataRoot, since, cacheFile = path.join(s
       if (st.mtimeMs / 1000 < since) continue;
       looked++;
       const known = old[key];
-      if (known && known.size === st.size && known.mtime === st.mtimeMs) { cache[key] = known; continue; }
+      if (known && known.size === st.size && known.mtime === st.mtimeMs && whole(known)) { cache[key] = known; continue; }
       const got = await readFile(file);
       read++;
       cache[key] = { size: st.size, mtime: st.mtimeMs, rows: got.rows, limits: got.limits };

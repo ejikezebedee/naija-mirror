@@ -4,13 +4,17 @@
 // the usage, scheduler.mjs keeps the state and starts the desks).
 //
 // The policy (docs/newsroom/SERVER-RUNNER.md, "Weekly allowance"):
-//  * The desks in `always` (nigeria) run every day; what they need until the end of the week is kept aside.
+//  * The desks in `always` (nigeria) run every day; what they need until the end of the week is kept aside. Our own
+//    estimate never holds them back, only Claude's own limit does: the site must not go silent because of a guess.
 //  * The other desks, main included, take turns: the one that has waited longest is first.
 //  * A day's share is what is left of the week divided by the days left, today included. Desks are added while they fit
 //    the share. The first in line runs even when it does not fit (the main desk alone costs about a day's share): it
 //    borrows from the later days, never from what is kept aside.
-//  * A day's plan stays as it is that day; a planned desk is held back only when the week's allowance is really gone.
-//  * When Claude says the weekly limit is reached, nothing starts until the reset it names.
+//  * A day's plan stays as it is that day; a planned turn-taker is held back only when the week's allowance is really gone.
+//    When a planned desk ended without doing anything, the plan is made again so that others get what was set aside for it.
+//  * When Claude says the weekly limit is reached, the desks wait until the reset it names. Only one always-desk still
+//    starts, once a day: it fails within seconds while the limit holds (the health watch then mails about it every day),
+//    and when it can work the limit is over, whatever the message said.
 //  * When the usage cannot be read, the timetable works as it did before (nothing is held back).
 
 // 0.9 of what the runner used in the week that ran out: about 105 million units from Monday 14 December 2026 to the
@@ -27,6 +31,8 @@ export const MEASURED_COST = Object.freeze({
 export const HISTORY_DAYS = 21;       // how far back the usage is read: for each desk's last run and its usual cost
 export const USAGE_MAX_AGE_HOURS = 24; // an older reading is no reading
 const RECENT_RUNS = 5;
+const LIMIT_OVER_UNITS = 100_000;     // so much work after a limit message shows that the limit no longer holds
+const LIMIT_GRACE_SECONDS = 900;      // answers already under way when the message came do not show that
 const ROUNDING = 1.1;                 // a desk that passes the day's share by less than a tenth still fits
 const DAY_MS = 86400000;
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -138,15 +144,26 @@ export function parseLimitMessage(text, at, { timeZone = 'Africa/Lagos' } = {}) 
   return { reset: reset - at > 8 * DAY_MS || at - reset > DAY_MS ? null : reset };
 }
 
-// The weekly limit that holds now: { at, reset, text } or null. Messages whose reset has passed (last week's) do not count.
-export function activeLimit(limits, now, opts = {}) {
+// The last moment (seconds) from which on the desks did real work, or -Infinity. usage: a reading's.
+function lastWork(usage) {
+  let units = 0;
+  for (const [t, u] of Object.values(usage ?? {}).flat().sort((a, b) => b[0] - a[0])) if ((units += u) >= LIMIT_OVER_UNITS) return t;
+  return -Infinity;
+}
+
+// The weekly limit that holds now: { at, reset, text } or null. Messages whose reset has passed (last week's) do not
+// count, nor those after which the desks did real work (the limit was lifted early, or the token is another plan's).
+export function activeLimit({ limits, usage }, now, opts = {}) {
   let found = null;
+  let work = null;
   for (const l of limits ?? []) {
     const at = l.at * 1000;
     const parsed = parseLimitMessage(l.text, at, opts);
     if (!parsed) continue;
     const reset = parsed.reset ?? weekOf(at, opts).end;
-    if (reset > now && at <= now + DAY_MS && (!found || reset >= found.reset)) found = { at, reset, text: l.text };
+    if (reset <= now || at > now + DAY_MS || (found && reset < found.reset)) continue;
+    if (l.at + LIMIT_GRACE_SECONDS < (work ??= lastWork(usage))) continue;
+    found = { at, reset, text: l.text };
   }
   return found;
 }
@@ -171,9 +188,10 @@ export function weekUsage(reading, week, timeZone) {
 // Under this a run did nothing worth counting (sign-in refused, limit already reached, stopped at once).
 const realRun = (desk) => 0.1 * (MEASURED_COST[desk] ?? 1_000_000);
 
-// A desk's runs, oldest first: { start (ms), date, units, real }. claims: [{ date, at (ms) }], the desk's starts written
+// A desk's runs, oldest first: { start (ms), date, units, real, limited }. claims: [{ date, at (ms) }], the desk's starts written
 // down by the scheduler; usage belongs to the last start before it, also after midnight. Usage before the first known
-// start is taken day by day. A run is real when it used something and did not end on a limit (no work after the message).
+// start is taken day by day. A run is real when it used something and did not end on a limit (no work after the message);
+// limited: 'weekly' or 'other' (the plan's 5-hour session limit) when it did, else null.
 export function deskRuns(desk, reading, claims, timeZone) {
   const starts = [...claims].sort((a, b) => a.at - b.at);
   const runs = new Map(starts.map((c) => [c.at, { start: c.at, date: c.date, units: 0, rows: [] }]));
@@ -188,11 +206,23 @@ export function deskRuns(desk, reading, claims, timeZone) {
     const r = runAt((t + 300) * 1000); // the end of the reading's five minutes
     r.units += units; r.rows.push([t, units]);
   }
-  for (const l of reading.limits) if (l.desk === desk) { const r = runAt(l.at * 1000); r.limitAt = Math.max(r.limitAt ?? 0, l.at); }
-  return [...runs.values()].sort((a, b) => a.start - b.start).map(({ start, date, units, rows, limitAt }) => {
+  for (const l of reading.limits) if (l.desk === desk) { const r = runAt(l.at * 1000); if (l.at >= (r.limitAt ?? 0)) { r.limitAt = l.at; r.limitText = l.text; } }
+  return [...runs.values()].sort((a, b) => a.start - b.start).map(({ start, date, units, rows, limitAt, limitText }) => {
     const endedOnLimit = limitAt !== undefined && sum(rows.filter(([t]) => t > limitAt).map(([, u]) => u)) < realRun(desk);
-    return { start, date, units, real: units >= realRun(desk) && !endedOnLimit };
+    return { start, date, units, real: units >= realRun(desk) && !endedOnLimit, limited: endedOnLimit ? (parseLimitMessage(limitText, limitAt * 1000, { timeZone }) ? 'weekly' : 'other') : null };
   });
+}
+
+// The run with which a desk last had its turn, or null. A real run is a turn, and so is one that spent at least half of
+// the desk's usual cost before a limit ended it. A run that did less keeps the desk's place for one more try; the second
+// in a row counts as its turn, or a desk that cannot finish would be first in line for ever and the others would starve.
+// A run that the weekly limit ended is never the desk's own failure: its place is kept.
+export function lastTurn(runs, cost) {
+  let turn = null; let missed = 0;
+  for (const r of runs) {
+    if (r.real || r.units >= cost / 2 || (r.limited !== 'weekly' && ++missed === 2)) { turn = r; missed = 0; }
+  }
+  return turn;
 }
 
 const median = (list) => { const s = [...list].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -215,10 +245,10 @@ function neededPerDay({ always, enabled, costs }) {
 }
 
 // enabled: the desks switched on. candidates: those that can still start today, in timetable order. started: Map desk ->
-// units, for the desks already started today. usedBefore: units of this week gone before today. lastRun: desk -> { at
-// (ms), date } of its last real run (missing = never). Returns { share, keep, planned, held }: the day's share, what is
-// kept aside for the later days, and the desks.
-export function planDay({ date, week, units, always, enabled, candidates, started = new Map(), usedBefore, costs, lastRun, maxDesks = Infinity }) {
+// units, for the desks already started today. kept: desks planned earlier today, which stay planned. usedBefore: units of
+// this week gone before today. lastRun: desk -> { at (ms), date } of its last turn (missing = never). Returns { share,
+// keep, planned, held }: the day's share, what is kept aside for the later days, and the desks.
+export function planDay({ date, week, units, always, enabled, candidates, started = new Map(), kept = [], usedBefore, costs, lastRun, maxDesks = Infinity }) {
   const daysLeft = Math.max(1, dayDiff(date, week.next));
   const left = units - usedBefore;
   const share = Math.max(0, left) / daysLeft;
@@ -226,11 +256,12 @@ export function planDay({ date, week, units, always, enabled, candidates, starte
   const planned = [...started.keys()];
   let today = sum([...started.values()]);
   const add = (desk) => { planned.push(desk); today += costs[desk]; };
-  for (const d of candidates) if (always.includes(d) && planned.length < maxDesks && left - today > 0) add(d);
+  for (const d of candidates) if (always.includes(d) && planned.length < maxDesks) add(d);
+  for (const d of candidates) if (kept.includes(d) && !planned.includes(d) && planned.length < maxDesks) add(d);
   // The desks that take turns, longest waiting first; the timetable's order among equals.
-  const line = candidates.filter((d) => !always.includes(d))
+  const line = candidates.filter((d) => !planned.includes(d) && !always.includes(d))
     .sort((a, b) => (lastRun[a]?.at ?? 0) - (lastRun[b]?.at ?? 0) || candidates.indexOf(a) - candidates.indexOf(b));
-  let turnTaken = [...started].some(([d, used]) => !always.includes(d) && used > 0);
+  let turnTaken = planned.some((d) => !always.includes(d) && (!started.has(d) || started.get(d) >= realRun(d)));
   let passedOver = false;
   for (const desk of line) {
     const after = today + costs[desk];
@@ -244,10 +275,11 @@ export function planDay({ date, week, units, always, enabled, candidates, starte
 }
 
 // Whether the week's allowance is gone for a planned desk that is about to start. Small overruns of other desks do not
-// matter: a desk is held back only when less than half of what it needs is left. An always-desk starts while anything is.
+// matter: a desk is held back only when less than half of what it needs is left. An always-desk is never held back: the
+// allowance is only our estimate, and Claude itself says when its limit is reached.
 function gone({ desk, plan, always, used, runningStill, waiting }) {
+  if (always.includes(desk)) return false;
   const left = plan.units - used - runningStill;
-  if (always.includes(desk)) return left <= 0;
   const others = sum(waiting.filter((d) => always.includes(d)).map((d) => plan.costs[d]));
   return left - plan.keep - others < plan.costs[desk] / 2;
 }
@@ -257,18 +289,20 @@ function gone({ desk, plan, always, used, runningStill, waiting }) {
 //   desks         the desks switched on, in timetable order: [{ desk, minute (of the day) }]
 //   reading       the last usage reading ({ at (ms), since, usage, limits }) or null
 //   claims        desk -> [{ date, at (ms) }]: every start written down; running: Set of desks working now
+//   settled       Set of desks whose last run had ended before the reading was taken: its use is known
 //   canStart      desks that can still start today (switched on, not started, not too late)
 //   plan          today's saved plan or null
 // Returns { open: true, why } when nothing may be held back (usage unreadable), else { open: false, allowed: Set of
-// desks that may start by the timetable, plan, isNew, limit, week, used, usedToday }.
-export function decide({ now, config, timeZone, desks, reading, claims = {}, running = new Set(), canStart, plan = null, maxDesks = Infinity }) {
+// desks that may start by the timetable, plan, isNew (first plan of the day), remade (desks that did nothing, for which
+// the plan was made again now), probe (the desk that tries during a weekly limit), limit, week, used, usedToday }.
+export function decide({ now, config, timeZone, desks, reading, claims = {}, running = new Set(), settled = new Set(), canStart, plan = null, maxDesks = Infinity }) {
   if (!reading || now - reading.at > USAGE_MAX_AGE_HOURS * 3600000) return { open: true, why: reading ? 'the last usage reading is too old' : 'the usage could not be read' };
   const enabled = desks.map((d) => d.desk);
   const opts = { weekStart: config.week_start, timeZone };
   const week = weekOf(now, opts);
   const date = localDay(now, timeZone);
   const used = weekUsage(reading, week, timeZone);
-  const limit = activeLimit(reading.limits, now, opts);
+  const limit = activeLimit(reading, now, opts);
   // On the day of the reset, the hours before it still belong to the old week: they get a plan of their own ("~").
   const beforeReset = date === week.next;
   const key = beforeReset ? `${date}~` : date;
@@ -278,15 +312,22 @@ export function decide({ now, config, timeZone, desks, reading, claims = {}, run
   // What a desk working now will probably still use.
   const stillToUse = (d, cost) => (running.has(d) ? Math.max(0, cost - (runs[d]?.at(-1)?.start === claimOf(d)?.at ? runs[d].at(-1).units : 0)) : 0);
 
-  let isNew = false;
-  if (plan?.key !== key || plan.settings !== settings) {
-    isNew = true;
+  // Desks started today whose run ended without doing anything (its folders refused, the website down, a crash). Not a
+  // run that a limit stopped: the next desk would meet the same limit.
+  const idle = enabled.filter((d) => {
+    const c = claimOf(d);
+    const r = c?.date === date && settled.has(d) && !running.has(d) ? runs[d].find((x) => x.start === c.at) : null;
+    return r && r.units < realRun(d) && !r.limited;
+  });
+  const isNew = plan?.key !== key || plan.settings !== settings;
+  const remade = isNew ? [] : idle.filter((d) => plan.planned.includes(d) && !(plan.idle ?? []).includes(d));
+  if (isNew || remade.length > 0) {
     const costs = {}; const lastRun = {}; const started = new Map(); let mine = 0; let earlier = 0;
     for (const d of enabled) {
       // Usual costs come from whole, finished runs: not the one going now, nor one cut off by the start of the reading.
       costs[d] = typicalCost(d, runs[d].filter((r) => r.date > localDay(reading.since * 1000, timeZone) && !(running.has(d) && r === runs[d].at(-1))));
       const c = claimOf(d);
-      const r = running.has(d) && c ? { start: c.at, date: c.date } : runs[d].findLast((x) => x.real);
+      const r = running.has(d) && c ? { start: c.at, date: c.date } : lastTurn(runs[d], costs[d]);
       if (r) lastRun[d] = { at: r.start, date: r.date };
       if (c?.date === date) {
         const soFar = runs[d].find((x) => x.start === c.at)?.units ?? 0;
@@ -296,18 +337,21 @@ export function decide({ now, config, timeZone, desks, reading, claims = {}, run
     }
     const usedBefore = Math.max(0, used.total - mine) + earlier;
     const candidates = canStart.filter((d) => !started.has(d) && (!beforeReset || desks.find((x) => x.desk === d).minute < week.minute));
-    plan = { key, date, settings, made_at: new Date(now).toISOString(), units: config.units, used_before: Math.round(usedBefore), costs, blocked: {},
-      ...planDay({ date, week, units: config.units, always: config.always, enabled, candidates, started, usedBefore, costs, lastRun, maxDesks }) };
-    plan.last_run = Object.fromEntries(plan.held.map((d) => [d, lastRun[d]?.date ?? null]));
+    plan = { key, date, settings, made_at: new Date(now).toISOString(), units: config.units, used_before: Math.round(usedBefore), costs, idle, blocked: {},
+      ...planDay({ date, week, units: config.units, always: config.always, enabled, candidates, started, kept: isNew ? [] : plan.planned, usedBefore, costs, lastRun, maxDesks }) };
+    plan.last_turn = Object.fromEntries(plan.held.map((d) => [d, lastRun[d]?.date ?? null]));
   }
-  // Planned desks that have not started: held back only by the weekly limit or an allowance that is really gone.
+  // Planned desks that have not started: held back only by the weekly limit or an allowance that is really gone. During a
+  // weekly limit the day's first always-desk (without any: the first planned desk) may still start, once like every day.
   const waiting = plan.planned.filter((d) => canStart.includes(d));
   const runningStill = sum([...running].map((d) => stillToUse(d, plan.costs[d] ?? 0)));
   const blocked = { ...plan.blocked };
+  const probe = limit ? plan.planned.find((d) => config.always.includes(d)) ?? plan.planned[0] ?? null : null;
   for (const d of waiting) {
-    if (limit) blocked[d] = 'limit';
+    if (limit && d !== probe) blocked[d] = 'limit';
+    else if (limit) delete blocked[d];
     else if (gone({ desk: d, plan, always: config.always, used: used.total, runningStill, waiting: waiting.filter((x) => x !== d) })) blocked[d] = 'allowance';
     else delete blocked[d];
   }
-  return { open: false, allowed: new Set(waiting.filter((d) => !blocked[d])), plan: { ...plan, blocked }, isNew, limit, week, used: used.total, usedToday: used.byDay[date] ?? 0 };
+  return { open: false, allowed: new Set(waiting.filter((d) => !blocked[d])), plan: { ...plan, blocked }, isNew, remade, probe, limit, week, used: used.total, usedToday: used.byDay[date] ?? 0 };
 }

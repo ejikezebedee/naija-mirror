@@ -14,8 +14,8 @@
 // The same words as stage-output.ps1 (sign-in refused or expired).
 export const SIGN_IN = /Failed to authenticate|claude auth login|authentication_failed|Invalid API key|Please run \/login|OAuth token has expired/i;
 // The subscription token works but the plan's usage limit is reached (shared with the owner's own Claude use). Kept
-// narrow on purpose: only phrases the CLI and the API print.
-export const CREDIT = /Credit balance is too low|Credit balance too low|usage limit reached|hit your (?:usage )?limit|exceeded your (?:current )?(?:quota|spend limit)|spend limit reached|billing_error/i;
+// narrow on purpose: only phrases the CLI and the API print ("You've hit your weekly limit", "... your session limit").
+export const CREDIT = /Credit balance is too low|Credit balance too low|usage limit reached|hit your (?:[\w-]+ ){0,2}limit|exceeded your (?:current )?(?:quota|spend limit)|spend limit reached|billing_error/i;
 
 export function splitStageOutput(output) {
   const text = String(output ?? '');

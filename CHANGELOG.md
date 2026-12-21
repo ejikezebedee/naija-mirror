@@ -7,8 +7,15 @@
   week had about 105 million. Owner's decision: spread the plan evenly over the week.
 - **What changes.** Nigeria runs every day; every other desk (main too) takes turns, longest waiting first, within the
   day's share of what is left of the week. A desk that waits is "held: weekly allowance", not a failure. When Claude
-  reports the weekly limit, nothing starts until the reset it names, then the desks go on by themselves. Editorial gates,
-  sources, models and publishing rules are unchanged; a running desk is never stopped.
+  reports the weekly limit, the desks wait until the reset it names; only Nigeria tries once a day, which keeps the health
+  watch's email coming and ends the wait early when Claude works again. Editorial gates, sources, models and publishing
+  rules are unchanged; a running desk is never stopped for the allowance.
+- **After review.** Our own estimate never holds Nigeria back (runs twice as dear as usual made silent days in the
+  simulation). A desk that a session limit cuts off, or that fails at once, no longer keeps first place or the day's share.
+  A damaged usage cache repairs itself, and `newsroom-ctl status` names a wrong time zone instead of stopping.
+- **A run now stops when Claude says "You've hit your weekly limit" or "... session limit"** (`stage-output.mjs`), as the
+  runbook always said; before, these words were not recognised and every later AI step failed one by one. The run then
+  takes back its unpublished stories, also those already verified.
 - **How.** `runner/linux/allowance.mjs` (pure policy), `usage-scan.mjs` (reads the session records as the AI stage user,
   the only one who may open them; cached per file), `usage-reader.mjs`, and the clock `scheduler.mjs`. A run started by the
   clock reads the usage after each AI stage (`newsroom-run.mjs`). Settings: optional block `weekly_allowance` in

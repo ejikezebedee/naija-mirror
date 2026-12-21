@@ -15,11 +15,14 @@ export const STORIES = { main: 18, nigeria: 6.5, americas: 7, africa: 5.5, 'euro
 
 export const allDesks = validateSchedule({ ...DEFAULT_SCHEDULE, max_starts_per_day: 10, desks: DEFAULT_SCHEDULE.desks.map((d) => ({ ...d, enabled: true })) }).schedule;
 
-// history: [{ desk, at: 'YYYY-MM-DDTHH:MM' (Lagos), units }] of runs before the start; cost(desk) = what a run really uses.
-export function simulate({ start, days, history = [], cost = (d) => MEASURED_COST[d], allowance, schedule = allDesks, limits = () => [], restart = false }) {
+// history: [{ desk, at: 'YYYY-MM-DDTHH:MM' (Lagos), units }] of runs before the start; cost(desk, now) = what a run really
+// uses (0 = it fails at once); limits(now) = limit messages seen by then; cutBy(desk, now) = the limit message on which a
+// run that started then ends, or null.
+export function simulate({ start, days, history = [], cost = (d) => MEASURED_COST[d], allowance, schedule = allDesks, limits = () => [], cutBy = () => null, restart = false }) {
   const config = validateAllowance(allowance).config;
   const from = lagos(start);
   const reading = { since: Math.floor(from / 1000) - 21 * 86400, usage: {}, limits: [] };
+  const own = [];
   const claims = {}; const running = new Map(); const log = [];
   const spend = (desk, ms, units) => (reading.usage[desk] ??= []).push([Math.floor(ms / 300000) * 300, units]);
   for (const h of history) { const at = lagos(h.at); (claims[h.desk] ??= []).push({ date: h.at.slice(0, 10), at }); spend(h.desk, at + 600000, h.units ?? MEASURED_COST[h.desk]); }
@@ -27,20 +30,23 @@ export function simulate({ start, days, history = [], cost = (d) => MEASURED_COS
   const perDay = {}; const planned = {};
   for (let now = from; now < from + days * 86400000; now += STEP) {
     for (const [desk, r] of running) {
-      spend(desk, now, (r.units * STEP) / RUN_MS);
-      if (now - r.at >= RUN_MS) running.delete(desk);
+      const takes = r.units > 0 ? RUN_MS : STEP;
+      if (r.units > 0) spend(desk, now, (r.units * STEP) / RUN_MS);
+      if (now - r.at < takes) continue;
+      running.delete(desk);
+      if (r.cut) own.push({ desk, at: Math.floor(now / 1000) + 299, text: r.cut });
     }
     const date = localDay(now, TZ);
     perDay[date] ??= [];
     const claimed = new Set(Object.entries(claims).filter(([, l]) => l.some((c) => c.date === date)).map(([d]) => d));
-    reading.limits = limits(now);
+    reading.limits = [...limits(now), ...own];
     const d = decide({ now, config, timeZone: TZ, desks: schedule.desks.filter((x) => x.enabled).sort((a, b) => a.minute - b.minute), reading: { ...reading, at: now }, claims,
-      running: new Set(running.keys()), canStart: canStartToday({ schedule, now: new Date(now), claimed }), plan: Object.values(plans).at(-1) ?? null, maxDesks: schedule.max_starts_per_day });
-    if (d.isNew) { log.push({ now, plan: d.plan }); (planned[date] = d.plan); }
+      running: new Set(running.keys()), canStart: canStartToday({ schedule, now: new Date(now), claimed }), settled: new Set([...claimed].filter((x) => !running.has(x))), plan: Object.values(plans).at(-1) ?? null, maxDesks: schedule.max_starts_per_day });
+    if (d.isNew || d.remade.length > 0) { log.push({ now, plan: d.plan }); (planned[date] = d.plan); }
     plans = { [d.plan.key]: restart ? JSON.parse(JSON.stringify(d.plan)) : d.plan };
     for (const desk of due({ schedule, now: new Date(now), claimed, running: new Set(running.keys()), startsToday: claimed.size, allowed: d.allowed })) {
       (claims[desk] ??= []).push({ date, at: now });
-      running.set(desk, { at: now, units: cost(desk) });
+      running.set(desk, { at: now, units: cost(desk, now), cut: cutBy(desk, now) });
       perDay[date].push(desk);
     }
   }

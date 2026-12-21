@@ -10,12 +10,13 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULT_ALLOWANCE, MEASURED_COST, validateAllowance, weekOf, zonedTime, localDay, addDays, parseLimitMessage, activeLimit, weekUsage, deskRuns, typicalCost, planDay, decide,
+  DEFAULT_ALLOWANCE, MEASURED_COST, validateAllowance, weekOf, zonedTime, localDay, addDays, parseLimitMessage, activeLimit, weekUsage, deskRuns, lastTurn, typicalCost, planDay, decide,
 } from '../runner/linux/allowance.mjs';
 import { scan, readLine, unitsOf, folderName, CACHE_FILE } from '../runner/linux/usage-scan.mjs';
 import { readUsage, loadReading, loadPlans, savePlan, usageFile, planFile, USAGE_METER_ENV } from '../runner/linux/usage-reader.mjs';
 import { DEFAULT_SCHEDULE, validateSchedule, due, canStartToday, expectedDesks, statusText, allowanceView, allowanceOn } from '../runner/linux/scheduler.mjs';
 import { runDesk, runProcess, PAID_ENV, stageLockFile } from '../runner/linux/newsroom-run.mjs';
+import { testCreditProblem } from '../runner/linux/stage-output.mjs';
 import { simulate, realHistory, allDesks, lagos, TZ } from './allowance-sim.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,6 +26,7 @@ const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `nm-${n}-`));
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !PAID_ENV.includes(k) && k !== 'CLAUDE_CODE_OAUTH_TOKEN'));
 const DATED = "You've hit your weekly limit · resets Dec 21, 2am (Africa/Lagos)";
 const UNDATED = "You've hit your weekly limit · resets 2am (Africa/Lagos)";
+const SESSION = "You've hit your session limit · resets 3pm (Africa/Lagos)";
 const RESET = lagos('2026-12-21T02:00');
 const sec = (ms) => Math.floor(ms / 1000);
 
@@ -80,6 +82,15 @@ test('WA-2: the reading adds up each desk once per message, with sub-agents, ove
   assert.ok(fs.existsSync(old));
   fs.writeFileSync(path.join(stageHome, CACHE_FILE), 'broken');
   assert.deepEqual((await scan({ stageHome, dataRoot, since })).usage, more.usage, 'a broken cache is only slower');
+  // A cache that can be read but holds damaged entries (the AI stage user may write it) repairs itself.
+  for (const damage of [(f) => { delete f.rows; }, (f) => { f.limits = 'x'; }, (f) => { f.rows[0][2] = -1; }, (f) => { f.rows = [null]; }]) {
+    const c = JSON.parse(fs.readFileSync(path.join(stageHome, CACHE_FILE), 'utf8'));
+    damage(c.files[Object.keys(c.files).find((k) => k.endsWith('s1.jsonl'))]);
+    fs.writeFileSync(path.join(stageHome, CACHE_FILE), JSON.stringify(c));
+    const repaired = await scan({ stageHome, dataRoot, since });
+    assert.deepEqual([repaired.usage, repaired.limits, repaired.read], [more.usage, more.limits, 1], String(damage));
+    assert.equal((await scan({ stageHome, dataRoot, since })).read, 0, 'and is whole again');
+  }
   // A home without sessions is no usage; a missing home is an error (the timetable then works as before).
   const empty = tmp('wa'); fs.mkdirSync(path.join(empty, 'stage-home'));
   assert.deepEqual((await scan({ stageHome: path.join(empty, 'stage-home'), dataRoot: empty, since })).usage, {});
@@ -147,11 +158,18 @@ test('WA-6: both forms of the weekly-limit message give the reset; other limits 
   assert.equal(parseLimitMessage(undefined, thu), null);
   for (const t of ["You've hit your weekly limit", "You've hit your weekly limit · resets Foo 21, 2am", "You've hit your weekly limit · resets 25am", "You've hit your weekly limit · resets Mar 3, 2am"]) assert.equal(parseLimitMessage(t, thu).reset, null, t);
   // Unreadable time: until the next week start.
-  assert.equal(activeLimit([{ at: sec(thu), text: "You've hit your weekly limit" }], thu + 1000).reset, RESET);
+  assert.equal(activeLimit({ limits: [{ at: sec(thu), text: "You've hit your weekly limit" }] }, thu + 1000).reset, RESET);
   const l = [{ at: sec(thu), text: DATED }];
-  assert.equal(activeLimit(l, RESET - 1000).reset, RESET);
-  assert.equal(activeLimit(l, RESET), null, 'over by itself at the reset');
-  assert.equal(activeLimit([], thu), null);
+  assert.equal(activeLimit({ limits: l }, RESET - 1000).reset, RESET);
+  assert.equal(activeLimit({ limits: l }, RESET), null, 'over by itself at the reset');
+  assert.equal(activeLimit({ limits: [] }, thu), null);
+  // Real work after the message: the limit was lifted early. Answers under way at that moment, or a few tokens, are not it.
+  const with_ = (...rows) => activeLimit({ limits: l, usage: { main: [[sec(thu) - 3600, 5e6]], nigeria: rows } }, thu + 86400000);
+  assert.equal(with_([sec(thu) + 600, 2e6]).reset, RESET);
+  assert.equal(with_([sec(thu) + 7200, 20_000]).reset, RESET);
+  assert.equal(with_([sec(thu) + 7200, 60_000], [sec(thu) + 7500, 60_000]), null);
+  // Reached again after that work: it holds again.
+  assert.equal(activeLimit({ limits: [...l, { at: sec(thu) + 9000, text: DATED }], usage: { nigeria: [[sec(thu) + 7200, 1e6]] } }, thu + 86400000).at, thu + 9000000);
 });
 
 // ---- runs and costs ----
@@ -171,8 +189,22 @@ test('WA-7: a run is what followed its start, also after midnight; runs that end
   // A limit that passed while the run went on (the work continued) is not its end.
   reading.usage.americas.push([at('2026-12-18T15:00'), 3e6]);
   assert.equal(deskRuns('americas', reading, claims, TZ)[3].real, true);
+  assert.deepEqual(runs.map((r) => r.limited), [null, null, null, 'weekly', 'weekly']);
+  assert.equal(deskRuns('asia', { usage: {}, limits: [{ desk: 'asia', at: at('2026-12-19T13:01'), text: SESSION }] }, claims, TZ).at(-1).limited, 'other');
   const w = weekUsage({ usage: { main: [[sec(RESET) - 300, 9], [sec(RESET), 1]], other: [[at('2026-12-22T00:00'), 2]] }, limits: [] }, weekOf(RESET), TZ);
   assert.deepEqual([w.total, w.byDay, w.byDesk.main], [3, { '2026-12-21': 1, '2026-12-22': 2 }, { '2026-12-21': 1 }]);
+});
+
+test('WA-7b: a run that spent half its usual cost is a turn also when a limit ended it; two runs in a row that did less are one; the weekly limit takes no turn', () => {
+  const r = (n, units, o = {}) => ({ n, units, real: false, limited: null, ...o });
+  const turn = (...runs) => lastTurn(runs, 10e6)?.n ?? null;
+  assert.equal(turn(), null);
+  assert.equal(turn(r(1, 9e6, { real: true }), r(2, 0)), 1, 'failed once: keeps its place for one more try');
+  assert.equal(turn(r(1, 9e6, { real: true }), r(2, 0), r(3, 0)), 3, 'failed twice: behind the others');
+  assert.equal(turn(r(1, 9e6, { real: true }), r(2, 0), r(3, 0), r(4, 0)), 3, 'and one more try when its turn comes');
+  assert.equal(turn(r(1, 9e6, { real: true }), r(2, 5e6, { limited: 'other' })), 2);
+  assert.equal(turn(r(1, 9e6, { real: true }), r(2, 4e6, { limited: 'other' })), 1);
+  assert.equal(turn(r(1, 9e6, { real: true }), r(2, 0, { limited: 'weekly' }), r(3, 0, { limited: 'weekly' }), r(4, 0, { limited: 'weekly' })), 1);
 });
 
 // ---- the plan ----
@@ -197,7 +229,8 @@ test('WA-8: nigeria first and kept aside for every later day; then the longest w
   const late = planWith({ lastRun, usedBefore: 95e6 - 6 * 2.9e6 - 6e6 });
   assert.deepEqual(late.planned, ['nigeria', 'americas']);
   assert.deepEqual(planWith({ lastRun, usedBefore: 95e6 - 5e6 }).planned, ['nigeria'], 'only the always-desk while little is left');
-  assert.deepEqual(planWith({ lastRun, usedBefore: 95e6 }).planned, [], 'nothing left, nothing planned');
+  assert.deepEqual(planWith({ lastRun, usedBefore: 95e6 }).planned, ['nigeria'], 'nothing left by our own estimate: the always-desk still runs');
+  assert.deepEqual(planWith({ lastRun, usedBefore: 140e6 }).planned, ['nigeria']);
   assert.deepEqual(planWith({ units: 400e6 }).held, [], 'plenty for everybody: every desk every day');
   assert.equal(planWith({ units: 400e6, maxDesks: 7 }).planned.length, 7, 'max_starts_per_day still holds');
   assert.equal(planWith({ always: [] }).keep, 5 * MEASURED_COST.science, 'without always-desks the cheapest is kept aside for each later day');
@@ -234,7 +267,8 @@ test('WA-9: the plan stays the same all day and over a restart; a planned desk i
   assert.deepEqual([...broke.allowed], ['nigeria']);
   assert.deepEqual(broke.plan.blocked, { americas: 'allowance', accountability: 'allowance' });
   const nothing = look(noon, readingOf([...h, { desk: 'science', at: '2026-12-22T11:01', units: 70e6 }], noon), { plan });
-  assert.deepEqual([...nothing.allowed], []);
+  assert.deepEqual([...nothing.allowed], ['nigeria'], 'our estimate never silences the site; only Claude\'s own limit does');
+  assert.deepEqual(nothing.plan.blocked, { americas: 'allowance', accountability: 'allowance' });
   // Changed settings make a new plan the same day; so does the next day.
   assert.equal(look(noon, readingOf(h, noon), { plan, allowance: { units: 60e6 } }).isNew, true);
   assert.equal(look(noon + 86400000, readingOf(h, noon + 86400000), { plan }).isNew, true);
@@ -251,17 +285,30 @@ test('WA-10: the hours before the reset on Monday belong to the old week; the ne
   assert.ok(after.plan.planned.includes('nigeria') && after.plan.planned.length > 1);
 });
 
-test('WA-11: the weekly limit stops every start until its reset and then the desks start again by themselves; an old message does nothing', () => {
+test('WA-11: at the weekly limit only the day\'s probe (nigeria) starts until the reset, then the desks start again by themselves; an old message does nothing', () => {
   const thu = lagos('2026-12-18T07:58');
   const limits = [{ desk: 'main', at: sec(thu), text: DATED }];
   const h = [{ desk: 'main', at: '2026-12-18T07:00', units: 3e6 }];
   const now = thu + 60000;
   const d = look(now, readingOf(h, now, limits));
   assert.equal(d.limit.reset, RESET);
-  assert.equal(d.allowed.size, 0);
-  assert.ok(Object.values(d.plan.blocked).every((w) => w === 'limit') && d.plan.blocked.nigeria);
+  assert.deepEqual([...d.allowed], ['nigeria']);
+  assert.equal(d.probe, 'nigeria');
+  assert.ok(Object.values(d.plan.blocked).every((w) => w === 'limit'));
+  assert.deepEqual(d.plan.planned.filter((x) => !d.plan.blocked[x]), ['main', 'nigeria'], 'main had started already; nobody else may');
+  // Already tried today: nothing more. Two always-desks: one tries. No always-desk: the first in line does.
+  const tried = readingOf([...h, { desk: 'nigeria', at: '2026-12-18T07:30', units: 0 }], now, limits);
+  assert.equal(look(now, tried).allowed.size, 0);
+  assert.deepEqual([...look(now, readingOf(h, now, limits), { allowance: { always: ['nigeria', 'asia'] } }).allowed], ['nigeria']);
+  const next = lagos('2026-12-19T07:00');
+  assert.equal(look(next, readingOf(h, next, limits), { allowance: { always: [] } }).allowed.size, 1);
+  // The probe could work: the limit is over, whatever the message said, and every planned desk may start.
+  const later = thu + 3 * 3600000;
+  const lifted = look(later, readingOf([...h, { desk: 'nigeria', at: '2026-12-18T08:30', units: 1e6 }], later, limits));
+  assert.equal(lifted.limit, null);
+  assert.ok(lifted.allowed.size > 0 && Object.keys(lifted.plan.blocked).length === 0);
   const sunday = lagos('2026-12-20T14:00');
-  assert.equal(look(sunday, readingOf(h, sunday, limits)).allowed.size, 0, 'also with only the old, dated message');
+  assert.deepEqual([...look(sunday, readingOf(h, sunday, limits)).allowed], ['africa'], 'also with only the old, dated message; nigeria\'s time has passed, so the first planned desk tries');
   const monday = lagos('2026-12-21T07:30');
   const back = look(monday, readingOf(h, monday, limits));
   assert.equal(back.limit, null);
@@ -285,6 +332,26 @@ test('WA-12: without a usable reading nothing is held back; a running desk is ne
   assert.deepEqual(due({ ...at, allowed: null }), due(at));
   assert.deepEqual(due(at), ['main', 'nigeria']);
   assert.deepEqual(due({ ...at, allowed: new Set(['nigeria', 'igbo']) }), ['nigeria', 'igbo']);
+});
+
+test('WA-12b: a planned desk that ended without doing anything: the plan is made again once, planned desks stay and others get its share', () => {
+  const at0 = lagos('2026-12-23T00:01');
+  const h = [...realHistory(), ...['nigeria:07:30', 'americas:13:00', 'accountability:13:01'].map((x) => { const [desk, ...t] = x.split(':'); return { desk, at: `2026-12-22T${t.join(':')}`, units: MEASURED_COST[desk] }; })];
+  const { plan } = look(at0, readingOf(h, at0));
+  assert.deepEqual(plan.planned, ['nigeria', 'main']);
+  const now = lagos('2026-12-23T07:20');
+  const broken = readingOf([...h, { desk: 'main', at: '2026-12-23T07:00', units: 0 }], now);
+  assert.deepEqual(look(now, broken, { plan }).remade, [], 'not before the reading that follows the end of the run');
+  assert.deepEqual(look(now, broken, { plan, running: new Set(['main']), settled: new Set(['main']) }).remade, []);
+  const again = look(now, broken, { plan, settled: new Set(['main']) });
+  assert.deepEqual([again.isNew, again.remade], [false, ['main']]);
+  assert.ok(again.allowed.has('nigeria') && again.allowed.size >= 3, [...again.allowed].join());
+  assert.ok(again.plan.planned.reduce((a, d) => a + (d === 'main' ? 0 : MEASURED_COST[d]), 0) <= again.plan.share * 1.1 + 1);
+  const next = look(now, broken, { plan: again.plan, settled: new Set(['main']) });
+  assert.deepEqual([next.remade, next.plan.planned], [[], again.plan.planned], 'once');
+  // Stopped by a limit: the others would meet it too, so nothing changes.
+  broken.reading.limits = [{ desk: 'main', at: sec(now) - 600, text: SESSION }];
+  assert.deepEqual(look(now, broken, { plan, settled: new Set(['main']) }).remade, []);
 });
 
 // ---- four simulated weeks ----
@@ -332,13 +399,41 @@ test('WA-15: SIMULATION with runs that cost 30% more or less than usual: the sam
   }
 });
 
-test('WA-16: SIMULATION, the owner uses the plan up on Thursday: nothing starts until the reset, and Monday goes on by itself', () => {
+const gaps = (sim, desk, first) => { let last = first; let worst = 0; for (const [day, desks] of Object.entries(sim.perDay)) if (desks.includes(desk)) { worst = Math.max(worst, Math.round((Date.parse(day) - Date.parse(last)) / 86400000)); last = day; } return worst; };
+
+test('WA-15b: SIMULATION with runs that cost far more than thought: no silent day while Claude itself reports no limit', () => {
+  const costs = [() => 1.6, () => 2, () => 2.5];
+  for (let seed = 1; seed <= 6; seed++) { let x = seed * 7919; costs.push(() => { x = (x * 48271) % 2147483647; return 0.6 + 1.4 * (x / 2147483647); }); }
+  for (const [i, factor] of costs.entries()) {
+    const sim = simulate({ start: '2026-12-22T00:00', days: 20, history: realHistory(), cost: (d) => MEASURED_COST[d] * factor() });
+    for (const [day, desks] of Object.entries(sim.perDay)) assert.ok(desks.includes('nigeria'), `series ${i}, ${day}`);
+  }
+});
+
+test('WA-15c: SIMULATION, the main desk always ends on a session limit, or always fails at once: the other desks still get their turns', () => {
+  const others = names.filter((d) => d !== 'main');
+  const run = (o) => simulate({ start: '2026-12-28T00:00', days: 21, ...o });
+  const cut = (share) => run({ cost: (d) => MEASURED_COST[d] * (d === 'main' ? share : 1), cutBy: (d) => (d === 'main' ? SESSION : null) });
+  for (const [name, sim] of [['whole cost', cut(1)], ['a third of its cost', cut(1 / 3)], ['fails at once', run({ cost: (d) => (d === 'main' ? 0 : MEASURED_COST[d]) })]]) {
+    for (const d of others) assert.ok(gaps(sim, d, '2026-12-28') <= 6, `${name}: ${d} waits ${gaps(sim, d, '2026-12-28')} days`);
+    for (const [day, desks] of Object.entries(sim.perDay)) assert.ok(desks.filter((d) => d !== 'main').length >= (name === 'fails at once' ? 2 : 1), `${name}, ${day}: ${desks}`);
+  }
+});
+
+test('WA-16: SIMULATION, the owner uses the plan up on Thursday: until the reset only nigeria tries once a day, and Monday goes on by itself; lifted early, the desks go on that day', () => {
   const at = lagos('2026-12-31T12:00');
   const text = "You've hit your weekly limit · resets Jan 4, 2am (Africa/Lagos)";
-  const sim = simulate({ start: '2026-12-28T00:00', days: 9, limits: (now) => (now >= at ? [{ desk: 'main', at: sec(at), text }] : []) });
+  const play = (end) => {
+    const holds = (now) => now >= at && now < end;
+    return simulate({ start: '2026-12-28T00:00', days: 9, limits: (now) => (now >= at ? [{ desk: 'main', at: sec(at), text }] : []), cost: (d, now) => (holds(now) ? 0 : MEASURED_COST[d]), cutBy: (d, now) => (holds(now) ? text : null) });
+  };
+  const sim = play(lagos('2027-01-04T02:00'));
   assert.ok(sim.perDay['2026-12-30'].length > 0);
-  for (const d of ['2027-01-01', '2027-01-02', '2027-01-03']) assert.deepEqual(sim.perDay[d], []);
+  for (const d of ['2027-01-01', '2027-01-02', '2027-01-03']) assert.deepEqual(sim.perDay[d], ['nigeria'], 'the try; the health watch mails about its failure');
   assert.ok(sim.perDay['2027-01-04'].includes('nigeria') && sim.perDay['2027-01-04'].length > 1);
+  const early = play(lagos('2027-01-01T20:00'));
+  assert.deepEqual(early.perDay['2027-01-01'], ['nigeria']);
+  assert.ok(early.perDay['2027-01-02'].includes('nigeria') && early.perDay['2027-01-02'].length > 1, 'nigeria could work, so the others start too');
 });
 
 // ---- the health watch, status and the owner commands ----
@@ -361,7 +456,7 @@ const cfgWith = (weekly_allowance, all = true) => {
   return { cfg, env: { ...cleanEnv(), NM_DATA_ROOT: cfg.dataRoot, NM_CONFIG_DIR: cfg.configDir, NM_STATUS_DIR: cfg.statusDir, NM_SECRETS_DIR: cfg.secretsDir } };
 };
 
-test('WA-18: status shows the week, today, the plan, held desks and the reset; run gives a note, and refuses at the limit', () => {
+test('WA-18: status shows the week, today, the plan, held desks and the reset; run gives a note, also at the limit; a wrong time zone is named', () => {
   const { cfg, env } = cfgWith();
   const ctl = (...a) => spawnSync(process.execPath, [SCHEDULER, ...a], { env, encoding: 'utf8' });
   assert.match(statusText(cfg), /Weekly allowance: ON, but the plan's usage has not been read: the timetable works as if there were no allowance/);
@@ -384,11 +479,17 @@ test('WA-18: status shows the week, today, the plan, held desks and the reset; r
   assert.match(run.stdout, /Note: the main desk is held: weekly allowance today; this run happens anyway and counts against this week's allowance/);
   assert.ok(fs.existsSync(path.join(cfg.dataRoot, 'state', 'requests', 'main.request')));
   fs.writeFileSync(usageFile(cfg.dataRoot), JSON.stringify({ at: now, since: 1, usage: {}, limits: [{ desk: 'main', at: sec(now) - 5, text: "You've hit your weekly limit" }] }));
-  assert.match(ctl('status').stdout, /Claude's weekly limit: REACHED, no desk starts until Mon,? .*02:00/);
-  const no = ctl('run', 'asia');
-  assert.equal(no.status, 1);
-  assert.match(no.stderr, /Not started: Claude's weekly limit is reached/);
-  assert.ok(!fs.existsSync(path.join(cfg.dataRoot, 'state', 'requests', 'asia.request')));
+  assert.match(ctl('status').stdout, /Claude's weekly limit: REACHED, the desks wait until Mon,? .*02:00.* \(one desk a day still tries\)/);
+  const anyway = ctl('run', 'asia');
+  assert.equal(anyway.status, 0);
+  assert.match(anyway.stdout, /Note: Claude's weekly limit is reached \(You've hit your weekly limit\); while that holds, the run stops within minutes/);
+  assert.ok(fs.existsSync(path.join(cfg.dataRoot, 'state', 'requests', 'asia.request')));
+  const file = path.join(cfg.configDir, 'schedule.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), timezone: 'Africa/Lagoss' }));
+  const wrong = ctl('status');
+  assert.equal(wrong.status, 0, wrong.stderr);
+  assert.match(wrong.stdout, /Timetable problem .*unknown time zone Africa\/Lagoss/);
+  assert.equal(ctl('run', 'asia').status, 0);
   assert.deepEqual(allowanceView(cfgWith({ enabled: false }).cfg).lines, ['Weekly allowance: OFF']);
 });
 
@@ -405,19 +506,21 @@ async function clock(env, until) {
   }
   return out;
 }
+const heartbeat = (cfg) => { try { return JSON.parse(fs.readFileSync(path.join(cfg.statusDir, 'scheduler.json'), 'utf8')); } catch { return null; } };
 const switchOn = (cfg) => fs.writeFileSync(path.join(cfg.dataRoot, 'state', 'scheduler-enabled'), new Date(Date.now() - 3 * 86400000).toISOString() + '\n');
 const started = (out) => [...out.matchAll(/starting the ([a-z-]+) desk/g)].map((m) => m[1]);
 
 test('WA-19: the clock reads the usage, starts only the day\'s plan, says once which desks are held, and keeps the plan over a restart', async () => {
   const { cfg, env } = cfgWith({ units: 1_000_000, always: ['nigeria'], colour: 'red' });
   switchOn(cfg);
-  const out = await clock(env, (o) => /starting the nigeria desk/.test(o));
+  // The heartbeat is written at the end of a tick, after its starts: wait for it too.
+  const out = await clock(env, (o) => /starting the nigeria desk/.test(o) && heartbeat(cfg)?.weekly_allowance?.planned);
   assert.deepEqual(started(out), ['nigeria'], out);
   assert.match(out, /weekly allowance setting .*weekly_allowance\.colour is not a known setting/);
   assert.match(out, /weekly allowance: 0\.0M of 1\.0M used this week; .*planned today: nigeria/);
   assert.equal(out.match(/the main desk is held: weekly allowance/g).length, 1);
   assert.ok(fs.existsSync(planFile(cfg.dataRoot)));
-  const hb = JSON.parse(fs.readFileSync(path.join(cfg.statusDir, 'scheduler.json'), 'utf8'));
+  const hb = heartbeat(cfg);
   assert.equal(hb.timetable_problem, null);
   assert.deepEqual(hb.weekly_allowance.planned, ['nigeria']);
   assert.equal(hb.weekly_allowance.held.length, 9);
@@ -427,16 +530,17 @@ test('WA-19: the clock reads the usage, starts only the day\'s plan, says once w
   assert.ok(!again.includes('held: weekly allowance'), `not said again after a restart: ${again}`);
 });
 
-test('WA-20: the clock starts nothing while the weekly limit holds, also not a run asked for by hand', async () => {
+test('WA-20: while the weekly limit holds the clock starts only nigeria, as a try, and a run asked for by hand', async () => {
   const { cfg, env } = cfgWith();
   switchOn(cfg);
   records(cfg.dataRoot, 'main', 's.jsonl', [limitLine(Date.now() - 1000, "You've hit your weekly limit")]);
   fs.mkdirSync(path.join(cfg.dataRoot, 'state', 'requests'));
   fs.writeFileSync(path.join(cfg.dataRoot, 'state', 'requests', 'asia.request'), 'x\n');
-  const out = await clock(env, (o) => /asia desk, asked for by hand, does not start/.test(o));
-  assert.match(out, /Claude's weekly limit is reached \("You've hit your weekly limit"\): no desk starts until \d{4}-/);
-  assert.match(out, /asia desk, asked for by hand, does not start/);
-  assert.deepEqual(started(out), []);
+  let ticks = 0;
+  const out = await clock(env, (o) => started(o).length >= 2 && ticks++ > 15);
+  assert.match(out, /Claude's weekly limit is reached \("You've hit your weekly limit"\): the desks wait until \d{4}-.*; only the nigeria desk still starts, once a day/);
+  assert.deepEqual(started(out).sort(), ['asia', 'nigeria']);
+  assert.match(out, /starting the asia desk for \S+ \(asked for by hand\)/);
 });
 
 test('WA-21: when the usage cannot be read, or the allowance is off, the clock starts the desks as before', async () => {
@@ -445,15 +549,33 @@ test('WA-21: when the usage cannot be read, or the allowance is off, the clock s
   fs.rmSync(path.join(broken.cfg.dataRoot, 'stage-home'), { recursive: true });
   const off = cfgWith({ units: 1_000_000, enabled: false });
   switchOn(off.cfg);
-  const two = (o) => started(o).length >= 2;
-  const [a, b] = await Promise.all([clock(broken.env, two), clock(off.env, two)]);
+  const two = (cfg) => (o) => started(o).length >= 2 && heartbeat(cfg);
+  const [a, b] = await Promise.all([clock(broken.env, two(broken.cfg)), clock(off.env, two(off.cfg))]);
   assert.equal(a.match(/the plan's usage could not be read/g)?.length, 1, a);
   assert.deepEqual(started(a), ['main', 'nigeria']);
   assert.deepEqual(started(b), ['main', 'nigeria']);
   assert.ok(!/allowance/.test(b), b);
-  const hb = JSON.parse(fs.readFileSync(path.join(off.cfg.statusDir, 'scheduler.json'), 'utf8'));
+  const hb = heartbeat(off.cfg);
   assert.ok(!('weekly_allowance' in hb));
   assert.equal(hb.desks_scheduled.length, 10);
+});
+
+test('WA-21b: the clock makes the plan again when a planned desk ended without doing anything', async () => {
+  const { cfg, env } = cfgWith({ units: 95_000_000 });
+  switchOn(cfg);
+  // No keys: every desk refuses at once, so the plan is made again (the timetable as it was before would start them all).
+  const first = await clock(env, (o) => (o.match(/desk run ended/g) ?? []).length >= 2);
+  assert.ok(!/made again/.test(first), first);
+  const out = await clock(env, (o) => /made again/.test(o) && started(o).length > 0);
+  assert.ok(!started(out).some((d) => started(first).includes(d)), 'nobody starts twice');
+  assert.match(out, /weekly allowance: [a-z -]+ ended without doing anything, so today's plan was made again: .*nigeria/);
+});
+
+test('WA-21c: Claude\'s own limit messages stop a run at once instead of failing stage after stage; a story that quotes one does not', () => {
+  const error = (result) => JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result });
+  for (const t of [DATED, UNDATED, SESSION, "You've hit your limit", "You've hit your weekly Opus limit"]) assert.equal(testCreditProblem(error(t), 1), true, t);
+  assert.equal(testCreditProblem(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: DATED }), 0), false);
+  assert.equal(testCreditProblem(error('the model stopped: max turns'), 1), false);
 });
 
 // ---- inside a run ----

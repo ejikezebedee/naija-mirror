@@ -24,8 +24,9 @@
 //    "interrupted" with a problem line for the health watch. After a restart, the interrupted runs of today and
 //    yesterday get a finish-only run (newsroom-run --finish: withdraw and report, no Claude), as newsroom.ps1 -Finish.
 //  * The owner's Claude plan is spread over the week (allowance.mjs, owner's decision of 2026-12-21): each day only the
-//    desks of that day's plan start, and nothing starts while Claude's weekly limit is reached. A running desk is never
-//    stopped for it, and when the usage cannot be read the timetable works as if there were no allowance.
+//    desks of that day's plan start. While Claude's weekly limit is reached only one desk a day starts, to see whether it
+//    still holds. A running desk is never stopped for it, and when the usage cannot be read the timetable works as if
+//    there were no allowance.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -280,6 +281,8 @@ async function daemon(cfg) {
   let lastLimit = null;
   let lastFault = null;
   const finishing = new Set(); // finish-only runs: they use no Claude
+  const bootAt = Date.now();
+  const endedAt = new Map(); // desk -> when its last run since the start of this process ended (ms)
   const meter = { busy: false, asked: null, at: 0, stale: true, failed: false };
 
   function start(desk, date, how, { finish = false } = {}) {
@@ -294,12 +297,12 @@ async function daemon(cfg) {
     running.set(desk, child);
     if (finish) finishing.add(desk);
     child.on('close', (code, signal) => {
-      running.delete(desk); finishing.delete(desk); meter.stale = true;
+      running.delete(desk); finishing.delete(desk); endedAt.set(desk, Date.now()); meter.stale = true;
       say(`the ${desk} desk run ended (${code === null ? `signal ${signal}` : `exit ${code}`})`);
       if (code === 2 || code === 3) writeRefusal(cfg.statusDir, desk, date, code, lastErr);
       else if (code !== 0) markInterrupted(cfg.statusDir, desk, { date, how: code === null ? `stopped by signal ${signal}` : `exit ${code}: ${lastErr || 'see docker logs'}` });
     });
-    child.on('error', (e) => { running.delete(desk); finishing.delete(desk); writeRefusal(cfg.statusDir, desk, date, 1, e.message); });
+    child.on('error', (e) => { running.delete(desk); finishing.delete(desk); endedAt.set(desk, Date.now()); meter.stale = true; writeRefusal(cfg.statusDir, desk, date, 1, e.message); });
   }
 
   // After a restart nothing is running yet, so a desk status that still says "running" belongs to a run that was cut
@@ -344,24 +347,28 @@ async function daemon(cfg) {
     if (meter.busy && meter.asked !== key) return { on: true, wait: true, plans };
     const claimed = claimedToday(p, date);
     const working = new Set([...running.keys()].filter((d) => !finishing.has(d)));
+    const reading = loadReading(cfg.dataRoot);
+    // Runs whose whole use is in the reading (also those from before a restart of this process).
+    const settled = new Set(reading && reading.failed === 0 ? [...claimed].filter((x) => !running.has(x) && reading.at > (endedAt.get(x) ?? bootAt)) : []);
     const d = decide({
       now: now.getTime(), config: schedule.weekly_allowance, timeZone: schedule.timezone,
-      desks: schedule.desks.filter((x) => x.enabled).sort((a, b) => a.minute - b.minute), reading: loadReading(cfg.dataRoot), claims: allClaims(p),
-      running: working, canStart: canStartToday({ schedule, now, claimed, enabledAt: since ? new Date(since) : null }), plan: plans[key] ?? null, maxDesks: schedule.max_starts_per_day,
+      desks: schedule.desks.filter((x) => x.enabled).sort((a, b) => a.minute - b.minute), reading, claims: allClaims(p),
+      running: working, settled, canStart: canStartToday({ schedule, now, claimed, enabledAt: since ? new Date(since) : null }), plan: plans[key] ?? null, maxDesks: schedule.max_starts_per_day,
     });
     if (d.open) return { on: true, ...d, plans };
     if (since) {
       const before = plans[key]?.blocked ?? {};
       if (d.isNew) {
         say(`weekly allowance: ${millions(d.used)} of ${millions(d.plan.units)} used this week; today's share is about ${millions(d.plan.share)}; planned today: ${d.plan.planned.join(', ') || 'no desk'}`);
-        for (const x of d.plan.held) say(`the ${x} desk is ${HELD} (its turn comes on a later day; last run ${d.plan.last_run?.[x] ?? 'not known'})`);
+        for (const x of d.plan.held) say(`the ${x} desk is ${HELD} (its turn comes on a later day; last turn ${d.plan.last_turn?.[x] ?? 'not known'})`);
       }
+      if (d.remade.length > 0) say(`weekly allowance: ${d.remade.join(' and ')} ended without doing anything, so today's plan was made again: ${d.plan.planned.join(', ')}`);
       for (const [x, why] of Object.entries(d.plan.blocked)) if (why === 'allowance' && before[x] !== 'allowance') say(`the ${x} desk is ${HELD} (planned today, but this week's allowance is used up)`);
-      if (d.isNew || JSON.stringify(before) !== JSON.stringify(d.plan.blocked)) d.plans = savePlan(cfg.dataRoot, plans, d.plan);
+      if (d.isNew || d.remade.length > 0 || JSON.stringify(before) !== JSON.stringify(d.plan.blocked)) d.plans = savePlan(cfg.dataRoot, plans, d.plan);
     }
     const limit = d.limit ? new Date(d.limit.reset).toISOString() : null;
-    if (limit && limit !== lastLimit) say(`Claude's weekly limit is reached ("${d.limit.text}"): no desk starts until ${limit}`);
-    if (!limit && lastLimit) say('Claude\'s weekly limit has been reset: the desks start again by the timetable');
+    if (limit && limit !== lastLimit) say(`Claude's weekly limit is reached ("${d.limit.text}"): the desks wait until ${limit}${d.probe ? `; only the ${d.probe} desk still starts, once a day, to see whether the limit still holds` : ''}`);
+    if (!limit && lastLimit) say('Claude\'s weekly limit no longer holds: the desks start again by the timetable');
     lastLimit = limit;
     return { on: true, plans, ...d };
   }
@@ -401,7 +408,6 @@ async function daemon(cfg) {
           if (running.has(desk) || running.size >= (schedule?.max_parallel ?? 1)) continue;
           if (share.wait) continue; // a moment: the usage is being read
           fs.rmSync(path.join(p.requests, f), { force: true });
-          if (share.limit) { say(`the ${desk} desk, asked for by hand, does not start: Claude's weekly limit is reached until ${new Date(share.limit.reset).toISOString()}`); continue; }
           claim(p, date, desk, 'by hand');
           start(desk, date, 'asked for by hand');
         }
@@ -447,7 +453,9 @@ const millions = (n) => `${(n / 1e6).toFixed(1)}M`;
 
 // The weekly allowance as the owner commands show it, from the files the clock keeps (nothing is read again here).
 export function allowanceView(cfg, now = Date.now()) {
-  const { schedule, allowanceErrors } = loadSchedule(cfg.configDir);
+  const { schedule, errors, allowanceErrors } = loadSchedule(cfg.configDir);
+  // Nothing starts by a timetable that has a problem, and with a wrong time zone nothing can be worked out here.
+  if (errors?.length) return { on: false, lines: [], errors: allowanceErrors ?? [] };
   if (!allowanceOn(cfg, schedule)) return { on: false, lines: [`Weekly allowance: OFF${schedule?.weekly_allowance?.enabled ? ' (the AI provider is not Claude)' : ''}`], errors: allowanceErrors ?? [] };
   const config = schedule.weekly_allowance; const tz = schedule.timezone;
   const opts = { weekStart: config.week_start, timeZone: tz };
@@ -462,7 +470,7 @@ export function allowanceView(cfg, now = Date.now()) {
   const date = localDay(now, tz);
   const used = weekUsage(reading, week, tz);
   out.plan = loadPlans(cfg.dataRoot)[date === week.next ? `${date}~` : date] ?? null;
-  out.limit = activeLimit(reading.limits, now, opts);
+  out.limit = activeLimit(reading, now, opts);
   out.lines.push(`Weekly allowance: ${millions(used.total)} of ${millions(config.units)} used (${Math.round((100 * used.total) / config.units)}%), our own estimate; read ${new Date(reading.at).toISOString()}`);
   out.lines.push(`  today: ${millions(used.byDay[date] ?? 0)}${out.plan ? ` of a share of about ${millions(out.plan.share)}` : ' (no plan for today yet)'}`);
   if (out.plan) {
@@ -471,7 +479,7 @@ export function allowanceView(cfg, now = Date.now()) {
     if (out.plan.held.length) out.lines.push(`  ${HELD}: ${out.plan.held.join(', ')} (their turn comes on a later day)`);
     for (const d of blocked) out.lines.push(`  ${d}: ${out.plan.blocked[d] === 'limit' ? 'waits: Claude\'s weekly limit is reached' : `${HELD} (this week's allowance is used up)`}`);
   }
-  out.lines.push(`  Claude's weekly limit: ${out.limit ? `REACHED, no desk starts until ${when(out.limit.reset)}` : 'not reached'}; the week's next reset: ${when(week.end)}`);
+  out.lines.push(`  Claude's weekly limit: ${out.limit ? `REACHED, the desks wait until ${when(out.limit.reset)} (one desk a day still tries)` : 'not reached'}; the week's next reset: ${when(week.end)}`);
   return out;
 }
 
@@ -526,14 +534,11 @@ async function main() {
   if (cmd === 'run') {
     if (!DESKS.includes(arg)) { process.stderr.write(`usage: newsroom-ctl run <${DESKS.join('|')}>\n`); return 2; }
     const share = allowanceView(cfg);
-    if (share.limit) {
-      process.stderr.write(`Not started: Claude's weekly limit is reached (${share.limit.text}). The desks start again by themselves after the reset.\n`);
-      return 1;
-    }
     fs.mkdirSync(p.requests, { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(p.requests, `${arg}.request`), new Date().toISOString() + '\n', { mode: 0o600 });
     process.stdout.write(`A run of the ${arg} desk was asked for; it starts within a minute. Follow it with: newsroom-ctl status\n`);
     if (!enabledSince(p)) process.stdout.write('Note: the timetable is OFF; this one run happens anyway.\n');
+    if (share.limit) process.stdout.write(`Note: Claude's weekly limit is reached (${share.limit.text}); while that holds, the run stops within minutes. If it can work, the other desks go on by themselves too.\n`);
     if (share.on) process.stdout.write(`Note: ${share.plan?.held.includes(arg) ? `the ${arg} desk is ${HELD} today; this run happens anyway and` : 'this run'} counts against this week's allowance.\n`);
     return 0;
   }
