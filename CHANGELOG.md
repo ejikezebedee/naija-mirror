@@ -1,5 +1,24 @@
 # Changelog
 
+## Not released: weekly allowance for the newsroom desks (branch `feature/weekly-allowance`, 2026-12-21)
+
+- **Why.** The owner's Claude plan ran out on Thursday 2026-12-18 at 06:58 UTC and every desk failed within seconds until
+  the reset on Monday 2026-12-21 at 02:00 Lagos: no news for days. All ten desks need about 43 million units a day; the
+  week had about 105 million. Owner's decision: spread the plan evenly over the week.
+- **What changes.** Nigeria runs every day; every other desk (main too) takes turns, longest waiting first, within the
+  day's share of what is left of the week. A desk that waits is "held: weekly allowance", not a failure. When Claude
+  reports the weekly limit, nothing starts until the reset it names, then the desks go on by themselves. Editorial gates,
+  sources, models and publishing rules are unchanged; a running desk is never stopped.
+- **How.** `runner/linux/allowance.mjs` (pure policy), `usage-scan.mjs` (reads the session records as the AI stage user,
+  the only one who may open them; cached per file), `usage-reader.mjs`, and the clock `scheduler.mjs`. A run started by the
+  clock reads the usage after each AI stage (`newsroom-run.mjs`). Settings: optional block `weekly_allowance` in
+  `schedule.json`; without it the allowance is ON with 95 million units. Runbook: `docs/newsroom/SERVER-RUNNER.md`,
+  "Weekly allowance".
+- **Health watch.** `desks_scheduled` in the clock's status file now lists only the desks that should have started in the
+  last day, so the installed `newsroom-runner-checks` needs no change to stay quiet about held desks.
+- Tests: `newsroom-plugin/tests/allowance.test.mjs` with four simulated weeks (`allowance-sim.mjs`). Needs a runner
+  update on the server. Turn off: `"weekly_allowance": { "enabled": false }`. Rollback: the previous runner image.
+
 ## Not released: search editor in the automated newsroom (branch `feature/search-editor`, 2026-12-17)
 
 - **A search editor rewrites stories that would cause trouble with Google** (owner, 2026-12-17: "Assign an agent or

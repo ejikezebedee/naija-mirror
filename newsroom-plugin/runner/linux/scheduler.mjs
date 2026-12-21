@@ -23,17 +23,26 @@
 //  * A run that ends without writing its final status (killed, crashed, container stopped mid-run) is marked
 //    "interrupted" with a problem line for the health watch. After a restart, the interrupted runs of today and
 //    yesterday get a finish-only run (newsroom-run --finish: withdraw and report, no Claude), as newsroom.ps1 -Finish.
+//  * The owner's Claude plan is spread over the week (allowance.mjs, owner's decision of 2026-12-21): each day only the
+//    desks of that day's plan start, and nothing starts while Claude's weekly limit is reached. A running desk is never
+//    stopped for it, and when the usage cannot be read the timetable works as if there were no allowance.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BEATS, localDate, parseArgs as runArgs, deskPaths, paidAccessProblems } from './newsroom-run.mjs';
+import { BEATS, localDate, parseArgs as runArgs, deskPaths, paidAccessProblems, parseIds, runProcess, baseEnv, withStageLock } from './newsroom-run.mjs';
+import { validateAllowance, decide, activeLimit, weekOf, weekUsage, localDay, addDays, zonedTime, USAGE_MAX_AGE_HOURS } from './allowance.mjs';
+import { readUsage, loadReading, loadPlans, savePlan, USAGE_METER_ENV } from './usage-reader.mjs';
+import { loadProviderConfig } from '../providers/config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUN_JS = path.join(HERE, 'newsroom-run.mjs');
 export const DESKS = ['main', ...BEATS];
 const TICK_MS = 30000;
 const HEALTHY_SECONDS = 180;
+// The usage is read again this long after the last reading while the clock is idle, and after every run.
+const USAGE_EVERY_MS = 15 * 60000;
+const HELD = 'held: weekly allowance';
 
 // The timetable when <config>/schedule.json does not exist. Times are Africa/Lagos (WAT, UTC+1, no summer time). The
 // main desk runs at 07:00 like the PC task. The beat desks are listed switched off: whether they run daily on the server
@@ -83,7 +92,10 @@ export function validateSchedule(s) {
     out.desks.push({ desk: d.desk, at: d.at, minute: Number(m[1]) * 60 + Number(m[2]), enabled: d.enabled === true });
   }
   if (!Array.isArray(s.desks)) errors.push('desks must be a list');
-  return { schedule: out, errors };
+  // A wrong weekly_allowance block never stops the timetable: its defaults are used and the reason is shown.
+  const allowance = validateAllowance(s.weekly_allowance, DESKS);
+  out.weekly_allowance = allowance.config;
+  return { schedule: out, errors, allowanceErrors: allowance.errors };
 }
 
 export function loadSchedule(configDir) {
@@ -100,19 +112,33 @@ export function localMinute(now, timeZone) {
   return Number(p.hour) * 60 + Number(p.minute);
 }
 
+// The first minute of today from which a desk's time counts (see due below).
+function notBeforeToday(schedule, now, enabledAt) {
+  const sameDay = enabledAt && localDate(enabledAt, schedule.timezone) === localDate(now, schedule.timezone);
+  return sameDay ? localMinute(enabledAt, schedule.timezone) : -1;
+}
+
+// Desks that can still start today by the timetable, now or later, in timetable order.
+export function canStartToday({ schedule, now, claimed, enabledAt = null }) {
+  const minute = localMinute(now, schedule.timezone);
+  const notBefore = notBeforeToday(schedule, now, enabledAt);
+  return schedule.desks.filter((d) => d.enabled && d.minute >= notBefore && minute - d.minute <= schedule.catchup_hours * 60 && !claimed.has(d.desk))
+    .sort((a, b) => a.minute - b.minute).map((d) => d.desk);
+}
+
 // Which desks to start now. Pure, for the tests: claimed = desks already started today, running = desks running now,
-// startsToday = number of claims of today (all desks), enabledAt = when the timetable was switched on.
+// startsToday = number of claims of today (all desks), enabledAt = when the timetable was switched on, allowed = the
+// desks the weekly allowance lets start (null: no allowance, every desk).
 // A desk whose time had already passed when the timetable was switched on waits until the next day: switching on at
 // 10:00 must not start a 07:00 run that the PC may already have done that morning (one desk, one runner, one day).
-export function due({ schedule, now, claimed, running, startsToday, enabledAt = null }) {
+export function due({ schedule, now, claimed, running, startsToday, enabledAt = null, allowed = null }) {
   const minute = localMinute(now, schedule.timezone);
   const free = schedule.max_parallel - running.size;
   const room = schedule.max_starts_per_day - startsToday;
   if (free <= 0 || room <= 0) return [];
-  const sameDay = enabledAt && localDate(enabledAt, schedule.timezone) === localDate(now, schedule.timezone);
-  const notBefore = sameDay ? localMinute(enabledAt, schedule.timezone) : -1;
+  const notBefore = notBeforeToday(schedule, now, enabledAt);
   return schedule.desks
-    .filter((d) => d.enabled && d.minute >= notBefore && d.minute <= minute && minute - d.minute <= schedule.catchup_hours * 60 && !claimed.has(d.desk) && !running.has(d.desk))
+    .filter((d) => d.enabled && d.minute >= notBefore && d.minute <= minute && minute - d.minute <= schedule.catchup_hours * 60 && !claimed.has(d.desk) && !running.has(d.desk) && (!allowed || allowed.has(d.desk)))
     .sort((a, b) => a.minute - b.minute)
     .slice(0, Math.min(free, room))
     .map((d) => d.desk);
@@ -151,6 +177,41 @@ export function claim(p, date, desk, how) {
     if (e.code === 'EEXIST') return false;
     throw e;
   }
+}
+
+// Every start written down (30 days), by desk: which usage belongs to which run (allowance.mjs deskRuns).
+export function allClaims(p) {
+  const out = {};
+  let days = [];
+  try { days = fs.readdirSync(p.claims).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort(); } catch { /* none yet */ }
+  for (const date of days) {
+    for (const desk of claimedToday(p, date)) {
+      const at = Date.parse(readJson(path.join(p.claims, date, `${desk}.json`))?.at);
+      if (!Number.isNaN(at)) (out[desk] ??= []).push({ date, at });
+    }
+  }
+  return out;
+}
+
+// The weekly allowance applies: switched on, and the stages use the owner's Claude plan (docs/newsroom/AI-PROVIDERS.md).
+export function allowanceOn(cfg, schedule) {
+  if (!schedule?.weekly_allowance?.enabled) return false;
+  try { return (loadProviderConfig(cfg.configDir).config?.provider ?? 'claude-code') === 'claude-code'; } catch { return true; }
+}
+
+// The desks that should have started in the last day, for the health watch ("no run started in the last 26 hours"): a
+// desk whose turn it was not is left out, so it raises no alert. A day without a plan (allowance new, or usage
+// unreadable) counts as before: every desk switched on. Looks at the times that passed between 24 hours ago and the end
+// of the catch-up time.
+export function expectedDesks({ schedule, now, plans }) {
+  const latest = now.getTime() - Math.max(2, schedule.catchup_hours) * 3600000;
+  const today = localDay(now.getTime(), schedule.timezone);
+  return schedule.desks.filter((d) => d.enabled && [addDays(today, -1), today].some((date) => {
+    const at = zonedTime(date, d.minute, schedule.timezone);
+    if (at <= now.getTime() - 86400000 || at > latest) return false;
+    const plan = [plans[date], plans[`${date}~`]].filter(Boolean);
+    return plan.length === 0 || plan.some((x) => x.planned.includes(d.desk) && !x.blocked[d.desk]);
+  }));
 }
 
 function pruneClaims(p, keepDays = 30) {
@@ -215,22 +276,30 @@ async function daemon(cfg) {
   let lastProblem = null;
   let lastCredential = null;
   let recovered = false;
+  let lastAllowance = null;
+  let lastLimit = null;
+  let lastFault = null;
+  const finishing = new Set(); // finish-only runs: they use no Claude
+  const meter = { busy: false, asked: null, at: 0, stale: true, failed: false };
 
   function start(desk, date, how, { finish = false } = {}) {
     const args = [RUN_JS, ...(desk === 'main' ? [] : ['--beat', desk]), '--date', date, ...(finish ? ['--finish'] : [])];
     say(`starting the ${desk} desk for ${date} (${how})`);
-    const child = spawn(process.execPath, args, { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const { schedule } = loadSchedule(cfg.configDir);
+    const env = allowanceOn(cfg, schedule) ? { ...process.env, [USAGE_METER_ENV]: '1' } : process.env;
+    const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let lastErr = '';
     child.stdout.on('data', (b) => process.stdout.write(`[${desk}] ${b}`));
     child.stderr.on('data', (b) => { lastErr = String(b).trim().split('\n').pop(); process.stdout.write(`[${desk}] ${b}`); });
     running.set(desk, child);
+    if (finish) finishing.add(desk);
     child.on('close', (code, signal) => {
-      running.delete(desk);
+      running.delete(desk); finishing.delete(desk); meter.stale = true;
       say(`the ${desk} desk run ended (${code === null ? `signal ${signal}` : `exit ${code}`})`);
       if (code === 2 || code === 3) writeRefusal(cfg.statusDir, desk, date, code, lastErr);
       else if (code !== 0) markInterrupted(cfg.statusDir, desk, { date, how: code === null ? `stopped by signal ${signal}` : `exit ${code}: ${lastErr || 'see docker logs'}` });
     });
-    child.on('error', (e) => { running.delete(desk); writeRefusal(cfg.statusDir, desk, date, 1, e.message); });
+    child.on('error', (e) => { running.delete(desk); finishing.delete(desk); writeRefusal(cfg.statusDir, desk, date, 1, e.message); });
   }
 
   // After a restart nothing is running yet, so a desk status that still says "running" belongs to a run that was cut
@@ -248,10 +317,62 @@ async function daemon(cfg) {
     }
   }
 
+  // Reads the plan's usage in the background, then ticks again. Only while no AI stage is working (it needs the stage
+  // user's turn); a run reads the usage itself after each of its stages.
+  function readMeter(key) {
+    if (meter.busy || stopping) return;
+    meter.busy = true; meter.stale = false;
+    const done = (failed) => {
+      meter.busy = false; meter.asked = key; meter.at = Date.now();
+      if (failed && !meter.failed) say(`weekly allowance: the plan's usage could not be read (${failed}); without a reading of the last ${USAGE_MAX_AGE_HOURS} hours the timetable works as if there were no allowance`);
+      if (!failed && meter.failed) say('weekly allowance: the plan\'s usage can be read again');
+      meter.failed = !!failed;
+      try { tick(); } catch (e) { say(`tick failed: ${e.message}`); }
+    };
+    Promise.resolve().then(() => withStageLock(cfg.dataRoot, () => readUsage({ dataRoot: cfg.dataRoot, ids: parseIds(process.env), exec: runProcess, env: baseEnv(), timeoutMs: 5 * 60000 }), { maxWaitMs: 0 }))
+      .then(() => done(null), (e) => done(e.message));
+  }
+
+  // The weekly allowance for this tick: { on, wait } (a reading is under way: start nothing by the timetable yet) or
+  // decide()'s answer, with the day's plan saved and logged once.
+  function allowance(schedule, now, date, since) {
+    if (!allowanceOn(cfg, schedule)) return { on: false };
+    const plans = loadPlans(cfg.dataRoot);
+    const week = weekOf(now.getTime(), { weekStart: schedule.weekly_allowance.week_start, timeZone: schedule.timezone });
+    const key = date === week.next ? `${date}~` : date;
+    if (meter.stale || meter.asked !== key || now.getTime() - meter.at > USAGE_EVERY_MS) readMeter(key);
+    if (meter.busy && meter.asked !== key) return { on: true, wait: true, plans };
+    const claimed = claimedToday(p, date);
+    const working = new Set([...running.keys()].filter((d) => !finishing.has(d)));
+    const d = decide({
+      now: now.getTime(), config: schedule.weekly_allowance, timeZone: schedule.timezone,
+      desks: schedule.desks.filter((x) => x.enabled).sort((a, b) => a.minute - b.minute), reading: loadReading(cfg.dataRoot), claims: allClaims(p),
+      running: working, canStart: canStartToday({ schedule, now, claimed, enabledAt: since ? new Date(since) : null }), plan: plans[key] ?? null, maxDesks: schedule.max_starts_per_day,
+    });
+    if (d.open) return { on: true, ...d, plans };
+    if (since) {
+      const before = plans[key]?.blocked ?? {};
+      if (d.isNew) {
+        say(`weekly allowance: ${millions(d.used)} of ${millions(d.plan.units)} used this week; today's share is about ${millions(d.plan.share)}; planned today: ${d.plan.planned.join(', ') || 'no desk'}`);
+        for (const x of d.plan.held) say(`the ${x} desk is ${HELD} (its turn comes on a later day; last run ${d.plan.last_run?.[x] ?? 'not known'})`);
+      }
+      for (const [x, why] of Object.entries(d.plan.blocked)) if (why === 'allowance' && before[x] !== 'allowance') say(`the ${x} desk is ${HELD} (planned today, but this week's allowance is used up)`);
+      if (d.isNew || JSON.stringify(before) !== JSON.stringify(d.plan.blocked)) d.plans = savePlan(cfg.dataRoot, plans, d.plan);
+    }
+    const limit = d.limit ? new Date(d.limit.reset).toISOString() : null;
+    if (limit && limit !== lastLimit) say(`Claude's weekly limit is reached ("${d.limit.text}"): no desk starts until ${limit}`);
+    if (!limit && lastLimit) say('Claude\'s weekly limit has been reset: the desks start again by the timetable');
+    lastLimit = limit;
+    return { on: true, plans, ...d };
+  }
+
   function tick() {
     const now = new Date();
     const since = enabledSince(p);
-    const { schedule, errors, source } = loadSchedule(cfg.configDir);
+    const { schedule, errors, source, allowanceErrors } = loadSchedule(cfg.configDir);
+    const allowanceProblem = allowanceErrors?.length ? `weekly allowance setting (${source}): ${allowanceErrors.join('; ')}` : null;
+    if (allowanceProblem && allowanceProblem !== lastAllowance) say(allowanceProblem);
+    lastAllowance = allowanceProblem;
     const problem = errors?.length ? `timetable problem (${source}): ${errors.join('; ')}` : null;
     if (problem && problem !== lastProblem) say(problem);
     lastProblem = problem;
@@ -266,6 +387,11 @@ async function daemon(cfg) {
       recovered = true;
       try { recover(); } catch (e) { say(`recovery of interrupted runs failed: ${e.message}`); }
     }
+    let share = { on: false };
+    if (!stopping && !credentialProblem && schedule && !problem) {
+      // Anything unexpected here must never silence the newsroom: the timetable then works without the allowance.
+      try { share = allowance(schedule, now, date, since); lastFault = null; } catch (e) { if (e.message !== lastFault) say(`weekly allowance: not applied (${e.message})`); lastFault = e.message; }
+    }
     if (!stopping && !credentialProblem) {
       // Runs asked for by hand come first and run even when the timetable is switched off.
       try {
@@ -273,14 +399,16 @@ async function daemon(cfg) {
           const desk = f.replace(/\.request$/, '');
           if (!DESKS.includes(desk)) { fs.rmSync(path.join(p.requests, f), { force: true }); continue; }
           if (running.has(desk) || running.size >= (schedule?.max_parallel ?? 1)) continue;
+          if (share.wait) continue; // a moment: the usage is being read
           fs.rmSync(path.join(p.requests, f), { force: true });
+          if (share.limit) { say(`the ${desk} desk, asked for by hand, does not start: Claude's weekly limit is reached until ${new Date(share.limit.reset).toISOString()}`); continue; }
           claim(p, date, desk, 'by hand');
           start(desk, date, 'asked for by hand');
         }
       } catch { /* no requests */ }
-      if (since && schedule && !problem) {
+      if (since && schedule && !problem && !share.wait) {
         const claimed = claimedToday(p, date);
-        for (const desk of due({ schedule, now, claimed, running: new Set(running.keys()), startsToday: claimed.size, enabledAt: new Date(since) })) {
+        for (const desk of due({ schedule, now, claimed, running: new Set(running.keys()), startsToday: claimed.size, enabledAt: new Date(since), allowed: share.allowed ?? null })) {
           if (claim(p, date, desk, 'timetable')) start(desk, date, `timetable ${schedule.desks.find((d) => d.desk === desk).at} ${tz}`);
         }
       }
@@ -290,8 +418,9 @@ async function daemon(cfg) {
       heartbeat_at: now.toISOString(), heartbeat_epoch: Math.floor(now / 1000),
       enabled: !!since, enabled_since: since, enabled_since_epoch: since ? Math.floor(Date.parse(since) / 1000) : null,
       timezone: tz, timetable: source, timetable_problem: problem, credential_problem: credentialProblem,
-      desks_scheduled: (schedule?.desks ?? []).filter((d) => d.enabled).map((d) => ({ desk: d.desk, at: d.at })),
+      desks_scheduled: (share.on ? expectedDesks({ schedule, now, plans: share.plans ?? {} }) : (schedule?.desks ?? []).filter((d) => d.enabled)).map((d) => ({ desk: d.desk, at: d.at })),
       running: [...running.keys()],
+      ...(share.on ? { weekly_allowance: { problem: allowanceProblem, applied: !!share.plan, used: share.used ?? null, units: schedule.weekly_allowance.units, planned: share.plan?.planned ?? null, held: share.plan?.held ?? null, limit_reached_until: share.limit ? new Date(share.limit.reset).toISOString() : null } } : {}),
     });
   }
 
@@ -314,6 +443,38 @@ async function daemon(cfg) {
 
 function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
 
+const millions = (n) => `${(n / 1e6).toFixed(1)}M`;
+
+// The weekly allowance as the owner commands show it, from the files the clock keeps (nothing is read again here).
+export function allowanceView(cfg, now = Date.now()) {
+  const { schedule, allowanceErrors } = loadSchedule(cfg.configDir);
+  if (!allowanceOn(cfg, schedule)) return { on: false, lines: [`Weekly allowance: OFF${schedule?.weekly_allowance?.enabled ? ' (the AI provider is not Claude)' : ''}`], errors: allowanceErrors ?? [] };
+  const config = schedule.weekly_allowance; const tz = schedule.timezone;
+  const opts = { weekStart: config.week_start, timeZone: tz };
+  const week = weekOf(now, opts);
+  const when = (ms) => `${new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)} ${tz}`;
+  const out = { on: true, lines: [], errors: allowanceErrors ?? [], plan: null, limit: null };
+  const reading = loadReading(cfg.dataRoot);
+  if (!reading || now - reading.at > USAGE_MAX_AGE_HOURS * 3600000) {
+    out.lines.push(`Weekly allowance: ON, but the plan's usage ${reading ? 'was last read too long ago' : 'has not been read'}: the timetable works as if there were no allowance`);
+    return out;
+  }
+  const date = localDay(now, tz);
+  const used = weekUsage(reading, week, tz);
+  out.plan = loadPlans(cfg.dataRoot)[date === week.next ? `${date}~` : date] ?? null;
+  out.limit = activeLimit(reading.limits, now, opts);
+  out.lines.push(`Weekly allowance: ${millions(used.total)} of ${millions(config.units)} used (${Math.round((100 * used.total) / config.units)}%), our own estimate; read ${new Date(reading.at).toISOString()}`);
+  out.lines.push(`  today: ${millions(used.byDay[date] ?? 0)}${out.plan ? ` of a share of about ${millions(out.plan.share)}` : ' (no plan for today yet)'}`);
+  if (out.plan) {
+    const blocked = Object.keys(out.plan.blocked);
+    out.lines.push(`  planned today: ${out.plan.planned.join(', ') || 'no desk'}`);
+    if (out.plan.held.length) out.lines.push(`  ${HELD}: ${out.plan.held.join(', ')} (their turn comes on a later day)`);
+    for (const d of blocked) out.lines.push(`  ${d}: ${out.plan.blocked[d] === 'limit' ? 'waits: Claude\'s weekly limit is reached' : `${HELD} (this week's allowance is used up)`}`);
+  }
+  out.lines.push(`  Claude's weekly limit: ${out.limit ? `REACHED, no desk starts until ${when(out.limit.reset)}` : 'not reached'}; the week's next reset: ${when(week.end)}`);
+  return out;
+}
+
 export function statusText(cfg) {
   const p = paths(cfg.dataRoot, cfg.statusDir);
   const lines = [];
@@ -324,7 +485,10 @@ export function statusText(cfg) {
   const { schedule, errors, source } = loadSchedule(cfg.configDir);
   if (errors?.length) lines.push(`Timetable problem (${source}): ${errors.join('; ')}`);
   for (const pr of paidAccessProblems(process.env, cfg.secretsDir ?? null)) lines.push(`NOTHING STARTS: ${pr}`);
-  for (const d of schedule?.desks ?? []) lines.push(`  ${d.desk.padEnd(15)} ${d.at} ${schedule.timezone}  ${d.enabled ? 'on' : 'off'}`);
+  const share = schedule ? allowanceView(cfg) : { on: false, lines: [], errors: [] };
+  for (const e of share.errors) lines.push(`Weekly allowance setting: ${e}`);
+  lines.push(...share.lines);
+  for (const d of schedule?.desks ?? []) lines.push(`  ${d.desk.padEnd(15)} ${d.at} ${schedule.timezone}  ${d.enabled ? 'on' : 'off'}${d.enabled && share.plan?.held.includes(d.desk) ? ` (${HELD} today)` : ''}`);
   for (const desk of DESKS) {
     const s = readJson(path.join(cfg.statusDir, `desk-${desk}.json`));
     if (!s) continue;
@@ -361,10 +525,16 @@ async function main() {
   if (cmd === 'status') { process.stdout.write(statusText(cfg) + '\n'); return 0; }
   if (cmd === 'run') {
     if (!DESKS.includes(arg)) { process.stderr.write(`usage: newsroom-ctl run <${DESKS.join('|')}>\n`); return 2; }
+    const share = allowanceView(cfg);
+    if (share.limit) {
+      process.stderr.write(`Not started: Claude's weekly limit is reached (${share.limit.text}). The desks start again by themselves after the reset.\n`);
+      return 1;
+    }
     fs.mkdirSync(p.requests, { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(p.requests, `${arg}.request`), new Date().toISOString() + '\n', { mode: 0o600 });
     process.stdout.write(`A run of the ${arg} desk was asked for; it starts within a minute. Follow it with: newsroom-ctl status\n`);
     if (!enabledSince(p)) process.stdout.write('Note: the timetable is OFF; this one run happens anyway.\n');
+    if (share.on) process.stdout.write(`Note: ${share.plan?.held.includes(arg) ? `the ${arg} desk is ${HELD} today; this run happens anyway and` : 'this run'} counts against this week's allowance.\n`);
     return 0;
   }
   if (cmd === 'health') return health(cfg) ? 0 : 1;

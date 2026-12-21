@@ -57,6 +57,7 @@ import * as deskLock from './desk-lock.mjs';
 import { openStageFolder, sealStageFolder } from './stage-folder.mjs';
 import { loadProviderConfig, validateProviderConfig } from '../providers/config.mjs';
 import { makeProvider } from '../providers/index.mjs';
+import { readUsage, USAGE_METER_ENV } from './usage-reader.mjs';
 import { usageFromOutput, emptyUsage, addUsage, readDay, recordDay, capReached, remaining, hasCaps } from '../providers/usage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -948,6 +949,11 @@ export async function runDesk(input = {}) {
     } catch (e) { failure = e; }
     if (tracking) { try { countUsage(command, out, budget); } catch (e) { failure ??= e; } }
     if (failure) throw failure;
+    // For the weekly allowance (allowance.mjs): how much of the plan is used now, while this run still has the stage
+    // user's turn. Never a reason to stop a run.
+    if (provider.usesClaude && (o.env ?? process.env)[USAGE_METER_ENV] === '1') {
+      try { await readUsage({ dataRoot: o.dataRoot, ids, exec, node, env: baseEnv(o.env ?? process.env), signal: stopRun.signal }); } catch (e) { log(`the plan's usage could not be read after the stage: ${oneLine(e.message)}`); }
+    }
     return { code, out };
   }
 

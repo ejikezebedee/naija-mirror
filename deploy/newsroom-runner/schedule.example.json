@@ -3,6 +3,13 @@
   "max_parallel": 2,
   "catchup_hours": 6,
   "max_starts_per_day": 7,
+  "weekly_allowance": {
+    "note": "Spreads the owner's Claude plan over the week. units: 0.9 of the 105 million the desks used from Monday 14 December 2026 until the weekly limit was reached on Thursday 18 December; the rest is left for the owner's own Claude use. always: desks that run every day. enabled false: no allowance. See SERVER-RUNNER.md, Weekly allowance.",
+    "enabled": true,
+    "units": 95000000,
+    "always": ["nigeria"],
+    "week_start": "monday 02:00"
+  },
   "desks": [
     { "desk": "main", "at": "07:00", "enabled": true },
     { "desk": "nigeria", "at": "07:30", "enabled": false },

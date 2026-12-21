@@ -71,4 +71,7 @@ jobs:
           # /tmp/nm-ci belongs to root (made by sudo install above); this step's own files go to the runner's temp folder.
           docker exec nm-ci-clock newsroom-ctl status | tee "$RUNNER_TEMP/nm-ci-ctl.txt"
           grep -q 'Timetable: OFF' "$RUNNER_TEMP/nm-ci-ctl.txt"
+          # The weekly allowance could read the AI stage user's session records (none yet) with the container's three
+          # capabilities: the clock itself (root) may not open that user's home, usage-scan.mjs runs as that user.
+          grep -q 'Weekly allowance: 0.0M of 95.0M used' "$RUNNER_TEMP/nm-ci-ctl.txt"
           docker rm -f nm-ci-clock
