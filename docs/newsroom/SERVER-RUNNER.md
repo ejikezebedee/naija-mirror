@@ -272,6 +272,51 @@ proves, as the AI's user, that it cannot write the desk, the runner's folders or
 (`newsroom-run --check`) shows the same checks. If a run says a desk's folders are "not laid out safely", do not change
 them by hand: tell the agent.
 
+## Weekly allowance
+
+Your decision of 2026-12-21, after your Claude plan's weekly limit ran out on Thursday 18 December and no desk could work
+until Monday: the runner spreads your plan over the week, so the site gets news every day.
+
+* **Nigeria runs every day.** What it needs until the end of the week is kept aside first. The runner's own estimate never
+  stops it; only Claude's own limit can. So in a week in which the runs cost much more than usual, the week can go above
+  the figure in `units`.
+* **All other desks, the main desk too, take turns.** The one that has waited longest is first. Each day gets an even
+  share of what is left of the week. The first in line runs even when it needs more than the day's share; the next days
+  then get a little less. With the figures of December 2026 each of them, the main desk too, runs about every
+  three to four days.
+* **A desk whose turn it is not** is shown as "held: weekly allowance". That is normal: no alert, no failure.
+* **A desk that ends without doing anything** (for example its folders are refused) gives its share to the others the same
+  day. When that happens to it twice in a row, or a limit cuts it off early twice in a row, it goes behind the others.
+* **When Claude says the weekly limit is reached**, the desks wait until the reset it names, and then they go on by
+  themselves. Only one desk (Nigeria) still starts, once a day at its time. While the limit holds, its AI steps fail at once
+  and nothing new is written, and you get the usual email that the usage limit was reached. If it can work (Claude lifted the
+  limit early, or you changed your plan), all desks go on. To try sooner: `newsroom-ctl run <desk>`. A desk that is
+  working is never stopped for the allowance.
+* **It is an estimate.** The runner counts what its own desks used, in "units" (input + cache writes + a tenth of cache
+  reads + five times output). Claude's own meter cannot be seen from here, and your own use of Claude counts against the
+  same limit. In a week in which you use Claude a lot, the limit can still come early.
+* If the usage cannot be read, all desks run by the timetable as before, and the container log says so once.
+
+`docker exec newsroom-runner newsroom-ctl status` shows how much of the week is used, today's desks, the held desks and the
+next reset. `newsroom-ctl run <desk>` still runs a held desk, also while the limit holds; it counts against the week.
+
+**To change it**, edit `/root/newsroom-runner/config/schedule.json` on the server. It is read again within a minute; no
+restart. Without the block, the values below are used:
+
+```json
+"weekly_allowance": { "enabled": true, "units": 95000000, "always": ["nigeria"], "week_start": "monday 02:00" }
+```
+
+| To | Change |
+|---|---|
+| Let the desks use more or less each week | `units`. 95 million is nine tenths of the 105 million the desks used in the week that ran out (14 to 18 December 2026). Raise it if a week ends with the limit never reached; lower it if the limit comes before Monday |
+| Choose the desks that run every day | `always`, for example `["nigeria", "main"]`. Every desk here leaves less for the others (main alone needs about 90 million a week). Keep at least one desk here that is switched on: only these are sure to run every day |
+| Follow another reset time of your plan | `week_start`, a weekday and a time in Lagos (Claude, Settings, Usage shows it) |
+| Turn it off | `"enabled": false`: every desk runs at its time every day, as before 2026-12-21, also after the limit is reached |
+
+A mistake in the block never stops the desks: the wrong setting is named in `newsroom-ctl status` and in the container log,
+and its default is used.
+
 ## Beat desks
 
 The runner knows the same nine beats as the PC (africa, asia, americas, europe-mideast, nigeria, igbo, oceania, science,
@@ -343,6 +388,8 @@ Then run the self-test again.
 |---|---|
 | `newsroom-plugin/runner/linux/newsroom-run.mjs` | the run, step for step as `newsroom.ps1`; also the self-test |
 | `newsroom-plugin/runner/linux/scheduler.mjs` | the clock and the `newsroom-ctl` commands |
+| `newsroom-plugin/runner/linux/allowance.mjs` | the weekly allowance: the week, the usage, the day's plan, the limit message (no files, no clock) |
+| `newsroom-plugin/runner/linux/usage-scan.mjs`, `usage-reader.mjs` | read the desks' usage from Claude Code's session records, as the AI's user |
 | `newsroom-plugin/runner/linux/stage-output.mjs` | reads Claude's output for sign-in and usage-limit problems (as `stage-output.ps1`) |
 | `newsroom-plugin/runner/providers/`, `newsroom-plugin/runner/agent/` | the AI provider adapter (Claude by default; other providers off) and the caps on use: see `docs/newsroom/AI-PROVIDERS.md` |
 | `newsroom-plugin/runner/linux/desk-lock.mjs` | one run per desk at a time |
