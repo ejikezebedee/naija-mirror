@@ -42,10 +42,17 @@ test('skip link is the first focusable element and moves focus to main', async (
   test.skip(isMobile, 'Keyboard journey is desktop-only');
   await page.goto('/');
   await page.keyboard.press('Tab');
-  const skip = page.locator('a.skip');
+  const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
   await expect(skip).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#main$/);
+  await page.goto('/latest');
+  await page.keyboard.press('Tab');
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to sections', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#section-nav')).toBeFocused();
 });
 
 test('no horizontal overflow on any key page', async ({ page }) => {
@@ -84,7 +91,7 @@ test('newsletter sign-up gives a neutral confirmation message', async ({ page })
 test('every footer link is reachable by keyboard and opens a working page', async ({ page }) => {
   await page.goto('/');
   const links = page.locator('nav[aria-label="Footer"] a');
-  await expect(links).toHaveText(['About', 'Editorial policy', 'Corrections', 'Contact', 'Privacy', 'Political database', 'RSS', 'Cookie settings']);
+  await expect(links).toHaveText(['About', 'Editorial policy', 'Corrections', 'Contact', 'Privacy', 'Political database', 'RSS', 'Latest updates', 'Cookie settings']);
   const hrefs = await links.evaluateAll((els) => els.map((a) => a.getAttribute('href')));
   for (const href of hrefs) {
     const response = await page.request.get(href);

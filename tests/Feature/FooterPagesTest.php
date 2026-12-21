@@ -27,10 +27,11 @@ class FooterPagesTest extends TestCase
         'Privacy' => '/privacy',
         'Political database' => '/politics/data',
         'RSS' => '/feed.xml',
+        'Latest updates' => '/latest',
         'Cookie settings' => '/cookies',
     ];
 
-    public function test_footer_lists_all_eight_destinations_in_order_and_each_one_works(): void
+    public function test_footer_lists_all_nine_destinations_in_order_and_each_one_works(): void
     {
         $html = $this->get('/')->assertOk()->getContent();
         preg_match('~<nav aria-label="Footer">(.*?)</nav>~s', $html, $footer);
