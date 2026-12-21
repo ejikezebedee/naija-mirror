@@ -13,10 +13,10 @@ import {
   DEFAULT_ALLOWANCE, MEASURED_COST, validateAllowance, weekOf, zonedTime, localDay, addDays, parseLimitMessage, activeLimit, weekUsage, deskRuns, lastTurn, typicalCost, planDay, decide,
 } from '../runner/linux/allowance.mjs';
 import { scan, readLine, unitsOf, folderName, CACHE_FILE } from '../runner/linux/usage-scan.mjs';
-import { readUsage, loadReading, loadPlans, savePlan, usageFile, planFile, USAGE_METER_ENV } from '../runner/linux/usage-reader.mjs';
+import { readUsage, noteLimit, limitsSeenFile, loadReading, loadPlans, savePlan, usageFile, planFile, USAGE_METER_ENV } from '../runner/linux/usage-reader.mjs';
 import { DEFAULT_SCHEDULE, validateSchedule, due, canStartToday, expectedDesks, statusText, allowanceView, allowanceOn } from '../runner/linux/scheduler.mjs';
 import { runDesk, runProcess, PAID_ENV, stageLockFile } from '../runner/linux/newsroom-run.mjs';
-import { testCreditProblem } from '../runner/linux/stage-output.mjs';
+import { testCreditProblem, testPlanLimit } from '../runner/linux/stage-output.mjs';
 import { simulate, realHistory, allDesks, lagos, TZ } from './allowance-sim.mjs';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -111,6 +111,20 @@ test('WA-3: the reading runs as a separate process, is checked and is kept in th
   assert.equal(calls[0].uid, 10002, 'as the AI stage user, the only one who may open its home');
   await assert.rejects(readUsage({ dataRoot, exec: fake('{"v":1,"since":1,"usage":{"main":[["x",1]]},"limits":[]}') }));
   assert.deepEqual(loadReading(dataRoot), r, 'a failed reading leaves the last good one');
+});
+
+test('WA-3b: a limit message in the session records counts only inside an AI step that the runner itself saw end on a limit', async () => {
+  const dataRoot = tmp('wa');
+  const t = Date.now() - 3600000;
+  records(dataRoot, 'main', 's.jsonl', [line(t - 7200000, 'a', { input_tokens: 5 }), limitLine(t, "You've hit your weekly limit")]);
+  const limits = async () => (await readUsage({ dataRoot, exec: runProcess, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot ?? '' } })).limits.length;
+  assert.equal(await limits(), 0, 'made up by an AI step, or not seen by the runner: ignored');
+  noteLimit(dataRoot, t - 86400000, t - 80000000);
+  assert.equal(await limits(), 0, 'another step\'s limit does not vouch for it');
+  noteLimit(dataRoot, t - 600000, t + 1000);
+  assert.equal(await limits(), 1);
+  fs.writeFileSync(limitsSeenFile(dataRoot), '{damaged');
+  assert.equal(await limits(), 0);
 });
 
 // ---- settings ----
@@ -534,6 +548,7 @@ test('WA-20: while the weekly limit holds the clock starts only nigeria, as a tr
   const { cfg, env } = cfgWith();
   switchOn(cfg);
   records(cfg.dataRoot, 'main', 's.jsonl', [limitLine(Date.now() - 1000, "You've hit your weekly limit")]);
+  noteLimit(cfg.dataRoot, Date.now() - 5000);
   fs.mkdirSync(path.join(cfg.dataRoot, 'state', 'requests'));
   fs.writeFileSync(path.join(cfg.dataRoot, 'state', 'requests', 'asia.request'), 'x\n');
   let ticks = 0;
@@ -571,17 +586,17 @@ test('WA-21b: the clock makes the plan again when a planned desk ended without d
   assert.match(out, /weekly allowance: [a-z -]+ ended without doing anything, so today's plan was made again: .*nigeria/);
 });
 
-test('WA-21c: Claude\'s own limit messages stop a run at once instead of failing stage after stage; a story that quotes one does not', () => {
+test('WA-21c: Claude\'s own weekly and session limits are recognised without stopping the run; a story that quotes one is not a limit', () => {
   const error = (result) => JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result });
-  for (const t of [DATED, UNDATED, SESSION, "You've hit your limit", "You've hit your weekly Opus limit"]) assert.equal(testCreditProblem(error(t), 1), true, t);
-  assert.equal(testCreditProblem(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: DATED }), 0), false);
-  assert.equal(testCreditProblem(error('the model stopped: max turns'), 1), false);
+  for (const t of [DATED, UNDATED, SESSION, "You've hit your weekly Opus limit"]) assert.deepEqual([testPlanLimit(error(t), 1), testCreditProblem(error(t), 1)], [true, false], t);
+  assert.equal(testPlanLimit(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: DATED }), 0), false);
+  assert.equal(testPlanLimit(error('the model stopped: max turns'), 1), false);
 });
 
 // ---- inside a run ----
 
 test('WA-22: a run started by the clock reads the usage after each AI stage, in the stage user\'s turn; a failed reading changes nothing', async () => {
-  const run = async (meterEnv, out) => {
+  const run = async (meterEnv, out, ai = null) => {
     const dataRoot = tmp('wa'); const configDir = tmp('wa'); const secretsDir = tmp('wa');
     for (const r of ['research', 'verify', 'publish']) fs.writeFileSync(path.join(secretsDir, `${r}.token`), `nmr_${r}_aaaaaaaaaaaaaaaaaaaaaaaa\n`, { mode: 0o400 });
     fs.writeFileSync(path.join(secretsDir, 'claude_oauth_token'), 'sk-ant-oat01-dddddddddddddddddddddddddddddddd\n', { mode: 0o400 });
@@ -592,10 +607,10 @@ test('WA-22: a run started by the clock reads the usage after each AI stage, in 
       calls.push({ ...opts, locked: fs.existsSync(stageLockFile(dataRoot)) });
       if (opts.step === 'usage') return { code: out ? 0 : 1, out: out ?? 'usage could not be read' };
       if (opts.kind === 'runner') return { code: 0, out: args[1] === 'report' ? '1 published, 0 not published\n' : 'done\n' };
-      return { code: 0, out: JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok' }) };
+      return ai ?? { code: 0, out: JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok' }) };
     };
     const r = await runDesk({ dataRoot, configDir, secretsDir, statusDir: path.join(dataRoot, 'status'), plugin, date: '2026-12-22', ids: null, requireIdentity: false, stderr: () => {}, env: { ...cleanEnv(), ...meterEnv }, exec, stageProcesses: () => [] });
-    return { r, dataRoot, stages: calls.filter((c) => c.kind === 'stage').length, usage: calls.filter((c) => c.step === 'usage') };
+    return { r, dataRoot, steps: calls.filter((c) => c.kind === 'runner').map((c) => c.step), stages: calls.filter((c) => c.kind === 'stage').length, usage: calls.filter((c) => c.step === 'usage') };
   };
   const good = await run({ [USAGE_METER_ENV]: '1' }, '{"v":1,"since":1,"usage":{"main":[[300,5]]},"limits":[],"failed":0}\n');
   assert.equal(good.r.exit, 0, good.r.problems.join('\n'));
@@ -605,4 +620,10 @@ test('WA-22: a run started by the clock reads the usage after each AI stage, in 
   const bad = await run({ [USAGE_METER_ENV]: '1' }, null);
   assert.deepEqual([bad.r.exit, bad.r.problems], [good.r.exit, good.r.problems]);
   assert.equal((await run({}, null)).usage.length, 0, 'without the clock\'s switch: exactly as before');
+  // Claude cuts the steps off: the runner writes it down (a story's text cannot), and goes on to publish what is ready.
+  const cut = await run({ [USAGE_METER_ENV]: '1' }, '{"v":1,"since":1,"usage":{},"limits":[],"failed":0}\n', { code: 1, out: JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: DATED }) });
+  assert.ok(cut.r.problems.some((p) => /usage limit reached/.test(p)), cut.r.problems.join('\n'));
+  assert.deepEqual(cut.steps, good.steps, 'the same runner steps as a good run, publishing included');
+  assert.equal(JSON.parse(fs.readFileSync(limitsSeenFile(cut.dataRoot), 'utf8')).length, cut.stages);
+  assert.ok(!fs.existsSync(limitsSeenFile(good.dataRoot)));
 });

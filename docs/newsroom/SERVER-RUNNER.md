@@ -288,8 +288,8 @@ until Monday: the runner spreads your plan over the week, so the site gets news 
 * **A desk that ends without doing anything** (for example its folders are refused) gives its share to the others the same
   day. When that happens to it twice in a row, or a limit cuts it off early twice in a row, it goes behind the others.
 * **When Claude says the weekly limit is reached**, the desks wait until the reset it names, and then they go on by
-  themselves. Only one desk (Nigeria) still starts, once a day at its time. While the limit holds that run stops at its first AI step
-  and publishes nothing, and you get the usual email that the usage limit was reached. If it can work (Claude lifted the
+  themselves. Only one desk (Nigeria) still starts, once a day at its time. While the limit holds, its AI steps fail at once
+  and nothing new is written, and you get the usual email that the usage limit was reached. If it can work (Claude lifted the
   limit early, or you changed your plan), all desks go on. To try sooner: `newsroom-ctl run <desk>`. A desk that is
   working is never stopped for the allowance.
 * **It is an estimate.** The runner counts what its own desks used, in "units" (input + cache writes + a tenth of cache

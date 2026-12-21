@@ -12,6 +12,7 @@ export const USAGE_SCAN = path.join(path.dirname(fileURLToPath(import.meta.url))
 export const USAGE_METER_ENV = 'NM_USAGE_METER';
 
 export const usageFile = (dataRoot) => path.join(dataRoot, 'state', 'usage.json');
+export const limitsSeenFile = (dataRoot) => path.join(dataRoot, 'state', 'limits-seen.json');
 export const planFile = (dataRoot) => path.join(dataRoot, 'state', 'allowance-plan.json');
 
 function save(file, data) {
@@ -36,6 +37,20 @@ function checked(r) {
   return { since: r.since, usage, limits, failed: n(r.failed) ? r.failed : 0 };
 }
 
+// The AI steps that the runner itself saw end on a limit, as [first second, last second]. The session records belong to the
+// AI stage user, who reads web pages all day: a limit message in them holds the desks back only when it falls inside such
+// a step, so a made-up one cannot silence the newsroom. Kept in root's state folder, written from Claude Code's own output
+// (stage-output.mjs testPlanLimit, never the model's text).
+const LIMIT_SEEN_SLACK = 60;
+const MAX_LIMITS_SEEN = 200;
+function limitsSeen(dataRoot) {
+  const all = load(limitsSeenFile(dataRoot));
+  return Array.isArray(all) ? all.filter((s) => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1])) : [];
+}
+export function noteLimit(dataRoot, from, to = Date.now()) {
+  save(limitsSeenFile(dataRoot), [...limitsSeen(dataRoot), [Math.floor(from / 1000), Math.ceil(to / 1000)]].slice(-MAX_LIMITS_SEEN));
+}
+
 // Reads the usage and saves it. Throws when it cannot be read.
 export async function readUsage({ dataRoot, ids = null, exec, node = process.execPath, env, now = Date.now(), timeoutMs = 60000, signal }) {
   const since = Math.floor(now / 86400000 - HISTORY_DAYS) * 86400;
@@ -44,6 +59,8 @@ export async function readUsage({ dataRoot, ids = null, exec, node = process.exe
   let got = null;
   try { got = checked(JSON.parse(String(r.out).split('\n').find((l) => l.startsWith('{"v":')))); } catch { /* not an answer */ }
   if (r.code !== 0 || !got) throw new Error(String(r.out || `exit ${r.code}`).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200));
+  const seen = limitsSeen(dataRoot);
+  got.limits = got.limits.filter((l) => seen.some(([a, b]) => l.at >= a - LIMIT_SEEN_SLACK && l.at <= b + LIMIT_SEEN_SLACK));
   const reading = { at: now, ...got };
   save(usageFile(dataRoot), reading);
   return reading;

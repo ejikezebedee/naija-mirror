@@ -13,9 +13,11 @@
 - **After review.** Our own estimate never holds Nigeria back (runs twice as dear as usual made silent days in the
   simulation). A desk that a session limit cuts off, or that fails at once, no longer keeps first place or the day's share.
   A damaged usage cache repairs itself, and `newsroom-ctl status` names a wrong time zone instead of stopping.
-- **A run now stops when Claude says "You've hit your weekly limit" or "... session limit"** (`stage-output.mjs`), as the
-  runbook always said; before, these words were not recognised and every later AI step failed one by one. The run then
-  takes back its unpublished stories, also those already verified.
+- **"You've hit your weekly limit" and "... session limit" are recognised** (`stage-output.mjs`): the run says so in its
+  problem lines and still publishes the stories it had already verified, as before.
+- **Security.** A limit message in the session records (which the AI stage user can write) holds the desks back only when
+  the runner itself saw an AI step end on a limit at that time (`state/limits-seen.json`), so a web page that tricks an AI
+  step cannot silence the newsroom.
 - **How.** `runner/linux/allowance.mjs` (pure policy), `usage-scan.mjs` (reads the session records as the AI stage user,
   the only one who may open them; cached per file), `usage-reader.mjs`, and the clock `scheduler.mjs`. A run started by the
   clock reads the usage after each AI stage (`newsroom-run.mjs`). Settings: optional block `weekly_allowance` in

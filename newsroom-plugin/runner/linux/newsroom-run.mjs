@@ -52,12 +52,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { testSignInProblem, testCreditProblem, stageText } from './stage-output.mjs';
+import { testSignInProblem, testCreditProblem, testPlanLimit, stageText } from './stage-output.mjs';
 import * as deskLock from './desk-lock.mjs';
 import { openStageFolder, sealStageFolder } from './stage-folder.mjs';
 import { loadProviderConfig, validateProviderConfig } from '../providers/config.mjs';
 import { makeProvider } from '../providers/index.mjs';
-import { readUsage, USAGE_METER_ENV } from './usage-reader.mjs';
+import { readUsage, noteLimit, USAGE_METER_ENV } from './usage-reader.mjs';
 import { usageFromOutput, emptyUsage, addUsage, readDay, recordDay, capReached, remaining, hasCaps } from '../providers/usage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -934,6 +934,7 @@ export async function runDesk(input = {}) {
       ...inv.env,
     };
     if (readRoots.length > 0) env.NM_READ_ROOTS = readRoots.join(';');
+    const stageStart = Date.now();
     const r = await exec(inv.cmd, inv.argv, { env, cwd: desk, ...asStage, timeoutMs: o.stageTimeoutMs, signal: stopRun.signal, kind: 'stage', step: command });
     const { code, out } = r;
     log(`stage ${command} ${args} (exit ${code})\n${stageText(out)}`);
@@ -949,6 +950,10 @@ export async function runDesk(input = {}) {
     } catch (e) { failure = e; }
     if (tracking) { try { countUsage(command, out, budget); } catch (e) { failure ??= e; } }
     if (failure) throw failure;
+    // Written down by the runner itself: the weekly allowance believes a limit message only when a step really ended on one.
+    if (provider.usesClaude && testPlanLimit(out, code)) {
+      try { noteLimit(o.dataRoot, stageStart); } catch (e) { log(`the limit could not be written down: ${oneLine(e.message)}`); }
+    }
     // For the weekly allowance (allowance.mjs): how much of the plan is used now, while this run still has the stage
     // user's turn. Never a reason to stop a run.
     if (provider.usesClaude && (o.env ?? process.env)[USAGE_METER_ENV] === '1') {
@@ -988,6 +993,10 @@ export async function runDesk(input = {}) {
       log(`!!!! USAGE LIMIT: the AI provider ${provider.name} says its usage limit or quota is reached. The next run tries again.`);
       problem(`AI provider ${provider.name}: usage limit or quota reached; the run stopped`);
       throw new Error(`${provider.name} usage limit reached`);
+    }
+    if (provider.usesClaude && testPlanLimit(out, code)) {
+      log('!!!! CLAUDE USAGE LIMIT: Claude cut this AI step off (the plan\'s weekly or session limit, shared with the owner\'s own Claude use). Stories already verified are still published.');
+      problem('Claude subscription usage limit reached: AI steps were cut off; stories already verified are still published');
     }
     // Any other failure (time limit, out of memory, a crash of the CLI) is an alert too, so a newsroom that quietly
     // produces nothing every day is noticed (review of 2026-12-12). The run goes on, as on the PC.
@@ -1357,7 +1366,7 @@ async function selfCheckIn(o, { turn, holder = 0 }) {
       const r = await exec(claude[0], [...claude.slice(1), '-p', 'Reply with the single word OK.', '--output-format', 'json', '--plugin-dir', o.plugin,
         '--settings', path.join(o.plugin, 'runner', 'run-settings.json'), '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-turns', '1'],
       { env: { ...baseEnv(o.env ?? process.env), HOME: path.join(o.dataRoot, 'stage-home'), [c.env]: c.value, DISABLE_AUTOUPDATER: '1' }, cwd: o.dataRoot, ...(ids ? { uid: ids.stageUid, gid: ids.gid } : {}), timeoutMs: 300000 });
-      const bad = testSignInProblem(r.out, r.code) ? ' (sign-in refused: the owner renews the token)' : testCreditProblem(r.out, r.code) ? ' (the plan\'s usage limit is reached)' : '';
+      const bad = testSignInProblem(r.out, r.code) ? ' (sign-in refused: the owner renews the token)' : testCreditProblem(r.out, r.code) || testPlanLimit(r.out, r.code) ? ' (the plan\'s usage limit is reached)' : '';
       line(r.code === 0 && !bad, `Claude answered through the owner's subscription (exit ${r.code})${bad}`);
     } catch (e) { line(false, `Claude: ${e.message}`); }
   }
