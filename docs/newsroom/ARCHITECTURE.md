@@ -112,6 +112,7 @@ A cover for a live story that has none takes the same three duties as a package,
 | GET | `/status` | any valid token | 200 | — |
 | GET | `/stories?since=&ai=` | `stories:read` | 200 | 422 for a bad `since` or `ai` |
 | POST | `/media` | `media:submit` | 201 new, 200 already imported | 422 `refused`, `licence` or `text_refused`, 409 `duplicate`, `previously_rejected` or `image_in_use`, 502 `commons_unavailable` |
+| POST | `/media/cover` (`headline`, `desk`) | `media:submit` | 201 new, 200 already drawn | 422 `text_refused` or `not_drawable`, 409 `previously_rejected` |
 | POST | `/packages/check` | `stories:submit` | 200 (`ok` true or false), never stored | 422 `too_many_sources`, 422 validation |
 | POST | `/packages` | `stories:submit` | 201 `submitted` | 422 `refused` (stored), 422 `too_many_sources`, 422 validation |
 | POST | `/packages/{id}/withdraw` | `stories:submit` (the submitting token only) | 200 `{"id", "status": "withdrawn"}` | 403 `not_submitter`, 409 `not_withdrawable`, 404 `not_found`, 422 validation, 503 `busy` |
@@ -140,6 +141,11 @@ A cover for a live story that has none takes the same three duties as a package,
  "stories": [{"id": 42, "title": "…", "slug": "…", "status": "published", "ai_generated": true,
               "url": "https://thenaijamirror.com/…", "created_at": "…", "source_urls": ["https://…"]}]}
 ```
+
+**POST /media/cover**
+* Request: `{"headline": "10–160 characters", "desk": "nigeria|igbo|movements|africa|world"}`. The server draws the cover itself (`StoryCover`, 1600x900 PNG); it never takes a picture from the caller.
+* The drawing goes through MediaIngestor (scan and re-encoding) and is approved only when the scan allows. The same headline and desk give the same image, stored once. One that an editor rejected is not offered again.
+* The gates accept its licence word only for an image without a source address, so it opens no way around the Commons rules. Audited as `newsroom.cover_drawn`. The answer has the shape of `POST /media`.
 
 **POST /media**
 * Request: `{"file_url": "https://commons.wikimedia.org/wiki/File:…", "alt": "5–300 characters", "caption": "optional, up to 500"}`.

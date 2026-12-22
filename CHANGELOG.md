@@ -26,6 +26,11 @@ editor's picture, in the manner of a one-host news network, with our own design 
 - **Buyers around the world** (owner, 2026-12-22): membership and gifts have prices in dollars, euros and naira, and the
   reader chooses. Paystack has no euro, so euro buyers pay the dollar price and are told before paying; if the Paystack
   account has no dollars, everyone pays the naira price. Shop products can show other currencies beside the checkout price.
+- **News engine** (newsroom: News engine, permission `newsroom.ai_manage`): what the separate news engine does now, its
+  switches, numbers per desk, sources, and yes or no to single stories; every change is in the audit log. Set
+  `NEWS_ENGINE_URL` and `NEWS_ENGINE_KEY`; empty means not connected, and nothing else changes.
+- **Drawn covers** (`POST /api/newsroom/v1/media/cover`): for a story without a free photo the server draws the cover from
+  the headline and the desk. No picture is accepted from the caller. Commons rules are unchanged.
 - Menu links to Watch, Listen and Shop appear with the first item in each room.
 - **Rollback:** the previous image. Four additive migrations (`products`; membership tables and two `articles` columns; Paystack's customer and checkout; other prices of products); the older image
   ignores them.

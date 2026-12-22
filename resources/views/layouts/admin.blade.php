@@ -56,6 +56,7 @@
             @endif
             @can('analytics.view')<a href="{{ route('admin.analytics') }}" @if(request()->routeIs('admin.analytics')) aria-current="page" @endif>Audience analytics</a>@endcan
             @can('newsroom.ai_manage')<a href="{{ route('admin.newsroom-desk.index') }}" @if(request()->routeIs('admin.newsroom-desk.*')) aria-current="page" @endif>Automated newsroom</a>@endcan
+            @can('newsroom.ai_manage')<a href="{{ route('admin.news-engine.index') }}" @if(request()->routeIs('admin.news-engine.*')) aria-current="page" @endif>News engine</a>@endcan
             @can('seo.manage')
                 <a href="{{ route('admin.seo') }}" @if(request()->routeIs('admin.seo')) aria-current="page" @endif>SEO audit</a>
                 <a href="{{ route('admin.seo.reports') }}" @if(request()->routeIs('admin.seo.reports')) aria-current="page" @endif>SEO reports</a>

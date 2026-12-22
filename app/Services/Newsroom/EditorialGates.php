@@ -1062,7 +1062,7 @@ class EditorialGates
             } elseif ($media->status === Media::REJECTED) {
                 $reasons[] = 'the image was rejected';
             } else {
-                if (! LicencePolicy::accepts($media->license)) {
+                if (! LicencePolicy::accepts($media->license) && ! DrawnCovers::isOurs($media)) {
                     $reasons[] = 'the image licence is not allowed: '.($media->license ?: 'unknown');
                 }
                 if (blank($media->credit)) {

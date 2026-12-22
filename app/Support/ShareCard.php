@@ -32,8 +32,8 @@ final class ShareCard
     /** Raise this when the drawing changes, so that every card gets a new address. */
     private const DESIGN = 1;
 
-    /** Drawn this many times larger and scaled down, for even letter spacing. All other measures are card pixels. */
-    private const SCALE = 2;
+    /** Drawn this many times larger and scaled down, for even letter spacing. (StoryCover draws with the same tools.) All other measures are card pixels. */
+    public const SCALE = 2;
 
     private const MARGIN = 72;
 
@@ -162,7 +162,7 @@ final class ShareCard
     }
 
     /** Letters composed where a ready-made one exists; plain hyphens and spaces; nothing invisible. */
-    private static function clean(string $text): string
+    public static function clean(string $text): string
     {
         $text = Normalizer::normalize($text, Normalizer::FORM_C) ?: '';
         $text = (string) preg_replace(['/[\x{AD}\x{200B}-\x{200F}\x{2060}\x{FEFF}]/u', '/[\x{2010}\x{2011}]/u', '/[\s\p{Z}\p{Cc}]+/u'], ['', '-', ' '], $text);
@@ -185,7 +185,7 @@ final class ShareCard
      *
      * @return list<string>
      */
-    private static function lines(string $text, int $size, int $max, int $width = self::WIDTH - 2 * self::MARGIN): array
+    public static function lines(string $text, int $size, int $max, int $width = self::WIDTH - 2 * self::MARGIN): array
     {
         $lines = [''];
         foreach (explode(' ', $text) as $word) {
@@ -256,7 +256,7 @@ final class ShareCard
     }
 
     /** How far the pen moves over this text: marks take no room, and a closing bar makes a last space count. */
-    private static function width(string $text, int $size): float
+    public static function width(string $text, int $size): float
     {
         $box = self::box(preg_replace('/\p{Mn}/u', '', $text).'|', $size);
 
@@ -264,7 +264,7 @@ final class ShareCard
     }
 
     /** @param  array{int<0, 255>, int<0, 255>, int<0, 255>}  $rgb */
-    private static function draw(GdImage $image, string $text, float $x, float $baseline, int $size, array $rgb): void
+    public static function draw(GdImage $image, string $text, float $x, float $baseline, int $size, array $rgb): void
     {
         // Under a tone mark the i loses its own upper dot (ị́), as in print.
         $text = (string) preg_replace(['/ị(?=[\x{300}-\x{314}])/u', '/i(?=[\x{300}-\x{314}])/u'], ["ı\u{323}", 'ı'], $text);
@@ -326,7 +326,7 @@ final class ShareCard
     }
 
     /** @param  array{int<0, 255>, int<0, 255>, int<0, 255>}  $rgb */
-    private static function bar(GdImage $image, int $x, int $y, int $width, int $height, array $rgb): void
+    public static function bar(GdImage $image, int $x, int $y, int $width, int $height, array $rgb): void
     {
         imagefilledrectangle($image, $x * self::SCALE, $y * self::SCALE, ($x + $width) * self::SCALE - 1, ($y + $height) * self::SCALE - 1, (int) imagecolorallocate($image, ...$rgb));
     }

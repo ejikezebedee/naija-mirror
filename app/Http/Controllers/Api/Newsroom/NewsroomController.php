@@ -19,6 +19,7 @@ use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
+use App\Services\Newsroom\DrawnCovers;
 use App\Services\Newsroom\EditorialGates;
 use App\Services\Newsroom\NewsroomCovers;
 use App\Services\Newsroom\NewsroomDesk;
@@ -26,6 +27,7 @@ use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
 use App\Services\Newsroom\ReaderText;
+use App\Support\StoryCover;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -139,6 +141,27 @@ class NewsroomController
 
             return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
         }
+
+        return $this->mediaAnswer($result);
+    }
+
+    /** POST /media/cover: the site's own cover, drawn here from the headline and the desk (DrawnCovers). */
+    public function drawCover(Request $request, DrawnCovers $covers): JsonResponse
+    {
+        $data = $request->validate([
+            'headline' => ['required', 'string', 'min:10', 'max:160'],
+            'desk' => ['required', 'string', Rule::in(array_keys(StoryCover::DESKS))],
+        ]);
+        try {
+            return $this->mediaAnswer($covers->make(trim($data['headline']), $data['desk'], $this->user($request)));
+        } catch (NewsroomRefusal $e) {
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+    }
+
+    /** @param  array{media: \App\Models\Media, created: bool}  $result */
+    private function mediaAnswer(array $result): JsonResponse
+    {
         $media = $result['media'];
 
         return response()->json(['media' => [
