@@ -28,7 +28,7 @@ test('dark theme persists across reloads without a flash', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(toggle).toHaveText('Theme: dark');
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(background).toBe('rgb(23, 27, 24)');
+  expect(background).toBe('rgb(18, 21, 18)');
 });
 
 test('dark mode passes axe colour contrast', async ({ page }) => {
