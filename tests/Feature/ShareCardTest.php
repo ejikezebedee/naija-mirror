@@ -142,8 +142,8 @@ class ShareCardTest extends TestCase
         return [
             'draft' => [['status' => 'draft']],
             'in review' => [['status' => 'review']],
-            'scheduled' => [['status' => 'scheduled', 'publish_at' => '2999-01-01 00:00:00']],
-            'embargoed' => [['embargo_until' => '2999-01-01 00:00:00']],
+            'scheduled' => [['status' => 'scheduled', 'publish_at' => '2037-01-01 00:00:00']],
+            'embargoed' => [['embargo_until' => '2037-01-01 00:00:00']],
             'archived' => [['status' => 'archived']],
             'noindexed' => [['indexable' => false]],
         ];
