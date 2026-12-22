@@ -20,6 +20,7 @@
 @yield('schema')
 <meta name="mirror-csrf" content="{{ csrf_token() }}">
 <link rel="stylesheet" href="{{ asset('assets/language.css') }}?v={{ $assetVersion }}">
+<link rel="stylesheet" href="{{ asset('assets/network.css') }}?v={{ $assetVersion }}">
 <script src="{{ asset('assets/language.js') }}?v={{ $assetVersion }}" defer></script>
 </head>
 <body class="mirror-edition">
@@ -42,10 +43,11 @@
     <div class="topline">
         <span>{{ now()->setTimezone(config('site.display_timezone'))->format('l, j F Y') }}</span>
         <span class="edition">Nigeria · Africa · The World</span>
+        @include('partials.social-links')
         <div class="tools">
-            @if($podcastOpen)<a class="listen-link" href="{{ route('podcast') }}">Listen</a>@endif
             <a href="#newsletter">Newsletter</a>
             <button type="button" class="theme" data-theme-toggle aria-live="polite">Theme: system</button>
+            @if(\App\Support\Members::open() && ! \App\Support\Members::current())<a class="member-link" href="{{ route('membership') }}">Become a member</a>@endif
             <a class="reader-link" href="{{ route('reader', isset($article) && $article instanceof \App\Models\Article && request()->routeIs('article') ? ['story' => $article->slug] : []) }}">{{ session('reader_hash') ? 'My account' : 'Sign in' }}</a>
         </div>
     </div>
@@ -59,6 +61,7 @@
         </a>
         <p>{{ config('site.tagline') }}</p>
     </div>
+    @include('partials.rooms-nav')
     {{-- Header navigation in two rows (config/navigation.php, App\Support\Navigation): row 1 the main sections, row 2
          the sub-sections of the section the reader is in. No JavaScript: on phones both rows scroll sideways. --}}
     @php($navHere = url()->current())
@@ -128,6 +131,7 @@
             <img class="logo-dark" src="{{ asset('brand/logo-dark-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
         </a>
         <p>{{ config('site.tagline') }}</p>
+        @include('partials.social-links')
         @if($publisher['name'])<p class="muted">Published by {{ $publisher['name'] }}</p>@endif
     </div>
     {{-- Row 1: the sections (the header's, plus what is under "More"). Row 2: legal and help. Row 3: copyright. --}}
@@ -136,6 +140,7 @@
     </nav>
     <nav aria-label="Footer">
         <a href="{{ route('about') }}">About</a>
+        @if(\App\Support\Members::open())<a href="{{ route('membership') }}">Membership</a>@endif
         <a href="{{ route('policy') }}">Editorial policy</a>
         <a href="{{ route('corrections') }}">Corrections</a>
         <a href="{{ route('contact') }}">Contact</a>

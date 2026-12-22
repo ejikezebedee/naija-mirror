@@ -103,13 +103,18 @@ final class ReaderController
         $request->session()->regenerate(true);
         $request->session()->put(['reader_hash' => $hash, 'reader_name' => $name]);
 
+        $order = $request->session()->pull('reader_order');
+        if (is_string($order)) {
+            return redirect()->route('membership.order', $order);
+        }
+
         return $challenge['story'] ? redirect()->to(route('article', $challenge['story']).'#comments')
             : redirect()->route('home');
     }
 
     public function logout(Request $request): RedirectResponse
     {
-        $request->session()->forget(['reader_hash', 'reader_name', 'reader_challenge']);
+        $request->session()->forget(['reader_hash', 'reader_name', 'reader_challenge', 'reader_order']);
         $request->session()->regenerate(true);
 
         return redirect()->route('home');

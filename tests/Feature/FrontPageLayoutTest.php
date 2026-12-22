@@ -112,7 +112,9 @@ class FrontPageLayoutTest extends TestCase
         foreach (range(2, 11) as $i) {
             $this->assertStringContainsString('>Law story '.$i.'<', $ranked);
         }
-        foreach (range(1, 11) as $i) { // (12 is a card in "More from the Mirror": its picture and headline both link)
+        // Law story 1 stands beside the lead, where every story has a cover since 2026-12-22: picture and headline both link.
+        $this->assertSame(2, substr_count($html, 'href="'.route('article', 'law-1').'"'), 'law-1 stands in one place only');
+        foreach (range(2, 11) as $i) { // (12 is a card in "More from the Mirror": its picture and headline both link)
             $this->assertSame(1, substr_count($html, 'href="'.route('article', "law-$i").'"'), "law-$i appears once");
         }
 

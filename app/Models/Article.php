@@ -37,6 +37,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int|null $episode_number
  * @property int|null $season_number
  * @property bool $explicit
+ * @property bool|null $members_only
+ * @property \Illuminate\Support\Carbon|null $members_until
  * @property bool $ai_generated
  * @property string|null $provenance
  * @property string|null $provenance_source
@@ -98,7 +100,7 @@ class Article extends Model
         'status', 'seo_title', 'seo_description', 'illustration', 'featured', 'featured_at', 'indexable', 'publish_at',
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
-        'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source',
+        'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source', 'members_only', 'members_until',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -116,6 +118,8 @@ class Article extends Model
             'comments_enabled' => 'boolean',
             'affiliate_links' => 'boolean',
             'explicit' => 'boolean',
+            'members_only' => 'boolean',
+            'members_until' => 'datetime',
             'ai_generated' => 'boolean',
             'audio_id' => 'integer',
             'episode_number' => 'integer',
@@ -436,6 +440,15 @@ class Article extends Model
     }
 
     /** Featured YouTube video id, when one is set (always re-validated from the stored URL). */
+    /**
+     * Readable by members only at this moment: marked so, and not yet past the day it opens for everyone. Its headline,
+     * summary and picture stay public. Whether this reader may read it: App\Support\Members::mayRead.
+     */
+    public function isForMembers(): bool
+    {
+        return (bool) $this->members_only && ($this->members_until === null || $this->members_until->isFuture());
+    }
+
     public function videoId(): ?string
     {
         return \App\Support\YouTube::id($this->video_url);

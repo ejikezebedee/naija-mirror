@@ -32,6 +32,19 @@
                 <label class="check"><input type="checkbox" name="features__comments" value="1" @checked($v('features.comments'))> Allow reader comments on articles where editors enable them</label>
                 <p class="muted">A commenter's first comment, and any comment that needs a check, waits for a moderator. After a moderator has published one of their comments, later comments from the same email address and display name appear at once, and moderators can still hide or remove them (see Audience, Comments).</p>
             </fieldset>
+            <fieldset class="panel" id="shows">
+                <legend>YouTube, shows and shop</legend>
+                <label>YouTube channel (puts a Subscribe button at the top of every page; empty = no button)<input name="social__youtube_url" maxlength="300" placeholder="https://www.youtube.com/@yourchannel" value="{{ $v('social.youtube_url') }}"></label>
+                <label>Weekly shows (one per line: Day | Show | What it is; empty = not shown)<textarea name="show__schedule" rows="4" maxlength="2000" placeholder="Mondays | The Naija Mirror Podcast | A long conversation">{{ $v('show.schedule') }}</textarea></label>
+                <input type="hidden" name="features__shop" value="0">
+                <label class="check"><input type="checkbox" name="features__shop" value="1" @checked($v('features.shop') ?? true)> Shop is open (off = the shop's pages and links disappear)</label>
+            </fieldset>
+            <fieldset class="panel" id="about-page">
+                <legend>About page</legend>
+                <label>Headline<input name="about__headline" maxlength="120" value="{{ $v('about.headline') }}"></label>
+                <label>Your picture (approved media; upload it in the Media library first)<select name="about__photo_media_id"><option value="">None</option>@foreach($logos as $m)<option value="{{ $m->id }}" @selected((string) $v('about.photo_media_id') === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}</option>@endforeach</select></label>
+                <p class="muted">The name beside the picture is the editor-in-chief entered above. The text is the About text on the right.</p>
+            </fieldset>
             <fieldset class="panel">
                 <legend>Front page</legend>
                 <label>Section blocks, in order (one section address per line; sections with no published stories are hidden automatically)

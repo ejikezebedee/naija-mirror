@@ -10,6 +10,9 @@ namespace App\Support;
  */
 final class ImageSizes
 {
+    /** The front page's cover story: the whole page width (network.css). */
+    public const HERO = '(min-width: 1352px) 1280px, (min-width: 721px) calc(100vw - 72px), 100vw';
+
     /** A card in the four-column row (also the section and author grids). */
     public const CARD = '(min-width: 1001px) 300px, (min-width: 721px) 45vw, calc(100vw - 32px)';
 

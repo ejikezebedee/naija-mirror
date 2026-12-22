@@ -64,6 +64,10 @@ x-app: &app
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     GOOGLE_SEARCH_CONSOLE_PROPERTY: ${GOOGLE_SEARCH_CONSOLE_PROPERTY:-}
+    # Memberships (docs/MEMBERSHIP-PAYMENTS.md): empty = nobody can join and nothing is locked.
+    MEMBERSHIP_GATEWAY: ${MEMBERSHIP_GATEWAY:-}
+    PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+    PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-}
   volumes:
     - storage-app:/var/www/html/storage/app
     - storage-logs:/var/www/html/storage/logs

@@ -66,7 +66,36 @@ Route::prefix('accountability')->name('accountability')->group(function () {
     Route::get('/report', [AccountabilityController::class, 'reportForm'])->name('.report');
     Route::post('/report', [AccountabilityController::class, 'storeReport'])->middleware('throttle:public-forms')->name('.report.store');
 });
+// The rooms beside the news (App\Support\Rooms): videos and the shop
+Route::get('/videos', \App\Http\Controllers\Public\VideoRoomController::class)->middleware('page-cache:paged')->name('videos');
+Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
+Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.product');
 // Caption tracks for the story video player
+Route::controller(\App\Http\Controllers\Public\MembershipController::class)->prefix('membership')->group(function () {
+    Route::get('/', 'show')->name('membership');
+    Route::get('/gift', 'gift')->name('membership.gift');
+    Route::middleware('throttle:public-forms')->group(function () {
+        Route::post('/join', 'join')->name('membership.join');
+        Route::post('/gift', 'give')->name('membership.gift.give');
+        Route::post('/gift/start/{token}', 'startGift')->where('token', '[A-Za-z0-9]{48}')->name('membership.gift.start');
+        Route::post('/stop', 'stop')->name('membership.stop');
+    });
+    Route::get('/gift/start/{token}', 'openGift')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('membership.gift.open');
+    Route::get('/order/{order:uuid}', 'order')->whereUuid('order')->name('membership.order');
+    Route::get('/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('membership.pay');
+    Route::get('/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:30,1')->name('membership.paid');
+    // The pretend checkout: answers only where practice payments may run (local and testing).
+    Route::get('/practice/{order:uuid}', 'practice')->whereUuid('order')->middleware('signed')->name('membership.practice');
+    Route::post('/practice/{order:uuid}', 'practicePay')->whereUuid('order')->middleware('signed');
+});
+Route::post('/notices/paystack', \App\Http\Controllers\Public\PaystackNoticeController::class)->middleware('throttle:600,1')->name('membership.notice')->withoutMiddleware([
+    \Illuminate\Cookie\Middleware\EncryptCookies::class,
+    \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+    \Illuminate\Session\Middleware\StartSession::class,
+    \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+    \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+    \App\Http\Middleware\EnsureSessionIsCurrent::class,
+]);
 Route::get('/videos/{uuid}/captions/{language}.vtt', [VideoCaptionController::class, 'show'])
     ->where(['uuid' => '[0-9a-f-]{36}', 'language' => '[a-z]{2,3}'])->name('video.captions');
 // Data journalism: published datasets

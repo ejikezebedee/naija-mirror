@@ -82,6 +82,21 @@ class SitemapService
     private function pages(): iterable
     {
         yield ['loc' => route('home')];
+        // The rooms beside the news (App\Support\Rooms): each is listed once it has something in it.
+        $video = \App\Support\Rooms::videos()->where('indexable', true)->max('publish_at');
+        if ($video) {
+            yield ['loc' => route('videos'), 'lastmod' => date(DATE_ATOM, strtotime($video.' UTC'))];
+        }
+        if (\App\Support\Members::open()) {
+            yield ['loc' => route('membership')];
+            yield ['loc' => route('membership.gift')];
+        }
+        if (\App\Support\Rooms::shopOpen()) {
+            yield ['loc' => route('shop')];
+            foreach (\App\Models\Product::query()->onSale()->get() as $product) {
+                yield ['loc' => $product->url(), 'lastmod' => $product->updated_at?->toAtomString()];
+            }
+        }
         foreach (Category::query()->with('parent')->orderBy('position')->get() as $category) {
             // A section's page lists its sub-sections' stories too (World: Asia, Americas), so they date its entry.
             $ids = $category->children()->pluck('id')->push($category->id)->all();

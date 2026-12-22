@@ -8,7 +8,9 @@
         <h{{ $level }} id="episode-{{ $episode->id }}" class="episode-title"><a href="{{ $episode->url() }}">{{ $episode->title }}</a></h{{ $level }}>
         <p class="episode-date muted"><time datetime="{{ $episode->publish_at->toAtomString() }}">{{ $episode->publish_at->setTimezone(config('site.display_timezone'))->format('j F Y') }}</time>@if($episode->audio?->durationLabel()) · {{ $episode->audio->durationLabel() }}@endif @if($episode->explicit)· <span class="pill">Explicit</span>@endif</p>
         @unless($compact ?? false)<p>{{ $episode->excerpt }}</p>@endunless
-        @if($episode->audio)
+        @if(\App\Support\Members::locks($episode))
+            <p><a class="members-tag" href="{{ $episode->url() }}">For members</a></p>
+        @elseif($episode->audio)
             <audio controls preload="none" src="{{ $episode->audio->url() }}" aria-label="Play: {{ $episode->title }}"></audio>
         @endif
     </div>

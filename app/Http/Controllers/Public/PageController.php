@@ -24,7 +24,9 @@ class PageController
     {
         return $this->page('About The Naija Mirror', 'page.about', 'The Naija Mirror is a digital news and media publication covering Nigeria, Africa and the wider world.', extra: [
             'masthead' => $this->masthead(),
-        ]);
+            'photo' => \App\Support\Rooms::aboutPhoto(),
+            'headline' => Setting::get('about.headline'),
+        ], view: 'pages.about');
     }
 
     /**

@@ -7,6 +7,8 @@
 @section('canonical', $article->url())
 @section('robots', \App\Support\Robots::for(! $preview && $article->indexable, 'noindex,nofollow'))
 @section('ogtype', 'article')
+{{-- Kept for members: the headline, summary and picture are public, the rest is not sent to anyone else. --}}
+@php($locked = ! $preview && ! \App\Support\Members::mayRead($article))
 @php($shareImage = \App\Support\ShareImage::forArticle($article))
 @section('social')
     @if($published)<meta property="article:published_time" content="{{ $published->toAtomString() }}">@endif
@@ -14,7 +16,7 @@
     <meta property="article:section" content="{{ $article->category->name }}">
     @if($article->author && ! $article->isSponsored())<meta property="article:author" content="{{ $article->author->publicUrl() }}">@endif
     @foreach($article->tags as $tag)<meta property="article:tag" content="{{ $tag->name }}">@endforeach
-    @if($article->isPodcast() && $article->audio)
+    @if($article->isPodcast() && $article->audio && ! \App\Support\Members::locks($article))
         <meta property="og:audio" content="{{ $article->audio->url() }}">
         <meta property="og:audio:type" content="{{ $article->audio->mime }}">
     @endif
@@ -86,7 +88,7 @@
     @endif
 
     {{-- Featured video (YouTube or TikTok): a click-to-load placeholder, nothing requested from the platform before Play. --}}
-    @if($featuredVideo = $article->featuredVideo())
+    @if($featuredVideo = $locked ? null : $article->featuredVideo())
         {!! $featuredVideo->placeholder($article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', $featuredVideo->isTikTok() ? '(min-width: 400px) 340px, 100vw' : '(min-width: 900px) 790px, 100vw', false) : null) !!}
     @elseif($article->leadMedia?->isPublic())
         <figure class="lead-figure">
@@ -110,6 +112,9 @@
         </section>
     @endif
 
+    @if($locked)
+        @include('partials.members-gate')
+    @else
     @if($article->isPodcast())
         @if($article->audio)
             <section class="podcast-player" aria-labelledby="listen-title">
@@ -130,10 +135,11 @@
         <h2 class="show-notes-title">Show notes</h2>
     @endif
     <div class="article-body" data-article-body>{!! $bodyHtml !!}</div>
+    @endif
     @include('partials.share')
     @unless($preview)@include('partials.google-favorites')@endunless
 
-    @if($article->kind->value === 'live')
+    @if($article->kind->value === 'live' && ! $locked)
         <section class="live-feed" aria-labelledby="live-title">
             <h2 id="live-title">{{ $article->isLive() ? 'Live updates' : 'Live coverage has ended' }}</h2>
             @forelse($article->liveUpdates as $update)

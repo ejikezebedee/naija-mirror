@@ -6,11 +6,13 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Media;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Support\Coverage;
 use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\Podcast;
+use App\Support\Rooms;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -83,6 +85,11 @@ class HomePage
     public const MOST_READ_POOL = 20;
 
     public const PODCAST_STRIP_SIZE = 4;
+
+    /** The Watch room on the front page: one large video and a row of three. */
+    public const VIDEO_BAND_SIZE = 4;
+
+    public const SHOP_SHELF_SIZE = 4;
 
     /** Top stories an editor may pin in "Latest news" (the rest fills with the newest stories). */
     public const TOP_MAX = 5;
@@ -177,7 +184,12 @@ class HomePage
         // Podcast episodes get their own strip instead of crowding the news blocks above.
         $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
 
-        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'more', 'podcasts');
+        // The rooms (App\Support\Rooms) are shelves of their own: a video story may also stand in the news above, but
+        // never the cover story again.
+        $videos = Rooms::videos()->when($lead, fn (Builder $q) => $q->whereKeyNot($lead->id))->limit(self::VIDEO_BAND_SIZE)->get();
+        $products = Rooms::shopEnabled() ? Product::query()->onSale()->with('media')->limit(self::SHOP_SHELF_SIZE)->get() : collect();
+
+        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'more', 'podcasts', 'videos', 'products');
     }
 
     /**

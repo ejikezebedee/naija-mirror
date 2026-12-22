@@ -1,5 +1,34 @@
 # Changelog
 
+## Not released: the network look and its rooms (branch `feature/network-redesign`, 2026-12-22)
+
+Owner's brief: covers first, rooms for the podcast and videos, a YouTube button, a shop and an About page with the
+editor's picture, in the manner of a one-host news network, with our own design and code.
+
+- **New look** (`public/assets/network.css`, after `site.css`, public pages only): colours from the masthead, the cap's
+  stripes under the header, headlines in Bricolage Grotesque (SIL Open Font License, served from this site), light and dark.
+- **Front page:** headlines in brief, a full-width cover story, three covers, Nigeria & South East, then Watch, the
+  weekly shows, the podcast and the shop, then the sections. A cover story without a photo is a headline panel.
+- **Watch** (`/videos`): every story with a YouTube or TikTok video; shelves for the topics `documentaries` and `interviews`.
+- **Shop** (`/shop`, newsroom: Shop): digital products, T-shirts and songs. The site takes no payment: Buy opens the
+  product's checkout link, and without one the product says "Available soon". New permission `shop.manage`; the shop can
+  be closed in Publisher settings.
+- **Publisher settings:** YouTube channel (the Subscribe button), weekly shows, and the About headline and picture.
+- **Membership and gifts** (`/membership`, `/membership/gift`; newsroom: Membership, permission `membership.manage`): monthly
+  or yearly, stopped by the member in My account; gifts for up to 10 friends, each with an emailed link that works once.
+  Members sign in with the emailed code, see no adverts, and open stories marked "Members only" (for good, or until a set
+  time). Email addresses are stored encrypted. **Paystack** (owner's choice, 2026-12-22) is
+  built in and switched off: cards are entered on Paystack's page, a payment counts only when Paystack confirms it to this
+  server, and lost notices are looked for every hour. Tested with a real Paystack test account in naira on 2026-12-22; dollars, renewals and notices not yet.
+  Until its key is on the server the page says "Opening soon", nothing is sold and no story is locked. Before opening: the
+  steps in `docs/MEMBERSHIP-PAYMENTS.md` and the owner's approval of an update to the privacy page.
+- **Buyers around the world** (owner, 2026-12-22): membership and gifts have prices in dollars, euros and naira, and the
+  reader chooses. Paystack has no euro, so euro buyers pay the dollar price and are told before paying; if the Paystack
+  account has no dollars, everyone pays the naira price. Shop products can show other currencies beside the checkout price.
+- Menu links to Watch, Listen and Shop appear with the first item in each room.
+- **Rollback:** the previous image. Four additive migrations (`products`; membership tables and two `articles` columns; Paystack's customer and checkout; other prices of products); the older image
+  ignores them.
+
 ## Not released: gaps found in the study of big news sites (branch `feature/news-site-gaps`, 2026-12-22)
 
 - **English stays English** (owner, 2026-12-21: "Yes, show English"). A reader whose browser's first language is English

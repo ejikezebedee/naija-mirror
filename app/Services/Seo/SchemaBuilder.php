@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Media;
 use App\Models\Setting;
 use App\Services\Newsroom\ReaderText;
+use App\Support\Members;
 use App\Support\Podcast;
 
 /**
@@ -105,7 +106,7 @@ class SchemaBuilder
             // Paid content is credited to its sponsor as an Organization, never to a journalist as a Person.
             'author' => [$article->isSponsored() ? ['@type' => 'Organization', 'name' => (string) $article->sponsor] : $this->author($article->author)],
             'publisher' => ['@id' => url('/').'#publisher'],
-            'isAccessibleForFree' => true,
+            'isAccessibleForFree' => ! Members::locks($article),
         ];
         if ($article->word_count > 0) {
             $node['wordCount'] = $article->word_count;
@@ -191,7 +192,7 @@ class SchemaBuilder
         $uploaded = $video?->createdAt();
         $lead = $article->leadMedia;
         $thumbnail = $video !== null && $lead !== null && $lead->isPublic() && $lead->source_url === $video->url ? $lead->url() : null;
-        if ($video === null || $uploaded === null || $thumbnail === null || trim((string) $article->title) === '') {
+        if (Members::locks($article) || $video === null || $uploaded === null || $thumbnail === null || trim((string) $article->title) === '') {
             return null;
         }
 
@@ -233,7 +234,7 @@ class SchemaBuilder
             'timeRequired' => $audio->isoDuration(),
             'author' => [$this->author($article->author)],
             'publisher' => ['@id' => url('/').'#publisher'],
-            'isAccessibleForFree' => true,
+            'isAccessibleForFree' => ! Members::locks($article),
             'image' => $this->images($article) ?: null,
             'keywords' => $article->tags->isNotEmpty() ? $article->tags->pluck('name')->implode(', ') : null,
             'partOfSeason' => $article->season_number ? ['@type' => 'PodcastSeason', 'seasonNumber' => $article->season_number] : null,
@@ -244,7 +245,7 @@ class SchemaBuilder
                 'url' => route('podcast'),
                 'webFeed' => route('podcast.feed'),
             ],
-            'associatedMedia' => array_filter([
+            'associatedMedia' => Members::locks($article) ? null : array_filter([
                 '@type' => 'AudioObject',
                 'contentUrl' => $audio->url(),
                 'encodingFormat' => $audio->mime,

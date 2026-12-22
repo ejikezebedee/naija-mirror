@@ -52,7 +52,7 @@ class BrandCardTest extends TestCase
         // Review finding: an <img> cannot see the site's Theme setting, so the card never follows the device's setting
         // (prefers-color-scheme) instead; it has one palette that reads on the light and the dark site.
         $this->assertStringNotContainsString('prefers-color-scheme', $svg);
-        $this->assertStringContainsString('.bg{fill:#202620}', $svg);
+        $this->assertStringContainsString('.bg{fill:#0a3d20}', $svg);
         $this->assertDoesNotMatchRegularExpression('/<script|<image|href=|url\(/i', $svg);
         $this->assertNotFalse(simplexml_load_string($svg), 'well-formed XML');
 

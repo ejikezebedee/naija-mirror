@@ -77,6 +77,21 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/community-reports/{report}', [Admin\CommunityReportController::class, 'show'])->name('community-reports.show');
     Route::put('/community-reports/{report}', [Admin\CommunityReportController::class, 'update'])->name('community-reports.update');
 
+    // Membership: prices, benefits, members and gifts
+    Route::get('/membership', [Admin\MembershipController::class, 'index'])->name('membership');
+    Route::put('/membership', [Admin\MembershipController::class, 'save'])->name('membership.save');
+    Route::post('/membership/grant', [Admin\MembershipController::class, 'grant'])->name('membership.grant');
+    Route::post('/membership/{membership}/end', [Admin\MembershipController::class, 'end'])->whereNumber('membership')->name('membership.end');
+    Route::post('/membership/gifts/{gift}/resend', [Admin\MembershipController::class, 'resend'])->whereNumber('gift')->name('membership.resend');
+
+    // The shop's products
+    Route::get('/shop', [Admin\ProductController::class, 'index'])->name('shop');
+    Route::get('/shop/create', [Admin\ProductController::class, 'create'])->name('shop.create');
+    Route::post('/shop', [Admin\ProductController::class, 'store'])->middleware('throttle:30,1')->name('shop.store');
+    Route::get('/shop/{product}/edit', [Admin\ProductController::class, 'edit'])->name('shop.edit');
+    Route::put('/shop/{product}', [Admin\ProductController::class, 'update'])->middleware('throttle:30,1')->name('shop.update');
+    Route::delete('/shop/{product}', [Admin\ProductController::class, 'destroy'])->name('shop.destroy');
+
     // Advertising manager
     Route::get('/ads', [Admin\AdController::class, 'index'])->name('ads');
     Route::get('/ads/campaigns/create', [Admin\AdController::class, 'create'])->name('ads.create');
