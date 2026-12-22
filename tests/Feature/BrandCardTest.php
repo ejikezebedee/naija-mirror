@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Article;
 use App\Models\Category;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Support\ShareCard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -29,9 +30,9 @@ class BrandCardTest extends TestCase
         $page = $this->get('/news/'.$article->slug)->assertOk();
         $page->assertSee('src="'.$card.'"', false);
         $page->assertSee('Business · no photograph is available for this story');
-        // Social networks and search engines get the site's own brand image, never the card as the story's picture.
+        // Social networks get the story's headline card (ShareCard), search engines no picture: never this card.
         $page->assertDontSee('<meta property="og:image" content="'.$card.'"', false);
-        $page->assertSee(asset('brand/og-default.jpg'), false);
+        $page->assertSee('<meta property="og:image" content="'.ShareCard::url($article).'"', false);
         $this->assertStringNotContainsString('/cards/', (string) json_encode($this->schemaImages($page->getContent())));
         $this->getJson('/api/v1/articles/'.$article->slug)->assertOk()->assertJsonPath('data.image', null);
 
@@ -65,8 +66,8 @@ class BrandCardTest extends TestCase
         $this->assertFalse($article->usesBrandCard());
         $this->assertSame(asset('assets/city.svg'), $article->imageUrl());
         $this->get('/news/'.$article->slug)->assertOk()->assertSee('Illustration · The Naija Mirror')
-            // Social apps do not show SVG, so the share preview uses the raster brand image (feature/social-share).
-            ->assertSee('<meta property="og:image" content="'.asset('brand/og-default.jpg').'"', false)
+            // Social apps do not show SVG, so the share preview uses the story's headline card, a JPEG (ShareCard).
+            ->assertSee('<meta property="og:image" content="'.ShareCard::url($article).'"', false)
             ->assertDontSee('<meta property="og:image" content="'.asset('assets/city.svg').'"', false);
     }
 

@@ -7,6 +7,7 @@ use App\Models\Media;
 use App\Models\Tag;
 use App\Models\User;
 use App\Support\ArticleSlug;
+use App\Support\ShareCard;
 use App\Support\ShareImage;
 use App\Support\ShortLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -110,20 +111,24 @@ class SocialShareTest extends TestCase
         $this->assertSame('Narrow photo story', $this->one($meta, 'og:image:alt'), 'the headline describes a photo without alt text');
     }
 
-    public function test_story_without_a_photo_or_with_only_a_drawing_shows_the_branded_card(): void
+    public function test_story_without_a_photo_or_with_only_a_drawing_shares_its_headline_card(): void
     {
         $owner = $this->staff();
-        $this->published($owner, null, ['slug' => 'no-photo']);
-        $this->published($owner, null, ['slug' => 'drawing-only', 'illustration' => 'city']);
+        $stories = [
+            $this->published($owner, null, ['slug' => 'no-photo', 'title' => 'Budget & "roads"']),
+            $this->published($owner, null, ['slug' => 'drawing-only', 'title' => 'City plan', 'illustration' => 'city']),
+        ];
         $this->assertStringEndsWith('assets/city.svg', (string) Article::query()->where('slug', 'drawing-only')->first()?->imageUrl());
 
-        foreach (['/news/no-photo', '/news/drawing-only'] as $path) {
+        foreach ($stories as $story) {
+            $path = '/news/'.$story->slug;
+            $card = url('/share-cards/'.ShortLink::code($story->id).'-'.ShareCard::version($story).'.jpg');
             $html = $this->get($path)->assertOk()->getContent();
             $meta = $this->meta($html);
-            $this->assertSame(asset('brand/og-default.jpg'), $this->one($meta, 'og:image'), $path);
+            $this->assertSame($card, $this->one($meta, 'og:image'), $path);
             $this->assertSame(['1200', '630', 'image/jpeg'], [$this->one($meta, 'og:image:width'), $this->one($meta, 'og:image:height'), $this->one($meta, 'og:image:type')]);
-            $this->assertSame(config('app.name').' logo', $this->one($meta, 'og:image:alt'));
-            $this->assertSame(asset('brand/og-default.jpg'), $this->one($meta, 'twitter:image'));
+            $this->assertSame(e(config('app.name').' text card (no photograph): '.$story->title), $this->one($meta, 'og:image:alt'));
+            $this->assertSame($card, $this->one($meta, 'twitter:image'));
             $this->assertStringNotContainsString('.svg"', implode(' ', array_merge(...array_values($meta))), 'no SVG in link previews');
         }
     }

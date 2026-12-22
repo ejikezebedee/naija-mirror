@@ -510,11 +510,11 @@ class SearchSignalsTest extends TestCase
         $opinion = $this->published($reporter, null, ['slug' => 'a-view', 'title' => 'Why Imo needs a public works register', 'kind' => 'opinion']);
         $this->assertArticleSchema($opinion, 'OpinionNewsArticle');
 
-        // No photo: no image is invented (the generic share card is for link previews only, never the story's image).
+        // No photo: no image is invented (the headline card is for link previews only, never the story's image).
         $plain = $this->published($reporter, null, ['slug' => 'no-photo', 'illustration' => 'governance']);
         $node = $this->assertArticleSchema($plain, 'NewsArticle');
         $this->assertArrayNotHasKey('image', $node);
-        $this->get($plain->url())->assertSee('<meta property="og:image" content="'.asset('brand/og-default.jpg').'">', false);
+        $this->get($plain->url())->assertSee('<meta property="og:image" content="'.\App\Support\ShareCard::url($plain).'">', false);
 
         // The desk's story: an Organization author whose profile answers 200.
         $desk = app(NewsroomAccount::class)->ensure();

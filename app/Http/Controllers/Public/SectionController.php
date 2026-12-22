@@ -16,6 +16,7 @@ use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\ListingPaginator;
 use App\Support\Navigation;
+use App\Support\PodcastMenu;
 use App\Support\PoliticsTopics;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -60,7 +61,7 @@ class SectionController
     /** Every section, grouped as in the header menu: the page a menu group links to without JavaScript. */
     public function index(): View
     {
-        return view('sections', ['groups' => Navigation::cached()]);
+        return view('sections', ['groups' => PodcastMenu::rows(Navigation::cached())]);
     }
 
     public function section(Request $request, string $slug): View|\Illuminate\Http\RedirectResponse

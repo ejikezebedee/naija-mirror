@@ -170,3 +170,33 @@ test('reader entry is visible on mobile and desktop and keeps the newsroom separ
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole('link', {name:'Continue reading'})).toBeVisible();
 });
+
+test('a headline without spaces stays inside its column in the ranked list', async ({ page }) => {
+  await page.goto('/');
+  // The seeded site has no readers, so no "Most read": the list is added here as the templates write it. The front page
+  // numbers it (home.blade.php); under a story it has no rank numbers (partials/most-read.blade.php).
+  for (const [tag, name, numbered] of [['ol', 'ranked-list', true], ['ul', 'ranked-list unnumbered', false]]) {
+    await page.evaluate(([element, className]) => {
+      document.querySelector('#ranked-test')?.remove();
+      const list = document.createElement(element);
+      list.id = 'ranked-test';
+      list.className = className;
+      for (const headline of ['https://www.example.invalid/' + 'averylongaddress'.repeat(6), 'Senate passes budget']) {
+        const link = document.createElement('a');
+        link.href = '/';
+        link.textContent = headline;
+        list.appendChild(document.createElement('li')).appendChild(link);
+      }
+      document.querySelector('main').appendChild(list);
+    }, [tag, name]);
+    for (const width of [390, 768, 1300]) {
+      await page.setViewportSize({ width, height: 844 });
+      const past = await page.locator('#ranked-test a').first().evaluate((link) => Math.max(
+        link.getBoundingClientRect().right - link.parentElement.getBoundingClientRect().right,
+        document.documentElement.scrollWidth - document.documentElement.clientWidth));
+      expect(past, `${name} at ${width} px`).toBeLessThanOrEqual(1);
+    }
+    const marker = await page.locator('#ranked-test li').first().evaluate((item) => getComputedStyle(item, '::before').content);
+    expect(marker !== 'none', name).toBe(numbered);
+  }
+});

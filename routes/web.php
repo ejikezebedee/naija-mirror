@@ -80,6 +80,18 @@ Route::get('/search', [SectionController::class, 'search'])->middleware('throttl
 Route::get('/news/{slug}', [ArticleController::class, 'show'])->middleware('page-cache')->name('article');
 // The section card in the image slot of a story without a photo (Article::imageUrl): text only, not a photograph.
 Route::get('/cards/{section}.svg', \App\Http\Controllers\Public\BrandCardController::class)->where('section', '[a-z0-9-]{1,60}')->name('brand-card');
+// The link-preview picture of a story without a photo (App\Support\ShareCard): one per published story, at an address that
+// changes with the headline. No session or cookies, so the picture can be cached. Rate limited per reader address.
+Route::get('/share-cards/{code}-{version}.jpg', \App\Http\Controllers\Public\ShareCardController::class)
+    ->where(['code' => \App\Support\ShortLink::PATTERN, 'version' => '[0-9a-f]{12}'])
+    ->middleware('throttle:120,1,share-card')->name('share-card')->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+        \App\Http\Middleware\EnsureSessionIsCurrent::class,
+    ]);
 // Addresses used before 2026-12-05: forwarded permanently to the story's current /news/ address.
 Route::get('/article/{slug}', [ArticleController::class, 'legacy'])->name('article.legacy');
 // Short share links (/s/<base-36 story number>): forwarded permanently to the story's /news/ address, which stays

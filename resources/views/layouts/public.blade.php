@@ -23,6 +23,9 @@
 <script src="{{ asset('assets/language.js') }}?v={{ $assetVersion }}" defer></script>
 </head>
 <body class="mirror-edition">
+{{-- No menu link to the podcast page before the first episode (App\Support\PodcastMenu). --}}
+@php($podcastOpen = \App\Support\PodcastMenu::open())
+@php($navRows = \App\Support\PodcastMenu::rows($navRows))
 <a class="skip" href="#main">Skip to content</a>
 @php($breakingBar = \App\Models\BreakingAlert::stillShowing(app(\App\Services\ContentCache::class)->remember('breaking-bar', fn () => \App\Models\BreakingAlert::forBar(), 60, 120)))
 @if($breakingBar !== [])
@@ -40,7 +43,7 @@
         <span>{{ now()->setTimezone(config('site.display_timezone'))->format('l, j F Y') }}</span>
         <span class="edition">Nigeria · Africa · The World</span>
         <div class="tools">
-            <a class="listen-link" href="{{ route('podcast') }}">Listen</a>
+            @if($podcastOpen)<a class="listen-link" href="{{ route('podcast') }}">Listen</a>@endif
             <a href="#newsletter">Newsletter</a>
             <button type="button" class="theme" data-theme-toggle aria-live="polite">Theme: system</button>
             <a class="reader-link" href="{{ route('reader', isset($article) && $article instanceof \App\Models\Article && request()->routeIs('article') ? ['story' => $article->slug] : []) }}">{{ session('reader_hash') ? 'My account' : 'Sign in' }}</a>

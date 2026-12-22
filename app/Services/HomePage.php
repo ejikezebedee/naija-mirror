@@ -79,6 +79,9 @@ class HomePage
 
     public const TRENDING_DAYS = 7;
 
+    /** Stories the readership ranking looks at (some may no longer be public). */
+    public const MOST_READ_POOL = 20;
+
     public const PODCAST_STRIP_SIZE = 4;
 
     /** Top stories an editor may pin in "Latest news" (the rest fills with the newest stories). */
@@ -399,12 +402,25 @@ class HomePage
     }
 
     /**
-     * Most read in the last week, from the aggregate counter (human views only: bot views are
-     * subtracted). Shown only when at least three articles have real readers; up to ten.
+     * Most read in the last week, up to ten (self::mostRead).
      *
      * @return Collection<int, Article>
      */
     private function trending(): Collection
+    {
+        return self::mostRead(['category.parent', 'author'])->take(self::RANKED_SIZE)->values();
+    }
+
+    /**
+     * The public stories most read in the last week, from the aggregate counter (human views only: bot views are
+     * subtracted), most readers first; none unless at least three articles have real readers. Never a retracted story:
+     * a bare headline cannot say that it was retracted. Also the list under a story (MostReadList).
+     *
+     * @param  list<string>  $with
+     * @param  list<string>  $columns
+     * @return Collection<int, Article>
+     */
+    public static function mostRead(array $with = [], array $columns = ['*']): Collection
     {
         $counts = DB::table('article_views')
             ->where('day', '>=', now()->subDays(self::TRENDING_DAYS)->toDateString())
@@ -412,15 +428,17 @@ class HomePage
             ->selectRaw('article_id, SUM(views - bot_views) as readers')
             ->havingRaw('SUM(views - bot_views) > 0')
             ->orderByDesc('readers')
-            ->limit(20)
+            ->limit(self::MOST_READ_POOL)
             ->pluck('readers', 'article_id');
         if ($counts->count() < 3) {
             return collect();
         }
 
-        $articles = Article::query()->visible()->whereKey($counts->keys())->with(['category.parent', 'author'])->get()->keyBy('id');
+        $articles = Article::query()->visible()->whereKey($counts->keys())
+            ->whereDoesntHave('corrections', fn (Builder $q) => $q->where('type', 'retraction'))
+            ->with($with)->get($columns)->keyBy('id');
 
-        return $counts->keys()->map(fn ($id) => $articles->get($id))->filter()->take(self::RANKED_SIZE)->values();
+        return $counts->keys()->map(fn ($id) => $articles->get($id))->filter()->values();
     }
 
     /**

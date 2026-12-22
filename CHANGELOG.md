@@ -1,5 +1,31 @@
 # Changelog
 
+## Not released: gaps found in the study of big news sites (branch `feature/news-site-gaps`, 2026-12-22)
+
+- **English stays English** (owner, 2026-12-21: "Yes, show English"). A reader whose browser's first language is English
+  gets the English original in every country. Other readers get the language of their country as before, and a language
+  the reader picks still wins.
+- **A share picture for stories without a photo.** WhatsApp, Facebook and X now get a 1200x630 JPEG with the section,
+  headline and logo (`App\Support\ShareCard`, `/share-cards/<code>-<fingerprint>.jpg`) instead of the same logo card. A
+  changed headline gives a new address. Draft, scheduled, embargoed, archived, retracted and noindexed stories have none.
+  It is a link preview only: not in structured data, sitemaps or feeds. Font: Noto Serif Bold (SIL Open Font License),
+  read on the server only, with the Igbo, Yoruba and Hausa letters and tone marks.
+- **"Most read" under a story:** three to five headlines from real reader visits, without the story being read, the ones
+  its page already links to, and paid posts. No rank numbers there, because stories are left out. Retracted stories are no
+  longer listed under "Most read", on the front page either.
+- **"Add to favorites on Google"** under the share links, in the address format and words Google documents (its new name
+  for preferred sources). Nothing is loaded from Google unless the reader clicks.
+- **Offline page.** With no connection, public pages show a plain "We could not load this page" page with "Try again"
+  instead of the browser's error. The service worker (`public/sw.js`) keeps three small files and never a story; staff,
+  sign-in and reader pages and forms are left alone. The site can be added to a phone's home screen. The cookie page lists
+  the new storage.
+- **"Listen" and the podcast links** in the menus, the footer and "All sections" appear only once an episode is published.
+- **Repaired:** a headline that is one long word (a web address) no longer makes the page wider than a phone's screen.
+- **Rollback:** the previous image. That does not remove the service worker from readers' browsers; it only passes pages
+  through, and `deploy/service-worker/sw-off.js` says how to switch it off. No migration.
+- **Study only, nothing changed:** 6 of 572 stories from 7 to 21 December repeated an event already published the same
+  day. A same-event rule is proposed and waits for the owner's decision.
+
 ## Not released: weekly allowance for the newsroom desks (branch `feature/weekly-allowance`, 2026-12-21)
 
 - **Why.** The owner's Claude plan ran out on Thursday 2026-12-18 at 06:58 UTC and every desk failed within seconds until

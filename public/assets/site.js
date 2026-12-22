@@ -257,3 +257,16 @@
     observer.observe(end);
   }
 })();
+
+/*
+ * No connection: registers /sw.js, whose only job is to show a "could not load this page" page (public/offline.html)
+ * instead of the browser's error screen. It keeps no stories. Public pages only (the same list as PRIVATE in sw.js), and
+ * after the page has loaded, so registering never delays it. Browsers without service workers skip it.
+ */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|newsletter|preview|complaints)(\/|$)/i.test(location.pathname)) return;
+  var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register);
+})();

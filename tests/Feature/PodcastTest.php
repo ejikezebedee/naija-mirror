@@ -125,7 +125,10 @@ class PodcastTest extends TestCase
         $this->assertSame('Podcast', $category->name);
         $this->assertSame(route('podcast'), $category->url());
 
-        $this->get('/')->assertOk()->assertSee('<a href="'.route('podcast').'"', false);
+        // In the navigation from the first published episode on (App\Support\PodcastMenu).
+        $this->get('/about')->assertOk()->assertDontSee('<a href="'.route('podcast').'"', false);
+        $this->publishEpisode($this->staff(Role::Owner));
+        $this->get('/about')->assertOk()->assertSee('<a href="'.route('podcast').'"', false);
         $this->get('/sections/podcast')->assertRedirect(route('podcast'));
     }
 

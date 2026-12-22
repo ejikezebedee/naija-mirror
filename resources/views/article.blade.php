@@ -131,6 +131,7 @@
     @endif
     <div class="article-body" data-article-body>{!! $bodyHtml !!}</div>
     @include('partials.share')
+    @unless($preview)@include('partials.google-favorites')@endunless
 
     @if($article->kind->value === 'live')
         <section class="live-feed" aria-labelledby="live-title">
@@ -239,4 +240,5 @@
     <div class="section-heading"><h2>Related reporting</h2></div>
     <div class="story-grid four" data-area="Related reporting">@foreach($related as $item)@include('partials.card')@endforeach</div>
 @endif
+@unless($preview)@include('partials.most-read')@endunless
 @endsection
