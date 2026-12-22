@@ -192,6 +192,9 @@ class ComplianceController
         return view('admin.compliance.retention', ['rules' => [
             ['Contact-form enquiries', 'Deleted '.(int) config('site.enquiry_retention_days').' days after they are closed; spam after '.(int) config('site.enquiry_spam_retention_days').' days', 'enquiries:prune (daily)'],
             ['Unconfirmed newsletter sign-ups', 'Deleted after '.(int) config('site.newsletter_pending_retention_days').' days', 'newsletter:prune-pending (daily)'],
+            ['Membership orders nobody paid', 'Deleted after 30 days', 'membership:reconcile --all (daily)'],
+            ['Friends’ names, addresses and messages in gifts', 'Deleted '.((int) config('membership.gift_valid_months') + 1).' months after payment', 'membership:reconcile --all (daily)'],
+            ['Members and payment records', 'Kept while someone is a member, and as long as accounting and tax rules require', '—'],
             ['Newsletter subscribers', 'Kept until they unsubscribe (one click in every issue)', '—'],
             ['IP addresses in the audit log', 'Removed after '.(int) config('site.audit_ip_retention_days').' days (the hash chain stays verifiable)', 'audit:redact-ips (daily)'],
             ['Reader analytics', 'No IP addresses or browser details stored; daily visitor codes and the salt deleted after two days; daily totals kept', 'analytics:prune (every 10 minutes)'],

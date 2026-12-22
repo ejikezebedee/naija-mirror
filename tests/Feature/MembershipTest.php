@@ -238,6 +238,32 @@ class MembershipTest extends TestCase
         $closed(404);
     }
 
+    public function test_old_unpaid_orders_and_friends_details_are_deleted_as_the_privacy_page_says(): void
+    {
+        $this->get('/privacy')->assertOk()->assertSee('Membership and gifts')->assertSee('never paid after 30 days')->assertSee('13 months after you pay');
+        $gift = ['to' => ['obi@example.com'], 'from' => 'Ada', 'note' => 'Hi'];
+        $unpaid = $this->service()->order(MembershipPlan::Month, 'ada@example.com', $gift);
+        $paid = $this->service()->order(MembershipPlan::Month, 'ada@example.com', $gift);
+        $this->service()->markPaid($paid, 'ref-1');
+        $this->travel(29)->days();
+        $this->artisan('membership:reconcile --all')->assertSuccessful();
+        $this->assertNotNull($unpaid->fresh());
+        $this->travel(2)->days();
+        $this->artisan('membership:reconcile')->assertSuccessful();
+        $this->assertNotNull($unpaid->fresh(), 'only the nightly run deletes');
+        $this->artisan('membership:reconcile --all')->assertSuccessful();
+        $this->assertNull($unpaid->fresh());
+        $this->assertSame(['obi@example.com'], $paid->fresh()?->gift['to'] ?? null);
+        $this->travel(13)->months();
+        $this->artisan('membership:reconcile --all')->assertSuccessful();
+        $this->assertSame([null, 'paid', 200000, 0], [$paid->fresh()?->gift, $paid->fresh()?->status, $paid->fresh()?->amount_minor, MembershipGift::query()->count()]);
+        $this->signIn($this->staff(Role::Owner))->get('/admin/membership')->assertOk();
+        $this->get('/membership/order/'.$paid->uuid)->assertOk();
+
+        Setting::put('features.membership', false);
+        $this->get('/privacy')->assertOk()->assertDontSee('Membership and gifts');
+    }
+
     private function worldPrices(): void
     {
         Setting::put('membership.charge_usd', true);

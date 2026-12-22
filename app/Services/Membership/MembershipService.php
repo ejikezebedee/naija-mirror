@@ -103,6 +103,21 @@ final class MembershipService
         $this->markPaid($order, $reference);
     }
 
+    /**
+     * What the privacy page promises: orders nobody paid go after 30 days (a payment is looked for during 14), and what a
+     * gift says about friends goes 13 months after it was paid, when its link has run out. The payment itself is kept.
+     */
+    public function prune(): void
+    {
+        MembershipOrder::query()->where('status', MembershipOrder::PENDING)->where('created_at', '<', now()->subDays(30))->delete();
+        $months = (int) config('membership.gift_valid_months') + 1;
+        MembershipOrder::query()->where('kind', MembershipOrder::GIFT)->where('paid_at', '<', now()->subMonthsNoOverflow($months))->whereNotNull('gift')
+            ->chunkById(100, fn ($orders) => $orders->each(fn (MembershipOrder $order) => DB::transaction(function () use ($order): void {
+                $order->gifts()->delete();
+                $order->update(['gift' => null]);
+            })));
+    }
+
     /** Paid gifts whose email never left (mail was down, or the server stopped part-way). */
     public function resendUnsent(): void
     {

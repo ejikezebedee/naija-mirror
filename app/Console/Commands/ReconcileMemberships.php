@@ -13,7 +13,7 @@ use Throwable;
 /** Asks Paystack about payments whose notification never arrived, so nobody pays without becoming (or staying) a member. */
 class ReconcileMemberships extends Command
 {
-    protected $signature = 'membership:reconcile {--all : also look at every member and two weeks of orders (daily)}';
+    protected $signature = 'membership:reconcile {--all : also look at every member and two weeks of orders, and delete old data (daily)}';
 
     protected $description = 'Check unconfirmed membership payments, renewals and stops with the payment company';
 
@@ -23,6 +23,9 @@ class ReconcileMemberships extends Command
             return self::SUCCESS;
         }
         $service->resendUnsent();
+        if ($this->option('all')) {
+            $service->prune();
+        }
         if (! $paystack->isActive()) {
             return self::SUCCESS;
         }

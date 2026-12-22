@@ -21,7 +21,8 @@ editor's picture, in the manner of a one-host news network, with our own design 
   built in and switched off: cards are entered on Paystack's page, a payment counts only when Paystack confirms it to this
   server, and lost notices are looked for every hour. Tested with a real Paystack test account in naira on 2026-12-22; dollars, renewals and notices not yet.
   Until its key is on the server the page says "Opening soon", nothing is sold and no story is locked. Before opening: the
-  steps in `docs/MEMBERSHIP-PAYMENTS.md` and the owner's approval of an update to the privacy page.
+  steps in `docs/MEMBERSHIP-PAYMENTS.md`. The privacy page has a membership section (approved by the owner, 2026-12-22);
+  unpaid orders are deleted after 30 days and what a gift says about friends 13 months after payment.
 - **Buyers around the world** (owner, 2026-12-22): membership and gifts have prices in dollars, euros and naira, and the
   reader chooses. Paystack has no euro, so euro buyers pay the dollar price and are told before paying; if the Paystack
   account has no dollars, everyone pays the naira price. Shop products can show other currencies beside the checkout price.
