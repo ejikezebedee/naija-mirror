@@ -23,6 +23,7 @@
 - **Repaired:** a headline that is one long word (a web address) no longer makes the page wider than a phone's screen.
 - **Rollback:** the previous image. That does not remove the service worker from readers' browsers; it only passes pages
   through, and `deploy/service-worker/sw-off.js` says how to switch it off. No migration.
+- **Security:** `league/commonmark` 2.10.12 to 2.11.1 (advisory GHSA-3jp3-hwvj-8g9p, published 2026-12-22, medium).
 - **Study only, nothing changed:** 6 of 572 stories from 7 to 21 December repeated an event already published the same
   day. A same-event rule is proposed and waits for the owner's decision.
 
