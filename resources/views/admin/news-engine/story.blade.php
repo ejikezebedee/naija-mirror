@@ -3,7 +3,7 @@
 @php($package = $story['package'] ?? null)
 @php($outlets = collect($package['sources'] ?? [])->pluck('outlet', 'id'))
 @section('content')
-<div class="admin-heading"><div><div class="kicker">Newsroom / News engine</div><h1>{{ $package['headline'] ?? $story['title'] }}</h1><p>{{ $package ? 'Finished, not published.' : 'Not finished.' }} {{ $story['note'] ? \Illuminate\Support\Str::ucfirst($story['note']).'.' : '' }}</p></div><a class="primary" href="{{ route('admin.news-engine.index') }}">Back to the engine</a></div>
+<div class="admin-heading"><div><div class="kicker">Newsroom / News engine</div><h1>{{ $package['headline'] ?? $story['title'] }}</h1><p>{{ $package ? 'Finished.' : 'Not finished.' }} {{ $story['note'] ? \Illuminate\Support\Str::ucfirst($story['note']).'.' : '' }}</p></div><a class="primary" href="{{ route('admin.news-engine.index') }}">Back to the engine</a></div>
 
 @if($package)
 <section class="panel" id="text">

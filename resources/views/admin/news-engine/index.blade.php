@@ -2,7 +2,7 @@
 @section('title', 'News engine')
 @php($ago = fn ($at) => $at ? \Illuminate\Support\Carbon::createFromTimestamp((int) $at)->diffForHumans() : 'never')
 @section('content')
-<div class="admin-heading"><div><div class="kicker">Newsroom / News engine</div><h1>News engine</h1><p>It reads the news sources, chooses stories, writes them and checks them. You decide here what it does. Nothing it writes is published yet.</p></div>
+<div class="admin-heading"><div><div class="kicker">Newsroom / News engine</div><h1>News engine</h1><p>It reads the news sources, chooses stories, writes them and checks them. You decide here what it does.</p></div>
     @if($state)<a class="primary" href="{{ route('admin.news-engine.sources') }}">News sources</a>@endif</div>
 
 @if($state === null)
@@ -21,6 +21,7 @@
         <dt>News sources</dt><dd>{{ number_format($state['sources']['answering']) }} of {{ number_format($state['sources']['all']) }} answer{{ $state['sources']['off'] ? ', '.$state['sources']['off'].' switched off by you' : '' }}</dd>
         <dt>Reports in 24 hours</dt><dd>{{ number_format($state['reports_day'] ?? 0) }}</dd>
         <dt>Free AI today</dt><dd>asked {{ number_format($state['ai']['asked']) }} times, {{ number_format($state['ai']['answered']) }} good answers</dd>
+        <dt>Publishing</dt><dd>{{ ($state['settings']['publish'] ?? false) ? 'Publishing is on'.(($state['site']['note'] ?? null) ? ': '.$state['site']['note'] : '') : 'Publishing is off: finished stories stay here' }}</dd>
         <dt>Last backup</dt><dd>{{ ($state['backup'] ?? null) ? $ago($state['backup']['at']).($state['backup']['ok'] ? '' : ' (failed)') : 'none yet' }}</dd>
     </dl>
 </section>
@@ -29,9 +30,9 @@
     @csrf @method('PUT')
     <fieldset class="panel" id="settings">
         <legend>Switches</legend>
-        @foreach(['collect' => 'Collect news', 'write' => 'Write stories', 'photos' => 'Look for free photos', 'drawn' => 'Draw our own cover when there is no photo'] as $name => $label)
+        @foreach(['collect' => 'Collect news', 'write' => 'Write stories', 'photos' => 'Look for free photos', 'drawn' => 'Draw our own cover when there is no photo', 'publish' => 'Publish finished stories on the site by itself'] as $name => $label)
             <input type="hidden" name="{{ $name }}" value="0">
-            <label class="check"><input type="checkbox" name="{{ $name }}" value="1" @checked((bool) old($name, $state['settings'][$name]))> {{ $label }}</label>
+            <label class="check"><input type="checkbox" name="{{ $name }}" value="1" @checked((bool) old($name, $state['settings'][$name] ?? false))> {{ $label }}</label>
         @endforeach
         <label>Stories a day, at most<input type="number" name="day" min="1" max="100" required value="{{ old('day', $state['settings']['day']) }}"></label>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Desks"><table>
@@ -61,8 +62,9 @@
             <tr>
                 <td><a href="{{ route('admin.news-engine.story', $s['event']) }}">{{ $s['headline'] ?? $s['title'] }}</a>@if($s['breaking']) <span class="pill">Breaking</span>@endif</td>
                 <td>{{ $desk[$s['desk']] ?? $s['desk'] }}</td>
-                <td>{{ $s['says'] }}, {{ $ago($s['at'] ?? $s['chosen_at']) }}@if($s['note'])<br><span class="muted">{{ $s['note'] }}</span>@endif</td>
-                <td>@include('admin.news-engine.wish', ['event' => $s['event'], 'wish' => $s['wish'], 'name' => $s['headline'] ?? $s['title'], 'may' => array_filter([in_array($s['state'], ['done', 'failed'], true) && $s['chosen_at'] > $state['now'] - 82800 ? 'again' : null, $s['state'] === 'failed' ? null : 'no'])])</td>
+                <td>{{ $s['says'] }}, {{ $ago($s['at'] ?? $s['chosen_at']) }}@if($s['note'])<br><span class="muted">{{ $s['note'] }}</span>@endif
+                    @if($s['site'] ?? null)<br>@if($s['site'] === 'live' && preg_match('~^https?://~i', (string) ($s['url'] ?? '')) === 1)<a href="{{ $s['url'] }}">On the site</a>@else<span class="muted">{{ ['live' => 'On the site', 'refused' => 'Not taken by the site', 'passed' => 'The site would take it', 'withdrawn' => 'Taken back from the site', 'review' => 'Waits for an editor on the site', 'stuck' => 'Please look on the site'][$s['site']] ?? 'On its way to the site' }}{{ ($s['site_note'] ?? null) ? ': '.$s['site_note'] : '' }}</span>@endif @endif</td>
+                <td>@include('admin.news-engine.wish', ['event' => $s['event'], 'wish' => $s['wish'], 'name' => $s['headline'] ?? $s['title'], 'may' => in_array($s['site'] ?? null, ['live', 'review'], true) ? [] : array_filter([in_array($s['state'], ['done', 'failed'], true) && $s['chosen_at'] > $state['now'] - 82800 ? 'again' : null, $s['state'] === 'failed' ? null : 'no'])])</td>
             </tr>
         @empty
             <tr><td colspan="4">No story was chosen in the last 3 days.</td></tr>

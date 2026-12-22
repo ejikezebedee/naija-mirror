@@ -27,7 +27,8 @@ editor's picture, in the manner of a one-host news network, with our own design 
   reader chooses. Paystack has no euro, so euro buyers pay the dollar price and are told before paying; if the Paystack
   account has no dollars, everyone pays the naira price. Shop products can show other currencies beside the checkout price.
 - **News engine** (newsroom: News engine, permission `newsroom.ai_manage`): what the separate news engine does now, its
-  switches, numbers per desk, sources, and yes or no to single stories; every change is in the audit log. Set
+  switches, numbers per desk, sources, and yes or no to single stories; every change is in the audit log. A separate switch,
+  off at first, lets the engine publish finished stories through the newsroom API; the page then shows each story's state and link. Set
   `NEWS_ENGINE_URL` and `NEWS_ENGINE_KEY`; empty means not connected, and nothing else changes.
 - **Drawn covers** (`POST /api/newsroom/v1/media/cover`): for a story without a free photo the server draws the cover from
   the headline and the desk. No picture is accepted from the caller. Commons rules are unchanged.

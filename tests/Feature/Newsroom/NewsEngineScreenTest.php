@@ -32,16 +32,17 @@ class NewsEngineScreenTest extends TestCase
 
         return array_replace([
             'now' => $now, 'last_turn' => $now - 20, 'problems' => [], 'sources' => ['all' => 489, 'answering' => 458, 'off' => 0], 'reports_day' => 8594,
-            'settings' => ['collect' => true, 'write' => true, 'photos' => true, 'drawn' => true, 'day' => 30, 'off' => ['old-one'], 'desks' => []],
+            'settings' => ['collect' => true, 'write' => true, 'photos' => true, 'drawn' => true, 'publish' => false, 'day' => 30, 'off' => ['old-one'], 'desks' => []],
+            'site' => null,
             'ai' => ['asked' => 133, 'answered' => 99], 'backup' => ['at' => $now - 3600, 'ok' => true],
             'desks' => [['id' => 'nigeria', 'name' => 'Nigeria', 'on' => true, 'aim' => 9, 'most' => 12, 'chosen' => 4, 'finished' => 2],
                 ['id' => 'igbo', 'name' => 'Igbo news', 'on' => false, 'aim' => 6, 'most' => 9, 'chosen' => 0, 'finished' => 0]],
             'waiting' => ['next' => 7, 'wait' => 300],
             'chosen' => [
                 ['event' => 1073, 'title' => 'SSS frees two', 'desk' => 'movements', 'section' => 'politics', 'points' => 7.1, 'breaking' => false, 'outlets' => 4, 'chosen_at' => $now - 7200, 'state' => 'done',
-                    'says' => 'Finished', 'note' => null, 'at' => $now - 600, 'headline' => 'SSS releases two IPOB suspects', 'summary' => 'x', 'cover' => 'design', 'wish' => null],
+                    'says' => 'Finished', 'note' => null, 'at' => $now - 600, 'headline' => 'SSS releases two IPOB suspects', 'summary' => 'x', 'cover' => 'design', 'wish' => null, 'site' => 'live', 'site_note' => null, 'url' => 'https://thenaijamirror.com/news/sss'],
                 ['event' => 3556, 'title' => 'Budget <b>day</b>', 'desk' => 'igbo', 'section' => 'politics', 'points' => 5, 'breaking' => true, 'outlets' => 2, 'chosen_at' => $now - 7200, 'state' => 'failed',
-                    'says' => 'Stopped', 'note' => 'still wrong after the last repair', 'at' => $now - 900, 'headline' => null, 'summary' => null, 'cover' => null, 'wish' => null]],
+                    'says' => 'Stopped', 'note' => 'still wrong after the last repair', 'at' => $now - 900, 'headline' => null, 'summary' => null, 'cover' => null, 'wish' => null, 'site' => 'refused', 'site_note' => 'The site: G3 too few outlets', 'url' => null]],
             'next' => [['event' => 50, 'title' => 'Court jails governor', 'desk' => 'nigeria', 'section' => 'politics', 'points' => 6.2, 'outlets' => 3, 'first' => $now - 3600, 'wish' => null]],
             'wait' => [['event' => 51, 'title' => 'One outlet only', 'desk' => 'nigeria', 'section' => 'politics', 'points' => 4, 'outlets' => 1, 'first' => $now - 3600, 'wish' => 'yes']],
         ], $change);
@@ -75,6 +76,22 @@ class NewsEngineScreenTest extends TestCase
             ->assertSee('458 of 489')->assertSee('SSS releases two IPOB suspects')->assertSee('still wrong after the last repair')->assertSee('Court jails governor')
             ->assertSee('Budget &lt;b&gt;day&lt;/b&gt;', false)->assertDontSee('<b>day</b>', false)->assertDontSee(self::KEY);
         Http::assertSent(fn (Request $r) => $r->hasHeader('Authorization', 'Bearer '.self::KEY));
+    }
+
+    public function test_publishing_is_shown_as_it_is_and_can_be_switched(): void
+    {
+        $this->engine();
+        $this->signIn($this->staff(Role::Owner))->get(route('admin.news-engine.index'))->assertOk()->assertSee('Publishing is off')
+            ->assertSee('On the site')->assertSee('https://thenaijamirror.com/news/sss')->assertSee('G3 too few outlets')->assertSee('Publish finished stories');
+        $this->put(route('admin.news-engine.settings'), ['publish' => '1', 'day' => 12])->assertRedirect()->assertSessionHasNoErrors();
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->data() === ['publish' => true, 'day' => 12]);
+        $state = $this->state();
+        $state['settings']['publish'] = true;
+        $state['site'] = ['ok' => true, 'note' => 'the automated newsroom is paused on the site'];
+        $state['chosen'][0]['url'] = 'javascript:alert(1)';
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response($state)]);
+        $this->get(route('admin.news-engine.index'))->assertOk()->assertSee('Publishing is on')->assertSee('paused on the site')->assertDontSee('href="javascript:', false);
     }
 
     public function test_switches_and_numbers_are_sent_and_written_down(): void
