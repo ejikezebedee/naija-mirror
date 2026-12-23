@@ -7,14 +7,16 @@
     $cover (the front page's full-width cover story: without a photo it is a headline panel, not a huge section card).
     Images (audit brief P1 item 9): only the first block's lead picture loads at once, with high priority (it is the
     page's largest first-screen image); every other picture loads lazily, the side story's too (below the first
-    screen on phones). A long headline gets a smaller size (lead-title-long) so it does not run to seven lines.
+    screen on phones). Our own drawn cover (words from edge to edge) is never cropped or covered: drawn-cover puts the
+    headline panel beside it. A long headline gets a smaller size (lead-title-long) so it does not run to seven lines.
 --}}
 @php($hl = (int) ($level ?? 2))
 @php($media = $lead->leadMedia?->isPublic() ? $lead->leadMedia : null)
 @php($fallback = $media || (($cover ?? false) && $lead->usesBrandCard()) ? null : $lead->imageUrl(1200))
 @php($hasMedia = $media || $fallback)
 @php($eager = (bool) ($eager ?? false))
-<div class="lead-block{{ $hasMedia ? '' : ' no-media' }}{{ $side->isEmpty() ? ' no-side' : '' }}">
+@php($drawn = $media && \App\Services\Newsroom\DrawnCovers::isOurs($media))
+<div class="lead-block{{ $drawn ? ' drawn-cover' : '' }}{{ $hasMedia ? '' : ' no-media' }}{{ $side->isEmpty() ? ' no-side' : '' }}">
     <div class="lb-text">
         <h{{ $hl }} class="lead-title{{ mb_strlen($lead->title) > 90 ? ' lead-title-long' : '' }}"><a href="{{ $lead->url() }}">{{ $lead->title }}</a></h{{ $hl }}>
         @if($lead->excerpt)<p class="standfirst">{{ $lead->excerpt }}</p>@endif
