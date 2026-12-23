@@ -19,6 +19,8 @@
             @if($canEdit && ! $article->embargo_until?->isFuture())
                 <form method="post" action="{{ route('admin.share', $article) }}" class="inline">@csrf<button class="link-button">Create 48-hour preview link</button></form>
             @endif
+            @include('admin.articles._site-buttons')
+            @include('admin.articles._site-forms')
         </div>
     @endif
 </div>

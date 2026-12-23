@@ -12,6 +12,7 @@
     <label>Section<select name="category"><option value="">All sections</option>@foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) ($filters['category'] ?? '') === (string) $c->id)>{{ $c->name }}</option>@endforeach</select></label>
     @can('articles.library')<label class="check"><input type="checkbox" name="mine" value="1" @checked($filters['mine'] ?? false)> Only mine</label>@endcan
     <button>Filter</button>
+    <a href="{{ route('admin.articles', ['status' => 'archived']) }}">Removed stories</a>
 </form>
 <form method="post" action="{{ route('admin.articles.bulk') }}" id="bulk-form">
     @csrf
@@ -32,7 +33,7 @@
                     <td>{{ $a->author->name }}</td>
                     <td>@include('admin.partials.status', ['article' => $a])</td>
                     <td>{{ $a->publish_at?->format('Y-m-d H:i') ?? '—' }}</td>
-                    <td><a href="{{ route('admin.edit', $a) }}">Open</a> · <a href="{{ route('admin.preview', $a) }}">Preview</a>@if($a->isVisible()) · <a href="{{ $a->url() }}">Live ↗</a>@endif</td>
+                    <td><a href="{{ route('admin.edit', $a) }}">Open</a> · <a href="{{ route('admin.preview', $a) }}">Preview</a>@if($a->isVisible()) · <a href="{{ $a->url() }}">Live ↗</a>@endif @include('admin.articles._site-buttons', ['article' => $a])</td>
                 </tr>
             @empty
                 <tr><td colspan="8">No matching articles.</td></tr>
@@ -55,5 +56,6 @@
         </fieldset>
     @endif
 </form>
+@foreach($articles as $a)@include('admin.articles._site-forms', ['article' => $a])@endforeach
 {{ $articles->links() }}
 @endsection

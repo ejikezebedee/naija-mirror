@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released: Remove from site and Bring back (branch `feature/remove-button`, 2026-12-23)
+
+- **Articles** and the page of a story have a red "Remove from site" button that asks first, and "Bring back" for a
+  removed story; "Removed stories" lists them. Removing is the known archiving: readers get "removed" (410), the story
+  stays in the newsroom, and the automated newsroom may not restore it. Only editors of the section may do either.
+- A story brought back keeps its own publication date; before, it came back as news of today.
+
 ## Not released: drawn covers are shown whole (branch `fix/cover-words`, 2026-12-23)
 
 - The top story of the front page and of a section cropped our own drawn cover: on phones its words were cut at both

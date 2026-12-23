@@ -318,6 +318,30 @@ class ArticleController
         return back()->with('message', $message);
     }
 
+    /** Takes a story off the site. It stays in the newsroom and can be brought back; its address answers "removed" (410). */
+    public function remove(Request $request, Article $article): RedirectResponse
+    {
+        abort_unless($request->user()->canAccessFor('articles.edit-any', (int) $article->category_id), 403);
+        if (! $article->status->isPublicState()) {
+            return back()->with('message', 'That story is not on the site.');
+        }
+        $this->workflow->update($request->user(), $article, ['status' => ArticleStatus::Archived->value] + $this->workflow->currentInput($article), $article->revision, 'removed_from_site');
+
+        return back()->with('message', 'Removed from the site: “'.$article->title.'”. You can bring it back at any time.');
+    }
+
+    /** Puts a removed story on the site again, with its own date. The normal rules for publishing apply. */
+    public function bringBack(Request $request, Article $article): RedirectResponse
+    {
+        abort_unless($request->user()->canAccessFor('articles.edit-any', (int) $article->category_id), 403);
+        if ($article->status !== ArticleStatus::Archived || $article->first_published_at === null) {
+            return back()->with('message', 'That story was not removed from the site.');
+        }
+        $this->workflow->update($request->user(), $article, ['status' => ArticleStatus::Published->value] + $this->workflow->currentInput($article), $article->revision, 'brought_back');
+
+        return back()->with('message', 'Back on the site: “'.$article->title.'”.');
+    }
+
     private function editor(Request $request, Article $article): View
     {
         $user = $request->user();
