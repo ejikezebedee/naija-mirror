@@ -91,6 +91,8 @@ class DrawnCoverTest extends TestCase
         $css = (string) file_get_contents(public_path('assets/network.css'));
         $this->assertMatchesRegularExpression('~\.news-block-top \.drawn-cover \.lb-media\.lb-media img\{[^}]*aspect-ratio:16/9;max-height:none~', $css);
         $this->assertMatchesRegularExpression('~@media\(min-width:721px\)\{\s*\.mirror-edition \.news-block-top \.drawn-cover \.lb-media\{grid-area:1/6/2/-1~', $css);
+        // On phones every top picture fills the screen from edge to edge, also where a smaller file is offered (sections).
+        $this->assertStringContainsString('.mirror-edition .news-block-top .lb-media{order:-1;align-self:stretch}', $css);
     }
 
     public function test_only_the_research_token_may_ask(): void

@@ -205,7 +205,7 @@ section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-templat
 .mirror-edition .news-block-top .lb-media img{aspect-ratio:4/3;border-radius:0}
 .mirror-edition .news-block-top :is(.lb-text,.no-media .lb-text){border-radius:0;padding:20px 16px}
 .mirror-edition .news-block-top .lead-block{display:flex!important;flex-direction:column}
-.mirror-edition .news-block-top .lb-media{order:-1}
+.mirror-edition .news-block-top .lb-media{order:-1;align-self:stretch}
 .mirror-edition .news-block-top .lead-block .lb-side{order:1;grid-template-columns:minmax(0,1fr);padding:24px 16px 0}
 .mirror-edition .feature-desks .lead-block.lead-block.lead-block,.mirror-edition .feature-desks .lead-block .lb-side,.video-card-large,.product-page,.about-hero{grid-template-columns:minmax(0,1fr)}
 .mirror-edition .feature-desks .lead-block.lead-block.lead-block{gap:16px}
