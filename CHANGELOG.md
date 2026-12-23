@@ -1,5 +1,68 @@
 # Changelog
 
+## Not released: the network look and its rooms (branch `feature/network-redesign`, 2026-12-22)
+
+Owner's brief: covers first, rooms for the podcast and videos, a YouTube button, a shop and an About page with the
+editor's picture, in the manner of a one-host news network, with our own design and code.
+
+- **New look** (`public/assets/network.css`, after `site.css`, public pages only): colours from the masthead, the cap's
+  stripes under the header, headlines in Bricolage Grotesque (SIL Open Font License, served from this site), light and dark.
+- **Front page:** headlines in brief, a full-width cover story, three covers, Nigeria & South East, then Watch, the
+  weekly shows, the podcast and the shop, then the sections. A cover story without a photo is a headline panel.
+- **Watch** (`/videos`): every story with a YouTube or TikTok video; shelves for the topics `documentaries` and `interviews`.
+- **Shop** (`/shop`, newsroom: Shop): digital products, T-shirts and songs. The site takes no payment: Buy opens the
+  product's checkout link, and without one the product says "Available soon". New permission `shop.manage`; the shop can
+  be closed in Publisher settings.
+- **Publisher settings:** YouTube channel (the Subscribe button), weekly shows, and the About headline and picture.
+- **Membership and gifts** (`/membership`, `/membership/gift`; newsroom: Membership, permission `membership.manage`): monthly
+  or yearly, stopped by the member in My account; gifts for up to 10 friends, each with an emailed link that works once.
+  Members sign in with the emailed code, see no adverts, and open stories marked "Members only" (for good, or until a set
+  time). Email addresses are stored encrypted. **Paystack** (owner's choice, 2026-12-22) is
+  built in and switched off: cards are entered on Paystack's page, a payment counts only when Paystack confirms it to this
+  server, and lost notices are looked for every hour. Tested with a real Paystack test account in naira on 2026-12-22; dollars, renewals and notices not yet.
+  Until its key is on the server the page says "Opening soon", nothing is sold and no story is locked. Before opening: the
+  steps in `docs/MEMBERSHIP-PAYMENTS.md`. The privacy page has a membership section (approved by the owner, 2026-12-22);
+  unpaid orders are deleted after 30 days and what a gift says about friends 13 months after payment.
+- **Buyers around the world** (owner, 2026-12-22): membership and gifts have prices in dollars, euros and naira, and the
+  reader chooses. Paystack has no euro, so euro buyers pay the dollar price and are told before paying; if the Paystack
+  account has no dollars, everyone pays the naira price. Shop products can show other currencies beside the checkout price.
+- **News engine** (newsroom: News engine, permission `newsroom.ai_manage`): what the separate news engine does now, its
+  switches, numbers per desk, sources, and yes or no to single stories; every change is in the audit log. A separate switch,
+  off at first, lets the engine publish finished stories through the newsroom API; the page then shows each story's state and link. Set
+  `NEWS_ENGINE_URL` and `NEWS_ENGINE_KEY`; empty means not connected, and nothing else changes.
+- **Drawn covers** (`POST /api/newsroom/v1/media/cover`): for a story without a free photo the server draws the cover from
+  the headline and the desk. No picture is accepted from the caller. Commons rules are unchanged.
+- Menu links to Watch, Listen and Shop appear with the first item in each room.
+- **Rollback:** the previous image. Four additive migrations (`products`; membership tables and two `articles` columns; Paystack's customer and checkout; other prices of products); the older image
+  ignores them.
+
+## Not released: gaps found in the study of big news sites (branch `feature/news-site-gaps`, 2026-12-22)
+
+- **English stays English** (owner, 2026-12-21: "Yes, show English"). A reader whose browser's first language is English
+  gets the English original in every country. Other readers get the language of their country as before, and a language
+  the reader picks still wins.
+- **A share picture for stories without a photo.** WhatsApp, Facebook and X now get a 1200x630 JPEG with the section,
+  headline and logo (`App\Support\ShareCard`, `/share-cards/<code>-<fingerprint>.jpg`) instead of the same logo card. A
+  changed headline gives a new address. Draft, scheduled, embargoed, archived, retracted and noindexed stories have none.
+  It is a link preview only: not in structured data, sitemaps or feeds. Font: Noto Serif Bold (SIL Open Font License),
+  read on the server only, with the Igbo, Yoruba and Hausa letters and tone marks.
+- **"Most read" under a story:** three to five headlines from real reader visits, without the story being read, the ones
+  its page already links to, and paid posts. No rank numbers there, because stories are left out. Retracted stories are no
+  longer listed under "Most read", on the front page either.
+- **"Add to favorites on Google"** under the share links, in the address format and words Google documents (its new name
+  for preferred sources). Nothing is loaded from Google unless the reader clicks.
+- **Offline page.** With no connection, public pages show a plain "We could not load this page" page with "Try again"
+  instead of the browser's error. The service worker (`public/sw.js`) keeps three small files and never a story; staff,
+  sign-in and reader pages and forms are left alone. The site can be added to a phone's home screen. The cookie page lists
+  the new storage.
+- **"Listen" and the podcast links** in the menus, the footer and "All sections" appear only once an episode is published.
+- **Repaired:** a headline that is one long word (a web address) no longer makes the page wider than a phone's screen.
+- **Rollback:** the previous image. That does not remove the service worker from readers' browsers; it only passes pages
+  through, and `deploy/service-worker/sw-off.js` says how to switch it off. No migration.
+- **Security:** `league/commonmark` 2.10.12 to 2.11.1 (advisory GHSA-3jp3-hwvj-8g9p, published 2026-12-22, medium).
+- **Study only, nothing changed:** 6 of 572 stories from 7 to 21 December repeated an event already published the same
+  day. A same-event rule is proposed and waits for the owner's decision.
+
 ## Not released: weekly allowance for the newsroom desks (branch `feature/weekly-allowance`, 2026-12-21)
 
 - **Why.** The owner's Claude plan ran out on Thursday 2026-12-18 at 06:58 UTC and every desk failed within seconds until

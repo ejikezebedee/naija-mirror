@@ -9,7 +9,9 @@
     } elseif (isset($category) && $category instanceof \App\Models\Category) {
         $adContext['categories'] = array_values(array_filter([(int) $category->id, (int) $category->parent_id]));
     }
-    $ad = $adSlot ? app(\App\Services\Ads\AdServer::class)->pick($adSlot, $adContext) : null;
+    // Members read without adverts.
+    $forMember = \App\Support\Members::current() !== null;
+    $ad = $adSlot && ! $forMember ? app(\App\Services\Ads\AdServer::class)->pick($adSlot, $adContext) : null;
 @endphp
 @if($ad)
 <aside class="placement placement-{{ $ad['size'] }}" aria-label="Advertisement" data-ad="{{ $ad['creative_id'] }}" data-ad-slot="{{ $ad['slot'] }}" data-ad-token="{{ $ad['token'] }}">
@@ -18,7 +20,7 @@
         <img src="{{ $ad['image'] }}" width="{{ $ad['width'] }}" height="{{ $ad['height'] }}" alt="{{ $ad['alt'] }}" loading="lazy" decoding="async">
     </a>
 </aside>
-@elseif(!empty($placement) && $placement->media && $placement->media->isPublic() && $placement->link_url)
+@elseif(! $forMember && !empty($placement) && $placement->media && $placement->media->isPublic() && $placement->link_url)
 <aside class="placement" aria-label="Advertisement">
     <span class="placement-label">Advertisement · {{ $placement->sponsor }}</span>
     <a href="{{ $placement->link_url }}" rel="sponsored noopener" target="_blank">

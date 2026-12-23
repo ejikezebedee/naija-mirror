@@ -6,11 +6,13 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Media;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Support\Coverage;
 use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\Podcast;
+use App\Support\Rooms;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -79,7 +81,15 @@ class HomePage
 
     public const TRENDING_DAYS = 7;
 
+    /** Stories the readership ranking looks at (some may no longer be public). */
+    public const MOST_READ_POOL = 20;
+
     public const PODCAST_STRIP_SIZE = 4;
+
+    /** The Watch room on the front page: one large video and a row of three. */
+    public const VIDEO_BAND_SIZE = 4;
+
+    public const SHOP_SHELF_SIZE = 4;
 
     /** Top stories an editor may pin in "Latest news" (the rest fills with the newest stories). */
     public const TOP_MAX = 5;
@@ -174,7 +184,12 @@ class HomePage
         // Podcast episodes get their own strip instead of crowding the news blocks above.
         $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
 
-        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'more', 'podcasts');
+        // The rooms (App\Support\Rooms) are shelves of their own: a video story may also stand in the news above, but
+        // never the cover story again.
+        $videos = Rooms::videos()->when($lead, fn (Builder $q) => $q->whereKeyNot($lead->id))->limit(self::VIDEO_BAND_SIZE)->get();
+        $products = Rooms::shopEnabled() ? Product::query()->onSale()->with('media')->limit(self::SHOP_SHELF_SIZE)->get() : collect();
+
+        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'more', 'podcasts', 'videos', 'products');
     }
 
     /**
@@ -399,12 +414,25 @@ class HomePage
     }
 
     /**
-     * Most read in the last week, from the aggregate counter (human views only: bot views are
-     * subtracted). Shown only when at least three articles have real readers; up to ten.
+     * Most read in the last week, up to ten (self::mostRead).
      *
      * @return Collection<int, Article>
      */
     private function trending(): Collection
+    {
+        return self::mostRead(['category.parent', 'author'])->take(self::RANKED_SIZE)->values();
+    }
+
+    /**
+     * The public stories most read in the last week, from the aggregate counter (human views only: bot views are
+     * subtracted), most readers first; none unless at least three articles have real readers. Never a retracted story:
+     * a bare headline cannot say that it was retracted. Also the list under a story (MostReadList).
+     *
+     * @param  list<string>  $with
+     * @param  list<string>  $columns
+     * @return Collection<int, Article>
+     */
+    public static function mostRead(array $with = [], array $columns = ['*']): Collection
     {
         $counts = DB::table('article_views')
             ->where('day', '>=', now()->subDays(self::TRENDING_DAYS)->toDateString())
@@ -412,15 +440,17 @@ class HomePage
             ->selectRaw('article_id, SUM(views - bot_views) as readers')
             ->havingRaw('SUM(views - bot_views) > 0')
             ->orderByDesc('readers')
-            ->limit(20)
+            ->limit(self::MOST_READ_POOL)
             ->pluck('readers', 'article_id');
         if ($counts->count() < 3) {
             return collect();
         }
 
-        $articles = Article::query()->visible()->whereKey($counts->keys())->with(['category.parent', 'author'])->get()->keyBy('id');
+        $articles = Article::query()->visible()->whereKey($counts->keys())
+            ->whereDoesntHave('corrections', fn (Builder $q) => $q->where('type', 'retraction'))
+            ->with($with)->get($columns)->keyBy('id');
 
-        return $counts->keys()->map(fn ($id) => $articles->get($id))->filter()->take(self::RANKED_SIZE)->values();
+        return $counts->keys()->map(fn ($id) => $articles->get($id))->filter()->values();
     }
 
     /**

@@ -10,13 +10,14 @@ use Illuminate\Support\Facades\Storage;
  * that let a platform show it on the very first share.
  *
  * A story uses its own picture (storyImageUrl below), asked for at 1200 pixels wide (the media pipeline already
- * makes a 1200 derivative when the original is at least that wide; otherwise the largest one is used). Link
- * previews cannot show SVG drawings, so anything that is not a JPEG, PNG, WebP or GIF falls back to the site's
- * branded card (public/brand/og-default.jpg, 1200x630), and so does a story without a picture.
+ * makes a 1200 derivative when the original is at least that wide; otherwise the largest one is used).
  *
- * Article::imageUrl() falls back to a section card (/cards/<section>.svg) for stories without a picture; social
- * metadata uses only ownImageUrl(), so the section card is never offered as the story's picture. A story without a
- * photo shares the site's branded card instead (the section card is an SVG and could not be shown anyway).
+ * A story without a picture, or with only an SVG drawing (link previews cannot show SVG), shares its headline card
+ * (ShareCard: headline, section and logo, 1200x630), so that two such stories do not look the same in a chat. Its alt
+ * text says that it is a text card. It is for link previews only: structured data, sitemaps and feeds use
+ * storyImageUrl or the media itself, and Article::imageUrl()'s section card (/cards/<section>.svg) is never offered
+ * here. A story that may not have a card (ShareCard::allowedFor) and every other page share the site's branded card
+ * (public/brand/og-default.jpg, 1200x630).
  */
 final class ShareImage
 {
@@ -43,13 +44,22 @@ final class ShareImage
         $url = self::storyImageUrl($article);
         $type = $url === null ? null : self::rasterType($url);
         if ($url === null || $type === null) {
-            return self::default();
+            return self::headlineCard($article) ?? self::default();
         }
 
         [$width, $height] = self::sizeFromMedia($article, $url) ?? self::sizeFromPublicFile($url) ?? [null, null];
         $alt = trim($article->imageAlt());
 
         return new self($url, $width, $height, $type, $alt !== '' ? $alt : (string) $article->title);
+    }
+
+    /** The headline card of a published story that has no picture to share, or null when it may not have one. */
+    private static function headlineCard(Article $article): ?self
+    {
+        $url = ShareCard::url($article);
+
+        return $url === null ? null : new self($url, ShareCard::WIDTH, ShareCard::HEIGHT, 'image/jpeg',
+            config('app.name').' text card (no photograph): '.ShareCard::headline($article));
     }
 
     /** The story's own picture at 1200 wide (never its section card: Article::ownImageUrl). */

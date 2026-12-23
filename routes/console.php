@@ -281,6 +281,8 @@ Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('newsroom:warm-unlinked-pages')->everyMinute()->withoutOverlapping();
 // Repairs anything a failed sync missed (renamed sections and topics, a search outage).
 Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
+Schedule::command('membership:reconcile')->hourlyAt(20)->withoutOverlapping();
+Schedule::command('membership:reconcile --all')->dailyAt('03:50')->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');

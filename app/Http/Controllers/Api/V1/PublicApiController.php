@@ -92,7 +92,7 @@ class PublicApiController
         $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:500']]);
 
         return $this->paginated(Podcast::episodes()->paginate(self::PER_PAGE)->withQueryString(), fn (Article $e) => $this->articleData($e) + [
-            'audio' => $e->audio ? ['url' => $e->audio->url(), 'type' => $e->audio->mime, 'duration_seconds' => $e->audio->duration_seconds, 'bytes' => $e->audio->size] : null,
+            'audio' => $e->audio && ! \App\Support\Members::locks($e) ? ['url' => $e->audio->url(), 'type' => $e->audio->mime, 'duration_seconds' => $e->audio->duration_seconds, 'bytes' => $e->audio->size] : null,
             'episode' => $e->episode_number, 'season' => $e->season_number,
         ]);
     }

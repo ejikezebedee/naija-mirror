@@ -56,6 +56,7 @@ If the keys have already expired, every run stops at preflight with `status chec
 ## Stopping and resuming
 
 * **Stop at once:** Admin → Newsroom desk → switch off. Every publish is then refused (423) until switched on.
+* **Updates and corrections of live stories** (news engine): at most `NEWSROOM_AI_CHANGE_DAILY_LIMIT` a day (default 30), only for stories of the last 72 hours that no person has edited. Once you save a text yourself, the engine leaves that story alone. Switch: Admin, News engine, "Update and correct stories that are on the site". Every change puts a dated note under the story and a new revision in its history.
 * **Automatic pause:** after 5 refusals in a row at submission or at publication, or 25 failed verifications in a row (a failed verification is the checker doing its job, so it takes a longer unbroken run; setting `NEWSROOM_AI_VERIFICATION_REFUSALS_TO_PAUSE`); only a success at the same stage (an accepted story, a passing verification, a publication) sets that stage's count back to 0. Also after any retraction. Resume in Admin → Newsroom desk, or `php artisan newsroom:resume`.
 * **Take a story down:** Admin → Newsroom desk → unpublish (the page answers 410 and the takedown is audited).
 * **Revoke the keys:** `php artisan newsroom:token revoke <name>`; then run `install-tokens.ps1` again for new ones.

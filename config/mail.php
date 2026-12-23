@@ -13,7 +13,7 @@ return [
             'port' => env('MAIL_PORT', 587),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            'timeout' => 15, // seconds: a mail server that hangs must not hold a page or a job
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
         'log' => ['transport' => 'log', 'channel' => env('MAIL_LOG_CHANNEL')],

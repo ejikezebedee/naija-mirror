@@ -278,6 +278,9 @@ class FooterPagesTest extends TestCase
             ->assertSee('does not currently use any optional cookies')
             ->assertSee(config('session.cookie'))->assertSee('XSRF-TOKEN')->assertSee('mirror-theme')
             ->assertDontSee('data-consent-choice', false)->assertDontSee('_ga', false);
+        // The offline page's store, under the name the service worker gives it now.
+        $this->assertSame(1, preg_match("/^var VERSION = '(\w+)';$/m", (string) file_get_contents(public_path('sw.js')), $version));
+        $this->get('/cookies')->assertSee('<code>mirror-offline-'.$version[1].'</code>', false);
         $this->get('/cookie-settings')->assertRedirect('/cookies');
     }
 

@@ -16,9 +16,17 @@ final class LanguageController
         return $this->reply(['language' => self::choose($country, $request->getLanguages())]);
     }
 
-    /** @param string[] $preferred */
+    /**
+     * A reader whose phone or browser is set to English always gets the English original, whatever the country (owner,
+     * 2026-12-22). Everyone else gets a language of the country, their own when it is one of them.
+     *
+     * @param  string[]  $preferred  the browser's languages, first choice first
+     */
     public static function choose(?string $country, array $preferred): string
     {
+        if (strtolower((string) preg_split('/[-_]/', (string) reset($preferred))[0]) === 'en') {
+            return 'en';
+        }
         $choices = config('languages.countries')[$country ?? ''] ?? config('languages.available');
         if (count($choices) === 1) {
             return $choices[0];

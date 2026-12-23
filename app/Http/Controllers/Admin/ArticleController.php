@@ -401,6 +401,7 @@ class ArticleController
             'status' => ['required', Rule::enum(ArticleStatus::class)],
             'publish_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'embargo_until' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'members_until' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'seo_title' => ['nullable', 'string', 'max:70'],
             'seo_description' => ['nullable', 'string', 'max:170'],
             'slug' => ['nullable', 'string', 'max:120'],
@@ -490,10 +491,15 @@ class ArticleController
             $data['featured_renew'] = $data['featured'];
             $data['indexable'] = $request->boolean('indexable');
             $data['comments_enabled'] = $request->boolean('comments_enabled');
+            $data['members_only'] = $request->boolean('members_only');
+            $data['members_until'] = $data['members_only'] && filled($data['members_until'] ?? null)
+                ? Carbon::createFromFormat('Y-m-d\TH:i', $data['members_until'], 'UTC') : null;
         } else {
             $data['featured'] = $article !== null && $article->featured;
             $data['indexable'] = $article === null || $article->indexable;
             $data['comments_enabled'] = $article !== null && $article->comments_enabled;
+            $data['members_only'] = $article !== null && $article->members_only;
+            $data['members_until'] = $article?->members_until;
         }
 
         // Featured video: only genuine YouTube or TikTok links (TikTok short links opened on the server), stored in one

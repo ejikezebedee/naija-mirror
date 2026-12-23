@@ -191,6 +191,9 @@
                     A lead chosen on the Front page screen comes first.
                 </p>
                 <label class="check"><input type="checkbox" name="indexable" value="1" @checked(old('indexable', $article->indexable))> Allow search indexing</label>
+                <label class="check"><input type="checkbox" name="members_only" value="1" @checked(old('members_only', $article->members_only)) aria-describedby="members-help"> Members only</label>
+                <label>Opens for everyone at (UTC; empty = stays for members)<input type="datetime-local" name="members_until" value="{{ old('members_until', $article->members_until?->format('Y-m-d\TH:i')) }}"></label>
+                <p class="muted" id="members-help">The headline, summary and picture stay public. A YouTube video must be “Unlisted” there, or people can find it on YouTube.</p>
                 <label class="check"><input type="checkbox" name="comments_enabled" value="1" @checked(old('comments_enabled', $article->comments_enabled))> Open for moderated comments</label>
                 @if($article->exists && $article->comments_enabled)
                     @can('comments.close')

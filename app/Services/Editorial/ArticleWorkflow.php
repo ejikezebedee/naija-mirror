@@ -39,7 +39,7 @@ class ArticleWorkflow
         'category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'status', 'publish_at',
         'embargo_until', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'featured', 'indexable',
         'comments_enabled', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number',
-        'explicit', 'provenance', 'provenance_source',
+        'explicit', 'provenance', 'provenance_source', 'members_only', 'members_until',
     ];
 
     public function __construct(
@@ -664,7 +664,7 @@ class ArticleWorkflow
     {
         $input = array_intersect_key($input, array_flip(self::INPUT_FIELDS));
         // Boolean columns are NOT NULL; an unset/unknown flag means false.
-        foreach (['featured', 'indexable', 'comments_enabled'] as $flag) {
+        foreach (['featured', 'indexable', 'comments_enabled', 'members_only'] as $flag) {
             if (array_key_exists($flag, $input)) {
                 $input[$flag] = (bool) $input[$flag];
             }

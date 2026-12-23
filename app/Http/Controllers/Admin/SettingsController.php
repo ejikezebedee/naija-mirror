@@ -9,6 +9,7 @@ use App\Models\SettingRevision;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Support\PublisherPages;
+use App\Support\Rooms;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,6 +41,11 @@ class SettingsController
         'page.privacy' => ['nullable', 'string', 'max:40000'],
         'page.corrections_policy' => ['nullable', 'string', 'max:10000'],
         'features.comments' => ['nullable', 'boolean'],
+        'features.shop' => ['nullable', 'boolean'],
+        'social.youtube_url' => ['nullable', 'string', 'max:300'],
+        'show.schedule' => ['nullable', 'string', 'max:2000'],
+        'about.headline' => ['nullable', 'string', 'max:120'],
+        'about.photo_media_id' => ['nullable', 'integer'],
         'home.sections' => ['nullable', 'string', 'max:1000'],
         'commercial.ads_txt' => ['nullable', 'string', 'max:5000'],
         'podcast.title' => ['nullable', 'string', 'max:150'],
@@ -69,7 +75,9 @@ class SettingsController
         return view('admin.settings', [
             'values' => $values,
             'changes' => $changes,
-            'logos' => Media::query()->where('status', Media::APPROVED)->latest()->limit(40)->get(),
+            // The About picture stays in the list however old it is: a missing option would be saved as "None".
+            'logos' => Media::query()->where('status', Media::APPROVED)->latest()->limit(40)->get()
+                ->concat(array_filter([Rooms::aboutPhoto()]))->unique('id')->values(),
             // Podcast artwork must be square and large enough for Apple Podcasts (see App\Support\Podcast).
             'artworks' => Media::query()->where('status', Media::APPROVED)->whereColumn('width', 'height')->where('width', '>=', 1600)->latest()->limit(40)->get(),
         ]);
@@ -100,6 +108,12 @@ class SettingsController
         $rules['podcast__artwork_media_id'][] = Rule::exists('media', 'id')->where('status', Media::APPROVED)->where(
             fn ($q) => $q->whereColumn('width', 'height')->where('width', '>=', 1600)
         );
+        $rules['about__photo_media_id'][] = Rule::exists('media', 'id')->where('status', Media::APPROVED);
+        $rules['social__youtube_url'][] = function (string $attribute, mixed $value, \Closure $fail) {
+            if (! Rooms::isChannel(trim((string) $value))) {
+                $fail('Paste the address of the YouTube channel page, for example https://www.youtube.com/@yourchannel');
+            }
+        };
         // Front-page blocks: every line must be an existing top-level section.
         $rules['home__sections'][] = function (string $attribute, mixed $value, \Closure $fail) {
             $slugs = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $value) ?: [])));
@@ -115,7 +129,13 @@ class SettingsController
         $changed = [];
         foreach (array_keys(self::FIELDS) as $key) {
             $field = str_replace('.', '__', $key);
-            $value = $key === 'features.comments' ? $request->boolean($field) : ($data[$field] ?? null);
+            if ($key === 'features.shop' && ! $request->has($field)) {
+                continue; // a form without the switch never closes the shop
+            }
+            if ($key === 'features.shop' && Rooms::shopEnabled() === $request->boolean($field)) {
+                continue; // on is the default: nothing stored until it changes
+            }
+            $value = in_array($key, ['features.comments', 'features.shop'], true) ? $request->boolean($field) : ($data[$field] ?? null);
             if (is_string($value)) {
                 // Browsers send textarea line breaks as CRLF; stored texts use LF. Without this, every
                 // save would look like a change to every multi-line text and create false revisions.

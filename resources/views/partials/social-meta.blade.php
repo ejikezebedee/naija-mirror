@@ -1,7 +1,8 @@
 {{-- Link-preview tags (Open Graph, X cards) for every public page: what Facebook, WhatsApp, X, LinkedIn, Telegram,
      Slack and others show when a link to this site is shared. og:url always equals the canonical address.
      Pages set @section title / description / canonical / ogtype as before; a story passes $shareImage
-     (App\Support\ShareImage). Without one the branded card is used. Sections arrive already escaped. --}}
+     (App\Support\ShareImage: its photo, else its headline card). Without one the branded card is used.
+     Sections arrive already escaped. --}}
 @php($metaTitle = $__env->yieldContent('title', config('app.name')))
 @php($metaDescription = $__env->yieldContent('description', config('site.description')))
 @php($twitterHandle = preg_match('/^@?([A-Za-z0-9_]{1,15})$/', trim((string) config('site.twitter_handle')), $handleMatch) === 1 ? $handleMatch[1] : '')

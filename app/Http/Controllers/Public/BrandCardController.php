@@ -37,18 +37,23 @@ class BrandCardController
         $label = htmlspecialchars($name, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $brand = htmlspecialchars((string) config('app.name', 'The Naija Mirror'), ENT_XML1 | ENT_QUOTES, 'UTF-8');
 
+        // The band of the cap in the masthead, as under the site's header (public/assets/network.css).
+        $stripes = '<rect class="ink" y="450" width="800" height="30"/>';
+        for ($x = 0; $x < 800; $x += 100) {
+            $stripes .= '<rect class="red" x="'.$x.'" y="450" width="52" height="30"/><rect class="black" x="'.($x + 64).'" y="450" width="24" height="30"/>';
+        }
+
         return <<<SVG
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" role="img" aria-label="{$label}: no photograph for this story">
 <style>
-.bg{fill:#202620}.ink{fill:#eeeae1}.muted{fill:#b6b6a9}.accent{fill:#efa0a2}.rule{stroke:#efa0a2}.frame{fill:none;stroke:#42483e}
-.serif{font-family:Georgia,'Times New Roman',serif}.sans{font-family:Arial,Helvetica,sans-serif}
+.bg{fill:#0a3d20}.ink{fill:#fff}.muted{fill:#c5d6c9}.red{fill:#b3121d}.black{fill:#16130f}
+.sans{font-family:Arial,Helvetica,sans-serif}
 </style>
 <rect class="bg" width="800" height="480"/>
-<rect class="frame" x="24" y="24" width="752" height="432" stroke-width="2"/>
-<text class="accent sans" x="64" y="100" font-size="18" font-weight="700" letter-spacing="3">{$brand}</text>
-<line class="rule" x1="64" y1="122" x2="176" y2="122" stroke-width="4"/>
-<text class="ink serif" x="64" y="262" font-size="{$size}" font-weight="700">{$label}</text>
-<text class="muted sans" x="64" y="404" font-size="18">No photograph is available for this story</text>
+<text class="ink sans" x="56" y="92" font-size="26" font-weight="700">{$brand}</text>
+<text class="ink sans" x="56" y="270" font-size="{$size}" font-weight="700" letter-spacing="-1">{$label}</text>
+<text class="muted sans" x="56" y="400" font-size="20">No photograph is available for this story</text>
+{$stripes}
 </svg>
 SVG;
     }

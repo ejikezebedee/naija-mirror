@@ -13,6 +13,7 @@ use App\Services\Analytics\BotDetector;
 use App\Services\Comments\CommentGuard;
 use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
+use App\Services\MostReadList;
 use App\Services\Seo\RelatedStories;
 use App\Services\Seo\SchemaBuilder;
 use Illuminate\Http\RedirectResponse;
@@ -62,6 +63,7 @@ class ArticleController
             'article' => $article,
             'bodyHtml' => $this->renderer->renderArticle($article, RelatedStories::asLinks($links['in_body'])),
             'related' => $links['grid'],
+            'mostRead' => app(MostReadList::class)->for($article, $links['grid']->concat($links['in_body'])),
             'schema' => $this->schema->article($article),
             'preview' => null,
             'placement' => $this->cache->remember('placement:article-inline', fn () => ['p' => AdPlacement::query()->with('media')->where('key', 'article-inline')->where('enabled', true)->first()], 300, 3600)['p'],

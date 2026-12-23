@@ -19,6 +19,7 @@ use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\CommonsImporter;
+use App\Services\Newsroom\DrawnCovers;
 use App\Services\Newsroom\EditorialGates;
 use App\Services\Newsroom\NewsroomCovers;
 use App\Services\Newsroom\NewsroomDesk;
@@ -26,6 +27,7 @@ use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
 use App\Services\Newsroom\ReaderText;
+use App\Support\StoryCover;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,6 +77,8 @@ class NewsroomController
                 'next_publish_after' => $last?->copy()->addSeconds($gap)->toIso8601String(),
                 'independent_approval' => (bool) config('newsroom.independent_approval'),
                 'publish_block' => $this->desk->publishBlock()['code'] ?? null,
+                // Updates and corrections of live stories (packages with `change`) count apart from new stories.
+                'changes_remaining_today' => max(0, $this->desk->changeDailyLimit() - $this->desk->changesToday()),
                 // The movements desk (owner decisions of 2026-12-12): its own daily cap inside the daily limit (0 = none).
                 'movement_daily_limit' => $movementLimit = $this->desk->movementDailyLimit(),
                 'movements_published_today' => $movementsToday = $this->desk->movementsPublishedToday(),
@@ -106,6 +110,7 @@ class NewsroomController
             ->when($request->filled('ai'), fn ($q) => $q->where('ai_generated', $request->boolean('ai')))
             ->latest('id')->limit(500)->get(['id', 'title', 'slug', 'status', 'ai_generated', 'user_id', 'created_at', 'publish_at', 'embargo_until', 'revision']);
         $sources = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])->groupBy('article_id');
+        $packages = NewsroomPackage::query()->whereIn('article_id', $articles->pluck('id'))->groupBy('article_id')->selectRaw('article_id, MAX(id) AS last_id')->pluck('last_id', 'article_id');
 
         return response()->json(['since' => $since->toIso8601String(), 'stories' => $articles->map(fn (Article $a) => [
             'id' => $a->id,
@@ -115,6 +120,8 @@ class NewsroomController
             'ai_generated' => $a->ai_generated,
             // PR 79 review, PR79-2: a correction names the revision its check read (POST /stories/{id}/corrections).
             'revision' => $a->revision,
+            // The package whose text the story carries now, so that a caller whose answer was lost can see how it ended.
+            'package_id' => isset($packages[$a->id]) ? (int) $packages[$a->id] : null,
             'url' => $a->isVisible() ? $a->url() : null,
             'created_at' => $a->created_at?->toIso8601String(),
             'source_urls' => ($sources[$a->id] ?? collect())->pluck('url')->values()->all(),
@@ -139,6 +146,27 @@ class NewsroomController
 
             return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
         }
+
+        return $this->mediaAnswer($result);
+    }
+
+    /** POST /media/cover: the site's own cover, drawn here from the headline and the desk (DrawnCovers). */
+    public function drawCover(Request $request, DrawnCovers $covers): JsonResponse
+    {
+        $data = $request->validate([
+            'headline' => ['required', 'string', 'min:10', 'max:160'],
+            'desk' => ['required', 'string', Rule::in(array_keys(StoryCover::DESKS))],
+        ]);
+        try {
+            return $this->mediaAnswer($covers->make(trim($data['headline']), $data['desk'], $this->user($request)));
+        } catch (NewsroomRefusal $e) {
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+    }
+
+    /** @param  array{media: \App\Models\Media, created: bool}  $result */
+    private function mediaAnswer(array $result): JsonResponse
+    {
         $media = $result['media'];
 
         return response()->json(['media' => [
@@ -199,6 +227,7 @@ class NewsroomController
             'status' => $report['passed'] ? NewsroomPackage::SUBMITTED : NewsroomPackage::REFUSED,
             'content_hash' => NewsroomPackage::hashPayload($payload),
             'payload' => $payload,
+            'changes_article_id' => ($report['gates']['change']['pass'] ?? false) ? $payload['change']['story'] : null,
             'gate_report' => ['submission' => $report],
             'reason' => $this->publisher->firstReason($report),
         ]);
@@ -208,7 +237,9 @@ class NewsroomController
             $this->desk->resetRefusals('submit');
         } else {
             $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'submit', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
-            $this->desk->recordRefusal('submit', 'package #'.$package->id);
+            if (! EditorialGates::onlyMoved($report)) {
+                $this->desk->recordRefusal('submit', 'package #'.$package->id);
+            }
             NewsroomIdempotency::markStored($request);
         }
 
@@ -381,7 +412,7 @@ class NewsroomController
         return match ($result['outcome']) {
             'published', 'review' => response()->json($body + ['article' => $this->articleJson(Article::query()->findOrFail($package->article_id))], $result['outcome'] === 'published' ? 200 : 202),
             'held' => response()->json($body + ['error' => ['code' => $result['block']['code'] ?? 'held', 'message' => $result['block']['message'] ?? 'held']],
-                in_array($result['block']['code'] ?? '', ['daily_limit', 'movement_daily_limit', 'min_gap'], true) ? 429 : 423,
+                in_array($result['block']['code'] ?? '', ['daily_limit', 'movement_daily_limit', 'change_daily_limit', 'min_gap'], true) ? 429 : 423,
                 ($result['block']['retry_after'] ?? null) !== null ? ['Retry-After' => (string) $result['block']['retry_after']] : []),
             default => response()->json($body, 422),
         };

@@ -17,6 +17,7 @@ use App\Services\Newsroom\ReaderText;
 use App\Services\Newsroom\TextChecks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +46,12 @@ class ArticleExtrasController
             throw ValidationException::withMessages(['note' => 'This note is shown to readers, but it names '.$reader->label($named).'. Leave the address out.']);
         }
 
-        $correction = Correction::create($data + ['article_id' => $article->id, 'user_id' => $request->user()->id, 'published_at' => now()]);
+        // Under the story's row lock: the automated newsroom may be about to change this story (NewsroomPublisher::change).
+        $correction = DB::transaction(function () use ($data, $article, $request) {
+            Article::query()->whereKey($article->id)->lockForUpdate()->value('id');
+
+            return Correction::create($data + ['article_id' => $article->id, 'user_id' => $request->user()->id, 'published_at' => now()]);
+        });
         // A correction is a content change for readers and search engines (dateModified).
         Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
         $this->audit->record('article.correction_added', $article, ['type' => $correction->type]);

@@ -257,3 +257,64 @@
     observer.observe(end);
   }
 })();
+
+/*
+ * No connection: registers /sw.js, whose only job is to show a "could not load this page" page (public/offline.html)
+ * instead of the browser's error screen. It keeps no stories. Public pages only (the same list as PRIVATE in sw.js), and
+ * after the page has loaded, so registering never delays it. Browsers without service workers skip it.
+ */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints)(\/|$)/i.test(location.pathname)) return;
+  var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register);
+})();
+
+/*
+ * The Watch and Shop menus (partials/rooms-nav) are native <details>: they open and close without this script. It closes
+ * an open menu on Escape (focus returns to its button) and when the reader clicks or tabs outside it.
+ */
+(function () {
+  var menus = document.querySelectorAll('.room-menu');
+  function closeExcept(target) {
+    menus.forEach(function (menu) { if (!menu.contains(target)) menu.open = false; });
+  }
+  document.addEventListener('click', function (event) { closeExcept(event.target); });
+  document.addEventListener('focusin', function (event) { closeExcept(event.target); });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    menus.forEach(function (menu) {
+      if (!menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    });
+  });
+})();
+
+/* The gift page (membership/gift) shows the total while the addresses are typed; the server works out the real one. */
+(function () {
+  var form = document.querySelector('[data-gift-form]');
+  if (!form) return;
+  var out = form.querySelector('[data-gift-total]');
+  function show() {
+    var plan = form.querySelector('[name=plan]:checked');
+    var seen = {};
+    form.elements.friends.value.split(/[\s,;]+/).forEach(function (a) { if (a.indexOf('@') > 0) seen[a.toLowerCase()] = 1; });
+    var count = Object.keys(seen).length;
+    out.hidden = !plan || !count;
+    if (out.hidden) return;
+    var prices = JSON.parse(plan.dataset.prices);
+    var chosen = form.querySelector('[name=currency]:checked');
+    var code = chosen ? chosen.value : Object.keys(prices)[0];
+    function total(c) {
+      var amount = prices[c].minor * count / 100;
+      return prices[c].sign + amount.toLocaleString('en', { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    }
+    var charge = prices[code].charge;
+    out.textContent = 'Total for ' + count + (count === 1 ? ' friend: ' : ' friends: ') +
+      (charge === code ? total(code) : 'about ' + total(code) + (prices[charge] ? ', charged as ' + total(charge) : ''));
+  }
+  form.addEventListener('input', show);
+  show();
+})();

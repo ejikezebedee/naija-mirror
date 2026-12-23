@@ -51,7 +51,7 @@ class EditorialGates
             'G5' => $this->g5Rights($payload),
             'G7' => $this->g7Metadata($payload),
             'duplicate' => $this->duplicates($payload, $packageId),
-        ];
+        ] + $this->changeGate($payload);
 
         return self::report($gates);
     }
@@ -74,9 +74,151 @@ class EditorialGates
             'G6' => $this->g6Verification($package, $publishingTokenId),
             'G7' => $this->g7Metadata($payload),
             'duplicate' => $this->duplicates($payload, $package->id),
-        ];
+        ] + $this->changeGate($payload);
 
         return self::report($gates);
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     */
+    private function leastWords(array $p): int
+    {
+        $least = (int) config('newsroom_api.gates.body_words.min');
+        $short = (int) config('newsroom_api.gates.change_body_words');
+
+        return match ($p['change']['type'] ?? null) {
+            'correction' => $short,
+            'update' => min($least, max($short, (int) ceil(0.8 * Article::countWords((string) Article::query()->find((int) $p['change']['story'])?->body)))),
+            default => $least,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array<string, GateResult>
+     */
+    private function changeGate(array $p): array
+    {
+        return isset($p['change']) ? ['change' => $this->change($p)] : [];
+    }
+
+    /**
+     * A package that updates or corrects a live story: the story is this desk's own, on the site, recent, in the same
+     * section, not edited by a person and still at the revision the caller read; the text really changes; and the note
+     * readers get is plain text that states and quotes nothing that is not in the sources or in the story as it stands.
+     * Each reason starts with a short code, so the caller can tell a moved story from a bad text.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    public function change(array $p): GateResult
+    {
+        $change = (array) $p['change'];
+        $article = Article::query()->find((int) $change['story']);
+        if ($article === null) {
+            return GateResult::from(['not_found: story #'.(int) $change['story'].' does not exist']);
+        }
+        if (! $article->ai_generated || (int) $article->user_id !== (int) $this->account->find()?->id) {
+            return GateResult::from(['not_ours: the automated newsroom may change only its own stories']);
+        }
+        $reasons = [];
+        if (config('newsroom.independent_approval') || DeskSections::needsHumanReview($p)) {
+            $reasons[] = 'needs_person: an editor approves every text now, so a live story is changed by a person';
+        }
+        if ($article->status !== ArticleStatus::Published || ! $article->isVisible()) {
+            $reasons[] = 'not_live: the story is not on the site';
+        } elseif ($article->publish_at?->lt(now()->subHours((int) config('newsroom_api.change_max_age_hours')))) {
+            $reasons[] = 'too_old: the story was published more than '.config('newsroom_api.change_max_age_hours').' hours ago';
+        }
+        if ($article->corrections()->where('type', 'retraction')->exists()) {
+            $reasons[] = 'retracted: the story was retracted';
+        }
+        if ($article->editedByStaff() || $article->correctedByStaff()) {
+            $reasons[] = 'staff_edited: a person on our staff has edited this story or written a note on it';
+        }
+        if ((int) $article->revision !== (int) $change['revision']) {
+            $reasons[] = 'revision_changed: the story is at revision '.$article->revision.', not '.(int) $change['revision'];
+        }
+        if ($article->category->slug !== ($p['section'] ?? null) || $article->kind->value !== ($p['kind'] ?? null)) {
+            $reasons[] = 'section: a change keeps the section and the kind of the story';
+        }
+        if (filled($p['slug'] ?? null)) {
+            $reasons[] = 'slug: a change keeps the address of the story';
+        }
+        if (trim((string) ($p['headline'] ?? '')) === $article->title && trim((string) ($p['summary'] ?? '')) === $article->excerpt && trim((string) ($p['body'] ?? '')) === trim((string) $article->body)) {
+            $reasons[] = 'nothing_changed: the text is the one already on the site';
+        }
+
+        $sources = $article->sourceRecords()->get();
+        if (! $this->sameStory($article, $p, $sources->pluck('url')->filter()->all())) {
+            $reasons[] = 'other_story: the text shares neither a source nor its main words with the story it changes';
+        }
+        $before = NewsroomPackage::query()->where('article_id', $article->id)->latest('id')->first();
+        if ($before !== null && (($before->payload['movement'] ?? null) === true) !== (($p['movement'] ?? null) === true)) {
+            $reasons[] = 'section: a change neither makes a story a movement story nor ends that';  // those have their own daily limit
+        }
+
+        $note = (string) $change['note'];
+        $known = [$article->title, (string) $article->excerpt, TextChecks::renderedText($this->renderer->render((string) $article->body)),
+            ...array_map(fn (array $s) => $s['excerpt'], array_values($this->sourcesById($p))),
+            // The names of the outlets the story had and has ("Two News 24").
+            ...$sources->flatMap(fn (ArticleSource $s) => [(string) $s->publisher, (string) $s->outlet])->all(),
+            ...array_map(fn (array $s) => (string) $s['outlet'], $this->sources($p))];
+        if (($problem = TextChecks::plainTextProblem($note)) !== null) {
+            $reasons[] = 'the note is shown as plain text, but '.$problem;
+        }
+        if (($figure = TextChecks::unsupportedFigure($note, $known)) !== null) {
+            $reasons[] = 'the note states a figure that is in no source and not in the story: "'.mb_substr($figure, 0, 80).'"';
+        }
+        foreach (TextChecks::quotations($note) as $quotation) {
+            $words = ' '.TextChecks::normalised($quotation).' ';
+            if (array_filter($known, fn (string $text) => str_contains(' '.TextChecks::normalised($text).' ', $words)) === []) {
+                $reasons[] = 'the note quotes words that are in no source and not in the story: "'.mb_substr($quotation, 0, 80).'"';
+            }
+        }
+        array_push($reasons, ...self::copyReasons(['note' => $note], $this->sourcesById($p)));
+        if (($domain = MovementChecks::namedAddress($note, DeskSections::movementDomainsOf($p))) !== null) {
+            $reasons[] = 'the note names the address of a movement\'s own website ('.$domain.'); movement websites are never named or linked to readers';
+        }
+        $reader = ReaderText::forSources($sources);
+        if (($named = $reader->named($note)) !== null) {
+            $reasons[] = 'the note names '.$reader->label($named).', which readers are never shown';
+        }
+        if (DeskSections::isMovementStory($p) && ($terms = MovementChecks::loadedTerms($note)) !== []) {
+            $reasons[] = 'the note uses loaded or celebratory words in the desk\'s own voice ('.implode(', ', $terms).')';
+        }
+
+        return GateResult::from($reasons);
+    }
+
+    /**
+     * A change tells the same story: it shares a source with it, or its headline and summary share the main words.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<int, string>  $urls  the sources of the live story
+     */
+    private function sameStory(Article $article, array $p, array $urls): bool
+    {
+        if (array_intersect(array_map(self::normaliseUrl(...), $urls), array_map(fn (array $s) => self::normaliseUrl((string) $s['url']), $this->sources($p))) !== []) {
+            return true;
+        }
+        $words = fn (string $text) => array_unique(array_filter(explode(' ', TextChecks::normalised($text)), fn (string $word) => mb_strlen($word) >= 5));
+
+        return count(array_intersect($words($article->title.' '.$article->excerpt), $words(($p['headline'] ?? '').' '.($p['summary'] ?? '')))) >= 3;
+    }
+
+    /**
+     * Whether a package was refused only because the live story it changes has moved on. That is nobody's fault, so it does
+     * not count toward the automatic pause.
+     *
+     * @param  array{gates: array<string, array{pass: bool, reasons: list<string>}>}  $report
+     */
+    public static function onlyMoved(array $report): bool
+    {
+        $failed = array_filter($report['gates'], fn (array $gate) => ! $gate['pass']);
+
+        return array_keys($failed) === ['change'] && array_filter($failed['change']['reasons'],
+            fn (string $why) => preg_match('/^(?:not_found|needs_person|not_live|too_old|retracted|staff_edited|revision_changed):/', $why) !== 1) === [];
     }
 
     /** The media types G1 reads for grounding (a page whose text can be checked). */
@@ -1062,7 +1204,7 @@ class EditorialGates
             } elseif ($media->status === Media::REJECTED) {
                 $reasons[] = 'the image was rejected';
             } else {
-                if (! LicencePolicy::accepts($media->license)) {
+                if (! LicencePolicy::accepts($media->license) && ! DrawnCovers::isOurs($media)) {
                     $reasons[] = 'the image licence is not allowed: '.($media->license ?: 'unknown');
                 }
                 if (blank($media->credit)) {
@@ -1210,8 +1352,9 @@ class EditorialGates
 
         $body = (string) ($p['body'] ?? '');
         $words = Article::countWords($body);
-        if ($words < $gates['body_words']['min'] || $words > $gates['body_words']['max']) {
-            $reasons[] = 'the body has '.$words.' words; '.$gates['body_words']['min'].' to '.$gates['body_words']['max'].' are required';
+        $least = $this->leastWords($p);
+        if ($words < $least || $words > $gates['body_words']['max']) {
+            $reasons[] = 'the body has '.$words.' words; '.$least.' to '.$gates['body_words']['max'].' are required';
         }
         if (preg_match('/!\[|\[(?:chart|video):\d+\]|\bmedia:\d+/i', $body) === 1) {
             $reasons[] = 'the body may not embed images, charts or videos (send the image as image_media_id)';
@@ -1291,6 +1434,8 @@ class EditorialGates
      *  - another package still in the pipeline (submitted, verified, held or review) created in the last
      *    `duplicate_package_hours` hours (refused and published packages do not count).
      *
+     * The story a package changes is not a duplicate of it.
+     *
      * @param  array<string, mixed>  $p
      */
     public function duplicates(array $p, ?int $packageId = null): GateResult
@@ -1303,11 +1448,17 @@ class EditorialGates
         $reasons = [];
 
         $articles = Article::query()->whereIn('status', [ArticleStatus::Published->value, ArticleStatus::Scheduled->value])
-            ->whereNotNull('publish_at')->where('publish_at', '>=', $since)->get(['id', 'title', 'slug']);
+            ->whereNotNull('publish_at')->where('publish_at', '>=', $since)
+            ->when($p['change']['story'] ?? null, fn ($q, $story) => $q->whereKeyNot($story))->get(['id', 'title', 'slug']);
         $articleUrls = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])
             ->groupBy('article_id');
+        // A changed story still is the story of the sources it had before.
+        $changed = NewsroomPackage::query()->whereNotNull('changes_article_id')->whereIn('article_id', $articles->pluck('id'))->pluck('article_id')->unique();
+        $earlier = NewsroomPackage::query()->whereIn('article_id', $changed)->get(['article_id', 'payload'])->groupBy('article_id');
         foreach ($articles as $article) {
-            $shared = count(array_intersect($urls, ($articleUrls[$article->id] ?? collect())->map(fn ($s) => self::normaliseUrl((string) $s->url))->all()));
+            $its = [...($articleUrls[$article->id] ?? collect())->map(fn ($s) => (string) $s->url)->all(),
+                ...($earlier[$article->id] ?? collect())->flatMap(fn (NewsroomPackage $x) => array_column((array) ($x->payload['sources'] ?? []), 'url'))->all()];
+            $shared = count(array_intersect($urls, array_map(self::normaliseUrl(...), $its)));
             if (self::similarTitles($headline, (string) $article->title) || $shared >= $needed) {
                 $reasons[] = 'looks like a duplicate of story #'.$article->id.' ('.$article->slug.')';
             }

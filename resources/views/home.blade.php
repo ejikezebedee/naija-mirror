@@ -23,8 +23,18 @@
     @php($side = $briefing->take(\App\Services\HomePage::TOP_SIDE))
     @php($cards = $briefing->slice(\App\Services\HomePage::TOP_SIDE, \App\Services\HomePage::TOP_CARDS))
     @php($headlines = $briefing->slice(\App\Services\HomePage::TOP_SIDE + \App\Services\HomePage::TOP_CARDS, \App\Services\HomePage::TOP_HEADLINES))
+    @if($headlines->isNotEmpty())
+        <section class="news-block" aria-labelledby="headlines-title" data-area="Home: Headlines">
+            <h2 class="brief-title" id="headlines-title">In brief</h2>
+            <ul class="headline-row">
+                @foreach($headlines as $item)
+                    <li><h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>@include('partials.story-meta')</li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
     <section class="news-block news-block-top" aria-label="Lead story" data-area="Home: Lead story">
-        @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories'])
+        @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories', 'sideImages' => true, 'cover' => true, 'mediaSizes' => \App\Support\ImageSizes::HERO])
     </section>
     @if(count($sections) + count($editorial) >= 2)
         <nav class="edition-index" aria-label="On this front page" id="edition-index">
@@ -73,21 +83,14 @@
             <div class="card-row">@foreach($cards as $item)@include('partials.news-card')@endforeach</div>
         </section>
     @endif
-    @if($headlines->isNotEmpty())
-        <section class="news-block" aria-labelledby="headlines-title" data-area="Home: Headlines">
-            <h2 class="sr" id="headlines-title">More headlines</h2>
-            <ul class="headline-row">
-                @foreach($headlines as $item)
-                    <li><h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>@include('partials.story-meta')</li>
-                @endforeach
-            </ul>
-        </section>
-    @endif
     @include('partials.placement', ['slot' => 'home-leaderboard'])
 
-    @include('partials.podcast-strip')
+    @include('partials.rooms-band')
+    @include('partials.shop-shelf')
+    @include('partials.member-panel')
 
-    <div class="desk-grid">
+    {{-- The first two sections get the wide layout, the rest the compact columns. --}}
+    <div class="feature-desks">
     @foreach($sections as $i => $block)
         @php($blockArticles = $block['articles']->values())
         <section class="news-block" aria-labelledby="block-{{ $block['category']->slug }}" data-area="Home: {{ $block['category']->name }}">
@@ -96,11 +99,12 @@
                 @if($block['category']->slug === 'politics')<a class="block-more" href="{{ route('politics.data') }}">Political database →</a>
                 @else<a class="block-more" href="{{ $block['category']->url() }}">More {{ $block['category']->name }} →</a>@endif
             </div>
-            @include('partials.lead-block', ['lead' => $blockArticles->first(), 'side' => $blockArticles->slice(1, 3), 'level' => 3, 'eager' => false])
+            @include('partials.lead-block', ['lead' => $blockArticles->first(), 'side' => $blockArticles->slice(1, 3), 'level' => 3, 'eager' => false, 'sideImages' => $i < 2])
             @if($blockArticles->count() > 4)
                 <div class="card-row">@foreach($blockArticles->slice(4) as $item)@include('partials.news-card')@endforeach</div>
             @endif
         </section>
+        @if($i === 1)</div><div class="desk-grid">@endif
         @if($i === 1)@include('partials.placement', ['placement' => $midPlacement, 'slot' => 'home-mid'])@endif
         {{-- Editorial sections (HomePage rule 6): after every second section block, the next open one with stories. --}}
         @foreach($editorial as $block)@if($block['after'] === $i)@include('partials.editorial-block')@endif @endforeach
@@ -147,6 +151,8 @@
             <li><a href="{{ route('contact', ['category' => 'news_tip']) }}">Send us a news tip</a></li>
         </ul>
     </section>
-    @include('partials.podcast-strip')
+    @include('partials.rooms-band')
+    @include('partials.shop-shelf')
+    @include('partials.member-panel')
 @endif
 @endsection

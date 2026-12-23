@@ -77,6 +77,21 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/community-reports/{report}', [Admin\CommunityReportController::class, 'show'])->name('community-reports.show');
     Route::put('/community-reports/{report}', [Admin\CommunityReportController::class, 'update'])->name('community-reports.update');
 
+    // Membership: prices, benefits, members and gifts
+    Route::get('/membership', [Admin\MembershipController::class, 'index'])->name('membership');
+    Route::put('/membership', [Admin\MembershipController::class, 'save'])->name('membership.save');
+    Route::post('/membership/grant', [Admin\MembershipController::class, 'grant'])->name('membership.grant');
+    Route::post('/membership/{membership}/end', [Admin\MembershipController::class, 'end'])->whereNumber('membership')->name('membership.end');
+    Route::post('/membership/gifts/{gift}/resend', [Admin\MembershipController::class, 'resend'])->whereNumber('gift')->name('membership.resend');
+
+    // The shop's products
+    Route::get('/shop', [Admin\ProductController::class, 'index'])->name('shop');
+    Route::get('/shop/create', [Admin\ProductController::class, 'create'])->name('shop.create');
+    Route::post('/shop', [Admin\ProductController::class, 'store'])->middleware('throttle:30,1')->name('shop.store');
+    Route::get('/shop/{product}/edit', [Admin\ProductController::class, 'edit'])->name('shop.edit');
+    Route::put('/shop/{product}', [Admin\ProductController::class, 'update'])->middleware('throttle:30,1')->name('shop.update');
+    Route::delete('/shop/{product}', [Admin\ProductController::class, 'destroy'])->name('shop.destroy');
+
     // Advertising manager
     Route::get('/ads', [Admin\AdController::class, 'index'])->name('ads');
     Route::get('/ads/campaigns/create', [Admin\AdController::class, 'create'])->name('ads.create');
@@ -229,6 +244,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/newsroom-desk/settings', [Admin\NewsroomDeskController::class, 'updateSettings'])->name('newsroom-desk.settings');
     Route::post('/newsroom-desk/resume', [Admin\NewsroomDeskController::class, 'resume'])->name('newsroom-desk.resume');
     Route::post('/newsroom-desk/articles/{article}/unpublish', [Admin\NewsroomDeskController::class, 'unpublish'])->name('newsroom-desk.unpublish');
+
+    // The news engine (owner and administrators): what it does, switches, desks, sources, yes or no to stories.
+    Route::get('/news-engine', [Admin\NewsEngineController::class, 'index'])->name('news-engine.index');
+    Route::put('/news-engine/settings', [Admin\NewsEngineController::class, 'updateSettings'])->name('news-engine.settings');
+    Route::get('/news-engine/sources', [Admin\NewsEngineController::class, 'sources'])->name('news-engine.sources');
+    Route::post('/news-engine/sources', [Admin\NewsEngineController::class, 'source'])->name('news-engine.source');
+    Route::get('/news-engine/cover', [Admin\NewsEngineController::class, 'cover'])->name('news-engine.cover');
+    Route::get('/news-engine/stories/{event}', [Admin\NewsEngineController::class, 'story'])->where('event', '[0-9]{1,15}')->name('news-engine.story');
+    Route::post('/news-engine/stories/{event}', [Admin\NewsEngineController::class, 'wish'])->where('event', '[0-9]{1,15}')->name('news-engine.wish');
 
     Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
     Route::put('/settings', [Admin\SettingsController::class, 'update'])->name('settings.update');

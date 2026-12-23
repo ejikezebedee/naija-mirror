@@ -11,6 +11,13 @@ use Illuminate\Support\Str;
 
 abstract class TestCase extends \Illuminate\Foundation\Testing\TestCase
 {
+    /** A test that plays the live site leaves its trusted addresses in a static of Request: later tests must not get them. */
+    protected function tearDown(): void
+    {
+        \Symfony\Component\HttpFoundation\Request::setTrustedHosts([]);
+        parent::tearDown();
+    }
+
     /** Create an active staff member with a confirmed authenticator. */
     protected function staff(Role|string $role = Role::Editor, array $attributes = []): User
     {

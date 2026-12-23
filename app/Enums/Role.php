@@ -75,6 +75,10 @@ enum Role: string
         'comments.close' => [...self::EDITORS, 'moderator'],
         // Composing and sending newsletter issues to subscribers.
         'newsletter.send' => self::EDITORS,
+        // The shop: adding, changing, hiding and deleting products.
+        'shop.manage' => ['owner', 'administrator', 'commercial_manager'],
+        // Membership: prices, benefits, members, gifts and orders (readers' email addresses are shown there).
+        'membership.manage' => ['owner', 'administrator'],
         'ads.manage' => ['owner', 'administrator', 'commercial_manager'],
         // Approving campaigns and adverts (another colleague when independent approval is on).
         'ads.approve' => ['owner', 'administrator', 'commercial_manager'],

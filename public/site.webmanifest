@@ -1,9 +1,12 @@
 {
+  "id": "/",
   "name": "The Naija Mirror",
   "short_name": "Naija Mirror",
   "description": "Independent journalism. Informed perspectives.",
+  "lang": "en",
   "start_url": "/",
-  "display": "browser",
+  "scope": "/",
+  "display": "minimal-ui",
   "background_color": "#faf8f2",
   "theme_color": "#172b24",
   "icons": [

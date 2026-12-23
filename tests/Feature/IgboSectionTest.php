@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\PodcastAudio;
 use App\Models\Tag;
 use App\Support\IgboSection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -153,7 +154,12 @@ class IgboSectionTest extends TestCase
 
         // The footer's section row alone, on an article page (not the front page or /sections), reaches every old
         // menu address: every section is one click away from every page.
-        $story = $this->published($this->staff(), Category::query()->where('slug', 'business')->firstOrFail(), ['slug' => 'footer-check']);
+        // The podcast page is one of them once there is an episode (App\Support\PodcastMenu, ReaderPageLinksTest).
+        $staff = $this->staff();
+        $audio = PodcastAudio::query()->create(['uuid' => (string) Str::uuid(), 'path' => 'podcast/episode.mp3', 'original_name' => 'episode.mp3', 'mime' => 'audio/mpeg',
+            'size' => 1000, 'duration_seconds' => 60, 'sha256' => str_repeat('a', 64), 'scan_status' => 'clean', 'uploaded_by' => $staff->id]);
+        $this->published($staff, null, ['slug' => 'episode-one', 'kind' => 'podcast', 'audio_id' => $audio->id]);
+        $story = $this->published($staff, Category::query()->where('slug', 'business')->firstOrFail(), ['slug' => 'footer-check']);
         $page = $this->get($story->url())->assertOk()->getContent();
         preg_match('~<nav aria-label="Footer sections" class="footer-sections">(.*?)</nav>~s', $page, $footer);
         $this->assertNotEmpty($footer);

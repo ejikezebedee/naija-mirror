@@ -39,6 +39,8 @@ class PodcastController
         $episodes = config('site.indexable')
             ? $this->cache->remember('podcast-feed:v2', fn () => Podcast::episodes()->limit(300)->get(), 120, 600)
             : collect();
+        // A podcast app cannot sign in: an episode kept for members is listed when it opens for everyone.
+        $episodes = $episodes->reject(fn (\App\Models\Article $episode) => \App\Support\Members::locks($episode));
 
         $response = response()->view('podcast-feed', [
             'episodes' => $episodes,
