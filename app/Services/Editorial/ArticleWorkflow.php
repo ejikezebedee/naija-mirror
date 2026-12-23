@@ -505,8 +505,10 @@ class ArticleWorkflow
         $publishAt = $candidate->publish_at;
 
         if ($status === ArticleStatus::Published) {
-            // Preserve the original publication time when the article is already public.
-            $publishAt = ($original !== null && $original->isVisible()) ? $original->publish_at : now();
+            // Preserve the original publication time when the article is already public, or was before it was removed:
+            // an old story must not come back as news of today.
+            $back = $original?->status === ArticleStatus::Archived && $original->first_published_at !== null && $original->publish_at?->isPast();
+            $publishAt = ($original !== null && ($original->isVisible() || $back)) ? $original->publish_at : now();
         }
 
         $fields['publish_at'] = $publishAt;

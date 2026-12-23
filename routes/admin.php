@@ -39,6 +39,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/articles/{article}', [Admin\ArticleController::class, 'update'])->name('update');
     Route::get('/articles/{article}/preview', [Admin\ArticleController::class, 'preview'])->name('preview');
     Route::post('/articles/{article}/share', [Admin\ArticleController::class, 'share'])->name('share');
+    Route::post('/articles/{article}/remove', [Admin\ArticleController::class, 'remove'])->name('articles.remove');
+    Route::post('/articles/{article}/bring-back', [Admin\ArticleController::class, 'bringBack'])->name('articles.bring-back');
     Route::post('/articles/{article}/review', [Admin\ArticleController::class, 'review'])->name('review');
     Route::get('/articles/{article}/revisions', [Admin\ArticleController::class, 'revisions'])->name('revisions');
     // Podcast audio arrives in small parts (see PodcastAudioController); 300 MB is 75 parts of 4 MB.
