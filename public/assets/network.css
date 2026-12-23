@@ -305,3 +305,11 @@ section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-templat
 .member-single{margin:24px 0 40px}
 .mirror-edition .site-header .tools a[href="#newsletter"]{display:none}
 }
+
+/* Our own drawn cover as the top picture: its words reach the edges, so it is never cropped and nothing lies over it. */
+.mirror-edition .news-block-top .drawn-cover .lb-media.lb-media img{aspect-ratio:16/9;max-height:none}
+@media(min-width:721px){
+.mirror-edition .news-block-top .drawn-cover .lb-media{grid-area:1/6/2/-1;align-self:center}
+.mirror-edition .news-block-top .drawn-cover .lb-text.lb-text{grid-area:1/1/2/6;align-self:stretch;display:flex;flex-direction:column;justify-content:center;border-radius:var(--round)}
+.mirror-edition .news-block-top .drawn-cover .lead-title.lead-title{font-size:clamp(24px,2.9vw,40px);line-height:1.06}
+}

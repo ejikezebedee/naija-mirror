@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released: drawn covers are shown whole (branch `fix/cover-words`, 2026-12-23)
+
+- The top story of the front page and of a section cropped our own drawn cover: on phones its words were cut at both
+  sides, and on wide screens the headline panel lay over them. A drawn cover now keeps its own 16:9 shape, with the
+  headline panel beside it (under it on phones). Photos keep the large frame. Covers already published are right at once.
+
 ## Not released: the network look and its rooms (branch `feature/network-redesign`, 2026-12-22)
 
 Owner's brief: covers first, rooms for the podcast and videos, a YouTube button, a shop and an About page with the
