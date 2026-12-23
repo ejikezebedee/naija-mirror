@@ -198,6 +198,12 @@ class Article extends Model
      * notice "later edited by our staff" and stops the automated newsroom from unpublishing or restoring the story
      * (ArticleWorkflow::update, NewsroomController staff_edited); corrections stay possible.
      */
+    /** A person (not the system account) has published a note on this story: a correction, an update, a retraction. */
+    public function correctedByStaff(): bool
+    {
+        return $this->corrections()->whereNotIn('user_id', User::query()->where('is_system', true)->select('id'))->exists();
+    }
+
     public function editedByStaff(): bool
     {
         if (! $this->ai_generated) {

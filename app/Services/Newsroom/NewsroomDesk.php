@@ -75,7 +75,7 @@ class NewsroomDesk
     public function movementsPublishedToday(): int
     {
         return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
-            ->where('published_at', '>=', now()->startOfDay())->get(['id', 'payload'])
+            ->whereNull('changes_article_id')->where('published_at', '>=', now()->startOfDay())->get(['id', 'payload'])
             ->filter(fn (NewsroomPackage $package) => (($package->payload ?? [])['movement'] ?? null) === true)->count();
     }
 
@@ -104,11 +104,39 @@ class NewsroomDesk
         Setting::put('newsroom.ai_'.$name, $value, $userId);
     }
 
+    /** Live stories updated or corrected by a package since midnight, app time. */
+    public function changesToday(): int
+    {
+        return NewsroomPackage::query()->where('status', NewsroomPackage::PUBLISHED)->whereNotNull('changes_article_id')
+            ->where('published_at', '>=', now()->startOfDay())->count();
+    }
+
+    public function changeDailyLimit(): int
+    {
+        return max(0, (int) config('newsroom_api.change_daily_limit'));
+    }
+
+    /**
+     * Null when the desk may change the text of one more live story now. Changes are no new stories: they have their own
+     * daily limit and no pause between two.
+     *
+     * @return array{code: string, message: string, retry_after: int|null}|null
+     */
+    public function changeBlock(): ?array
+    {
+        if (($block = $this->storyChangeBlock()) !== null || $this->changesToday() < $this->changeDailyLimit()) {
+            return $block;
+        }
+
+        return ['code' => 'change_daily_limit', 'message' => 'The daily limit of '.$this->changeDailyLimit().' changed stories is reached.',
+            'retry_after' => (int) max(60, now()->diffInSeconds(now()->addDay()->startOfDay()))];
+    }
+
     /** Stories published (or sent to review) by the API since midnight, app time. */
     public function publishedToday(): int
     {
         return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
-            ->where('published_at', '>=', now()->startOfDay())->count();
+            ->whereNull('changes_article_id')->where('published_at', '>=', now()->startOfDay())->count();
     }
 
     /** At most this many covers attached to live stories a day (config newsroom_api.cover_daily_limit; 0 = none). */
@@ -153,6 +181,9 @@ class NewsroomDesk
         $limit = max(0, (int) config($retraction ? 'newsroom_api.retraction_daily_limit' : 'newsroom_api.correction_daily_limit', $retraction ? 1 : 5));
         $filed = Correction::query()->where('user_id', $deskUserId)->where('created_at', '>=', now()->startOfDay())
             ->where('type', $retraction ? '=' : '!=', 'retraction')->count();
+        if (! $retraction) {
+            $filed -= $this->changesToday();  // the note of a changed story counts in changeBlock()
+        }
         if ($filed < $limit) {
             return null;
         }
@@ -188,7 +219,7 @@ class NewsroomDesk
 
     public function lastPublishedAt(): ?Carbon
     {
-        $value = NewsroomPackage::query()->whereNotNull('published_at')->max('published_at');
+        $value = NewsroomPackage::query()->whereNull('changes_article_id')->whereNotNull('published_at')->max('published_at');
 
         return $value === null ? null : Carbon::parse($value);
     }

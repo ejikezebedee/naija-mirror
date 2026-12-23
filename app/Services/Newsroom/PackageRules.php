@@ -73,6 +73,12 @@ final class PackageRules
             'quotes.*.source_id' => ['required', 'string', self::ID],
             'quotes.*.speaker' => ['required', 'string', 'max:160'],
             'image_media_id' => ['nullable', 'integer', 'min:1'],
+            // A package that updates or corrects a live story of this desk, with the open note readers get (EditorialGates::change).
+            'change' => ['nullable', 'array:story,revision,type,note', 'required_array_keys:story,revision,type,note'],
+            'change.story' => ['required_with:change', 'integer', 'min:1'],
+            'change.revision' => ['required_with:change', 'integer', 'min:1'],
+            'change.type' => ['required_with:change', Rule::in(['update', 'correction'])],
+            'change.note' => ['required_with:change', 'string', 'min:10', 'max:1000'],
             // Global coverage: places the story is about (slugs of config/coverage.php), shown as topics and on country pages.
             'countries' => ['nullable', 'array', 'list', 'max:'.(int) config('newsroom_api.max_countries')],
             'countries.*' => ['string', 'distinct', Rule::in(array_keys((array) config('coverage.countries')))],
@@ -108,6 +114,13 @@ final class PackageRules
             }
         }
         $data['image_media_id'] = isset($data['image_media_id']) ? (int) $data['image_media_id'] : null;
+        // Kept only when given, so a new story keeps the content hash it had before this field existed.
+        if (isset($data['change'])) {
+            $data['change'] = ['story' => (int) $data['change']['story'], 'revision' => (int) $data['change']['revision'],
+                'type' => $data['change']['type'], 'note' => trim((string) $data['change']['note'])];
+        } else {
+            unset($data['change']);
+        }
         $data['quotes'] = array_values((array) ($data['quotes'] ?? []));
         // Only sent when given, so packages without places keep the content hash they had before this field existed.
         if (array_key_exists('countries', $data) && $data['countries'] === null) {

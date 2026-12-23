@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $gate_report
  * @property string|null $reason
  * @property int|null $article_id
+ * @property int|null $changes_article_id the live story this package updates or corrects; null for a new story
  * @property Carbon|null $published_at
  * @property Carbon|null $created_at
  * @property-read NewsroomToken $token
@@ -49,11 +50,11 @@ class NewsroomPackage extends Model
     /** The statuses a package may be withdrawn from: not yet published, sent to review, refused or withdrawn. */
     public const WITHDRAWABLE = [self::SUBMITTED, self::VERIFIED, self::HELD];
 
-    protected $fillable = ['newsroom_token_id', 'verified_by_token_id', 'status', 'content_hash', 'payload', 'gate_report', 'reason', 'article_id', 'published_at'];
+    protected $fillable = ['newsroom_token_id', 'verified_by_token_id', 'status', 'content_hash', 'payload', 'gate_report', 'reason', 'article_id', 'changes_article_id', 'published_at'];
 
     protected function casts(): array
     {
-        return ['payload' => 'array', 'gate_report' => 'array', 'published_at' => 'datetime', 'newsroom_token_id' => 'integer', 'verified_by_token_id' => 'integer'];
+        return ['payload' => 'array', 'gate_report' => 'array', 'published_at' => 'datetime', 'newsroom_token_id' => 'integer', 'verified_by_token_id' => 'integer', 'changes_article_id' => 'integer'];
     }
 
     /**

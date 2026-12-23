@@ -25,6 +25,9 @@ return [
     // `retraction: true`): at most this many a day, enforced by the server as well as the runner (security audit
     // 2026-12, NM-SEC-01; the runner's own limits are 5 and 1). 0 = none through the API.
     'correction_daily_limit' => (int) env('NEWSROOM_AI_CORRECTION_DAILY_LIMIT', 5),
+    // Live stories the desk may update or correct a day with a package that names them (`change`), and how old they may be.
+    'change_daily_limit' => (int) env('NEWSROOM_AI_CHANGE_DAILY_LIMIT', 30),
+    'change_max_age_hours' => 72,
     'retraction_daily_limit' => (int) env('NEWSROOM_AI_RETRACTION_DAILY_LIMIT', 1),
     'restore_daily_limit' => (int) env('NEWSROOM_AI_RESTORE_DAILY_LIMIT', 5),
     // Failed verifications in a row that pause it. Higher: a failed verification is the safety check doing its job (the
@@ -113,6 +116,8 @@ return [
         'summary' => ['min' => 70, 'max' => 200],
         'slug_max' => 60,
         'body_words' => ['min' => 150, 'max' => 2000],
+        // A correction may leave a story this short (the wrong part is taken out); an update must keep 80% of a short story.
+        'change_body_words' => 80,
         // G7: a source's outlet is the name of a website or body ("Federal Ministry of Information and National Orientation" is 7).
         'outlet_max_words' => 10,
         // G7 (submission) and G6 (publication): sections (slug, and their sub-sections) whose stories, and every opinion

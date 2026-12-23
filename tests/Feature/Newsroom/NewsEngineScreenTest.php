@@ -94,6 +94,27 @@ class NewsEngineScreenTest extends TestCase
         $this->get(route('admin.news-engine.index'))->assertOk()->assertSee('Publishing is on')->assertSee('paused on the site')->assertDontSee('href="javascript:', false);
     }
 
+    public function test_updates_and_corrections_have_a_switch_and_are_shown(): void
+    {
+        $this->engine();
+        $owner = $this->signIn($this->staff(Role::Owner));
+        // An engine that does not know this switch yet would refuse it, so it is not offered.
+        $owner->get(route('admin.news-engine.index'))->assertOk()->assertDontSee('name="follow"', false);
+        $this->put(route('admin.news-engine.settings'), ['follow' => '0', 'day' => 12])->assertSessionHasNoErrors();
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->data() === ['follow' => false, 'day' => 12]);
+        $state = $this->state();
+        $state['settings']['follow'] = true;
+        $state['chosen'][0]['changes'] = 2;
+        $story = ['event' => 1073, 'title' => 'SSS frees two', 'desk' => 'movements', 'section' => 'politics', 'points' => 7.1, 'why' => [], 'state' => 'done', 'note' => null, 'chosen_at' => 1, 'at' => 1,
+            'package' => null, 'cover' => null, 'problems' => [], 'removed' => [], 'writer' => null, 'checker' => null, 'repairs' => 0, 'reports' => [],
+            'changes' => [['kind' => 'correction', 'says' => 'On the site', 'at' => now()->getTimestamp(), 'text' => 'Punch has <b>corrected</b> its report.', 'note' => null],
+                ['kind' => 'update', 'says' => 'Not needed', 'at' => now()->getTimestamp(), 'text' => null, 'note' => 'nothing new']]];
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['engine.test:8053/v1/story/1073' => Http::response($story), '*' => Http::response($state)]);
+        $this->get(route('admin.news-engine.index'))->assertOk()->assertSee('name="follow"', false)->assertSee('Update and correct')->assertSee('changed 2 times');
+        $this->get(route('admin.news-engine.story', 1073))->assertOk()->assertSee('Updates and corrections')->assertSee('Punch has <b>corrected</b> its report.')->assertSee('nothing new');
+    }
+
     public function test_switches_and_numbers_are_sent_and_written_down(): void
     {
         $this->engine();

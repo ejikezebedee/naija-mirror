@@ -30,7 +30,8 @@
     @csrf @method('PUT')
     <fieldset class="panel" id="settings">
         <legend>Switches</legend>
-        @foreach(['collect' => 'Collect news', 'write' => 'Write stories', 'photos' => 'Look for free photos', 'drawn' => 'Draw our own cover when there is no photo', 'publish' => 'Publish finished stories on the site by itself'] as $name => $label)
+        @foreach(['collect' => 'Collect news', 'write' => 'Write stories', 'photos' => 'Look for free photos', 'drawn' => 'Draw our own cover when there is no photo', 'publish' => 'Publish finished stories on the site by itself', 'follow' => 'Update and correct stories that are on the site'] as $name => $label)
+            @continue($name === 'follow' && ! isset($state['settings']['follow']))
             <input type="hidden" name="{{ $name }}" value="0">
             <label class="check"><input type="checkbox" name="{{ $name }}" value="1" @checked((bool) old($name, $state['settings'][$name] ?? false))> {{ $label }}</label>
         @endforeach
@@ -63,7 +64,7 @@
                 <td><a href="{{ route('admin.news-engine.story', $s['event']) }}">{{ $s['headline'] ?? $s['title'] }}</a>@if($s['breaking']) <span class="pill">Breaking</span>@endif</td>
                 <td>{{ $desk[$s['desk']] ?? $s['desk'] }}</td>
                 <td>{{ $s['says'] }}, {{ $ago($s['at'] ?? $s['chosen_at']) }}@if($s['note'])<br><span class="muted">{{ $s['note'] }}</span>@endif
-                    @if($s['site'] ?? null)<br>@if($s['site'] === 'live' && preg_match('~^https?://~i', (string) ($s['url'] ?? '')) === 1)<a href="{{ $s['url'] }}">On the site</a>@else<span class="muted">{{ ['live' => 'On the site', 'refused' => 'Not taken by the site', 'passed' => 'The site would take it', 'withdrawn' => 'Taken back from the site', 'review' => 'Waits for an editor on the site', 'stuck' => 'Please look on the site'][$s['site']] ?? 'On its way to the site' }}{{ ($s['site_note'] ?? null) ? ': '.$s['site_note'] : '' }}</span>@endif @endif</td>
+                    @if($s['site'] ?? null)<br>@if($s['site'] === 'live' && preg_match('~^https?://~i', (string) ($s['url'] ?? '')) === 1)<a href="{{ $s['url'] }}">On the site</a>@if($s['changes'] ?? 0)<span class="muted">, changed {{ $s['changes'] === 1 ? 'once' : $s['changes'].' times' }}</span>@endif @else<span class="muted">{{ ['live' => 'On the site', 'refused' => 'Not taken by the site', 'passed' => 'The site would take it', 'withdrawn' => 'Taken back from the site', 'review' => 'Waits for an editor on the site', 'stuck' => 'Please look on the site'][$s['site']] ?? 'On its way to the site' }}{{ ($s['site_note'] ?? null) ? ': '.$s['site_note'] : '' }}</span>@endif @endif</td>
                 <td>@include('admin.news-engine.wish', ['event' => $s['event'], 'wish' => $s['wish'], 'name' => $s['headline'] ?? $s['title'], 'may' => in_array($s['site'] ?? null, ['live', 'review'], true) ? [] : array_filter([in_array($s['state'], ['done', 'failed'], true) && $s['chosen_at'] > $state['now'] - 82800 ? 'again' : null, $s['state'] === 'failed' ? null : 'no'])])</td>
             </tr>
         @empty

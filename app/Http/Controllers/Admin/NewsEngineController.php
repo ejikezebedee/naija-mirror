@@ -67,7 +67,7 @@ class NewsEngineController
     {
         Gate::authorize('newsroom.ai_manage');
         $data = $request->validate([
-            'collect' => ['sometimes', 'boolean'], 'write' => ['sometimes', 'boolean'], 'photos' => ['sometimes', 'boolean'], 'drawn' => ['sometimes', 'boolean'], 'publish' => ['sometimes', 'boolean'],
+            'collect' => ['sometimes', 'boolean'], 'write' => ['sometimes', 'boolean'], 'photos' => ['sometimes', 'boolean'], 'drawn' => ['sometimes', 'boolean'], 'publish' => ['sometimes', 'boolean'], 'follow' => ['sometimes', 'boolean'],
             'day' => ['required', 'integer', 'min:1', 'max:100'],
             'desks' => ['sometimes', 'array', 'max:20'],
             'desks.*.on' => ['required', 'boolean'],
@@ -75,7 +75,7 @@ class NewsEngineController
             'desks.*.most' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
         $change = [];
-        foreach (['collect', 'write', 'photos', 'drawn', 'publish'] as $switch) {
+        foreach (['collect', 'write', 'photos', 'drawn', 'publish', 'follow'] as $switch) {
             if (array_key_exists($switch, $data)) {
                 $change[$switch] = $request->boolean($switch);
             }

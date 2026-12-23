@@ -33,6 +33,12 @@
     </ul>
 </section>
 @endif
+@if($story['changes'] ?? [])
+<section class="panel" id="changes">
+    <h2>Updates and corrections</h2>
+    <ul class="plain-list">@foreach($story['changes'] as $c)<li><strong>{{ $c['kind'] === 'correction' ? 'Correction' : 'Update' }}</strong> {{ $c['says'] }}, {{ \Illuminate\Support\Carbon::createFromTimestamp((int) $c['at'])->diffForHumans() }}@if($c['text'])<br>{{ $c['text'] }}@endif @if($c['note'])<br><span class="muted">{{ $c['note'] }}</span>@endif</li>@endforeach</ul>
+</section>
+@endif
 <section class="panel" id="why">
     <h2>Why it was chosen: {{ $story['points'] }} points</h2>
     <ul class="plain-list">@foreach($story['why'] as [$reason, $points])<li>{{ $points > 0 ? '+' : '' }}{{ $points }} {{ $reason }}</li>@endforeach</ul>

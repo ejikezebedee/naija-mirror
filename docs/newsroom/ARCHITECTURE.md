@@ -235,6 +235,19 @@ Nothing is stored (not even for Idempotency-Key replay: every call runs the gate
 * A gate failure answers 422 `{"outcome": "refused", "package": {…}}`.
 * The 403 `same_token` and the other refusals under 500 are audited as `newsroom.publish_refused`.
 
+**Changing a live story.** A package may carry `change`: `{"story": 42, "revision": 3, "type": "update|correction", "note": "10–1000 characters"}`. It then takes the same road as a new story (check, submit, verify, publish; three different tokens; every gate twice) and, at publication, replaces the headline, summary, text and sources of that story in one transaction, as a new revision, together with the public note. The address and the time of publication stay. A photo stays; a drawn cover that carries the old headline is removed unless the package brings a new `image_media_id`.
+* `slug` is refused: the address stays. Places (`countries`, `also_in`) follow the new package; topics given by anybody else stay.
+* A note written by a person (a correction in Admin) counts like an edit (`staff_edited`), also when it lands between the gates and the change (409 `conflict`).
+* It must stay the same story: a shared source, or at least three main words shared by headline and summary (`other_story`). A story neither becomes a movement story nor stops being one (`section`).
+* The replaced sources are kept in the audit entry `newsroom.story_changed` and in the earlier package, and still count in the duplicate check. After restoring an older revision by hand, check the source list: a restore brings back the text, not the sources.
+* A refusal only because the story has moved on does not count toward the automatic pause.
+* Known limit: the caption of a photo that stays is not checked against the new text.
+* The extra gate `change` requires that the story is this desk's own, on the site, published at most 72 hours ago (`change_max_age_hours`), not retracted, in the same section, not edited by a person and still at `revision`; that the text really changes; and that the note is plain text with no figure, quotation or movement address of its own (what the story said until now may be quoted). Each reason begins with a code: `not_found`, `not_ours`, `needs_person`, `not_live`, `too_old`, `retracted`, `staff_edited`, `revision_changed`, `section`, `slug`, `nothing_changed`, `other_story`.
+* While an editor must approve texts (independent approval), a live story is not changed by the desk (`needs_person`).
+* A correction may leave a story of 80 words or more (`change_body_words`); an update must keep 80% of a story that is short.
+* Changes have their own limit, `NEWSROOM_AI_CHANGE_DAILY_LIMIT` (30 a day; 429 `change_daily_limit`), and do not count as new stories. `/status` gives `desk.changes_remaining_today`. The switch and the pause hold them (423).
+* `GET /stories` gives each story's `package_id`: the last package whose text it carries, so a caller that lost an answer can find out how it ended. Audit: `newsroom.story_changed`.
+
 **The story endpoints** (corrections, unpublish, restore) work only on the desk's own `ai_generated` stories. Any other story answers 403 `forbidden`, audited as `newsroom.forbidden`.
 
 **POST /stories/{id}/corrections**
