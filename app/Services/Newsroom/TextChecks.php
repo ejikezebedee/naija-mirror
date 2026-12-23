@@ -241,12 +241,12 @@ final class TextChecks
      * decimals), or with a decimal comma ("9,5", "0,125"). "14,000" stays: many such pages write it for fourteen thousand.
      */
     private const FOREIGN_NUMBER = '~(?<![\d.,])(?:(?<both>(?!0)\d{1,3}(?:[.\'’ ]\d{3})+,\d+)(?!\d|,\d)'
-        .'|(?<groups>(?!0)\d{1,3}(?:(?:[.\'’]\d{3})+(?!\s?(?:%|per\s?cent|por\s?ciento|por\s?cento|pour\s?cent|(?:million|billion|trillion|trn|tn|bln|bn|mln|mn)\b))|(?: \d{3})+))(?!\d|[.,]\d)'
+        .'|(?<groups>(?!0)\d{1,3}(?:(?:[.\'’]\d{3})+(?!\s?(?:%|per\s?cent|por\s?ciento|por\s?cento|pour\s?cent|(?:million|billion|trillion|trn|tn|bn)\b))|(?: \d{3})+))(?!\d|[.,]\d)'
         .'|(?<decimal>0,\d+|\d+,\d{1,2})(?!\d|,\d))~u';
 
-    /** A number before a word such as "millones" or "Mrd.": "1.500 millones" is neither 1,500 nor 1.5, so it proves nothing. */
-    private const SCALED_NUMBER = '~(?<![\d.,])\d(?:[\d.,\'’ ]*\d)?(?=\s?(?:mil|mila|mille|mill[oó]n|millones|millions|millionen|mio|milh[ãa]o|milh[õo]es|milion[eiy]?|miljoen|milliards?|milliarden?|mrd|miliard[aieoy]?|miljard'
-        .'|bill[oó]n|billones|bilh[ãa]o|bilh[õo]es|bilioni|tausend|duizend)(?![\p{L}\p{N}]))~iu';
+    /** A number before a word such as "millones", "Mrd." or "mi": "1.500 millones" is neither 1,500 nor 1.5, so it proves nothing. "MM" is millions, "mm" is millimetres. */
+    private const SCALED_NUMBER = '~(?<![\d.,])\d(?:[\d.,\'’ ]*\d)?(?=[\s-]{0,2}(?:mil|mila|mille|mill[oó]n|millones|millions|millionen|mio|milh[ãa]o|milh[õo]es|milion[eiy]?|miljoen|miljoner|milliards?|milliarden?|mrd|miliard[aieoy]?|miljard(?:er)?'
+        .'|bill[oó]n|billones|bilh[ãa]o|bilh[õo]es|bilioni|trill[oó]n|trillones|trilh[ãa]o|trilh[õo]es|tausend|duizend|mi|mill|mln|mn|mia|mds?|mld|bi|bln|tri|(?-i:MM))(?![\p{L}\p{N}]))~iu';
 
     /** An excerpt from a page that is not in English, with its numbers written the English way: "14.000" is "14,000", "9,5" is "9.5". */
     public static function englishNumbers(string $excerpt): string

@@ -66,6 +66,36 @@ class ForeignNumbersTest extends TestCase
         }
     }
 
+    public function test_short_forms_of_millions_prove_nothing(): void
+    {
+        foreach ([
+            'custou R$ 1.500 mi' => 'custou R$ ? mi',
+            'custou R$ 1,5 bi em 2025' => 'custou R$ ? bi em 2025',
+            'soma R$ 2,1 tri.' => 'soma R$ ? tri.',
+            'costó 1.500 mill. de euros' => 'costó ? mill. de euros',
+            'USD 1.500 MM' => 'USD ? MM',
+            'coûte 1,5 Md€' => 'coûte ? Md€',
+            'coûte 2,5 Mds d’euros' => 'coûte ? Mds d’euros',
+            'rund 1.500 Mia. Euro' => 'rund ? Mia. Euro',
+            'vale 1.500 mld' => 'vale ? mld',
+            'vale 1.500 mln di euro' => 'vale ? mln di euro',
+            'kostar 1.500 miljoner' => 'kostar ? miljoner',
+            'kostar 3 miljarder' => 'kostar ? miljarder',
+            'costó 1.500-millones' => 'costó ?-millones',
+            'costó 1.500  millones' => 'costó ?  millones',
+            'son 2 trillones' => 'son ? trillones',
+            'cayeron 9,5 mm' => 'cayeron 9.5 mm',
+            'costó 1.500 M€' => 'costó 1,500 M€',
+            'cayeron 120 mm' => 'cayeron 120 mm',
+            'subió 14 minutos' => 'subió 14 minutos',
+            'hay 3 bicicletas' => 'hay 3 bicicletas',
+            'costó $1.5M' => 'costó $1.5M',
+        ] as $written => $english) {
+            $this->assertSame($english, TextChecks::englishNumbers($written));
+        }
+        $this->assertStringContainsString('"1,500"', $this->g4('It cost 1,500.', 'Custou R$ 1.500 mi ao governo', false));
+    }
+
     public function test_a_story_may_give_the_number_of_a_foreign_page_in_the_english_form(): void
     {
         $this->assertSame('', $this->g4('It displaced 14,000 families.', 'Hay 14.000 familias desplazadas', false));
