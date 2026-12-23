@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released: numbers of pages in other languages (branch `feature/foreign-numbers`, 2026-12-23)
+
+- A source of a newsroom package may say `"english": false`. The figure checks then read "14.000" and "9,5" in its excerpt
+  as 14,000 and 9.5, so a story can give such numbers the English way. The foreign form, or half of it, is refused.
+  Packages without the field are checked as before.
+
 ## Not released: Remove from site and Bring back (branch `feature/remove-button`, 2026-12-23)
 
 - **Articles** and the page of a story have a red "Remove from site" button that asks first, and "Bring back" for a

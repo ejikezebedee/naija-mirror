@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  *
  * The payload has already passed the request's shape validation (PackageRules); these methods check its meaning.
  *
- * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null, movement?: string|null, public_url?: string|null}
+ * @phpstan-type Source array{id: string, url: string, outlet: string, title: string, published_at?: string|null, excerpt: string, type?: string|null, movement?: string|null, public_url?: string|null, english?: bool|null}
  * @phpstan-type Claim array{id: string, text: string, consequential: bool, source_ids: list<string>, attributed_to: string}
  * @phpstan-type Quote array{text: string, source_id: string, speaker: string}
  */
@@ -160,7 +160,7 @@ class EditorialGates
 
         $note = (string) $change['note'];
         $known = [$article->title, (string) $article->excerpt, TextChecks::renderedText($this->renderer->render((string) $article->body)),
-            ...array_map(fn (array $s) => $s['excerpt'], array_values($this->sourcesById($p))),
+            ...array_map(self::figureExcerpt(...), array_values($this->sourcesById($p))),
             // The names of the outlets the story had and has ("Two News 24").
             ...$sources->flatMap(fn (ArticleSource $s) => [(string) $s->publisher, (string) $s->outlet])->all(),
             ...array_map(fn (array $s) => (string) $s['outlet'], $this->sources($p))];
@@ -980,7 +980,7 @@ class EditorialGates
             } elseif ($words > $max) {
                 $reasons[] = 'source '.$source['id'].' excerpt has '.$words.' words; at most '.$max.' are allowed';
             }
-            $excerpts[] = $source['excerpt'];
+            $excerpts[] = self::figureExcerpt($source);
         }
 
         // The package's own dates (event_date and each source's published_at, both checked by G2) may be named in the
@@ -1155,7 +1155,7 @@ class EditorialGates
     public function coverReport(array $p): array
     {
         $cover = $this->coverTexts($p);
-        $excerpts = array_map(fn (array $s) => $s['excerpt'], array_values($this->sourcesById($p)));
+        $excerpts = array_map(self::figureExcerpt(...), array_values($this->sourcesById($p)));
 
         $g4 = [];
         if (isset($cover['cover caption']) && ($figure = TextChecks::unsupportedFigure(TextChecks::withoutPhotoYears($cover['cover caption']), $excerpts)) !== null) {
@@ -1813,6 +1813,17 @@ class EditorialGates
         }
 
         return $byId;
+    }
+
+    /**
+     * The excerpt as the figure checks read it: with English numbers when the page is not in English. Quotations, copying
+     * and grounding (G1, G5) keep the words of the page.
+     *
+     * @param  Source  $source
+     */
+    private static function figureExcerpt(array $source): string
+    {
+        return ($source['english'] ?? true) ? $source['excerpt'] : TextChecks::englishNumbers($source['excerpt']);
     }
 
     /**

@@ -236,6 +236,30 @@ final class TextChecks
     }
 
     /**
+     * A number as pages in other languages write it, read as English does (sources with "english": false): with groups
+     * and decimals ("1.234,5"), in groups ("14.000", "14 000", "14’000"; "4.125 %" and "1.375 billion" are English
+     * decimals), or with a decimal comma ("9,5", "0,125"). "14,000" stays: many such pages write it for fourteen thousand.
+     */
+    private const FOREIGN_NUMBER = '~(?<![\d.,])(?:(?<both>(?!0)\d{1,3}(?:[.\'’ ]\d{3})+,\d+)(?!\d|,\d)'
+        .'|(?<groups>(?!0)\d{1,3}(?:(?:[.\'’]\d{3})+(?!\s?(?:%|per\s?cent|por\s?ciento|por\s?cento|pour\s?cent|(?:million|billion|trillion|trn|tn|bln|bn|mln|mn)\b))|(?: \d{3})+))(?!\d|[.,]\d)'
+        .'|(?<decimal>0,\d+|\d+,\d{1,2})(?!\d|,\d))~u';
+
+    /** A number before a word such as "millones" or "Mrd.": "1.500 millones" is neither 1,500 nor 1.5, so it proves nothing. */
+    private const SCALED_NUMBER = '~(?<![\d.,])\d(?:[\d.,\'’ ]*\d)?(?=\s?(?:mil|mila|mille|mill[oó]n|millones|millions|millionen|mio|milh[ãa]o|milh[õo]es|milion[eiy]?|miljoen|milliards?|milliarden?|mrd|miliard[aieoy]?|miljard'
+        .'|bill[oó]n|billones|bilh[ãa]o|bilh[õo]es|bilioni|tausend|duizend)(?![\p{L}\p{N}]))~iu';
+
+    /** An excerpt from a page that is not in English, with its numbers written the English way: "14.000" is "14,000", "9,5" is "9.5". */
+    public static function englishNumbers(string $excerpt): string
+    {
+        return (string) preg_replace_callback(self::FOREIGN_NUMBER, function (array $m): string {
+            $parts = explode(',', $m[0]);
+            $parts[0] = (string) preg_replace('/\D/u', ',', $parts[0]);
+
+            return implode('.', $parts);
+        }, (string) preg_replace(self::SCALED_NUMBER, '?', self::clean($excerpt)));
+    }
+
+    /**
      * Text without bare web addresses (for the figure and copy checks, on text as readers see it: link destinations
      * are already gone from renderedText(), the shown address of an autolink is not). Numbers in addresses are not facts.
      */
