@@ -43,13 +43,15 @@ final class PackageRules
             'event_date' => ['required', 'string', 'max:40'],
             'slug' => ['nullable', 'string', 'max:120'],
             'sources' => ['required', 'array', 'list', 'min:1', 'max:'.$max],
-            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,type,movement,public_url'],
+            'sources.*' => ['array:id,url,outlet,title,published_at,excerpt,english,type,movement,public_url'],
             'sources.*.id' => ['required', 'string', self::ID],
             'sources.*.url' => ['required', 'string', 'max:2048'],
             'sources.*.outlet' => ['required', 'string', 'max:160'],
             'sources.*.title' => ['required', 'string', 'max:255'],
             'sources.*.published_at' => ['nullable', 'string', 'max:40'],
             'sources.*.excerpt' => ['required', 'string', 'max:1000'],
+            // false: the page is not in English, so G4 reads the numbers of its excerpt the way it writes them (14.000 is 14,000).
+            'sources.*.english' => ['nullable', 'boolean'],
             'sources.*.type' => ['nullable', Rule::in(array_keys(ArticleSource::TYPES))],
             // Movements desk (owner decision of 2026-12-12): the movement whose own statement a movement_statement source is.
             'sources.*.movement' => ['nullable', 'string', 'max:160'],
