@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released: short forms of millions (branch `feature/short-millions`, 2026-12-24)
+
+- On a page that is not in English, a number before a short form such as "mi", "mill.", "bi", "MM", "Mds" or "mln" no longer
+  supports a figure in the story: "R$ 1.500 mi" is not 1,500. "120 mm" (millimetres) is read as before.
+
 ## Not released: numbers of pages in other languages (branch `feature/foreign-numbers`, 2026-12-23)
 
 - A source of a newsroom package may say `"english": false`. The figure checks then read "14.000" and "9,5" in its excerpt
