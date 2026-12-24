@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\OrderArtwork;
 use App\Models\Setting;
 use App\Models\ShopOrder;
+use App\Models\ShopOrderItem;
 use App\Services\AuditLogger;
 use App\Services\Shop\ShopCheckout;
 use App\Services\Shop\ShopFigures;
@@ -11,10 +13,13 @@ use App\Services\Shop\Stock;
 use App\Support\Money;
 use App\Support\Shop;
 use App\Support\ShopSwitch;
+use App\Support\Tables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** What was bought: who to send parcels to, refunds, and the shop's delivery prices. */
 class ShopOrderController
@@ -43,7 +48,34 @@ class ShopOrderController
     {
         Gate::authorize('shop.orders');
 
-        return view('admin.shop.order', ['order' => $order->load('items'), 'events' => Stock::ready() ? $order->events()->get() : collect()]);
+        return view('admin.shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.artwork', 'items.product'] : ['items']), 'events' => Stock::ready() ? $order->events()->get() : collect()]);
+    }
+
+    /** An own design in an order: its picture, or a file for the printer. */
+    public function design(ShopOrder $order, ShopOrderItem $item, string $side, string $type): BinaryFileResponse
+    {
+        Gate::authorize('shop.orders');
+        $artwork = $item->order_id === $order->id ? $item->artwork : null;
+        abort_unless($artwork !== null && in_array($side, $artwork->sides(), true), 404);
+        $disk = Storage::disk('local');
+        $path = $type === 'picture' ? $artwork->picturePath($side) : $artwork->printPath($side, $type);
+        abort_unless($disk->exists($path) && ($type === 'picture' || $artwork->isIntact()), 404);
+        $headers = ['Content-Type' => OrderArtwork::TYPES[$type] ?? 'image/png', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        if ($type === 'picture') {
+            return response()->file($disk->path($path), $headers);
+        }
+        $name = ($item->sku ?? $item->product->slug ?? 'design').'-'.$order->number().'-'.str_replace('_', '-', $side).'.'.$type;
+
+        return response()->download($disk->path($path), (string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $name), $headers);
+    }
+
+    public function prints(ShopOrder $order): RedirectResponse
+    {
+        Gate::authorize('shop.orders');
+        abort_unless(Tables::ready('designs') && $order->isPaid(), 409);
+        $this->shop->retryPrintFiles($order);
+
+        return redirect()->route('admin.shop.order', $order)->with('message', 'The files are being made again. Open this page in a few minutes.');
     }
 
     public function sent(Request $request, ShopOrder $order): RedirectResponse

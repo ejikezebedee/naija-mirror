@@ -67,7 +67,7 @@ class MediaIngestor
         $disk = Storage::disk('local');
         $disk->putFileAs('media-staging/'.$uuid, $file, 'original.'.$accepted[$mime]);
 
-        $image = $this->decode($path, $mime);
+        $image = self::decode($path, $mime);
         $variants = $this->derivatives($image, 'media-staging/'.$uuid);
         [$finalWidth, $finalHeight] = [imagesx($image), imagesy($image)];
         unset($image);
@@ -115,7 +115,8 @@ class MediaIngestor
             ->oldest('id')->first();
     }
 
-    private function decode(string $path, string $mime): GdImage
+    /** The picture alone, the right way up, without anything else the file holds. */
+    public static function decode(string $path, string $mime): GdImage
     {
         $image = @imagecreatefromstring((string) file_get_contents($path));
         if (! $image instanceof GdImage) {

@@ -1,0 +1,43 @@
+/* The design studio of a T-shirt (studio.js). Same colours as network.css. */
+@font-face{font-family:studio-serif;src:url(fonts/noto-serif-bold.ttf) format("truetype");font-display:block}
+@font-face{font-family:studio-grotesque;src:url(fonts/bricolage-bold.ttf) format("truetype");font-display:block}
+.studio-title{font-size:clamp(26px,4vw,40px);margin:8px 0 16px}
+.studio{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto 1fr;gap:12px 24px;align-items:start;margin-bottom:48px}
+.studio[hidden]{display:none}
+.studio-bar,.studio-add,.studio-stage{grid-column:1}
+.studio-side{grid-column:2;grid-row:1/4;display:grid;gap:14px;min-width:0}
+.studio-bar{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between}
+.studio-bar>div,.studio-add,.studio-buttons,.studio-row{display:flex;flex-wrap:wrap;gap:6px}
+.studio button:not(.buy-button){min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;line-height:1.2;cursor:pointer}
+.studio button[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);background:var(--soft)}
+.studio button:disabled{opacity:.45;cursor:default}
+.studio button:focus-visible,.studio input:focus-visible,.studio select:focus-visible,.studio-stage:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.studio-stage{position:relative;height:min(72vh,760px);min-height:340px;overflow:auto;background:var(--soft);border-radius:6px}
+.studio-stage svg{display:block;margin:auto;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+/* A finger on an object moves it; beside it, it scrolls the page. */
+.studio-stage [data-id]{cursor:move}.studio-stage [data-locked]{cursor:default}
+/* On the shapes themselves: browsers ignore it on their group. */
+.studio-stage [data-id]:not([data-locked]) *,.studio-stage [data-handle] *{touch-action:none}
+.studio-stage [data-handle]{cursor:nwse-resize}.studio-stage [data-handle=turn]{cursor:grab}
+.studio-status{margin:0;color:var(--muted)}.studio-status.is-wrong,.studio [role=alert]{color:var(--signal);font-weight:600}
+.studio [role=alert]:empty{display:none}
+.studio-problems{list-style:none;margin:0;padding:0;display:grid;gap:6px}.studio-problems:empty{display:none}
+.studio-problems li{padding:8px 10px;border-radius:4px;background:var(--soft)}.studio-problems li.stops{color:var(--signal);font-weight:600}
+.studio-props{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:6px}.studio-props[hidden]{display:none}
+.studio label{display:grid;gap:4px;font-weight:600}.studio label.check{display:flex;gap:10px;align-items:center;font-weight:400}
+.studio label.check input{width:22px;height:22px;flex:none}
+.studio input:not([type=checkbox],[type=range],[type=color]),.studio select{width:100%;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);font:inherit}
+.studio input[type=color]{width:64px;height:44px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+.studio input[type=range]{width:100%;min-height:32px;accent-color:var(--green)}
+.studio-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.studio-layers{border:0;margin:0;padding:0;min-width:0}.studio-layers legend{font-weight:600;padding:0;margin-bottom:6px}
+.studio-layers ul,.studio details ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.studio-layers li{display:flex;gap:6px}.studio-layers li button:first-child,.studio details li button:first-child{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio details{border-top:1px solid var(--line);padding-top:10px}.studio summary{cursor:pointer;font-weight:600;min-height:32px}.studio details li{display:flex;gap:6px}.studio details>*+*{margin-top:10px}
+.studio-price{margin:0 0 8px;font-weight:700;font-size:20px}.studio-done .buy-button{width:100%}
+.studio-dialog{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:22px;border:0;border-radius:8px;background:var(--paper);color:var(--ink)}
+.studio-dialog::backdrop{background:rgba(10,20,12,.6)}.studio-dialog form{display:grid;gap:14px}.studio-dialog h2{margin:0}
+.studio-pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.studio-pictures figure{margin:0}.studio-pictures img{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;border:1px solid var(--line)}
+.studio:fullscreen{overflow:auto;padding:16px;background:var(--paper)}.studio:fullscreen .studio-stage{height:calc(100vh - 150px)}
+@media(max-width:900px){.studio{grid-template-columns:minmax(0,1fr)}.studio-side{grid-column:1;grid-row:auto}.studio-stage{height:min(58vh,560px)}}
+.studio-dialog .size-choice{margin:0}.studio-dialog input[type=number]{max-width:120px}

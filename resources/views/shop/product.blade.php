@@ -57,6 +57,7 @@
         @else
             <p class="product-soon">{{ $state === \App\Models\Product::SOLD_OUT ? 'Sold out' : 'Available soon' }}</p>
         @endif
+        @if($product->hasStudio())<p><a class="design-link" href="{{ route('shop.design', $product->slug) }}">Design your own</a></p>@endif
         @if($product->facts())<ul class="product-facts">@foreach($product->facts() as $fact)<li>{{ $fact }}</li>@endforeach</ul>@endif
         @if($product->colour || $product->specs || $product->collection_id)<dl class="product-specs">
             @if($product->colour)<div><dt>Colour</dt><dd>{{ $product->colour }}</dd></div>@endif

@@ -17,12 +17,15 @@ enum ShopSwitch: string
 
     case Bestsellers = 'bestsellers';
 
+    case Studio = 'studio';
+
     public function label(): string
     {
         return match ($this) {
             self::Orders => 'Take new orders',
             self::Arrivals => 'Show “New arrivals” in the shop',
             self::Bestsellers => 'Show “Bestsellers” in the shop',
+            self::Studio => 'Let customers design their own T-shirt',
         };
     }
 
@@ -32,6 +35,7 @@ enum ShopSwitch: string
             self::Orders => 'Off: the shop stays open to look at, and products say “Available soon”. People who ordered already can still pay and download.',
             self::Arrivals => 'Your four newest products, once at least eight are on show.',
             self::Bestsellers => 'The four products that sold most in the last 90 days, counted from real paid orders. It appears once four different products have sold and at least eight are on show. Featured products are not repeated in it.',
+            self::Studio => 'Only for T-shirts where you entered what your printer can print. Off: nobody can start or open a design; orders already made keep theirs.',
         };
     }
 

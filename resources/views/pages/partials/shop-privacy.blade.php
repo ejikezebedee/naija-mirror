@@ -8,6 +8,9 @@
         <li><strong>Why:</strong> To give you what you bought, send your receipt and parcel, help you if something goes wrong, and keep our accounts. We give your name, address and phone number to the company that delivers your parcel.</li>
         <li><strong>Basis:</strong> Our agreement with you, and our legal duty to keep payment records.</li>
         <li><strong>How long:</strong> We delete orders that were never paid after 30 days. We delete your name, address and phone number 13 months after you pay. We keep payment records as long as accounting and tax rules require.</li>
+        @if(\App\Models\Product::studioIsOpen())
+        <li><strong>If you design a T-shirt:</strong> We keep your designs, the pictures you upload and what you approve. Only you and our staff who prepare orders can see them, and we give the design you order to the company that prints it. Without an account we delete them {{ \App\Services\Studio\Studio::KEPT }} days after your last change. With an account your designs stay until you delete them or your account. Pictures no design uses, and approved designs nobody ordered, go after {{ \App\Services\Studio\Studio::KEPT }} days. A design you order stays with the order.</li>
+        @endif
     </ul>
     <p>Your cart is kept in your session, and the currency you choose is kept in your browser. Buying does not add you to a newsletter. To see, correct or delete your information, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>. We may have to keep the payment record.</p>
 </section>

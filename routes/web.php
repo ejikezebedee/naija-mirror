@@ -82,6 +82,24 @@ Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'
 Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.product');
 Route::get('/shop/collection/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'collection'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.collection');
 Route::get('/shop/listen/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'listen'])->where('slug', '[a-z0-9-]{1,180}')->middleware('throttle:120,1')->name('shop.listen');
+// A customer's own design of a T-shirt (App\Services\Studio)
+Route::controller(\App\Http\Controllers\Public\StudioController::class)->group(function () {
+    Route::get('/shop/{slug}/design', 'show')->where('slug', '[a-z0-9-]{1,180}')->name('shop.design');
+    Route::prefix('studio')->name('studio.')->group(function () {
+        Route::post('/files', 'upload')->middleware('throttle:20,1')->name('files.store');
+        Route::get('/files/{file}', 'file')->whereUuid('file')->middleware('throttle:240,1')->name('files.show');
+        Route::delete('/files/{file}', 'deleteFile')->whereUuid('file')->middleware('throttle:60,1')->name('files.destroy');
+        Route::get('/designs', 'index')->middleware('throttle:60,1')->name('designs');
+        Route::post('/designs', 'store')->middleware('throttle:20,1')->name('designs.store');
+        Route::get('/designs/{design}', 'open')->whereUuid('design')->middleware('throttle:120,1')->name('designs.show');
+        Route::put('/designs/{design}', 'update')->whereUuid('design')->middleware('throttle:120,1')->name('designs.update');
+        Route::delete('/designs/{design}', 'destroy')->whereUuid('design')->middleware('throttle:60,1')->name('designs.destroy');
+        Route::get('/designs/{design}/versions/{revision}', 'version')->whereUuid('design')->whereNumber('revision')->middleware('throttle:60,1')->name('designs.version');
+        Route::get('/designs/{design}/picture/{side}', 'picture')->whereUuid('design')->where('side', '[a-z_]{1,20}')->middleware('throttle:60,1')->name('designs.picture');
+        Route::get('/approved/{artwork}/{side}', 'approved')->whereUuid('artwork')->where('side', '[a-z_]{1,20}')->middleware('throttle:120,1')->name('approved');
+        Route::post('/designs/{design}/approve', 'approve')->whereUuid('design')->middleware('throttle:15,1')->name('designs.approve');
+    });
+});
 Route::controller(\App\Http\Controllers\Public\CartController::class)->group(function () {
     Route::get('/cart', 'show')->name('shop.cart');
     Route::post('/cart', 'add')->middleware('throttle:60,1')->name('shop.cart.add');
@@ -90,6 +108,7 @@ Route::controller(\App\Http\Controllers\Public\CartController::class)->group(fun
     Route::get('/shop/order/{order:uuid}', 'order')->whereUuid('order')->name('shop.order');
     Route::get('/shop/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('shop.pay');
     Route::get('/shop/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:30,1')->name('shop.paid');
+    Route::get('/shop/order/{order:uuid}/design/{item:id}/{side}', 'design')->whereUuid('order')->whereNumber('item')->where('side', '[a-z_]{1,20}')->withoutScopedBindings()->middleware('throttle:120,1')->name('shop.order.design');
     Route::get('/shop/download/{order:uuid}/{item:id}', 'download')->whereUuid('order')->whereNumber('item')->withoutScopedBindings()->middleware('throttle:60,1')->name('shop.download');
     // The pretend checkout: answers only where practice payments may run (local and testing).
     Route::get('/shop/practice/{order:uuid}', 'practice')->whereUuid('order')->middleware('signed')->name('shop.practice');
