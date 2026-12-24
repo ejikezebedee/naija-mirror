@@ -460,3 +460,6 @@ html[data-theme=dark] .mirror-edition{--paper:#171b18;--ink:#f6f7f8;--line:#454b
 }
 @media(max-width:480px){.site-header .masthead .brand-logo{width:min(35vw,140px)}.site-header .reader-link{padding:7px 10px}.site-header .tools{gap:6px}}
 @media(max-width:360px){.site-header .theme{font-size:10px;padding:5px}.site-header .masthead .brand-logo{width:30vw}.site-header .reader-link{font-size:12px;padding:6px 8px}}
+
+/* The product form's pictures. */
+.side-boxes{border:0;padding:0;margin:0 0 6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px}.side-boxes legend{font-weight:700;margin-bottom:8px;padding:0}.side-boxes img{display:block;width:160px;height:160px;object-fit:cover;margin:8px 0}.side-boxes input[type=file]{max-width:100%}

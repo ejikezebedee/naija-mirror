@@ -6,6 +6,7 @@ use App\Enums\ProductType;
 use App\Models\Media;
 use App\Models\Product;
 use App\Models\ShopOrderItem;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Media\ChunkedUpload;
@@ -16,6 +17,7 @@ use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -72,6 +74,7 @@ class ProductController
         $this->audit->record('shop.product_deleted', $product, ['name' => $product->name]);
         $product->delete();
         $this->files->delete($product->file_path);
+        $this->files->delete($product->sample_path);
         $this->cache->bump();
 
         return redirect()->route('admin.shop')->with('message', 'Product deleted.');
@@ -95,6 +98,7 @@ class ProductController
 
     private function save(Request $request, Product $product, MediaIngestor $ingestor): RedirectResponse
     {
+        $request->merge(['prices' => Money::typedAll((array) $request->input('prices', []))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'type' => ['required', Rule::enum(ProductType::class)],
@@ -107,10 +111,18 @@ class ProductController
             'sizes_were' => ['nullable', 'string', 'max:1000'],
             'stock_was' => ['nullable', 'integer'],
             'file_token' => ['nullable', 'uuid'],
+            'sample_token' => ['nullable', 'uuid'],
+            'remove_sample' => ['nullable', 'boolean'],
+            'size_guide' => ['nullable', 'string', 'max:2000'],
+            'details' => ['nullable', 'string', 'max:2000'],
             'position' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'published' => ['nullable', 'boolean'],
-            'picture' => ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
-        ], ['buy_url.url' => 'The checkout link must start with https://']);
+            'picture' => $picture = ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
+            'pictures' => ['nullable', 'array:'.implode(',', self::otherViews())],
+            'pictures.*' => $picture,
+            'remove_pictures' => ['nullable', 'array'],
+            'remove_pictures.*' => [Rule::in(self::otherViews())],
+        ], ['buy_url.url' => 'The checkout link must start with https://', 'prices.*.numeric' => 'Write the price like 39.99.', 'prices.*.decimal' => 'Write the price like 39.99.', 'prices.*.min' => 'A price cannot be below 0.']);
 
         $prices = $this->prices($data['prices'] ?? []);
         $options = $this->sizes((string) ($data['sizes'] ?? ''));
@@ -121,19 +133,32 @@ class ProductController
             throw ValidationException::withMessages(['file_token' => 'Choose the file for buyers again. The upload was not kept.']);
         }
 
-        $note = '';
-        if ($request->hasFile('picture')) {
-            $media = $ingestor->ingest($request->file('picture'), $request->user(), [
-                'alt' => $data['name'],
-                'credit' => (string) config('app.name'),
-                'license' => 'Own product picture',
-            ]);
-            if ($media->status === Media::STAGING && MediaPublisher::singleEditorApproves($request->user()) && $media->canBeApproved()) {
-                $media = app(MediaPublisher::class)->approve($media, $request->user());
-            }
-            $product->media_id = $media->id;
-            $note = $media->isPublic() ? '' : ' The picture appears after it is approved in the media library.';
+        $guide = $this->guide((string) ($data['size_guide'] ?? ''));
+        $sample = isset($data['sample_token']) ? $this->files->uploaded($request->user(), $data['sample_token']) : null;
+        if (isset($data['sample_token']) && ! in_array(pathinfo((string) ($sample['file_path'] ?? ''), PATHINFO_EXTENSION), ProductFiles::SOUND, true)) {
+            throw ValidationException::withMessages(['sample_token' => 'Choose the sample again: an MP3 or M4A sound file.']);
         }
+        if ($sample !== null && ($sample['file_size'] > ProductFiles::MAX_SAMPLE_BYTES || $this->files->same($sample['file_path'], $file['file_path'] ?? $product->file_path))) {
+            throw ValidationException::withMessages(['sample_token' => 'Everyone can hear the sample, so do not use the whole song. Cut about 30 seconds of it (2 MB at most).']);
+        }
+
+        $hidden = false;
+        if ($request->hasFile('picture')) {
+            $media = $this->picture($request->file('picture'), $data['name'], $request->user(), $ingestor);
+            $product->media_id = $media->id;
+            $hidden = ! $media->isPublic();
+        }
+        $pictures = array_diff_key($product->pictures ?? [], array_flip($data['remove_pictures'] ?? []));
+        foreach (self::otherViews() as $view) {
+            $side = $request->file("pictures.$view");
+            if (! $side instanceof UploadedFile) {
+                continue;
+            }
+            $media = $this->picture($side, $data['name'].', '.mb_strtolower(Product::VIEWS[$view]), $request->user(), $ingestor);
+            $pictures[$view] = $media->id;
+            $hidden = $hidden || ! $media->isPublic();
+        }
+        $note = $hidden ? ' A new picture appears after it is approved in the media library.' : '';
 
         $isNew = ! $product->exists;
         $values = [
@@ -146,12 +171,18 @@ class ProductController
             'buy_url' => $data['buy_url'] ?? null,
             'position' => (int) ($data['position'] ?? 0),
             'published' => $request->boolean('published'),
+            'pictures' => $pictures ?: null,
+            'size_guide' => $guide ?: null,
+            'details' => isset($data['details']) ? trim(str_replace("\r\n", "\n", $data['details'])) : null,
         ] + ($file ?? []);
+        if ($sample !== null || $request->boolean('remove_sample')) {
+            $values['sample_path'] = $sample['file_path'] ?? null;
+        }
         if ($isNew) {
             // The address is set once, so links shared by buyers keep working when the name changes.
             $product->slug = $this->freeSlug($values['name']);
         }
-        $oldFile = DB::transaction(function () use ($product, $values, $options, $were, $stock, $data): ?string {
+        $oldFiles = DB::transaction(function () use ($product, $values, $options, $were, $stock, $data): array {
             // Something may have been sold since the form was opened: a number the owner did not touch stays as it is now.
             $now = $product->exists ? Product::query()->whereKey($product->id)->lockForUpdate()->first() : null;
             foreach ($options as $size => $left) {
@@ -167,13 +198,48 @@ class ProductController
             $product->save();
             Product::query()->whereKey($product->id)->toBase()->update(['options' => $options === [] ? null : json_encode($options), 'stock' => $stock]);
 
-            return $now?->file_path;
+            return [$now?->file_path, $now?->sample_path];
         });
-        $this->files->delete($oldFile);
+        array_map($this->files->delete(...), $oldFiles);
         $this->audit->record($isNew ? 'shop.product_added' : 'shop.product_changed', $product, ['name' => $product->name, 'published' => $product->published]);
         $this->cache->bump();
 
         return redirect()->route('admin.shop')->with('message', $this->saved($product).$note);
+    }
+
+    /** @return list<string> every side but the front, which has its own box */
+    private static function otherViews(): array
+    {
+        return array_values(array_diff(array_keys(Product::VIEWS), ['front']));
+    }
+
+    /** A picture the library already has is used again: sending a form twice must not get stuck on it. */
+    private function picture(UploadedFile $file, string $alt, User $user, MediaIngestor $ingestor): Media
+    {
+        $media = $ingestor->existingCopy($file) ?? $ingestor->ingest($file, $user, ['alt' => $alt, 'credit' => (string) config('app.name'), 'license' => 'Own product picture']);
+        if ($media->status === Media::STAGING && MediaPublisher::singleEditorApproves($user) && $media->canBeApproved()) {
+            $media = app(MediaPublisher::class)->approve($media, $user);
+        }
+
+        return $media;
+    }
+
+    /**
+     * One size on each line, "M: 52 x 72": centimetres across the chest, then the length.
+     *
+     * @return array<string, array{0: float, 1: float}>
+     */
+    private function guide(string $text): array
+    {
+        $sizes = [];
+        foreach (array_filter(array_map('trim', preg_split('/\R/u', $text) ?: []), fn (string $line) => $line !== '') as $line) {
+            if (preg_match('/^([^:\x00-\x1F]{1,40}?)\s*:\s*(\d{1,3}(?:[.,]\d)?)\s*(?:cm)?\s*[x×*]\s*(\d{1,3}(?:[.,]\d)?)\s*(?:cm)?$/ui', $line, $m) !== 1) {
+                throw ValidationException::withMessages(['size_guide' => "“{$line}” is not clear. Write one size on each line, width then length in centimetres, for example “M: 52 x 72”."]);
+            }
+            $sizes[$m[1]] = [(float) str_replace(',', '.', $m[2]), (float) str_replace(',', '.', $m[3])];
+        }
+
+        return array_slice($sizes, 0, 30, true);
     }
 
     private function saved(Product $product): string

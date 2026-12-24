@@ -591,11 +591,11 @@
  * ChunkedUpload); the last answer is a code the form saves with the product. The Save button waits for it.
  */
 (function () {
-  var box = document.querySelector('[data-file-upload]');
-  if (!box || !window.fetch || !window.FormData || !window.Promise) return;
+  if (!window.fetch || !window.FormData || !window.Promise) return;
+  document.querySelectorAll('[data-file-upload]').forEach(function (box) {
   var form = box.closest('form');
   var input = box.querySelector('input[type=file]');
-  var code = box.querySelector('[name=file_token]');
+  var code = box.querySelector('input[type=hidden]');
   var bar = box.querySelector('progress');
   var status = box.querySelector('[data-status]');
   var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content;
@@ -603,7 +603,7 @@
   var max = parseInt(box.getAttribute('data-max-bytes'), 10);
 
   function busy(on) {
-    form.querySelectorAll('button').forEach(function (b) { b.disabled = on; });
+    holdSave(form, on);
     input.disabled = on;
     bar.hidden = !on;
   }
@@ -662,4 +662,55 @@
       busy(false);
     });
   });
+  });
 })();
+
+/**
+ * Product pictures: photos straight from a phone are made smaller before they are sent, so several fit in one save.
+ * A picture this browser cannot read is sent as it is; the server checks every picture anyway.
+ */
+(function () {
+  if (!window.createImageBitmap || !window.DataTransfer) return;
+  document.querySelectorAll('input[type=file][data-shrink]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      var file = input.files[0];
+      if (!file || file.size < 1500000) return;
+      holdSave(input.form, true);
+      input.disabled = true;
+      createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (image) {
+        var scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        var pen = canvas.getContext('2d');
+        pen.fillStyle = '#fff';
+        pen.fillRect(0, 0, canvas.width, canvas.height);
+        pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.9); });
+      }).then(function (blob) {
+        if (!blob || blob.size >= file.size || input.files[0] !== file) return;
+        var kept = new DataTransfer();
+        kept.items.add(new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }));
+        input.files = kept.files;
+      }).catch(function () { /* sent as it is */ }).then(function () {
+        input.disabled = false;
+        holdSave(input.form, false);
+      });
+    });
+  });
+})();
+
+/** The buttons of a form wait until everything that is still uploading or being made smaller is ready. */
+function holdSave(form, on) {
+  form.waitingFor = Math.max(0, (form.waitingFor || 0) + (on ? 1 : -1));
+  form.querySelectorAll('button').forEach(function (b) { b.disabled = form.waitingFor > 0; });
+}
+
+/** Two quick presses on Save send a form once. The browser's Back button gives a working form again. */
+document.querySelectorAll('form[data-once]').forEach(function (form) {
+  form.addEventListener('submit', function (event) {
+    if (form.sent) event.preventDefault();
+    form.sent = true;
+  });
+  window.addEventListener('pageshow', function () { form.sent = false; });
+});

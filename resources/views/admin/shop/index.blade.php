@@ -34,7 +34,7 @@
     <p class="muted">What a buyer pays for one parcel, however much is in it. 0 = free. Leave every box of a line empty to not deliver there.</p>
     @foreach([\App\Support\Shop::HOME => 'In Nigeria', \App\Support\Shop::ABROAD => 'Other countries'] as $zone => $label)
     <fieldset class="price-boxes"><legend>{{ $label }}</legend>
-        @foreach(array_intersect_key(\App\Support\Money::WORLD, array_flip($gateway?->currencies() ?? ['USD', 'NGN'])) as $code => $name)<label>{{ $name }} ({{ \App\Support\Money::CURRENCIES[$code] }})<input type="number" name="delivery[{{ $zone }}][{{ $code }}]" min="0" step="0.01" value="{{ old("delivery.$zone.$code", isset($delivery[$zone][$code]) ? number_format($delivery[$zone][$code] / 100, 2, '.', '') : '') }}"></label>@endforeach
+        @foreach(array_intersect_key(\App\Support\Money::WORLD, array_flip($gateway?->currencies() ?? ['USD', 'NGN'])) as $code => $name)<label>{{ $name }} ({{ \App\Support\Money::CURRENCIES[$code] }})<input type="text" inputmode="decimal" name="delivery[{{ $zone }}][{{ $code }}]" maxlength="20" autocomplete="off" value="{{ old("delivery.$zone.$code", isset($delivery[$zone][$code]) ? number_format($delivery[$zone][$code] / 100, 2, '.', '') : '') }}"></label>@endforeach
     </fieldset>
     @endforeach
     <label>Email me about new orders at<input type="email" name="notify" maxlength="255" value="{{ old('notify', \App\Models\Setting::get('shop.notify_email')) }}"></label>

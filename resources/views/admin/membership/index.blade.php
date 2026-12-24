@@ -15,7 +15,7 @@
     <p class="muted">Switching it off does not stop members’ renewals. To stop one, end that membership below.</p>
     @foreach(\App\Support\Money::WORLD as $code => $name)
     <div class="field-pair">
-        @foreach(\App\Enums\MembershipPlan::cases() as $plan)<label>{{ $name }} ({{ \App\Support\Money::CURRENCIES[$code] }}), {{ $plan->per() }}<input type="number" name="prices[{{ $code }}][{{ $plan->value }}]" min="0" step="0.01" value="{{ old('prices.'.$code.'.'.$plan->value, $price($plan, $code)) }}"></label>@endforeach
+        @foreach(\App\Enums\MembershipPlan::cases() as $plan)<label>{{ $name }} ({{ \App\Support\Money::CURRENCIES[$code] }}), {{ $plan->per() }}<input type="text" inputmode="decimal" name="prices[{{ $code }}][{{ $plan->value }}]" maxlength="20" autocomplete="off" value="{{ old('prices.'.$code.'.'.$plan->value, $price($plan, $code)) }}"></label>@endforeach
     </div>
     @endforeach
     <p class="muted">Readers choose their currency. Leave a currency empty to not offer it. A new price is for new orders only.</p>

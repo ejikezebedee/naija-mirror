@@ -6,8 +6,11 @@ use App\Enums\ProductType;
 use App\Models\Product;
 use App\Support\Money;
 use App\Support\Rooms;
+use App\Support\Shop;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** The shop: digital products, T-shirts and songs. Buying goes through CartController, or another site (Product::$buy_url). */
 class ShopController
@@ -35,9 +38,21 @@ class ShopController
 
         return view('shop.product', [
             'product' => $product,
-            'currencies' => $this->currencies([$product]),
+            'pictures' => $product->gallery(),
+            'currencies' => $currencies = $this->currencies([$product]),
+            'deliveryCurrencies' => $currencies ?: array_slice(Shop::currencies([$product]), 0, 1),
             'others' => Product::query()->onSale()->with('media')->whereKeyNot($product->id)->limit(4)->get(),
         ]);
+    }
+
+    /** The part of a song everyone may hear. The song itself is only in CartController::download. */
+    public function listen(string $slug): BinaryFileResponse
+    {
+        abort_unless(Rooms::shopEnabled(), 404);
+        $path = Product::query()->onSale()->where('slug', $slug)->first()?->sample_path;
+        abort_if($path === null || ! Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => str_ends_with($path, '.m4a') ? 'audio/mp4' : 'audio/mpeg', 'X-Robots-Tag' => 'noindex', 'X-Content-Type-Options' => 'nosniff'])->setPrivate();
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Support\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 
 /**
  * Something in the shop, sold through the site's own cart (App\Services\Shop\ShopCheckout), or on another site when
@@ -24,6 +25,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $file_path the file buyers download, on the private disk
  * @property string|null $file_name
  * @property int|null $file_size
+ * @property array<string, int>|null $pictures the other sides, by view (VIEWS): media ids
+ * @property array<string, array{0: float|int, 1: float|int}>|null $size_guide centimetres: width across the chest, length
+ * @property string|null $details one fact on each line
+ * @property string|null $sample_path a short part of a song everyone may hear
  */
 class Product extends Model
 {
@@ -38,18 +43,36 @@ class Product extends Model
 
     public const SOON = 'soon';
 
-    protected $fillable = ['name', 'slug', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size'];
+    /** Sides of a product. The front is media_id; the others are in "pictures". */
+    public const VIEWS = ['front' => 'Front', 'back' => 'Back', 'worn' => 'Worn', 'detail' => 'Close-up'];
+
+    protected $fillable = ['name', 'slug', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
 
     protected function casts(): array
     {
         return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer',
-            'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer'];
+            'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer', 'pictures' => 'array', 'size_guide' => 'array'];
     }
 
     /** @return BelongsTo<Media, $this> */
     public function media(): BelongsTo
     {
         return $this->belongsTo(Media::class);
+    }
+
+    /** @return Collection<string, Media> what buyers may see, by view, front first */
+    public function gallery(): Collection
+    {
+        $ids = ['front' => $this->media_id] + ($this->pictures ?? []);
+        $media = Media::query()->whereKey(array_filter($ids))->get()->keyBy('id');
+
+        return collect(self::VIEWS)->map(fn (string $label, string $view) => $media->get($ids[$view] ?? 0))->filter(fn (?Media $m) => $m?->isPublic() === true);
+    }
+
+    /** @return list<string> */
+    public function facts(): array
+    {
+        return array_values(array_filter(array_map('trim', explode("\n", (string) $this->details)), fn (string $line) => $line !== ''));
     }
 
     /** @param  Builder<Product>  $query */

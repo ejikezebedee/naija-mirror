@@ -44,6 +44,12 @@ final class Cart
         return (int) ($this->session->get(self::KEY, [])[self::key($product, $option)]['quantity'] ?? 0);
     }
 
+    /** Everything in the cart that can still be bought. */
+    public function size(): int
+    {
+        return (int) $this->lines()->sum('quantity');
+    }
+
     public function isFull(): bool
     {
         return count((array) $this->session->get(self::KEY, [])) >= self::MAX_LINES;

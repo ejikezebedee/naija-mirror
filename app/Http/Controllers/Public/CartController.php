@@ -60,7 +60,7 @@ final class CartController
         }
         $cart->put($product, $option, min($quantity, $most));
 
-        return redirect()->route('shop.cart');
+        return redirect()->route('shop.cart')->with('added', $product->name);
     }
 
     public function update(Request $request): RedirectResponse

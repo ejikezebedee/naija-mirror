@@ -35,7 +35,8 @@
                     <tr><td><code>{{ $sessionCookie }}</code></td><td>Cookie, this website</td><td>Keeps your visit working and secure; protects forms</td><td>{{ intdiv($sessionMinutes, 60) }} hours after your last visit</td></tr>
                     <tr><td><code>XSRF-TOKEN</code></td><td>Cookie, this website</td><td>Protects forms against cross-site request forgery</td><td>{{ intdiv($sessionMinutes, 60) }} hours after your last visit</td></tr>
                     <tr><td><code>mirror-theme</code></td><td>Browser storage, this website</td><td>Remembers the light, dark or system appearance, only if you choose one</td><td>Until you clear your browser’s site data</td></tr>
-                    @if(\App\Support\Shop::enabled())<tr><td><code>nm-currency</code></td><td>Browser storage, this website</td><td>Remembers the currency you choose in the shop, only if you choose one</td><td>Until you clear your browser’s site data</td></tr>@endif
+                    @if(\App\Support\Shop::enabled())<tr><td><code>nm-currency</code></td><td>Browser storage, this website</td><td>Remembers the currency you choose in the shop, only if you choose one</td><td>Until you clear your browser’s site data</td></tr>
+                    <tr><td><code>nm-cart-count</code></td><td>Browser storage, this website</td><td>Remembers how many things are in your cart, to show the number beside “Your cart”</td><td>Until you clear your browser’s site data</td></tr>@endif
                     {{-- The service worker (public/sw.js); the number is its VERSION. --}}
                     <tr><td><code>mirror-offline-v1</code></td><td>Browser storage and a small helper script (service worker), this website</td><td>Keeps the page shown when there is no connection. It holds no stories and nothing about you</td><td>Until you clear your browser’s site data</td></tr>
                     @if($analytics)

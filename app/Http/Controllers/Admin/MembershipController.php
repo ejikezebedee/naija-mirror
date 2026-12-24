@@ -43,6 +43,7 @@ class MembershipController
     public function save(Request $request, ContentCache $cache, MediaIngestor $ingestor): RedirectResponse
     {
         Gate::authorize('membership.manage');
+        $request->merge(['prices' => Money::typedAll((array) $request->input('prices', []))]);
         $data = $request->validate([
             'enabled' => ['nullable', 'boolean'],
             'prices' => ['required', 'array:'.implode(',', array_keys(Money::WORLD))],
@@ -54,7 +55,7 @@ class MembershipController
             'benefits' => ['nullable', 'string', 'max:1200'],
             'picture' => ['nullable', 'file', 'max:'.config('media.max_upload_kb'), 'mimetypes:image/jpeg,image/png,image/webp'],
             'picture_alt' => ['required_with:picture', 'nullable', 'string', 'max:200'],
-        ], ['picture_alt.required_with' => 'Say who or what is in the picture.']);
+        ], ['prices.*.*.numeric' => 'Write the price like 39.99.', 'prices.*.*.decimal' => 'Write the price like 39.99.', 'picture_alt.required_with' => 'Say who or what is in the picture.']);
         $values = [
             'features.membership' => $request->boolean('enabled'),
             'membership.charge_usd' => $request->boolean('charge_usd'),
