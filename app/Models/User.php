@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Casts\KnownRole;
 use App\Enums\Role;
+use App\Support\Tables;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -29,7 +31,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
-            'role' => Role::class,
+            'role' => KnownRole::class,
             'notify_by_email' => 'boolean',
             'profile_links' => 'array',
             'is_active' => 'boolean',
@@ -74,7 +76,26 @@ class User extends Authenticatable
 
     public function canAccess(string $ability): bool
     {
-        return $this->is_active && $this->role->can($ability);
+        return $this->is_active && ($this->role->can($ability) || $this->isGranted($ability));
+    }
+
+    /** @return HasMany<StaffGrant, $this> */
+    public function grants(): HasMany
+    {
+        return $this->hasMany(StaffGrant::class)->orderBy('id');
+    }
+
+    /** Whether a right on top of the role was given to this colleague and still runs. Never for people who are not staff. */
+    private function isGranted(string $ability): bool
+    {
+        if (! isset(Role::GRANTABLE[$ability]) || ! $this->role->isStaff() || ! Tables::ready('staff_grants')) {
+            return false;
+        }
+        if (! $this->relationLoaded('grants')) {
+            $this->setRelation('grants', $this->grants()->current()->get());
+        }
+
+        return $this->grants->contains(fn (StaffGrant $grant) => $grant->ability === $ability && ($grant->until === null || $grant->until->isFuture()));
     }
 
     /**

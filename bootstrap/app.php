@@ -3,6 +3,7 @@
 use App\Http\Middleware\CacheAnonymousPages;
 use App\Http\Middleware\EditorialAccess;
 use App\Http\Middleware\EnsureMfaVerified;
+use App\Http\Middleware\EnsureReaderIsCurrent;
 use App\Http\Middleware\EnsureSessionIsCurrent;
 use App\Http\Middleware\RedirectFrontControllerPaths;
 use App\Http\Middleware\RedirectTrailingSlash;
@@ -42,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             EnsureSessionIsCurrent::class,
+            EnsureReaderIsCurrent::class,
         ]);
 
         $middleware->alias([

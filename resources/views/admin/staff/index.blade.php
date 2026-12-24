@@ -32,6 +32,17 @@
                         @else
                             {{ $member->role->label() }}
                         @endif
+                        @if($editable && $member->role->isStaff() && \App\Support\Tables::ready('staff_grants'))
+                            @foreach($member->grants as $grant)<form method="post" action="{{ route('admin.staff.grant.delete', [$member, $grant]) }}" class="inline">@csrf @method('DELETE')<span class="pill">{{ $grant->label() }}</span> <button class="link-button">Take back<span class="sr"> {{ $grant->label() }}</span></button></form>@endforeach
+                            @if(collect(\App\Enums\Role::GRANTABLE)->keys()->contains(fn ($ability) => ! $member->role->can($ability)))<details><summary>Give one more right</summary>
+                                <form method="post" action="{{ route('admin.staff.grant', $member) }}" class="inline-form">@csrf
+                                    <label class="sr" for="right-{{ $member->id }}">Right for {{ $member->name }}</label>
+                                    <select id="right-{{ $member->id }}" name="ability">@foreach(\App\Enums\Role::GRANTABLE as $ability => $name)@unless($member->role->can($ability))<option value="{{ $ability }}">{{ $name }}</option>@endunless @endforeach</select>
+                                    <label>Until (empty: no end)<input type="date" name="until" min="{{ now()->toDateString() }}"></label>
+                                    <button>Give</button>
+                                </form>
+                            </details>@endif
+                        @endif
                     </td>
                     <td>{{ $member->hasMfa() ? 'On' : 'Not set up' }}</td>
                     <td>{{ $member->last_login_at?->format('Y-m-d H:i') ?? '—' }}</td>

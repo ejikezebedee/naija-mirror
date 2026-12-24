@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Public;
 
 use App\Mail\ReaderCode;
 use App\Services\Comments\CommentGuard;
+use App\Services\Shop\Customers;
 use App\Support\ArticleSlug;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -98,10 +98,7 @@ final class ReaderController
         Cache::forget($key);
         $request->session()->forget('reader_challenge');
         $hash = $challenge['hash'];
-        DB::table('reader_profiles')->insertOrIgnore(['email_hash' => $hash, 'created_at' => now()]);
-        $name = DB::table('reader_profiles')->where('email_hash', $hash)->value('display_name');
-        $request->session()->regenerate(true);
-        $request->session()->put(['reader_hash' => $hash, 'reader_name' => $name]);
+        Customers::signIn($request->session(), $hash);
 
         $order = $request->session()->pull('reader_order');
         if (is_string($order)) {
@@ -114,7 +111,7 @@ final class ReaderController
 
     public function logout(Request $request): RedirectResponse
     {
-        $request->session()->forget(['reader_hash', 'reader_name', 'reader_challenge', 'reader_order']);
+        $request->session()->forget(['reader_hash', 'reader_name', 'reader_epoch', 'reader_challenge', 'reader_order']);
         $request->session()->regenerate(true);
 
         return redirect()->route('home');

@@ -45,7 +45,7 @@ class ShopOrderController
 
     public function sent(Request $request, ShopOrder $order): RedirectResponse
     {
-        Gate::authorize('shop.orders');
+        Gate::authorize('shop.send');
         $data = $request->validate(['tracking' => ['nullable', 'string', 'max:200', 'not_regex:/[\x00-\x1F\x7F]/']]);
         abort_unless($order->isPaid() && $order->needs_delivery, 409);
         $first = $order->toSend();
@@ -54,32 +54,32 @@ class ShopOrderController
         $this->audit->record('shop.order_sent', $order);
         $message = ! $first ? 'Saved.' : ($told ? 'Marked as sent. We emailed the buyer.' : 'Marked as sent, but the email to the buyer did not leave. Tell them yourself.');
 
-        return redirect()->route('admin.shop.order', $order)->with('message', $message);
+        return $this->back($order)->with('message', $message);
     }
 
     /** The money goes back at Paystack; this records it here and closes the downloads. */
     public function refunded(Request $request, ShopOrder $order): RedirectResponse
     {
-        Gate::authorize('shop.orders');
+        Gate::authorize('shop.refund');
         if ($this->shop->markRefunded($order, $request->user())) {
             $this->audit->record('shop.order_refunded', $order);
         }
 
-        return redirect()->route('admin.shop.order', $order)->with('message', 'Recorded. The downloads of this order are closed.');
+        return $this->back($order)->with('message', 'Recorded. The downloads of this order are closed.');
     }
 
     public function resend(ShopOrder $order): RedirectResponse
     {
-        Gate::authorize('shop.orders');
+        Gate::authorize('shop.customers');
         abort_unless($order->isPaid(), 409);
-        $back = redirect()->route('admin.shop.order', $order);
+        $back = $this->back($order);
 
         return $this->shop->sendReceipt($order) ? $back->with('message', 'The receipt was sent again.') : $back->withErrors(['email' => 'The email did not leave. Email may not be working.']);
     }
 
     public function switches(Request $request): RedirectResponse
     {
-        Gate::authorize('shop.orders');
+        Gate::authorize('shop.settings');
         $known = array_column(ShopSwitch::cases(), 'value');
         $data = $request->validate(['switches' => ['required', 'array:'.implode(',', $known)], 'switches.*' => ['required', 'boolean']]);
         foreach (ShopSwitch::cases() as $switch) {
@@ -95,7 +95,7 @@ class ShopOrderController
 
     public function settings(Request $request): RedirectResponse
     {
-        Gate::authorize('shop.orders');
+        Gate::authorize('shop.settings');
         $request->merge(['delivery' => Money::typedAll((array) $request->input('delivery', []))]);
         $data = $request->validate([
             'delivery' => ['nullable', 'array:'.Shop::HOME.','.Shop::ABROAD],
@@ -124,5 +124,11 @@ class ShopOrderController
         }
 
         return redirect()->route('admin.shop')->with('message', 'Saved.');
+    }
+
+    /** Somebody may send or refund without the right to look at orders. */
+    private function back(ShopOrder $order): RedirectResponse
+    {
+        return Gate::allows('shop.orders') ? redirect()->route('admin.shop.order', $order) : redirect()->back();
     }
 }

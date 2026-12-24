@@ -21,8 +21,10 @@
         <small>EDITORIAL CONTROL CENTRE</small>
         @php($u = auth()->user())
         <nav aria-label="Newsroom navigation">
+            @can('newsroom.access')
             <span class="nav-group">Publishing</span>
             <a href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>Overview</a>
+            @endcan
             @can('executive.view')<a href="{{ route('admin.executive') }}" @if(request()->routeIs('admin.executive')) aria-current="page" @endif>Executive dashboard</a>@endcan
             @if($u->canAccess('articles.library') || $u->canAccess('articles.create'))
                 <a href="{{ route('admin.articles') }}" @if(request()->routeIs('admin.articles', 'admin.edit', 'admin.revisions')) aria-current="page" @endif>Articles &amp; workflow</a>
@@ -66,7 +68,7 @@
             @can('newsletter.send')<a href="{{ route('admin.newsletter.campaigns') }}" @if(request()->routeIs('admin.newsletter.campaign*', 'admin.newsletter.preview')) aria-current="page" @endif>Newsletter issues</a>@endcan
             @can('comments.moderate')<a href="{{ route('admin.comments') }}" @if(request()->routeIs('admin.comments')) aria-current="page" @endif>Reader comments</a>@endcan
             @can('membership.manage')<a href="{{ route('admin.membership') }}" @if(request()->routeIs('admin.membership*')) aria-current="page" @endif>Membership</a>@endcan
-            @can('shop.manage')<a href="{{ route('admin.shop') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop</a>@endcan
+            @can('shop.manage')<a href="{{ route('admin.shop') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop</a>@elsecan('shop.orders')<a href="{{ route('admin.shop.orders') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop orders</a>@endcan
             @can('ads.manage')<a href="{{ route('admin.ads') }}" @if(request()->routeIs('admin.ads*') && ! request()->routeIs('admin.ads.invoice*', 'admin.ads.sponsored*', 'admin.ads.revenue')) aria-current="page" @endif>Advertising</a>@endcan
             @can('ads.invoices')<a href="{{ route('admin.ads.invoices') }}" @if(request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Invoices</a>@endcan
             @can('ads.manage')<a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>House ads</a>@endcan

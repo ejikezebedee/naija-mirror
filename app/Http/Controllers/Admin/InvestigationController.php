@@ -33,7 +33,7 @@ class InvestigationController
     public function index(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->role->isStaff(), 403);
+        abort_unless($user->role->isNewsroom(), 403);
         $this->audit->record('investigation.list_viewed', null, [], $user);
 
         return view('admin.investigations.index', [
@@ -215,13 +215,13 @@ class InvestigationController
 
     private function staff()
     {
-        return User::query()->where('is_active', true)->orderBy('name')->get()->filter(fn (User $u) => $u->role->isStaff())->values();
+        return User::query()->where('is_active', true)->orderBy('name')->get()->filter(fn (User $u) => $u->role->isNewsroom())->values();
     }
 
     private function isStaff(int $id): bool
     {
         $user = User::query()->find($id);
 
-        return $user !== null && $user->is_active && $user->role->isStaff();
+        return $user !== null && $user->is_active && $user->role->isNewsroom();
     }
 }

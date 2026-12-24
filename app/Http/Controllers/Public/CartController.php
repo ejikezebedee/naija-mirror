@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Models\CustomerAddress;
 use App\Models\Product;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Services\Comments\CommentGuard;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\Customers;
 use App\Services\Shop\ShopCheckout;
 use App\Support\Cart;
 use App\Support\Members;
@@ -24,7 +26,7 @@ use Throwable;
 /** The cart, the checkout, and the buyer's order with its downloads. */
 final class CartController
 {
-    public function __construct(private readonly ShopCheckout $shop) {}
+    public function __construct(private readonly ShopCheckout $shop, private readonly Customers $customers) {}
 
     public function show(Request $request): Response
     {
@@ -33,7 +35,9 @@ final class CartController
         $products = $lines->pluck('product');
         $posts = $products->contains(fn (Product $p) => $p->isPosted());
 
-        return $this->page('shop.cart', ['lines' => $lines, 'currencies' => Shop::currencies($products), 'posts' => $posts, 'countries' => $posts ? Shop::countries() : []]);
+        return $this->page('shop.cart', ['lines' => $lines, 'currencies' => Shop::currencies($products), 'posts' => $posts, 'countries' => $posts ? Shop::countries() : [],
+            'signedIn' => is_string($reader = $request->session()->get('reader_hash')) && Customers::ready(),
+            'usual' => $posts && is_string($reader) ? ($this->customers->addresses($reader)->first()->address ?? []) : []]);
     }
 
     public function add(Request $request): RedirectResponse
@@ -85,16 +89,12 @@ final class CartController
             throw ValidationException::withMessages(['cart' => 'Your cart is empty.']);
         }
         $products = $lines->pluck('product');
-        $line = ['string', 'max:120', 'not_regex:/[\x00-\x1F\x7F]/'];
         $posts = $products->contains(fn (Product $p) => $p->isPosted());
         $data = $request->validate([
             'currency' => ['required', 'string', Rule::in(Shop::currencies($products))],
             'email' => ['required', 'string', 'max:255', 'email:rfc,filter'],
-        ] + ($posts ? [
-            'name' => ['required', ...$line], 'country' => ['required', 'string', Rule::in(array_keys(Shop::countries()))],
-            'street' => ['required', ...$line], 'city' => ['required', ...$line], 'region' => ['nullable', ...$line], 'postcode' => ['nullable', ...$line], 'phone' => ['required', ...$line],
-        ] : []), ['country.in' => 'We do not deliver to this country.'], ['name' => 'full name', 'street' => 'street address', 'city' => 'town or city', 'phone' => 'phone number', 'email' => 'email address']);
-        $delivery = $posts ? array_map(fn ($key) => trim((string) ($data[$key] ?? '')), array_combine($keys = ['name', 'country', 'street', 'city', 'region', 'postcode', 'phone'], $keys)) : null;
+        ] + ($posts ? Customers::rules() : []), ['country.in' => 'We do not deliver to this country.'], Customers::NAMES + ['email' => 'email address']);
+        $delivery = $posts ? Customers::clean($data) : null;
         if (Shop::chargeCurrency($data['currency'], $products, $delivery === null ? null : Shop::zone($delivery['country'])) === null) {
             throw ValidationException::withMessages(['country' => 'We do not deliver there in this currency. Choose another currency.']);
         }
@@ -103,6 +103,14 @@ final class CartController
             throw ValidationException::withMessages(['email' => 'Too many orders for this address. Try again in an hour.']);
         }
         $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery, $cart->visitor());
+        $reader = $request->session()->get('reader_hash');
+        if ($delivery !== null && is_string($reader) && $request->boolean('keep_address') && Customers::ready()) {
+            // The order is made already; an address that could not be kept must not stop it.
+            $kept = rescue(fn () => $this->customers->keep($reader, $delivery), false);
+            if (! $kept) {
+                $request->session()->flash('address', 'Your account keeps '.CustomerAddress::MOST.' addresses at most, so this one was not kept. Your order has it.');
+            }
+        }
         // The cart is emptied when the payment page opens, so nothing is lost if it does not.
         if ($order->isPaid()) {
             $cart->clear();

@@ -65,7 +65,7 @@ class NewsroomController
             'openId' => $filters['open'] ?? null,
             'desks' => Desk::query()->orderBy('name')->get(),
             'managedDesks' => $this->managedDesks($user),
-            'staff' => User::query()->where('is_active', true)->orderBy('name')->get()->filter(fn (User $u) => $u->role->isStaff())->values(),
+            'staff' => User::query()->where('is_active', true)->orderBy('name')->get()->filter(fn (User $u) => $u->role->isNewsroom())->values(),
             'canCreate' => $this->managedDesks($user)->isNotEmpty() || $user->canAccess('newsroom.manage'),
             'counts' => [
                 'mine' => Assignment::query()->active()->where('assignee_id', $user->id)->count(),
@@ -161,7 +161,7 @@ class NewsroomController
         return view('admin.newsroom.desks', [
             'desks' => Desk::query()->with(['categories', 'members'])->withCount(['assignments as open_assignments' => fn ($q) => $q->active()])->orderBy('name')->get(),
             'categories' => Category::query()->with('parent')->orderBy('position')->get(),
-            'staff' => User::query()->where('is_active', true)->orderBy('name')->get()->filter(fn (User $u) => $u->role->isStaff())->values(),
+            'staff' => User::query()->where('is_active', true)->orderBy('name')->get()->filter(fn (User $u) => $u->role->isNewsroom())->values(),
             'canEdit' => $request->user()->canAccess('newsroom.manage'),
         ]);
     }
@@ -251,7 +251,7 @@ class NewsroomController
             'title.required' => 'Say what the assignment is (a short title).',
             'due_at.date_format' => 'Enter the deadline as a date and time.',
         ]);
-        if (! empty($data['assignee_id']) && ! User::query()->findOrFail($data['assignee_id'])->role->isStaff()) {
+        if (! empty($data['assignee_id']) && ! User::query()->findOrFail($data['assignee_id'])->role->isNewsroom()) {
             throw ValidationException::withMessages(['assignee_id' => 'Choose a member of staff.']);
         }
         $data['due_at'] = filled($data['due_at'] ?? null) ? Carbon::createFromFormat('Y-m-d\TH:i', $data['due_at'], 'UTC') : null;

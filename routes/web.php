@@ -37,6 +37,16 @@ Route::get('/reader', [ReaderController::class, 'show'])->name('reader');
 Route::post('/reader/code', [ReaderController::class, 'send'])->middleware('throttle:public-forms')->name('reader.send');
 Route::post('/reader/verify', [ReaderController::class, 'verify'])->middleware('throttle:15,1')->name('reader.verify');
 Route::post('/reader/logout', [ReaderController::class, 'logout'])->name('reader.logout');
+Route::controller(\App\Http\Controllers\Public\CustomerController::class)->prefix('reader')->middleware('throttle:reader-account')->group(function () {
+    Route::put('/name', 'rename')->name('reader.name');
+    Route::post('/addresses', 'addAddress')->name('reader.addresses');
+    Route::put('/addresses/{address}/default', 'useAddress')->whereNumber('address')->name('reader.address.default');
+    Route::delete('/addresses/{address}', 'forgetAddress')->whereNumber('address')->name('reader.address.delete');
+    Route::post('/orders/{order:uuid}/again', 'again')->whereUuid('order')->name('reader.again');
+    Route::post('/everywhere', 'everywhere')->name('reader.everywhere');
+    Route::get('/data', 'data')->name('reader.data');
+    Route::delete('/', 'destroy')->name('reader.delete');
+});
 
 Route::get('/politics', [SectionController::class, 'politics'])->middleware('page-cache')->name('politics');
 require __DIR__.'/politics.php';

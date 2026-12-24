@@ -246,6 +246,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/staff/invitations', [Admin\StaffController::class, 'invite'])->name('staff.invite');
     Route::post('/staff/invitations/{invitation}/revoke', [Admin\StaffController::class, 'revokeInvitation'])->name('staff.invitations.revoke');
     Route::put('/staff/{user}', [Admin\StaffController::class, 'update'])->name('staff.update');
+    Route::post('/staff/{user}/grants', [Admin\StaffController::class, 'grant'])->name('staff.grant');
+    Route::delete('/staff/{user}/grants/{grant}', [Admin\StaffController::class, 'takeBack'])->whereNumber('grant')->name('staff.grant.delete');
     Route::post('/staff/{user}/sign-out', [Admin\StaffController::class, 'revokeSessions'])->name('staff.revoke');
     Route::post('/staff/{user}/reset-mfa', [Admin\StaffController::class, 'resetMfa'])->middleware(ConfirmPasswordController::MIDDLEWARE)->name('staff.reset-mfa');
 

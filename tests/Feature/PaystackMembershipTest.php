@@ -90,7 +90,7 @@ class PaystackMembershipTest extends TestCase
     {
         $this->post('/membership/join', ['plan' => $plan, 'email' => 'Ada@example.com'])->assertRedirect();
         $order = MembershipOrder::query()->latest('id')->firstOrFail();
-        $this->withSession(['reader_hash' => $order->email_hash]);
+        $this->withReader($order->email_hash);
         $this->get('/membership/pay/'.$order->uuid)->assertRedirect('https://checkout.paystack.com/abc');
 
         return $order;
@@ -335,7 +335,7 @@ class PaystackMembershipTest extends TestCase
         $this->post('/reader/verify', ['code' => $code])->assertRedirect('/membership/order/'.$order->uuid);
         $this->get('/membership/pay/'.$order->uuid)->assertRedirect('https://checkout.paystack.com/abc');
 
-        $this->withSession(['reader_hash' => app(CommentGuard::class)->emailHash('eve@example.com')]);
+        $this->withReader(app(CommentGuard::class)->emailHash('eve@example.com'));
         $this->get('/membership/pay/'.$order->uuid)->assertRedirect('/reader?change=1');
         $this->travel(25)->hours();
         $this->get('/membership/order/'.$order->uuid)->assertSee('Start a new one')->assertDontSee('/membership/pay/', false);
@@ -371,7 +371,7 @@ class PaystackMembershipTest extends TestCase
     {
         $this->post('/membership/join', ['plan' => 'month', 'email' => 'ada@example.com']);
         $order = MembershipOrder::query()->firstOrFail();
-        $this->withSession(['reader_hash' => $order->email_hash]);
+        $this->withReader($order->email_hash);
         $this->down = true;
         $this->followingRedirects()->get('/membership/pay/'.$order->uuid)->assertOk()->assertSee('Nothing was charged');
         $this->down = false;

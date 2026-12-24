@@ -61,7 +61,7 @@ class MembershipTest extends TestCase
 
     private function asReader(string $email): static
     {
-        return $this->withSession(['reader_hash' => app(CommentGuard::class)->emailHash($email)]);
+        return $this->withReader(app(CommentGuard::class)->emailHash($email));
     }
 
     private function joinOrder(string $plan = 'month', string $email = 'ada@example.com'): MembershipOrder
@@ -211,6 +211,7 @@ class MembershipTest extends TestCase
         $request->setLaravelSession($session = app('session')->driver());
         app()->instance('request', $request);
         $this->assertStringContainsString('ad.example.test', $slot());
+        $this->withReader(app(CommentGuard::class)->emailHash('ada@example.com'));
         $session->put('reader_hash', app(CommentGuard::class)->emailHash('ada@example.com'));
         $this->assertStringNotContainsString('ad.example.test', $slot());
     }

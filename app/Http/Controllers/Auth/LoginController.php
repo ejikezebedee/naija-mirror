@@ -229,14 +229,18 @@ class LoginController
      */
     public static function maySignIn(User $user): bool
     {
-        return ! $user->is_system && ($user->canAccess('newsroom.access') || $user->canAccess('advertisers.portal'));
+        return ! $user->is_system && ($user->canAccess('newsroom.access') || $user->canAccess('shop.enter') || $user->canAccess('advertisers.portal'));
     }
 
     /** Where a signed-in person starts: the newsroom for staff, the advertiser portal for advertisers. */
     public static function homeFor(?User $user): string
     {
-        return $user !== null && ! $user->canAccess('newsroom.access') && $user->canAccess('advertisers.portal')
-            ? route('advertiser.dashboard') : route('admin.dashboard');
+        return match (true) {
+            $user === null || $user->canAccess('newsroom.access') => route('admin.dashboard'),
+            $user->canAccess('shop.enter') => $user->canAccess('shop.manage') ? route('admin.shop') : route('admin.shop.orders'),
+            $user->canAccess('advertisers.portal') => route('advertiser.dashboard'),
+            default => route('admin.dashboard'),
+        };
     }
 
     private function pendingUser(Request $request): ?User

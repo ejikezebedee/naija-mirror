@@ -24,7 +24,12 @@
         <h2>Reader sign-in</h2>
         <p>Reading is free without an account. If you choose to sign in, we use your email address to send a single-use code that expires after ten minutes. A session cookie keeps you signed in on this browser.</p>
         <p>Your reader profile stores a one-way identifier derived from your email, the date you joined and the last display name you submitted with a comment. Approved comments and their display names are public. Signing in does not subscribe you to a newsletter.</p>
+        @if(\App\Services\Shop\Customers::ready())
+        <p>You can change your name in your account. You can also keep up to five addresses there, so you do not type them again when you buy. We store them encrypted until you delete them.</p>
+        <p>In your account you can download a copy of your profile, addresses, orders, membership and public comments, sign out on other devices, and delete the account. Deleting it removes your name and addresses. We keep payment records as long as accounting and tax rules require, and your comments stay. For anything else, such as a newsletter, a message you sent us, or having your comments removed, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>.</p>
+        @else
         <p>To request removal of your reader profile, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>.</p>
+        @endif
     </section>
     @if(\App\Support\Members::enabled())@include('pages.partials.membership-privacy')@endif
     @if(\App\Support\Shop::enabled())@include('pages.partials.shop-privacy')@endif

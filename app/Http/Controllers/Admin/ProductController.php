@@ -226,10 +226,16 @@ class ProductController
     }
 
     /** A picture the library already has is used again: sending a form twice must not get stuck on it. */
+    /** Whoever runs the products approves the shop's own pictures, unless the newsroom wants a second person for every picture. */
+    public static function approvesPictures(User $user): bool
+    {
+        return MediaPublisher::singleEditorApproves($user) || (! config('newsroom.independent_approval') && $user->canAccess('shop.manage'));
+    }
+
     private function picture(UploadedFile $file, string $alt, User $user, MediaIngestor $ingestor): Media
     {
         $media = $ingestor->existingCopy($file) ?? $ingestor->ingest($file, $user, ['alt' => $alt, 'credit' => (string) config('app.name'), 'license' => 'Own product picture']);
-        if ($media->status === Media::STAGING && MediaPublisher::singleEditorApproves($user) && $media->canBeApproved()) {
+        if ($media->status === Media::STAGING && self::approvesPictures($user) && $media->canBeApproved()) {
             $media = app(MediaPublisher::class)->approve($media, $user);
         }
 

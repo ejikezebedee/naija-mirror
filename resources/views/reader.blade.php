@@ -1,5 +1,5 @@
 @extends('layouts.public')
-@section('title', 'Reader sign-in | '.config('app.name'))
+@section('title', (session('reader_hash') ? 'My account' : 'Reader sign-in').' | '.config('app.name'))
 @section('robots', 'noindex,nofollow')
 @section('content')
 <section class="reader-panel" aria-labelledby="reader-title">
@@ -7,7 +7,9 @@
     @if(session('reader_hash'))
         <h1 id="reader-title">My account</h1>
         <p>You’re signed in. Your comments still follow our moderation rules.</p>
-        @if(session('reader_name'))<p>Your last display name was <strong>{{ session('reader_name') }}</strong>. You can change it when you comment.</p>@endif
+        @if(session('reader_name') && ! \App\Services\Shop\Customers::ready())<p>Your last display name was <strong>{{ session('reader_name') }}</strong>. You can change it when you comment.</p>@endif
+        @if(session('account'))<p role="status" class="notice">{{ session('account') }}</p>@endif
+        @if($errors->account->any())<p role="alert" class="error">{{ $errors->account->first() }}</p>@endif
         @if(session('membership'))<p role="status" class="notice">{{ session('membership') }}</p>@endif
         @if($errors->membership->any())<p role="alert" class="error">{{ $errors->membership->first() }}</p>@endif
         @if($mine = \App\Support\Members::current())
@@ -22,16 +24,15 @@
             <h2>Membership</h2>
             <p>This email address has no membership now. <a href="{{ route('membership') }}">Become a member</a></p>
         @endif
-        @if(\App\Support\Tables::ready('shop_orders') && ($bought = \App\Models\ShopOrder::query()->with('items')->where('email_hash', session('reader_hash'))->where('status', \App\Models\ShopOrder::PAID)->latest('paid_at')->limit(50)->get())->isNotEmpty())
-            <h2>What you bought</h2>
-            <ul>@foreach($bought as $o)<li><a href="{{ route('shop.order', $o->uuid) }}">{{ $o->items->map->label()->join('; ') }}</a>, {{ $o->paid_at->format('j F Y') }}</li>@endforeach</ul>
-        @endif
+        @include('partials.reader-orders')
+        @includeWhen(\App\Services\Shop\Customers::ready(), 'partials.reader-account')
         <p><a href="{{ route('home') }}">Read the front page →</a></p>
         <form action="{{ route('reader.logout') }}" method="post">@csrf
             <button type="submit">Sign out</button>
         </form>
     @else
         <h1 id="reader-title">{{ $checking ? 'Check your email' : (session('reader_order') ? 'Confirm your email address' : 'Sign in or join free') }}</h1>
+        @if(session('membership'))<p role="status" class="notice">{{ session('membership') }}</p>@endif
         @if($errors->reader->any())
             <p role="alert" class="error">{{ $errors->reader->first() }}</p>
         @endif
