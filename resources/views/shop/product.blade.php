@@ -7,7 +7,7 @@
 @php($state = $product->state())
 @php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'sku' => $product->sku ?? 'NM-'.$product->id, 'color' => $product->colour, 'gtin' => $product->barcode, 'material' => $product->specs['material'] ?? null,
     'brand' => ['@type' => 'Brand', 'name' => config('app.name')], 'image' => $pictures->map(fn ($m) => $m->url(1200))->values()->all(),
-    'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : 'InStock'), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null]))
+    'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : ($product->onlyLater() ? ($product->later()['kind'] === 'preorder' ? 'PreOrder' : 'BackOrder') : 'InStock')), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null]))
 @section('schema')@include('partials.json-ld', ['data' => $productData])@endsection
 @section('content')
 <div class="shop-bar">
@@ -34,10 +34,15 @@
                 @csrf <input type="hidden" name="product" value="{{ $product->id }}">
                 @if($product->options)
                 <fieldset class="size-choice"><legend>Size</legend>
-                    @foreach($product->options as $size => $left)<label><input type="radio" name="option" value="{{ $size }}" required @disabled($left === 0) @checked(old('option') === (string) $size)> <span>{{ $size }}{{ $left === 0 ? ' (sold out)' : ($left !== null && $left <= 3 ? ' ('.$left.' left)' : '') }}</span></label>@endforeach
+                    @foreach(array_keys($product->options) as $size)
+                    @php($left = $product->leftOf((string) $size))
+                    @php($soon = $product->comesLater((string) $size))
+                    <label><input type="radio" name="option" value="{{ $size }}" required @disabled($left === 0 && ! $soon) @checked(old('option') === (string) $size)> <span>{{ $size }}{{ $soon ? ' ('.mb_strtolower(\App\Models\Product::LATER[$product->later()['kind']]).')' : ($left === 0 ? ' (sold out)' : ($left !== null && $left <= 3 ? ' ('.$left.' left)' : '')) }}</span></label>
+                    @endforeach
                 </fieldset>
-                @elseif($product->isPosted() && $product->stock !== null && $product->stock <= 3)<p class="product-left">Only {{ $product->stock }} left</p>
+                @elseif($product->isPosted() && ! $product->comesLater(null) && $product->leftOf(null) !== null && $product->leftOf(null) <= 3)<p class="product-left">Only {{ $product->leftOf(null) }} left</p>
                 @endif
+                @if($product->hasLater())<p class="notice product-later"><strong>{{ $product->laterLabel() }}.</strong> {{ $product->later()['note'] }} You pay now.</p>@endif
                 @if($product->size_guide)
                 <details class="size-guide"><summary>Size guide</summary>
                     <table>

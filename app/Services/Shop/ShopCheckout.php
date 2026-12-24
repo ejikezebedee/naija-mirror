@@ -11,11 +11,13 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
+use App\Models\StockHold;
 use App\Models\User;
 use App\Services\Comments\CommentGuard;
 use App\Services\ContentCache;
 use App\Services\Membership\PaystackGateway;
 use App\Support\Shop;
+use App\Support\ShopSwitch;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +38,14 @@ final class ShopCheckout
 
     public const FREE = 'free';
 
+    /** How long pieces are kept for somebody who is on the payment page. */
+    public const HOLD_MINUTES = 30;
+
+    /** How often pieces are kept for one visitor, and for one email address, in HOLD_HOURS. Then they still pay, unkept. */
+    public const HOLDS_PER_VISITOR = 5;
+
+    public const HOLD_HOURS = 6;
+
     /** In the order's own words, so whoever packs it always reads it. */
     public const OWN = ', own design';
 
@@ -47,22 +57,24 @@ final class ShopCheckout
     }
 
     /**
-     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork}>  $lines
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>  $lines
      * @param  array<string, string>|null  $delivery  name, address and country, when something is sent by post
      * @param  string  $visitor  Cart::visitor(). The same visitor sending the same cart again gets the same order;
      *                           nobody else ever does, because an order's page gives its downloads.
+     * @param  int|null  $before  the same visitor's earlier order, whose pieces are held for them
      */
-    public function order(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor): ShopOrder
+    public function order(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor, ?int $before = null): ShopOrder
     {
-        return Cache::lock('shop:order:'.hash('sha256', $visitor), 60)->block(20, fn (): ShopOrder => $this->place($lines, $chosen, $email, $delivery, $visitor));
+        return Cache::lock('shop:order:'.hash('sha256', $visitor), 60)->block(20, fn (): ShopOrder => $this->place($lines, $chosen, $email, $delivery, $visitor, $before));
     }
 
     /**
-     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork}>  $lines
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>  $lines
      * @param  array<string, string>|null  $delivery
      */
-    private function place(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor): ShopOrder
+    private function place(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor, ?int $before): ShopOrder
     {
+        $notes = $this->laterNotes($lines, $before);
         $products = $lines->pluck('product');
         $zone = $delivery === null ? null : Shop::zone($delivery['country']);
         $currency = Shop::chargeCurrency($chosen, $products, $zone);
@@ -75,6 +87,7 @@ final class ShopCheckout
         $fingerprint = null;
         if (Stock::ready()) {
             $cart = $lines->map(fn (array $line) => [$line['product']->id, $line['option'], $line['quantity'], $line['product']->name, $line['product']->priceIn($currency), ...(isset($line['artwork']) ? [$line['artwork']->uuid] : [])])->values()->all();
+            $cart = $notes === [] ? $cart : [$cart, array_values($notes)];
             $fingerprint = hash_hmac('sha256', (string) json_encode([$visitor, $cart, $currency, $fee, trim($email), $delivery, Shop::gateway()?->key()]), (string) config('app.key'));
             $same = ShopOrder::query()->where('fingerprint', $fingerprint)->latest('id')->first();
             if ($same?->provider === self::FREE) {
@@ -93,7 +106,7 @@ final class ShopCheckout
             }
         }
 
-        $order = DB::transaction(function () use ($lines, $currency, $items, $fee, $email, $delivery, $fingerprint): ShopOrder {
+        $order = DB::transaction(function () use ($lines, $currency, $items, $fee, $email, $delivery, $fingerprint, $notes): ShopOrder {
             // Held until the order is written, so nothing deletes an approved design meanwhile (Studio::deleteArtwork).
             $designs = $lines->pluck('artwork')->filter()->pluck('id')->unique()->sort();
             if ($designs->isNotEmpty() && OrderArtwork::query()->whereKey($designs->values()->all())->lockForUpdate()->count() < $designs->count()) {
@@ -103,9 +116,10 @@ final class ShopCheckout
                 'amount_minor' => $items + $fee, 'email' => trim($email), 'email_hash' => $this->guard->emailHash($email), 'needs_delivery' => $delivery !== null,
                 'delivery' => $delivery, 'provider' => $items + $fee === 0 ? self::FREE : (Shop::gateway()?->key() ?? throw new LogicException('No payment company is connected.'))]);
             // In the order in which markPaid() locks them, so an order and a payment never wait for each other.
-            foreach ($lines->sortBy(fn (array $line) => $line['product']->id) as $line) {
+            foreach ($lines->sortBy(fn (array $line) => $line['product']->id) as $key => $line) {
                 $code = $fingerprint === null ? [] : ['sku' => $line['product']->variants()->where('option', (string) $line['option'])->value('sku')];
                 $code += isset($line['artwork']) ? ['artwork_id' => $line['artwork']->id] : [];
+                $code += isset($notes[$key]) ? ['later_note' => $notes[$key]] : [];
                 $order->items()->create($code + ['product_id' => $line['product']->id, 'name' => $line['product']->name.(isset($line['artwork']) ? self::OWN : ''), 'option' => $line['option'],
                     'quantity' => $line['quantity'], 'unit_minor' => (int) $line['product']->priceIn($currency)]);
             }
@@ -118,6 +132,27 @@ final class ShopCheckout
         }
 
         return $order;
+    }
+
+    /**
+     * What the buyer reads about lines that are not all there now, by line. It stays with the order.
+     *
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>  $lines
+     * @return array<string, string>
+     */
+    private function laterNotes(Collection $lines, ?int $before): array
+    {
+        $notes = $used = [];
+        foreach ($lines as $key => $line) {
+            $later = $line['product']->later();
+            $same = $line['product']->id.'-'.$line['option'];
+            $used[$same] = ($used[$same] ?? 0) + $line['quantity'];
+            if ($later !== null && $used[$same] > $line['product']->room($line['option'], $before)['now']) {
+                $notes[(string) $key] = Product::LATER[$later['kind']].': '.$later['note'];
+            }
+        }
+
+        return $notes;
     }
 
     /** Where the buyer goes to pay, or null when this order cannot be paid now. */
@@ -151,8 +186,91 @@ final class ShopCheckout
         });
     }
 
+    /**
+     * Keeps the pieces of an order for the buyer while they pay, so nobody else pays for the same ones.
+     *
+     * @param  int|null  $before  the same visitor's earlier order: what was held for it is free again
+     * @param  bool  $keep  false for a visitor who had too many pieces kept already
+     * @return string|null why it cannot be paid now, in words for the buyer
+     */
+    public function hold(ShopOrder $order, ?int $before = null, bool $keep = true): ?string
+    {
+        $gone = 'Something in this order is no longer available. Nothing was charged. Please start a new order.';
+        if (! Stock::hasBook()) {
+            return $this->inStock($order) ? null : $gone;
+        }
+        // Read before the transaction, for they never change: inside it the first reads must be the locks (Stock::record()).
+        $items = $order->items()->orderBy('product_id')->orderBy('id')->get();
+
+        try {
+            DB::transaction(function () use ($order, $before, $items, $gone, $keep): void {
+                if (! ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail()->canBePaid()) {
+                    throw new \DomainException($gone);
+                }
+                $products = $this->lockProducts($items);
+                if ($before !== null) {
+                    $this->free($before);
+                }
+                $holds = [];
+                // A plain shirt and an own design of the same size are two lines of one stock.
+                foreach ($items->groupBy(fn (ShopOrderItem $item) => $item->product_id.'-'.$item->option) as $same) {
+                    /** @var ShopOrderItem $item */
+                    $item = $same->first();
+                    $product = $products->get($item->product_id);
+                    if ($product === null || ! $product->published || ! $product->hasOption($item->option)) {
+                        throw new \DomainException($gone);
+                    }
+                    $quantity = (int) $same->sum('quantity');
+                    $room = $product->room($item->option, $order->id);
+                    $short = max(0, $quantity - $room['now']);
+                    // Only a buyer who read that it comes later may pay for a later piece.
+                    if ($short > 0 && ($short > $room['later'] || $same->every(fn (ShopOrderItem $one) => $one->later_note === null))) {
+                        throw new \DomainException((int) $product->leftOf($item->option) >= $quantity
+                            ? 'Someone else is paying for the last one now. Nothing was charged. Try again in half an hour: if they do not pay, it is yours.' : $gone);
+                    }
+                    $holds[] = ['product_id' => $product->id, 'option' => (string) $item->option, 'quantity' => $quantity - $short, 'later' => $short];
+                }
+                if (! $keep) {
+                    return;
+                }
+                $this->free($order->id);
+                foreach (ShopSwitch::Holds->isOn() ? $holds : [] as $hold) {
+                    StockHold::query()->create($hold + ['order_id' => $order->id, 'until' => now()->addMinutes(self::HOLD_MINUTES)]);
+                }
+            }, 3);
+        } catch (\DomainException $no) {
+            // Everything is as it was, also what was held for the order before.
+            return $no->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * By their own numbers: a delete that finds nothing would lock a gap in the table, and two buyers of different things
+     * could then stop each other.
+     */
+    private function free(int $order): void
+    {
+        $held = StockHold::query()->where('order_id', $order)->pluck('id')->all();
+        if ($held !== []) {
+            StockHold::query()->whereKey($held)->delete();
+        }
+    }
+
+    /**
+     * Always in the same order, so two orders never wait for each other.
+     *
+     * @param  Collection<int, ShopOrderItem>  $items
+     * @return Collection<int, Product>
+     */
+    private function lockProducts(Collection $items): Collection
+    {
+        return Product::query()->whereKey($items->pluck('product_id')->filter()->unique()->values()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+    }
+
     /** Whether everything in an unpaid order is still there to sell. */
-    public function inStock(ShopOrder $order): bool
+    private function inStock(ShopOrder $order): bool
     {
         // A plain shirt and an own design of the same size are two lines of one stock.
         return $order->items()->with('product')->get()->groupBy(fn (ShopOrderItem $item) => $item->product_id.'-'.$item->option)->every(function (Collection $same): bool {
@@ -202,7 +320,8 @@ final class ShopCheckout
                 return false;
             }
             $oversold = false;
-            $products = Product::query()->whereKey($items->pluck('product_id')->filter()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $products = $this->lockProducts($items);
+            $own = Stock::hasBook() ? StockHold::query()->where('order_id', $order->id)->where('until', '>', now())->get()->mapWithKeys(fn (StockHold $h) => [$h->product_id.'-'.$h->option => $h->quantity])->all() : [];
             foreach ($items as $item) {
                 $product = $products->get($item->product_id);
                 if ($product === null) {
@@ -211,8 +330,12 @@ final class ShopCheckout
                     continue;
                 }
                 $this->stock->record($product, 'correction');
-                $oversold = ! $product->takeFromStock($item->option, $item->quantity) || $oversold;
+                $missing = $this->take($product, $item, $locked, $own);
+                $oversold = $oversold || ($missing > 0 && $item->later_note === null);
                 $this->stock->record($product, 'sale', $locked);
+            }
+            if (Stock::hasBook()) {
+                $this->free($order->id);
             }
             $locked->update(['status' => ShopOrder::PAID, 'provider_reference' => $reference, 'paid_at' => now(), 'oversold' => $oversold]);
             $locked->note('paid');
@@ -237,26 +360,76 @@ final class ShopCheckout
     }
 
     /**
+     * Takes a paid line from the stock. Pieces held for others or owed to them stay; what is then missing is owed to this
+     * buyer, and new stock goes to them first.
+     *
+     * @param  array<string, int>  $own  what is still held for this order, by size
+     */
+    private function take(Product $product, ShopOrderItem $item, ShopOrder $order, array &$own): int
+    {
+        $wanted = $item->quantity;
+        $key = $product->id.'-'.$item->option;
+        if (Stock::hasBook() && $product->hasOption($item->option) && ($left = $product->options ? $product->options[(string) $item->option] : $product->stock) !== null) {
+            $promised = Stock::promised($product->id, (string) $item->option, $order->id);
+            $wanted = min($wanted, max(0, $left - $promised['held'] - $promised['owed'], min($left, $own[$key] ?? 0)));
+        }
+        $missing = $item->quantity - $wanted + $product->takeFromStock($item->option, $wanted);
+        $own[$key] = max(0, ($own[$key] ?? 0) - $wanted);
+        if ($missing > 0 && Stock::hasBook() && $product->isPosted()) {
+            ShopOrderItem::query()->whereKey($item->id)->update(['owed' => $missing]);
+        }
+
+        return $missing;
+    }
+
+    /**
+     * Puts pieces of an order into the stock or takes them out. The order is locked already.
+     *
+     * @param  Collection<int, ShopOrderItem>  $items  read before the transaction
+     * @param  callable(ShopOrderItem): int  $change
+     */
+    private function changeStock(ShopOrder $order, Collection $items, string $reason, callable $change, ?User $user): void
+    {
+        $products = $this->lockProducts($items);
+        foreach ($items as $item) {
+            $product = $products->get($item->product_id);
+            $left = $product?->options ? $product->options[(string) $item->option] ?? null : $product?->stock;
+            if ($product === null || ! $product->hasOption($item->option) || $left === null || ($by = $change($item)) === 0) {
+                continue;
+            }
+            $this->stock->record($product, 'correction');
+            $product->setLeft($item->option, max(0, $left + $by));
+            $this->stock->record($product, $reason, $order, $user);
+        }
+    }
+
+    /**
      * The parcel is on its way. The buyer is told once; a later change only corrects the tracking number.
      *
      * @return bool|null false when the email did not leave; null when nothing was done, because there is nothing to send
      */
     public function markSent(ShopOrder $order, ?string $tracking, ?User $user = null): ?bool
     {
-        $event = DB::transaction(function () use ($order, $tracking, $user): ?string {
+        $owed = Stock::hasBook() ? $order->items()->where('owed', '>', 0)->orderBy('product_id')->orderBy('id')->get() : collect();
+        $event = DB::transaction(function () use ($order, $tracking, $user, $owed): ?string {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if (! $locked->isPaid() || ! $locked->needs_delivery) {
                 return null;
             }
             $event = $locked->toSend() ? 'sent' : 'tracking';
             $changed = $event === 'sent' || $locked->tracking !== $tracking;
+            if ($event === 'sent' && $owed->isNotEmpty()) {
+                // These were not there when the buyer paid; they leave the stock now.
+                $this->changeStock($locked, $owed, 'owed', fn (ShopOrderItem $item) => -$item->owed, $user);
+                ShopOrderItem::query()->whereKey($owed->pluck('id')->all())->update(['owed' => 0]);
+            }
             $locked->update(['sent_at' => $locked->sent_at ?? now(), 'tracking' => $tracking]);
             if ($changed) {
                 $locked->note($event, $user);
             }
 
             return $event;
-        });
+        }, 3);
         $order->refresh();
 
         return match ($event) {
@@ -267,18 +440,25 @@ final class ShopCheckout
     }
 
     /** The owner gave the money back at Paystack. Only a paid order can be refunded, and only once. */
-    public function markRefunded(ShopOrder $order, ?User $user): bool
+    public function markRefunded(ShopOrder $order, ?User $user, bool $putBack = false): bool
     {
-        $done = DB::transaction(function () use ($order, $user): bool {
+        $items = $putBack && Stock::hasBook() ? $order->items()->orderBy('product_id')->orderBy('id')->get() : collect();
+        $done = DB::transaction(function () use ($order, $user, $items): bool {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if (! $locked->isPaid()) {
                 return false;
             }
             $locked->update(['status' => ShopOrder::REFUNDED, 'refunded_at' => now()]);
             $locked->note('refunded', $user);
+            if ($items->isNotEmpty()) {
+                $this->changeStock($locked, $items, 'refund', fn (ShopOrderItem $item) => $item->product?->isPosted() ? $item->quantity - $item->owed : 0, $user);
+            }
 
             return true;
-        });
+        }, 3);
+        if ($done) {
+            $this->cache->bump();
+        }
         $order->refresh();
 
         return $done;

@@ -17,6 +17,7 @@ use App\Services\Media\MediaPublisher;
 use App\Services\Shop\ProductFiles;
 use App\Services\Shop\ProductImport;
 use App\Services\Shop\Stock;
+use App\Support\Barcode;
 use App\Support\Csv;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
@@ -218,7 +219,7 @@ class ProductController
 
     private function save(Request $request, Product $product, MediaIngestor $ingestor): RedirectResponse
     {
-        $request->merge(['barcode' => is_string($bars = $request->input('barcode')) ? preg_replace('/[\s-]+/', '', $bars) ?: null : null, 'sku' => is_string($code = $request->input('sku')) && trim($code) !== '' ? mb_strtoupper(trim($code)) : null, 'prices' => Money::typedAll((array) $request->input('prices', []))]);
+        $request->merge(['barcode' => Barcode::typed($request->input('barcode')), 'sku' => is_string($code = $request->input('sku')) && trim($code) !== '' ? mb_strtoupper(trim($code)) : null, 'prices' => Money::typedAll((array) $request->input('prices', []))]);
         $sameTime = $request->filled('publish_at') && $request->input('publish_at') === $request->input('publish_at_was');
         $untouched = $request->has(['published_was', 'publish_at_was']) && $request->boolean('published') === $request->boolean('published_was') && (string) $request->input('publish_at') === (string) $request->input('publish_at_was');
         $data = $request->validate([
@@ -247,11 +248,7 @@ class ProductController
                 'summary' => ['nullable', 'string', 'max:200'],
                 'colour' => ['nullable', 'string', 'max:60'],
                 'barcode' => ['nullable', 'regex:/^(\d{8}|\d{12,14})$/', function (string $name, mixed $value, \Closure $fail): void {
-                    $sum = 0;
-                    foreach (array_reverse(str_split((string) $value)) as $at => $digit) {
-                        $sum += (int) $digit * ($at % 2 === 1 ? 3 : 1);
-                    }
-                    if ($sum % 10 !== 0) {
+                    if (! Barcode::isRight((string) $value)) {
                         $fail('One number in the barcode is wrong. Copy it again from the label.');
                     }
                 }],

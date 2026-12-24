@@ -242,7 +242,7 @@ final class ShopFinder
 
             return ($a['type'] === null || $p->type->value === $a['type'])
                 && ($a['collection'] === null || $p->collection_id === $collection)
-                && ($a['size'] === null || ($p->options[$a['size']] ?? ($p->hasOption($a['size']) ? null : 0)) !== 0)
+                && ($a['size'] === null || ($p->hasOption($a['size']) && ($p->leftOf($a['size']) !== 0 || $p->comesLater($a['size']))))
                 && ($a['colour'] === null || Str::slug((string) $p->colour) === $a['colour'])
                 && ($a['material'] === null || Str::slug($p->specs['material'] ?? '') === $a['material'])
                 && ($a['min'] === null || ($price !== null && $price >= Money::minor($a['min'])))

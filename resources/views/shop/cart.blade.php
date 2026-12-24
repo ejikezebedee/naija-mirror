@@ -29,9 +29,10 @@
                         <h2><a href="{{ $product->url() }}">{{ $product->name }}</a></h2>
                         @if($line['artwork'])<p>Your own design: {{ mb_strtolower(collect($line['artwork']->sides())->map(fn ($s) => \App\Services\Studio\DesignContent::SIDES[$s] ?? $s)->join(', ', ' and ')) }}</p>@endif
                         @if($line['option'])<p>Size {{ $line['option'] }}</p>@endif
+                        @if($line['later'])<p class="notice product-later"><strong>{{ \App\Models\Product::LATER[$product->later()['kind']] }}{{ $line['later'] < $line['quantity'] ? ' ('.$line['later'].' of '.$line['quantity'].')' : '' }}.</strong> {{ $product->later()['note'] }} You pay now.</p>@endif
                         <p class="product-price">@include('partials.product-price')</p>
                         <div class="cart-change">
-                            @if($product->isPosted())<label for="many-{{ $key }}">How many<span class="sr-only"> {{ $product->name }}</span></label><input id="many-{{ $key }}" type="number" data-steps name="quantity[{{ $key }}]" min="0" max="{{ $product->most($line['option']) }}" value="{{ $line['quantity'] }}" inputmode="numeric"><button>Update</button>@endif
+                            @if($product->isPosted())<label for="many-{{ $key }}">How many<span class="sr-only"> {{ $product->name }}</span></label><input id="many-{{ $key }}" type="number" data-steps name="quantity[{{ $key }}]" min="0" max="{{ $product->most($line['option'], (new \App\Support\Cart(session()->driver()))->heldOrder()) }}" value="{{ $line['quantity'] }}" inputmode="numeric"><button>Update</button>@endif
                             <button name="remove" value="{{ $key }}">Remove<span class="sr-only"> {{ $product->name }}</span></button>
                         </div>
                     </div>

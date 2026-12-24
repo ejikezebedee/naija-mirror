@@ -100,6 +100,10 @@ enum Role: string
         'shop.send' => ['owner', 'administrator', 'store_manager', 'warehouse_manager'],
         // Recording a refund.
         'shop.refund' => ['owner', 'administrator', 'store_manager', 'finance_manager'],
+        // Counting, moving, receiving and correcting pieces.
+        'shop.stock' => ['owner', 'administrator', 'commercial_manager', 'store_manager', 'product_manager', 'warehouse_manager'],
+        // Suppliers, purchases and what they cost.
+        'shop.purchases' => ['owner', 'administrator', 'store_manager', 'finance_manager'],
         // Delivery prices, the switches, terms and where order emails go.
         'shop.settings' => ['owner', 'administrator'],
         // Membership: prices, benefits, members, gifts and orders (readers' email addresses are shown there).
@@ -145,6 +149,8 @@ enum Role: string
         'shop.money' => 'See what buyers paid',
         'shop.send' => 'Mark parcels as sent',
         'shop.refund' => 'Record refunds',
+        'shop.stock' => 'Change the stock',
+        'shop.purchases' => 'See suppliers, purchases and costs',
     ];
 
     /** Rights that need shop.orders as well. */
@@ -211,16 +217,16 @@ enum Role: string
             self::LegalReviewer => 'Reads all stories and signs off legal reviews.',
             self::MultimediaProducer => 'Podcasts, video and images; publishes in the sections of their desks.',
             self::CommercialManager => 'Advertising placements and audience figures.',
-            self::FinanceManager => 'Shop payments and refunds without buyers\' names, advertising money and audience figures.',
+            self::FinanceManager => 'Shop payments, refunds and purchases without buyers\' names, advertising money and audience figures.',
             self::Moderator => 'Reader comments and enquiries.',
             self::Analyst => 'Reads stories and audience figures.',
             self::TechnicalAdmin => 'SEO, redirects and the audit log.',
             self::Reader => 'No access to the newsroom.',
             self::AiDesk => 'Automated newsroom system account; publishes only its own checked stories; cannot sign in.',
             self::Advertiser => 'Their own company\'s campaigns, adverts, reports and invoices in the advertiser portal. No newsroom access.',
-            self::StoreManager => 'Runs the shop: products, orders, parcels and refunds. No newsroom.',
-            self::ProductManager => 'Shop products only. No orders and no buyers.',
-            self::WarehouseManager => 'Packs and sends: orders with addresses, without the money.',
+            self::StoreManager => 'Runs the shop: products, stock, purchases, orders, parcels and refunds. No newsroom.',
+            self::ProductManager => 'Shop products and their stock only. No orders and no buyers.',
+            self::WarehouseManager => 'Packs and sends: orders with addresses, without the money. Counts, moves and receives the stock.',
             self::ProductionManager => 'Sees what was ordered, to make it. No buyers and no money.',
             self::CustomerSupport => 'Helps buyers: sees orders, addresses and payments, and sends receipts again.',
             self::Auditor => 'Reads shop payments without buyers\' names, and the audit log. Changes nothing.',

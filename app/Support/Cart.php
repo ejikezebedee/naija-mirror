@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\OrderArtwork;
 use App\Models\Product;
+use App\Models\ShopOrder;
+use App\Services\Shop\Stock;
 use App\Services\Studio\Studio;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Collection;
@@ -23,16 +25,19 @@ final class Cart
 
     private const VISITOR = 'shop.visitor';
 
+    /** The order whose pieces are held for this visitor while they pay. */
+    private const HELD = 'shop.held_order';
+
     public function __construct(private readonly Session $session) {}
 
-    /** @return Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork}> only what can still be bought */
+    /** @return Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}> only what can still be bought; "later" of them come later */
     public function lines(): Collection
     {
         $kept = $this->kept();
         $products = Product::query()->onSale()->with('media')->whereKey(array_column($kept, 'product'))->get()->keyBy('id');
         $designs = array_filter(array_column($kept, 'artwork'));
         $designs = $designs !== [] && Product::studioIsOpen() ? OrderArtwork::query()->whereIn('uuid', $designs)->where('owner', Studio::owner($this->session))->get()->keyBy('uuid')->all() : [];
-        $lines = $taken = [];
+        $lines = $taken = $rooms = [];
         foreach ($kept as $key => $line) {
             $product = $products->get($line['product']);
             $option = $line['option'] === null ? null : (string) $line['option'];
@@ -49,14 +54,27 @@ final class Cart
             }
             // Lines of the same size share what is left of it.
             $same = self::key($product, $option);
-            $quantity = min((int) $line['quantity'], $product->most($option) - ($taken[$same] ?? 0));
+            $rooms[$same] ??= $product->room($option, $this->heldOrder());
+            $quantity = min((int) $line['quantity'], ($product->isPosted() ? self::MAX_QUANTITY : 1) - ($taken[$same] ?? 0), array_sum($rooms[$same]) - ($taken[$same] ?? 0));
             if ($quantity > 0) {
                 $taken[$same] = ($taken[$same] ?? 0) + $quantity;
-                $lines[(string) $key] = ['product' => $product, 'option' => $option, 'quantity' => $quantity, 'artwork' => $artwork];
+                $later = min($quantity, max(0, $taken[$same] - $rooms[$same]['now']));
+                $lines[(string) $key] = ['product' => $product, 'option' => $option, 'quantity' => $quantity, 'artwork' => $artwork, 'later' => $later];
             }
         }
 
         return collect($lines);
+    }
+
+    /** Remembers for which order pieces are held now. */
+    public function hold(ShopOrder $order): void
+    {
+        $this->session->put(self::HELD, $order->id);
+    }
+
+    public function heldOrder(): ?int
+    {
+        return Stock::hasBook() && is_int($order = $this->session->get(self::HELD)) ? $order : null;
     }
 
     /** How many of this line are in the cart now. */

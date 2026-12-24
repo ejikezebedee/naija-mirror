@@ -74,7 +74,7 @@ final class CustomerController
             $product = $item->product;
             $sold = $product !== null && $product->published && $product->state() === Product::ON_SITE && $product->hasOption($item->option);
             $before = $sold ? $cart->count($product, $item->option) : 0;
-            $quantity = $sold ? min(max($before, $item->quantity), $product->most($item->option)) : 0;
+            $quantity = $sold ? min(max($before, $item->quantity), $product->most($item->option, $cart->heldOrder())) : 0;
             if (! $sold || $quantity === 0 || ($before === 0 && $cart->isFull())) {
                 $missing[] = $item->label();
 

@@ -14,13 +14,19 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $sku_base the code before a number was added to keep it unique
  * @property int|null $stock null = no limit
  * @property bool $active
+ * @property string|null $barcode
+ * @property string|null $shelf where it lies at the main place
+ * @property int $damaged here, but not for sale
+ * @property \Illuminate\Support\Carbon|null $low_told_at
  */
 class ProductVariant extends Model
 {
-    protected $fillable = ['option', 'sku', 'sku_base', 'stock', 'active', 'position'];
+    protected $attributes = ['damaged' => 0];
+
+    protected $fillable = ['barcode', 'shelf', 'option', 'sku', 'sku_base', 'stock', 'active', 'position'];
 
     protected function casts(): array
     {
-        return ['stock' => 'integer', 'active' => 'boolean', 'position' => 'integer'];
+        return ['stock' => 'integer', 'damaged' => 'integer', 'low_told_at' => 'datetime', 'active' => 'boolean', 'position' => 'integer'];
     }
 }

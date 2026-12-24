@@ -88,6 +88,39 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     // The shop: orders, delivery prices, and the products
     Route::match(['get', 'post'], '/search', Admin\SearchController::class)->middleware('throttle:60,1,office-search')->name('search');
+    // Stock, counting, suppliers and purchases
+    Route::get('/shop/stock', [Admin\StockController::class, 'index'])->name('shop.stock');
+    Route::get('/shop/stock.csv', [Admin\StockController::class, 'csv'])->middleware('throttle:20,1,shop-stock')->name('shop.stock.csv');
+    Route::get('/shop/stock-history.csv', [Admin\StockController::class, 'history'])->middleware('throttle:20,1,shop-stock')->name('shop.stock.history');
+    Route::get('/shop/{product}/stock', [Admin\StockController::class, 'show'])->whereNumber('product')->name('shop.stock.product');
+    Route::post('/shop/{product}/stock', [Admin\StockController::class, 'change'])->whereNumber('product')->name('shop.stock.change');
+    Route::put('/shop/{product}/stock', [Admin\StockController::class, 'settings'])->whereNumber('product')->name('shop.stock.settings');
+    Route::put('/shop/shelves/{level}', [Admin\StockController::class, 'shelf'])->whereNumber('level')->name('shop.stock.shelf');
+    Route::post('/shop/places', [Admin\StockController::class, 'addPlace'])->name('shop.places.store');
+    Route::put('/shop/places/{place}', [Admin\StockController::class, 'renamePlace'])->whereNumber('place')->name('shop.places.update');
+    Route::delete('/shop/places/{place}', [Admin\StockController::class, 'removePlace'])->whereNumber('place')->name('shop.places.destroy');
+    Route::get('/shop/counts', [Admin\StocktakeController::class, 'index'])->name('shop.counts');
+    Route::post('/shop/counts', [Admin\StocktakeController::class, 'store'])->name('shop.counts.store');
+    Route::get('/shop/counts/{count}', [Admin\StocktakeController::class, 'show'])->whereNumber('count')->name('shop.counts.show');
+    Route::put('/shop/counts/{count}', [Admin\StocktakeController::class, 'save'])->whereNumber('count')->name('shop.counts.save');
+    Route::post('/shop/counts/{count}/close', [Admin\StocktakeController::class, 'close'])->whereNumber('count')->name('shop.counts.close');
+    Route::delete('/shop/counts/{count}', [Admin\StocktakeController::class, 'destroy'])->whereNumber('count')->name('shop.counts.destroy');
+    Route::get('/shop/suppliers', [Admin\SupplierController::class, 'index'])->name('shop.suppliers');
+    Route::post('/shop/suppliers', [Admin\SupplierController::class, 'store'])->name('shop.suppliers.store');
+    Route::get('/shop/suppliers/{supplier}', [Admin\SupplierController::class, 'edit'])->whereNumber('supplier')->name('shop.suppliers.edit');
+    Route::put('/shop/suppliers/{supplier}', [Admin\SupplierController::class, 'update'])->whereNumber('supplier')->name('shop.suppliers.update');
+    Route::post('/shop/suppliers/{supplier}/products', [Admin\SupplierController::class, 'product'])->whereNumber('supplier')->name('shop.suppliers.product');
+    Route::delete('/shop/suppliers/{supplier}/products/{line}', [Admin\SupplierController::class, 'forget'])->whereNumber('supplier')->whereNumber('line')->name('shop.suppliers.forget');
+    Route::get('/shop/purchases', [Admin\PurchaseController::class, 'index'])->name('shop.purchases');
+    Route::post('/shop/purchases', [Admin\PurchaseController::class, 'store'])->name('shop.purchases.store');
+    Route::get('/shop/purchases/{purchase}', [Admin\PurchaseController::class, 'show'])->whereNumber('purchase')->name('shop.purchases.show');
+    Route::put('/shop/purchases/{purchase}', [Admin\PurchaseController::class, 'update'])->whereNumber('purchase')->name('shop.purchases.update');
+    Route::post('/shop/purchases/{purchase}/lines', [Admin\PurchaseController::class, 'line'])->whereNumber('purchase')->name('shop.purchases.line');
+    Route::delete('/shop/purchases/{purchase}/lines/{line}', [Admin\PurchaseController::class, 'removeLine'])->whereNumber('purchase')->whereNumber('line')->name('shop.purchases.unline');
+    Route::post('/shop/purchases/{purchase}/ordered', [Admin\PurchaseController::class, 'ordered'])->whereNumber('purchase')->name('shop.purchases.ordered');
+    Route::post('/shop/purchases/{purchase}/receive', [Admin\PurchaseController::class, 'receive'])->whereNumber('purchase')->name('shop.purchases.receive');
+    Route::post('/shop/purchases/{purchase}/close', [Admin\PurchaseController::class, 'close'])->whereNumber('purchase')->name('shop.purchases.close');
+    Route::delete('/shop/purchases/{purchase}', [Admin\PurchaseController::class, 'destroy'])->whereNumber('purchase')->name('shop.purchases.destroy');
     Route::get('/shop/figures', [Admin\ShopFiguresController::class, 'index'])->name('shop.figures');
     Route::get('/shop/figures.csv', [Admin\ShopFiguresController::class, 'csv'])->middleware('throttle:20,1,shop-figures')->name('shop.figures.csv');
     Route::get('/shop/orders', [Admin\ShopOrderController::class, 'index'])->name('shop.orders');

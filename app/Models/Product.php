@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ProductType;
+use App\Services\Shop\Stock;
 use App\Support\Cart;
 use App\Support\Money;
 use App\Support\Shop;
@@ -43,6 +44,8 @@ use Illuminate\Support\Str;
  * @property \Illuminate\Support\Carbon|null $publish_at shown from then on (shop:publish-due sets "published")
  * @property \Illuminate\Support\Carbon|null $archived_at
  * @property array{areas: array<string, array{w: int|float, h: int|float, safe: int|float}>, min_dpi: int|float, min_text: int|float, min_line: int|float, shirt?: string, extra?: array<string, int>}|null $studio what the printer can print, from the owner; without it customers cannot design this
+ * @property int|null $low_at tell the owner when so many or fewer are left
+ * @property array{kind: string, note: string, most: int}|null $later sold when none is left, with the owner's own words about when it comes
  * @property string|null $sample_path a short part of a song everyone may hear
  */
 class Product extends Model
@@ -64,16 +67,22 @@ class Product extends Model
     /** Facts about the thing itself, in the order buyers read them. None is ever filled in by the site. */
     public const SPECS = ['material' => 'Material', 'fabric_weight' => 'Fabric weight', 'weight' => 'Weight', 'care' => 'Washing and care', 'safety' => 'Safety', 'maker' => 'Made by', 'origin' => 'Made in', 'production' => 'Time to make it', 'returns' => 'Returns'];
 
+    /** What a buyer reads beside a size that comes later. */
+    public const LATER = ['preorder' => 'Preorder', 'backorder' => 'Sent later'];
+
+    /** @var array<string, int>|null */
+    private ?array $owed = null;
+
     /** Not a column: see withDesign(). */
     private int $printedSides = 0;
 
-    protected $fillable = ['studio', 'barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
+    protected $fillable = ['low_at', 'later', 'studio', 'barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
 
     protected function casts(): array
     {
         return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer',
             'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer', 'pictures' => 'array', 'size_guide' => 'array',
-            'studio' => 'array', 'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
+            'low_at' => 'integer', 'later' => 'array', 'studio' => 'array', 'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Media, $this> */
@@ -147,7 +156,12 @@ class Product extends Model
     /** @param  Builder<Product>  $query */
     public function scopeOnSale(Builder $query): void
     {
-        $query->where('published', true)->orderBy('position')->orderByDesc('id');
+        $query->where('published', true)->orderBy('position')->orderByDesc('id')->afterQuery(function (mixed $found): void {
+            // While the products are read, so a fault of the shop stays inside Rooms::products() and never reaches the news.
+            if ($found instanceof \Illuminate\Database\Eloquent\Collection) {
+                Stock::knowOwed($found->whereInstanceOf(self::class));
+            }
+        });
     }
 
     /** "₦5,000" or "$12.50"; null when no price was entered; "Free" for a price of zero. */
@@ -273,7 +287,76 @@ class Product extends Model
 
     public function isSoldOut(): bool
     {
-        return $this->options ? ! collect($this->options)->contains(fn (?int $left) => $left !== 0) : $this->stock === 0;
+        foreach (array_keys($this->options ?: ['' => 0]) as $option) {
+            if ($this->leftOf((string) $option) !== 0 || $this->comesLater((string) $option)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** How many a new buyer can have now, without those owed to people who paid already; null = no limit. */
+    public function leftOf(?string $option): ?int
+    {
+        $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
+
+        return $left === null || $left === 0 || ! $this->isPosted() || ! Stock::hasBook() ? $left : max(0, $left - $this->owes($option));
+    }
+
+    /** None is left, but it is sold with the owner's words about when it comes. */
+    public function comesLater(?string $option): bool
+    {
+        $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
+
+        return $this->later() !== null && $this->leftOf($option) === 0 && $this->later()['most'] > $this->owes($option) - (int) $left;
+    }
+
+    /** Some size comes later. */
+    public function hasLater(): bool
+    {
+        return $this->laterSizes() !== [];
+    }
+
+    /** "Preorder", or "L and XL: preorder" while other sizes are here. */
+    public function laterLabel(): string
+    {
+        $label = self::LATER[$this->later()['kind'] ?? 'preorder'];
+        $sizes = $this->laterSizes();
+
+        return count($sizes) === count($this->options ?: ['']) ? $label : collect($sizes)->join(', ', ' and ').': '.mb_strtolower($label);
+    }
+
+    /** @return list<string> */
+    private function laterSizes(): array
+    {
+        return $this->later() === null ? [] : array_values(array_filter(array_map('strval', array_keys($this->options ?: ['' => 0])), fn (string $option) => $this->comesLater($option)));
+    }
+
+    /** Nothing is here now; everything still sold comes later. */
+    public function onlyLater(): bool
+    {
+        return $this->hasLater() && collect(array_keys($this->options ?: ['' => 0]))->every(fn (int|string $option) => $this->leftOf((string) $option) === 0);
+    }
+
+    /** @param  array<string, int>  $owed  by size (Stock::knowOwed) */
+    public function knowOwed(array $owed): void
+    {
+        $this->owed = $owed;
+    }
+
+    /** How many of a size people paid for that are not there; more than there are when it is above the number. */
+    public function owes(?string $option): int
+    {
+        $this->owed ??= $this->exists ? Stock::owed($this->id) : [];
+
+        return $this->owed[(string) $option] ?? 0;
+    }
+
+    /** @return array{kind: string, note: string, most: int}|null */
+    public function later(): ?array
+    {
+        return Stock::hasBook() && $this->isPosted() && $this->later !== null && ShopSwitch::Later->isOn() ? $this->later : null;
     }
 
     /** Whether this is a size it comes in; null for a product without sizes. */
@@ -283,27 +366,52 @@ class Product extends Model
     }
 
     /** The most one buyer can take now. A file is bought once. */
-    public function most(?string $option): int
+    public function most(?string $option, ?int $ownOrder = null): int
     {
-        $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
-
-        return min($left ?? Cart::MAX_QUANTITY, $this->isPosted() ? Cart::MAX_QUANTITY : 1);
+        return min(array_sum($this->room($option, $ownOrder)), $this->isPosted() ? Cart::MAX_QUANTITY : 1);
     }
 
-    /** False when fewer were left than were paid for. The row must be locked. */
-    public function takeFromStock(?string $option, int $quantity): bool
+    /**
+     * What a buyer can have now, and what they can have later. Unlike leftOf() it also leaves out pieces held for people
+     * who are paying at this moment, but not for the buyer's own order.
+     *
+     * @return array{now: int, later: int}
+     */
+    public function room(?string $option, ?int $ownOrder = null): array
+    {
+        $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
+        if ($left === null) {
+            return ['now' => Cart::MAX_QUANTITY, 'later' => 0];
+        }
+        if (! Stock::hasBook()) {
+            return ['now' => $left, 'later' => 0];
+        }
+        $promised = Stock::promised($this->id, (string) $option, $ownOrder);
+        $free = $left - $promised['held'] - $promised['owed'];
+        $later = $this->later();
+
+        return ['now' => max(0, $free), 'later' => $later === null ? 0 : max(0, $later['most'] - max(0, -$free) - $promised['later'])];
+    }
+
+    /** Takes pieces away and says how many were not there. The row must be locked. */
+    public function takeFromStock(?string $option, int $quantity): int
     {
         if (! $this->hasOption($option)) {
-            return false;
+            return $quantity;
         }
         $left = $this->options ? $this->options[(string) $option] : $this->stock;
         if ($left === null) {
-            return true;
+            return 0;
         }
-        $after = max(0, $left - $quantity);
-        $this->update($this->options ? ['options' => array_replace($this->options, [(string) $option => $after])] : ['stock' => $after]);
+        $this->setLeft($option, max(0, $left - $quantity));
 
-        return $left >= $quantity;
+        return max(0, $quantity - $left);
+    }
+
+    /** The row must be locked, and App\Services\Shop\Stock::record() must follow. */
+    public function setLeft(?string $option, int $left): void
+    {
+        $this->update($this->options ? ['options' => array_replace($this->options, [(string) $option => $left])] : ['stock' => $left]);
     }
 
     public function url(): string
