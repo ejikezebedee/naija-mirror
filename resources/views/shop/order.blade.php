@@ -1,0 +1,30 @@
+@extends('layouts.public')
+@php($refunded = $order->status === \App\Models\ShopOrder::REFUNDED)
+@section('title', ($order->isPaid() ? 'Thank you' : 'Your order').' | '.config('app.name'))
+@section('robots', 'noindex,nofollow')
+@section('content')
+<section class="member-form member-single" aria-labelledby="order-title">
+    <h1 id="order-title">{{ $order->isPaid() ? 'Thank you' : ($refunded ? 'This order was refunded' : 'Check your order') }}</h1>
+    @if($order->isPaid())<p>{{ $order->receipt_sent_at ? 'We emailed your receipt with a link to this page.' : 'Keep the address of this page: it opens your order again.' }}</p>
+    @elseif(session('payment'))<p role="status" class="notice">{{ session('payment') }}</p>@endif
+    <dl class="order-lines">
+        @foreach($order->items as $item)<div><dt>{{ $item->label() }}</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
+        @if($order->needs_delivery)<div><dt>Delivery</dt><dd>{{ $order->delivery_minor === 0 ? 'Free' : \App\Support\Money::label($order->delivery_minor, $order->currency) }}</dd></div>@endif
+        <div class="order-total"><dt>{{ $order->isPaid() ? 'Paid' : 'Total' }}</dt><dd>{{ $order->total() }}</dd></div>
+    </dl>
+    @if($order->isPaid())
+        @php($files = $order->items->filter(fn ($item) => $item->product?->file_path !== null))
+        @foreach($files as $item)
+            <p class="member-actions"><a class="member-join" href="{{ route('shop.download', [$order->uuid, $item->id]) }}" download>Download {{ $item->name }}</a><span class="muted">{{ strtoupper(pathinfo((string) $item->product->file_name, PATHINFO_EXTENSION)) }}, {{ max(0.1, round($item->product->file_size / 1048576, 1)) }} MB</span></p>
+        @endforeach
+        @if($order->needs_delivery)<p>{{ $order->sent_at ? 'Your parcel was sent on '.$order->sent_at->format('j F Y').'.' : 'We email you when your parcel is on its way.' }}@if($order->tracking) Tracking: <strong>{{ $order->tracking }}</strong>@endif</p>@endif
+        <p class="muted">Order {{ $order->number() }}. <a href="{{ route('contact') }}">Contact us</a> if something is wrong.</p>
+    @elseif($payUrl)
+        <p>You are charged in {{ \App\Support\Shop::currencyName($order->currency) }}. If your card is in another currency, your bank changes the amount at its own rate.</p>
+        @if($order->provider === 'paystack')<p>You pay on Paystack’s secure page. Your card number never reaches us.</p>@endif
+        <p class="member-actions"><a class="member-join" href="{{ $payUrl }}" rel="nofollow">Pay {{ $order->total() }}</a><a class="member-gift" href="{{ route('shop') }}">Back to the shop</a></p>
+    @elseif(! $refunded)
+        <p>This order cannot be paid now. <a href="{{ route('shop') }}">Start a new one</a>. If you already paid, do not pay again: we email you when it is confirmed. <a href="{{ route('contact') }}">Contact us</a> if you need help.</p>
+    @endif
+</section>
+@endsection

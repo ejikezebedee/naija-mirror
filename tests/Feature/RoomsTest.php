@@ -41,7 +41,7 @@ class RoomsTest extends TestCase
 
     private function form(array $with = []): array
     {
-        return $with + ['name' => 'A song', 'type' => 'music', 'price' => '12.50', 'currency' => 'USD', 'published' => '1'];
+        return $with + ['name' => 'A song', 'type' => 'music', 'prices' => ['USD' => '12.50'], 'published' => '1'];
     }
 
     public function test_menus_do_not_lead_to_empty_rooms(): void
@@ -73,7 +73,7 @@ class RoomsTest extends TestCase
         $this->product(['name' => 'Hidden guide', 'slug' => 'hidden-guide', 'type' => 'digital', 'published' => false]);
         app(ContentCache::class)->bump();
 
-        $this->get('/shop')->assertOk()->assertSee('₦8,500')->assertSee('About $6 or €5.50')->assertSee('$12.50')->assertDontSee('Hidden guide');
+        $this->get('/shop')->assertOk()->assertSee('₦8,500')->assertSee('About $6')->assertSee('About €5.50')->assertSee('$12.50')->assertDontSee('Hidden guide');
         $this->get('/shop?type=music')->assertOk()->assertSee('/shop/mirror-song"', false)->assertDontSee('<h2><a href="'.route('shop.product', 'mirror-shirt'), false);
         $this->get('/shop?type[]=music')->assertOk();
         $this->get('/shop/mirror-shirt')->assertOk()->assertSee('class="buy-button" href="https://pay.example.test/shirt"', false);
@@ -96,7 +96,7 @@ class RoomsTest extends TestCase
         Storage::fake('local');
         Storage::fake('public');
         $owner = $this->staff(Role::Owner);
-        $this->signIn($owner)->post(route('admin.shop.store'), $this->form(['other' => ['USD' => '9', 'EUR' => '11', 'NGN' => ''], 'picture' => UploadedFile::fake()->image('song.jpg', 900, 900)]))
+        $this->signIn($owner)->post(route('admin.shop.store'), $this->form(['prices' => ['USD' => '12.50', 'EUR' => '11', 'NGN' => ''], 'picture' => UploadedFile::fake()->image('song.jpg', 900, 900)]))
             ->assertRedirect(route('admin.shop'))->assertSessionHasNoErrors();
         $product = Product::query()->sole();
         $this->assertSame(['a-song', 1250, 'USD', true], [$product->slug, $product->price_minor, $product->currency, $product->published]);

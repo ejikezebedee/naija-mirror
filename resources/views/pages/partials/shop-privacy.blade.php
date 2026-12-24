@@ -1,0 +1,13 @@
+{{-- Text for the privacy page. Keep it true to App\Services\Shop\ShopCheckout (what is stored, and prune()). --}}
+<section class="article-body" id="shop">
+    <h2>The shop</h2>
+    <p>This applies only if you buy or download something from our shop.</p>
+    <ul>
+        <li><strong>Information:</strong> Your email address, what you bought, what you paid and when. If we send you a parcel, also your name, address and phone number. We store your email address, name, address and phone number encrypted.</li>
+        <li><strong>Payment:</strong> You pay on the page of <a href="https://paystack.com/">Paystack</a>, our payment company. We send Paystack your email address, the amount and an order number. You give your card details to Paystack. We never see or store them.</li>
+        <li><strong>Why:</strong> To give you what you bought, send your receipt and parcel, help you if something goes wrong, and keep our accounts. We give your name, address and phone number to the company that delivers your parcel.</li>
+        <li><strong>Basis:</strong> Our agreement with you, and our legal duty to keep payment records.</li>
+        <li><strong>How long:</strong> We delete orders that were never paid after 30 days. We delete your name, address and phone number 13 months after you pay. We keep payment records as long as accounting and tax rules require.</li>
+    </ul>
+    <p>Your cart is kept in your session, and the currency you choose is kept in your browser. Buying does not add you to a newsletter. To see, correct or delete your information, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>. We may have to keep the payment record.</p>
+</section>

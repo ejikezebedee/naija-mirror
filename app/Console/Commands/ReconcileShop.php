@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\ShopOrder;
+use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\ProductFiles;
+use App\Services\Shop\ShopCheckout;
+use App\Support\Tables;
+use Illuminate\Console\Command;
+use Throwable;
+
+/** Asks Paystack about shop payments whose notification never arrived, so nobody pays without getting what they bought. */
+class ReconcileShop extends Command
+{
+    protected $signature = 'shop:reconcile {--all : also look at two weeks of orders, and delete old data (daily)}';
+
+    protected $description = 'Check unconfirmed shop payments with the payment company, and send receipts that did not leave';
+
+    public function handle(PaystackGateway $paystack, ShopCheckout $shop, ProductFiles $files): int
+    {
+        if (! Tables::ready('shop_orders')) {
+            return self::SUCCESS;
+        }
+        $all = (bool) $this->option('all');
+        $shop->resendReceipts();
+        $failed = 0;
+        if ($paystack->isActive()) {
+            $orders = ShopOrder::query()->where('provider', PaystackGateway::KEY)->where('status', ShopOrder::PENDING)->whereNotNull('checkout_url')
+                ->whereBetween('created_at', [now()->subDays($all ? 14 : 2), now()->subMinutes(5)])->lazyById(100);
+            foreach ($orders as $order) {
+                try {
+                    $shop->confirm($order);
+                } catch (Throwable $e) {
+                    report($e);
+                    $failed++;
+                }
+            }
+        }
+        if ($all) {
+            $shop->prune();
+            $files->prune();
+        }
+        if ($failed > 0) {
+            $this->error("{$failed} checks failed; they are tried again next time.");
+        }
+
+        return $failed === 0 ? self::SUCCESS : self::FAILURE;
+    }
+}

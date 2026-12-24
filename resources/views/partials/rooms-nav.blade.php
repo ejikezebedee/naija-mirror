@@ -51,6 +51,7 @@
                                 <p class="room-panel-title">Shop</p>
                                 <ul>
                                     <li><a href="{{ route('shop') }}">Everything</a></li>
+                                    <li><a href="{{ route('shop.cart') }}">Your cart</a></li>
                                     @foreach($roomMenu['types'] as $typeValue => $typeLabel)<li><a href="{{ route('shop', ['type' => $typeValue]) }}">{{ $typeLabel }}</a></li>@endforeach
                                 </ul>
                             </div>

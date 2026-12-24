@@ -70,6 +70,19 @@ Route::prefix('accountability')->name('accountability')->group(function () {
 Route::get('/videos', \App\Http\Controllers\Public\VideoRoomController::class)->middleware('page-cache:paged')->name('videos');
 Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
 Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.product');
+Route::controller(\App\Http\Controllers\Public\CartController::class)->group(function () {
+    Route::get('/cart', 'show')->name('shop.cart');
+    Route::post('/cart', 'add')->middleware('throttle:60,1')->name('shop.cart.add');
+    Route::put('/cart', 'update')->middleware('throttle:60,1')->name('shop.cart.update');
+    Route::post('/cart/checkout', 'checkout')->middleware('throttle:15,1')->name('shop.checkout');
+    Route::get('/shop/order/{order:uuid}', 'order')->whereUuid('order')->name('shop.order');
+    Route::get('/shop/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('shop.pay');
+    Route::get('/shop/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:30,1')->name('shop.paid');
+    Route::get('/shop/download/{order:uuid}/{item:id}', 'download')->whereUuid('order')->whereNumber('item')->withoutScopedBindings()->middleware('throttle:60,1')->name('shop.download');
+    // The pretend checkout: answers only where practice payments may run (local and testing).
+    Route::get('/shop/practice/{order:uuid}', 'practice')->whereUuid('order')->middleware('signed')->name('shop.practice');
+    Route::post('/shop/practice/{order:uuid}', 'practicePay')->whereUuid('order')->middleware('signed');
+});
 // Caption tracks for the story video player
 Route::controller(\App\Http\Controllers\Public\MembershipController::class)->prefix('membership')->group(function () {
     Route::get('/', 'show')->name('membership');

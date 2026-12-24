@@ -16,7 +16,7 @@ var CACHE = PREFIX + VERSION;
 var PAGE = '/offline.html';
 // The "?offline" addresses are used by the offline page alone, so no other page is ever given a kept file.
 var FILES = [PAGE, '/assets/offline.css?offline', '/assets/theme-init.js?offline'];
-var PRIVATE = /^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints)(\/|$)/i;
+var PRIVATE = /^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|shop\/(?:order|pay|paid|practice|download))(\/|$)/i;
 
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) {

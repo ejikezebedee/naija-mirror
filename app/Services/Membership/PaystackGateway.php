@@ -72,28 +72,55 @@ final class PaystackGateway implements PaymentGateway
                 // Only a card can be charged again.
                 $data += ['plan' => $this->planCode($order->plan, $order->amount_minor, $order->currency), 'channels' => ['card']];
             }
-            $url = (string) ($this->call('post', '/transaction/initialize', $data)['authorization_url'] ?? '');
-            if (preg_match('#^https://([a-z0-9-]+\.)*paystack\.com/#', $url) !== 1) {
-                throw new RuntimeException('Paystack returned no checkout address.');
-            }
+            $url = $this->start($data);
             $order->update(['checkout_url' => $url]);
 
             return $url;
         });
     }
 
+    /**
+     * Opens one payment at Paystack and returns the address of its page. The shop uses it too (ShopCheckout).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function start(array $data): string
+    {
+        $url = (string) ($this->call('post', '/transaction/initialize', $data)['authorization_url'] ?? '');
+        if (preg_match('#^https://([a-z0-9-]+\.)*paystack\.com/#', $url) !== 1) {
+            throw new RuntimeException('Paystack returned no checkout address.');
+        }
+
+        return $url;
+    }
+
+    /**
+     * The payment, when Paystack says it succeeded with our amount and currency; null when it is not paid.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function verified(string $reference, int $amount, string $currency): ?array
+    {
+        $payment = $this->payment($reference);
+        if ($payment === null) {
+            return null;
+        }
+        // "requested_amount" is ours; "amount" is larger when the account makes the payer carry Paystack's fee.
+        $asked = (int) ($payment['requested_amount'] ?? $payment['amount']);
+        if ($asked !== $amount || (int) $payment['amount'] < $amount || $payment['currency'] !== $currency) {
+            throw new RuntimeException('A Paystack payment does not match its order '.$reference.'.');
+        }
+
+        return $payment;
+    }
+
     /** Asks Paystack whether this order was paid, and records it. Safe to call any number of times. */
     public function confirm(MembershipOrder $order): bool
     {
         $reference = self::REFERENCE.$order->uuid;
-        $payment = $this->payment($reference);
+        $payment = $this->verified($reference, $order->amount_minor, $order->currency);
         if ($payment === null) {
             return false;
-        }
-        // "requested_amount" is ours; "amount" is larger when the account makes the payer carry Paystack's fee.
-        $asked = (int) ($payment['requested_amount'] ?? $payment['amount']);
-        if ($asked !== $order->amount_minor || (int) $payment['amount'] < $order->amount_minor || $payment['currency'] !== $order->currency) {
-            throw new RuntimeException('A Paystack payment does not match its order '.$order->uuid.'.');
         }
         $this->service->markPaid($order, $reference);
         if (! $order->isGift() && filled($payment['customer']['customer_code'] ?? null)) {

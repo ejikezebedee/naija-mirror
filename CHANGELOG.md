@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: the shop sells by itself (branch `feature/shop-checkout`, 2026-12-24)
+
+- Readers put songs, digital products and T-shirts in a cart and pay on Paystack's page, like membership. Files are
+  downloaded from a private link after payment; parcels are sent by the owner, who marks them as sent.
+- The owner types every price, in dollars, euros and naira. Nothing is converted or worked out. See `docs/SHOP.md`.
+- **Shop** in the newsroom has orders, delivery prices, sizes with stock, and the upload of the file buyers get.
+- Products with a link to another shop keep working as before. Nothing can be sold until Paystack is connected.
+
 ## Not released: short forms of millions (branch `feature/short-millions`, 2026-12-24)
 
 - On a page that is not in English, a number before a short form such as "mi", "mill.", "bi", "MM", "Mds" or "mln" no longer

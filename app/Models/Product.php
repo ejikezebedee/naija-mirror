@@ -3,27 +3,47 @@
 namespace App\Models;
 
 use App\Enums\ProductType;
+use App\Support\Cart;
 use App\Support\Money;
+use App\Support\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Something in the shop. The site takes no payment itself: "Buy" opens buy_url, the seller's checkout page for this
- * product. Without one the product shows as "Available soon", never as a button that does nothing.
+ * Something in the shop, sold through the site's own cart (App\Services\Shop\ShopCheckout), or on another site when
+ * buy_url is set. Until everything needed to sell it is there (missing()), it shows as "Available soon", never as a
+ * button that does nothing. Every price is the owner's: an empty currency stays empty, nothing is converted.
  *
  * @property ProductType $type
+ * @property int|null $price_minor
+ * @property string $currency
  * @property array<string, int>|null $other_prices
+ * @property array<string, int|null>|null $options sizes, each with how many are left (null = no limit)
+ * @property int|null $stock how many are left of a product without sizes (null = no limit)
+ * @property string|null $file_path the file buyers download, on the private disk
+ * @property string|null $file_name
+ * @property int|null $file_size
  */
 class Product extends Model
 {
     public const CURRENCIES = Money::CURRENCIES;
 
-    protected $fillable = ['name', 'slug', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position'];
+    /** What a buyer can do: buy it here, buy it on another site, or neither. */
+    public const ON_SITE = 'site';
+
+    public const ELSEWHERE = 'elsewhere';
+
+    public const SOLD_OUT = 'sold_out';
+
+    public const SOON = 'soon';
+
+    protected $fillable = ['name', 'slug', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size'];
 
     protected function casts(): array
     {
-        return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer'];
+        return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer',
+            'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer'];
     }
 
     /** @return BelongsTo<Media, $this> */
@@ -51,16 +71,116 @@ class Product extends Model
         return Money::label($this->price_minor, $this->currency);
     }
 
-    /** "About €12 or ₦20,000": a guide for buyers elsewhere. The checkout charges priceLabel(). */
-    public function otherPricesLabel(): ?string
+    /** @return array<string, int> the owner's prices by currency, dollars first */
+    public function prices(): array
     {
-        if (! $this->price_minor || ! $this->other_prices) {
-            return null;
-        }
-        $prices = array_intersect_key($this->other_prices, Money::WORLD);
-        unset($prices[$this->currency]);
+        $all = ($this->price_minor === null ? [] : [$this->currency => $this->price_minor]) + ($this->other_prices ?? []);
 
-        return $prices === [] ? null : 'About '.collect($prices)->map(fn (int $minor, string $code) => Money::label($minor, $code))->join(', ', ' or ');
+        return array_filter(array_map(fn (string $code) => $all[$code] ?? null, array_combine(array_keys(Money::WORLD), array_keys(Money::WORLD))), fn (?int $minor) => $minor !== null);
+    }
+
+    public function isFree(): bool
+    {
+        return $this->price_minor === 0;
+    }
+
+    public function priceIn(string $currency): ?int
+    {
+        return $this->isFree() ? 0 : ($this->prices()[$currency] ?? null);
+    }
+
+    /** "€12", or "About €12" when the buyer is charged in another currency. */
+    public function priceLabelIn(string $currency): string
+    {
+        $charged = match ($this->state()) {
+            self::ELSEWHERE => $this->currency,
+            self::ON_SITE => Shop::chargeCurrency($currency, [$this]),
+            default => $currency,
+        };
+
+        return ($charged === $currency ? '' : 'About ').Money::label((int) $this->priceIn($currency), $currency);
+    }
+
+    public function state(): string
+    {
+        return match (true) {
+            $this->buy_url !== null => self::ELSEWHERE,
+            $this->isSoldOut() => self::SOLD_OUT,
+            $this->missing() !== [] => self::SOON,
+            default => self::ON_SITE,
+        };
+    }
+
+    /** Sent by post, unlike a file. */
+    public function isPosted(): bool
+    {
+        return $this->type === ProductType::Clothing;
+    }
+
+    /** @return list<string> what the owner still has to do before the site can sell this, in their words */
+    public function missing(): array
+    {
+        if ($this->buy_url !== null) {
+            return [];
+        }
+        $missing = [];
+        if ($this->prices() === []) {
+            $missing[] = 'a price';
+        }
+        if (! $this->isPosted() && $this->file_path === null) {
+            $missing[] = 'the file buyers get';
+        }
+        if (! $this->isFree() && Shop::gateway() === null) {
+            $missing[] = 'Paystack connected';
+        } elseif ($this->isPosted() && ! Shop::delivers()) {
+            $missing[] = 'a delivery price';
+        } elseif ($this->prices() !== [] && ! $this->canBeCharged()) {
+            $missing[] = Shop::takes() === ['NGN'] ? 'a price in naira' : 'a price in dollars or naira';
+        }
+
+        return $missing;
+    }
+
+    private function canBeCharged(): bool
+    {
+        $zones = $this->isPosted() ? [Shop::HOME, Shop::ABROAD] : [null];
+
+        return collect($zones)->contains(fn (?string $zone) => Shop::chargeCurrency('NGN', [$this], $zone) !== null);
+    }
+
+    public function isSoldOut(): bool
+    {
+        return $this->options ? ! collect($this->options)->contains(fn (?int $left) => $left !== 0) : $this->stock === 0;
+    }
+
+    /** Whether this is a size it comes in; null for a product without sizes. */
+    public function hasOption(?string $option): bool
+    {
+        return $this->options ? $option !== null && array_key_exists($option, $this->options) : $option === null;
+    }
+
+    /** The most one buyer can take now. A file is bought once. */
+    public function most(?string $option): int
+    {
+        $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
+
+        return min($left ?? Cart::MAX_QUANTITY, $this->isPosted() ? Cart::MAX_QUANTITY : 1);
+    }
+
+    /** False when fewer were left than were paid for. The row must be locked. */
+    public function takeFromStock(?string $option, int $quantity): bool
+    {
+        if (! $this->hasOption($option)) {
+            return false;
+        }
+        $left = $this->options ? $this->options[(string) $option] : $this->stock;
+        if ($left === null) {
+            return true;
+        }
+        $after = max(0, $left - $quantity);
+        $this->update($this->options ? ['options' => array_replace($this->options, [(string) $option => $after])] : ['stock' => $after]);
+
+        return $left >= $quantity;
     }
 
     public function url(): string

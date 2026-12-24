@@ -585,3 +585,81 @@
   input.addEventListener('paste', function () { window.setTimeout(lookUp, 0); });
   input.addEventListener('change', lookUp);
 })();
+
+/*
+ * The file buyers get (shop product form). It is sent in small parts as soon as it is chosen (App\Services\Media\
+ * ChunkedUpload); the last answer is a code the form saves with the product. The Save button waits for it.
+ */
+(function () {
+  var box = document.querySelector('[data-file-upload]');
+  if (!box || !window.fetch || !window.FormData || !window.Promise) return;
+  var form = box.closest('form');
+  var input = box.querySelector('input[type=file]');
+  var code = box.querySelector('[name=file_token]');
+  var bar = box.querySelector('progress');
+  var status = box.querySelector('[data-status]');
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content;
+  var size = parseInt(box.getAttribute('data-chunk-bytes'), 10);
+  var max = parseInt(box.getAttribute('data-max-bytes'), 10);
+
+  function busy(on) {
+    form.querySelectorAll('button').forEach(function (b) { b.disabled = on; });
+    input.disabled = on;
+    bar.hidden = !on;
+  }
+  function id() {
+    if (window.crypto.randomUUID) return window.crypto.randomUUID();
+    return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, function (c) {
+      return (c ^ window.crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16);
+    });
+  }
+
+  input.addEventListener('change', function () {
+    var file = input.files[0];
+    if (!file) return;
+    if (file.size > max) {
+      input.value = '';
+      status.textContent = 'This file is too large. The limit is ' + Math.round(max / 1048576) + ' MB.';
+      return;
+    }
+    var upload = id();
+    var total = Math.max(1, Math.ceil(file.size / size));
+    busy(true);
+
+    function send(index, attempt) {
+      bar.value = Math.floor(index * 100 / total);
+      status.textContent = index === total - 1 ? 'Checking the file. Keep this page open.' : 'Uploading: ' + bar.value + '%. Keep this page open.';
+      var body = new FormData();
+      body.append('upload_id', upload);
+      body.append('index', String(index));
+      body.append('total', String(total));
+      body.append('size', String(file.size));
+      body.append('name', file.name);
+      body.append('chunk', file.slice(index * size, Math.min(file.size, (index + 1) * size)), 'part');
+      return fetch(box.getAttribute('data-url'), { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: body })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (data) {
+            if (r.ok) return data;
+            var error = new Error(r.status === 419 ? 'You were signed out. Reload the page and try again.' : data.message || 'The file could not be uploaded.');
+            error.final = r.status < 500 && r.status !== 429;
+            throw error;
+          });
+        })
+        .catch(function (error) {
+          if (error.final || attempt >= 4) throw error.final ? error : new Error('The upload stopped. Check your internet connection and choose the file again.');
+          return new Promise(function (resolve) { setTimeout(resolve, 2000 * attempt); }).then(function () { return send(index, attempt + 1); });
+        })
+        .then(function (data) { return attempt === 1 && index + 1 < total ? send(index + 1, 1) : data; });
+    }
+
+    send(0, 1).then(function (data) {
+      code.value = data.token;
+      status.textContent = file.name + ' is uploaded. Press Save to keep it.';
+    }).catch(function (error) {
+      status.textContent = error.message;
+    }).then(function () {
+      input.value = '';
+      busy(false);
+    });
+  });
+})();

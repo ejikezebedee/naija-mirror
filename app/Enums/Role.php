@@ -77,6 +77,8 @@ enum Role: string
         'newsletter.send' => self::EDITORS,
         // The shop: adding, changing, hiding and deleting products.
         'shop.manage' => ['owner', 'administrator', 'commercial_manager'],
+        // The shop's orders (buyers' names and addresses), refunds, delivery prices and where order emails go.
+        'shop.orders' => ['owner', 'administrator'],
         // Membership: prices, benefits, members, gifts and orders (readers' email addresses are shown there).
         'membership.manage' => ['owner', 'administrator'],
         'ads.manage' => ['owner', 'administrator', 'commercial_manager'],
