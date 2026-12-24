@@ -332,3 +332,127 @@
     });
   });
 })();
+
+/* Product pictures: the small previews move the strip, swiping marks the preview, a tap opens the picture large. */
+(function () {
+  var gallery = document.querySelector('[data-gallery]');
+  if (!gallery) return;
+  var strip = gallery.querySelector('.gallery-strip');
+  var previews = Array.prototype.slice.call(gallery.querySelectorAll('.gallery-previews a'));
+  previews.forEach(function (link, i) {
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
+      strip.scrollTo({ left: i * strip.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+  });
+  strip.addEventListener('scroll', function () {
+    var now = Math.round(strip.scrollLeft / strip.clientWidth);
+    previews.forEach(function (link, i) {
+      if (i === now) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current');
+    });
+  }, { passive: true });
+
+  if (!window.HTMLDialogElement) return;
+  var box = document.createElement('dialog');
+  box.className = 'gallery-large';
+  box.setAttribute('aria-label', 'Large picture');
+  var close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close';
+  var large = document.createElement('img');
+  box.append(close, large);
+  document.body.append(box);
+  box.addEventListener('click', function () { box.close(); });
+  gallery.querySelectorAll('[data-zoom]').forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      large.src = link.href;
+      large.alt = link.querySelector('img').alt;
+      box.showModal();
+    });
+  });
+})();
+
+/* Plus and minus beside "How many". In the cart the new sums appear by themselves, and a half-written address stays. */
+(function () {
+  function arm(root) {
+    root.querySelectorAll('input[data-steps]').forEach(function (input) {
+      var wrap = document.createElement('span');
+      wrap.className = 'steps';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.append(button('−', 'One less', -1), input, button('+', 'One more', 1));
+      function button(sign, name, by) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = sign;
+        b.setAttribute('aria-label', name);
+        b.addEventListener('click', function () {
+          var next = Math.min(Number(input.max) || 99, Math.max(1, (Number(input.value) || 0) + by));
+          if (String(next) === input.value) return;
+          input.value = next;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        return b;
+      }
+    });
+  }
+  arm(document);
+  var lines = document.querySelector('form[data-cart-lines]');
+  if (!lines || !window.fetch || !window.DOMParser) return;
+  var pay = document.querySelector('[data-cart-pay]');
+  var said = lines.querySelector('[data-cart-said]');
+  var wait, turn = 0;
+  function names(root) {
+    return Array.prototype.map.call(root.querySelectorAll('.cart-page .member-form [name]'), function (field) { return field.name + (field.type === 'radio' ? field.value : ''); }).join();
+  }
+  function controls() { return Array.prototype.slice.call(lines.querySelectorAll('.cart-lines input, .cart-lines button')); }
+  lines.addEventListener('change', function () {
+    var mine = ++turn;
+    clearTimeout(wait);
+    if (pay) pay.disabled = true; // never an order with the old number
+    wait = setTimeout(function () {
+      fetch(lines.action, { method: 'POST', body: new FormData(lines), credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok) throw new Error();
+        return r.text();
+      }).then(function (html) {
+        if (mine !== turn) return;
+        var page = new DOMParser().parseFromString(html, 'text/html');
+        var fresh = page.querySelector('.cart-lines');
+        if (!fresh || names(page) !== names(document)) throw new Error();
+        var at = controls().indexOf(document.activeElement);
+        lines.querySelector('.cart-lines').replaceWith(document.importNode(fresh, true));
+        arm(lines);
+        if (at >= 0 && controls()[at]) controls()[at].focus({ preventScroll: true });
+        var sums = page.querySelectorAll('[data-cart-sums]');
+        document.querySelectorAll('[data-cart-sums]').forEach(function (old, i) { old.replaceWith(document.importNode(sums[i], true)); });
+        var problem = page.querySelector('main [role=alert]');
+        said.textContent = problem ? problem.textContent.trim() : 'Your cart is updated.';
+        document.querySelector('[data-cart-count]').setAttribute('data-cart-count', page.querySelector('[data-cart-count]').getAttribute('data-cart-count'));
+        document.dispatchEvent(new Event('cart-count'));
+        if (pay) pay.disabled = false;
+      }).catch(function () { if (mine === turn) location.reload(); });
+    }, 400);
+  });
+  window.addEventListener('pageshow', function () { if (pay) pay.disabled = false; });
+})();
+
+/* How many things are in the cart, kept in this browser: the shop's pages are the same for everyone, so they cannot say it. */
+(function () {
+  var known = document.querySelector('[data-cart-count]');
+  function keep() {
+    try {
+      localStorage.setItem('nm-cart-count', JSON.stringify({ n: Number(known.getAttribute('data-cart-count')), until: Date.now() + Number(known.getAttribute('data-cart-minutes')) * 60000 }));
+    } catch (e) { /* not remembered */ }
+  }
+  if (known) { keep(); document.addEventListener('cart-count', keep); }
+  function show() {
+    var kept = null;
+    try { kept = JSON.parse(localStorage.getItem('nm-cart-count')); } catch (e) { /* no number */ }
+    document.querySelectorAll('[data-cart-shown]').forEach(function (place) {
+      place.textContent = kept && kept.n > 0 && kept.until > Date.now() ? ' (' + kept.n + ')' : '';
+    });
+  }
+  show();
+  window.addEventListener('pageshow', show);
+})();

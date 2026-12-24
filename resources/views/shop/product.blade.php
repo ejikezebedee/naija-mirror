@@ -1,27 +1,29 @@
 @extends('layouts.public')
-@php($photo = $product->media?->isPublic() ? $product->media : null)
 @php($summary = \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s+/', ' ', (string) $product->description)), 160) ?: $product->name.' from The Naija Mirror shop.')
 @section('title', $product->name.' | Shop | '.config('app.name'))
 @section('description', $summary)
 @section('canonical', $product->url())
 @section('robots', \App\Support\Robots::for(true))
-@php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'image' => $photo?->url(1200),
-    'offers' => $product->price_minor !== null && in_array($product->state(), [\App\Models\Product::ON_SITE, \App\Models\Product::ELSEWHERE], true) ? ['@type' => 'Offer', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null]))
+@php($state = $product->state())
+@php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'sku' => 'NM-'.$product->id,
+    'brand' => ['@type' => 'Brand', 'name' => config('app.name')], 'image' => $pictures->map(fn ($m) => $m->url(1200))->values()->all(),
+    'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : 'InStock'), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null]))
 @section('schema')@include('partials.json-ld', ['data' => $productData])@endsection
 @section('content')
+<div class="shop-bar">
 <nav class="crumb" aria-label="Breadcrumb"><a href="{{ route('shop') }}">Shop</a> / <a href="{{ route('shop', ['type' => $product->type->value]) }}">{{ $product->type->label() }}</a></nav>
+<p class="shop-cart-link"><a href="{{ route('shop.cart') }}">Your cart<span data-cart-shown></span></a></p>
+</div>
 <div class="price-choice">
 <article class="product-page">
-    <div class="product-picture">
-        @if($photo){!! \App\Services\Content\Renderers\MediaImageRenderer::picture($photo, $photo->alt ?: $product->name, '(min-width: 901px) 620px, calc(100vw - 32px)', false, true) !!}
-        @else<span class="product-blank">{{ $product->type->label() }}</span>@endif
-    </div>
+    @if($pictures->isNotEmpty())@include('partials.product-gallery')
+    @else<div class="product-picture"><span class="product-blank">{{ $product->type->label() }}</span></div>@endif
     <div class="product-buy">
         <h1>{{ $product->name }}</h1>
         <p class="product-price">@include('partials.product-price')</p>
         @if(! $product->isFree())@include('partials.currency-choice', ['name' => 'shown-currency'])@endif
+        @if($product->sample_path)<figure class="product-sample"><figcaption>Listen to a part of it</figcaption><audio controls preload="none" src="{{ route('shop.listen', $product->slug) }}"></audio></figure>@endif
         @if($errors->any())<p role="alert" class="notice">{{ $errors->first() }}</p>@endif
-        @php($state = $product->state())
         @if($state === \App\Models\Product::ELSEWHERE)
             <a class="buy-button" href="{{ $product->buy_url }}" rel="noopener">{{ $product->type->buyLabel() }}</a>
             <p class="muted">You pay on the secure checkout page at {{ parse_url($product->buy_url, PHP_URL_HOST) }}.</p>
@@ -30,16 +32,30 @@
                 @csrf <input type="hidden" name="product" value="{{ $product->id }}">
                 @if($product->options)
                 <fieldset class="size-choice"><legend>Size</legend>
-                    @foreach($product->options as $size => $left)<label><input type="radio" name="option" value="{{ $size }}" required @disabled($left === 0) @checked(old('option') === (string) $size)> <span>{{ $size }}{{ $left === 0 ? ' (sold out)' : '' }}</span></label>@endforeach
+                    @foreach($product->options as $size => $left)<label><input type="radio" name="option" value="{{ $size }}" required @disabled($left === 0) @checked(old('option') === (string) $size)> <span>{{ $size }}{{ $left === 0 ? ' (sold out)' : ($left !== null && $left <= 3 ? ' ('.$left.' left)' : '') }}</span></label>@endforeach
                 </fieldset>
+                @elseif($product->isPosted() && $product->stock !== null && $product->stock <= 3)<p class="product-left">Only {{ $product->stock }} left</p>
                 @endif
-                @if($product->isPosted())<label class="buy-quantity">How many <input type="number" name="quantity" value="{{ old('quantity', 1) }}" min="1" max="{{ \App\Support\Cart::MAX_QUANTITY }}" inputmode="numeric"></label>@endif
+                @if($product->size_guide)
+                <details class="size-guide"><summary>Size guide</summary>
+                    <table>
+                        <thead><tr><th scope="col">Size</th><th scope="col">Width across the chest</th><th scope="col">Length</th></tr></thead>
+                        <tbody>@foreach($product->size_guide as $size => $measures)<tr><th scope="row">{{ $size }}</th>@foreach($measures as $cm)<td>{{ $cm }} cm <span class="muted">{{ round($cm / 2.54, 1) }} in</span></td>@endforeach</tr>@endforeach</tbody>
+                    </table>
+                    <p>Lay a T-shirt that fits you flat and measure it, then pick the size closest to it.</p>
+                </details>
+                @endif
+                @if($product->isPosted())<div class="buy-quantity"><label for="buy-quantity">How many</label>  <input id="buy-quantity" type="number" data-steps name="quantity" value="{{ old('quantity', 1) }}" min="1" max="{{ \App\Support\Cart::MAX_QUANTITY }}" inputmode="numeric"></div>@endif
                 <button class="buy-button">Add to cart</button>
             </form>
-            <p class="muted">{{ $product->isPosted() ? 'We send it to you by post. You see the delivery price in your cart.' : 'You download it right after you pay, and we email you the link.' }}</p>
+            @if($product->isPosted())<dl class="order-lines product-delivery">@include('partials.delivery-prices', ['products' => [$product], 'currencies' => $deliveryCurrencies])</dl><p class="muted">One delivery price for the whole order.</p>
+            @else<p class="muted">You download it right after you pay, and we email you the link. {{ strtoupper(pathinfo((string) $product->file_name, PATHINFO_EXTENSION)) }} file, {{ max(0.1, round($product->file_size / 1048576, 1)) }} MB.</p>@endif
+            @if(\App\Support\Shop::terms())<details class="product-terms"><summary>{{ $product->isPosted() ? 'Delivery and returns' : 'Returns' }}</summary><p>{!! nl2br(e(\App\Support\Shop::terms())) !!}</p></details>@endif
+            @if(! $product->isFree() && \App\Support\Shop::gateway()?->key() === 'paystack')<p class="muted">You pay on Paystack’s secure page. No account needed.</p>@endif
         @else
             <p class="product-soon">{{ $state === \App\Models\Product::SOLD_OUT ? 'Sold out' : 'Available soon' }}</p>
         @endif
+        @if($product->facts())<ul class="product-facts">@foreach($product->facts() as $fact)<li>{{ $fact }}</li>@endforeach</ul>@endif
         @if($product->description)<div class="product-about">{!! nl2br(e($product->description)) !!}</div>@endif
     </div>
 </article>

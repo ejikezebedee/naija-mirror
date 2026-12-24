@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released: a better shop (branch `feature/shop-upgrade`, 2026-12-24)
+
+- A product can show its back, a person wearing it and a close-up, with small previews, swiping and a large view.
+- Size guide in centimetres and inches, short facts, a sample of a song, and "3 left" when it is true.
+- Delivery prices and returns stand beside the buy button, and the cart shows the whole total for the buyer's country.
+- Plus and minus for quantities; the new sums appear without losing a half-written address; the cart link says how many.
+- Price boxes (shop, delivery, membership) take 39.99, 39,99, $39.99 and 1,250.50 in every browser language.
+
 ## Not released: the shop sells by itself (branch `feature/shop-checkout`, 2026-12-24)
 
 - Readers put songs, digital products and T-shirts in a cart and pay on Paystack's page, like membership. Files are

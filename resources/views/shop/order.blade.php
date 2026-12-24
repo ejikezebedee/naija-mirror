@@ -3,7 +3,7 @@
 @section('title', ($order->isPaid() ? 'Thank you' : 'Your order').' | '.config('app.name'))
 @section('robots', 'noindex,nofollow')
 @section('content')
-<section class="member-form member-single" aria-labelledby="order-title">
+<section class="member-form member-single" aria-labelledby="order-title" data-cart-count="{{ (new \App\Support\Cart(session()->driver()))->size() }}" data-cart-minutes="{{ (int) config('session.lifetime') }}">
     <h1 id="order-title">{{ $order->isPaid() ? 'Thank you' : ($refunded ? 'This order was refunded' : 'Check your order') }}</h1>
     @if($order->isPaid())<p>{{ $order->receipt_sent_at ? 'We emailed your receipt with a link to this page.' : 'Keep the address of this page: it opens your order again.' }}</p>
     @elseif(session('payment'))<p role="status" class="notice">{{ session('payment') }}</p>@endif

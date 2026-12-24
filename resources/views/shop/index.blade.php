@@ -7,7 +7,7 @@
 @section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->webPage('CollectionPage', route('shop'), 'Shop', $summary, [['name' => 'Home', 'item' => route('home')], ['name' => 'Shop', 'item' => route('shop')]])])@endsection
 @section('content')
 <header class="room-title"><h1>Shop</h1></header>
-<p class="shop-cart-link"><a href="{{ route('shop.cart') }}">Your cart</a></p>
+<p class="shop-cart-link"><a href="{{ route('shop.cart') }}">Your cart<span data-cart-shown></span></a></p>
 @if($types->count() > 1)
     <nav class="shop-kinds" aria-label="Kinds of product">
         <a href="{{ route('shop') }}" @if($type === null) aria-current="page" @endif>Everything</a>

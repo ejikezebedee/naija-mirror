@@ -17,6 +17,10 @@ final class ProductFiles
 {
     public const TYPES = ['mp3', 'm4a', 'wav', 'flac', 'zip', 'pdf', 'epub', 'mp4', 'jpg', 'png'];
 
+    public const SOUND = ['mp3', 'm4a'];
+
+    public const MAX_SAMPLE_BYTES = 2 * 1048576;
+
     private const DIRECTORY = 'shop-files';
 
     public function __construct(private readonly MalwareScanner $scanner, private readonly AuditLogger $audit) {}
@@ -59,10 +63,18 @@ final class ProductFiles
         return Cache::get(self::key($uploader, $token));
     }
 
+    /** The same content: somebody chose the song itself as its sample. */
+    public function same(string $path, ?string $other): bool
+    {
+        $disk = Storage::disk('local');
+
+        return $other !== null && $disk->exists($path) && $disk->exists($other) && hash_file('sha256', $disk->path($path)) === hash_file('sha256', $disk->path($other));
+    }
+
     /** Unless a product still uses it: the same upload can be saved twice by a form that was sent again. */
     public function delete(?string $path): void
     {
-        if ($path !== null && ! Product::query()->where('file_path', $path)->exists() && str_starts_with($path, self::DIRECTORY.'/')) {
+        if ($path !== null && ! Product::query()->where('file_path', $path)->orWhere('sample_path', $path)->exists() && str_starts_with($path, self::DIRECTORY.'/')) {
             Storage::disk('local')->deleteDirectory(dirname($path));
         }
     }
@@ -71,7 +83,7 @@ final class ProductFiles
     public function prune(): void
     {
         $disk = Storage::disk('local');
-        $used = Product::query()->whereNotNull('file_path')->pluck('file_path')->flip();
+        $used = Product::query()->toBase()->get(['file_path', 'sample_path'])->flatMap(fn (object $p) => [$p->file_path, $p->sample_path])->filter()->flip();
         foreach ($disk->allFiles(self::DIRECTORY) as $file) {
             if (! $used->has($file) && $disk->lastModified($file) < now()->subDays(2)->getTimestamp()) {
                 $this->delete($file);

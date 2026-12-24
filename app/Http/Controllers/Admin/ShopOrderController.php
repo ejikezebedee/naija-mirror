@@ -78,6 +78,7 @@ class ShopOrderController
     public function settings(Request $request): RedirectResponse
     {
         Gate::authorize('shop.orders');
+        $request->merge(['delivery' => Money::typedAll((array) $request->input('delivery', []))]);
         $data = $request->validate([
             'delivery' => ['nullable', 'array:'.Shop::HOME.','.Shop::ABROAD],
             'delivery.*' => ['array:'.implode(',', array_keys(Money::WORLD))],
@@ -85,7 +86,7 @@ class ShopOrderController
             'notify' => ['nullable', 'string', 'max:255', 'email:rfc'],
             'terms' => ['nullable', 'string', 'max:3000'],
             'charge_usd' => ['nullable', 'boolean'],
-        ]);
+        ], ['delivery.*.*.numeric' => 'Write the price like 39.99.', 'delivery.*.*.decimal' => 'Write the price like 39.99.']);
         $values = [
             'shop.delivery' => collect([Shop::HOME, Shop::ABROAD])->mapWithKeys(fn (string $zone) => [$zone => array_map(fn ($price) => Money::minor($price),
                 array_filter($data['delivery'][$zone] ?? [], fn ($price) => $price !== null && $price !== ''))])->all(),

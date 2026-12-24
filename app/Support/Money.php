@@ -17,6 +17,44 @@ final class Money
         return (self::CURRENCIES[$currency] ?? $currency.' ').number_format($minor / 100, $minor % 100 === 0 ? 0 : 2);
     }
 
+    /**
+     * A price as people type it, made plain: "$39.99", "39,99" and "1,250.50" are read. Anything that could mean two prices
+     * ("8.500", "39 99"), or has the sign of another currency, stays as it is, and the form then asks again.
+     */
+    public static function typed(mixed $price, string $currency): mixed
+    {
+        if (! is_string($price)) {
+            return $price;
+        }
+        $sign = preg_quote(self::CURRENCIES[$currency] ?? '', '/');
+        $plain = (string) preg_replace(['/[\x{00A0}\x{202F}]/u', '/^\s*(?:'.$sign.')?\s*|\s*(?:'.$sign.')?\s*$/u'], [' ', ''], $price);
+
+        return match (1) {
+            preg_match('/^\d+,\d{1,2}$/', $plain) => str_replace(',', '.', $plain),
+            preg_match('/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?$/', $plain) => str_replace(',', '', $plain),
+            preg_match('/^[1-9]\d{0,2}(?:\.\d{3})+,\d{1,2}$/', $plain) => str_replace(['.', ','], ['', '.'], $plain),
+            preg_match('/^[1-9]\d{0,2}(?: \d{3})+(?:[.,]\d{1,2})?$/', $plain) => str_replace([' ', ','], ['', '.'], $plain),
+            default => $plain,
+        };
+    }
+
+    /**
+     * Every price in a form's boxes, made plain before it is checked. Somewhere above each box is its currency code.
+     *
+     * @param  array<mixed>  $boxes
+     * @return array<mixed>
+     */
+    public static function typedAll(array $boxes, string $currency = ''): array
+    {
+        $plain = [];
+        foreach ($boxes as $key => $box) {
+            $of = isset(self::CURRENCIES[$key]) ? (string) $key : $currency;
+            $plain[$key] = is_array($box) ? self::typedAll($box, $of) : self::typed($box, $of);
+        }
+
+        return $plain;
+    }
+
     public static function minor(string|float|int $amount): int
     {
         return (int) round((float) $amount * 100);
