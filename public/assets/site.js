@@ -265,7 +265,7 @@
  */
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints)(\/|$)/i.test(location.pathname)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|shop\/(?:order|pay|paid|practice|download))(\/|$)/i.test(location.pathname)) return;
   var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register);
@@ -317,4 +317,18 @@
   }
   form.addEventListener('input', show);
   show();
+})();
+
+/* The shop remembers the buyer's currency in this browser, so every shop page and the cart open with it. */
+(function () {
+  var choices = document.querySelectorAll('[data-currency]');
+  if (!choices.length) return;
+  var kept = null;
+  try { kept = localStorage.getItem('nm-currency'); } catch (e) { /* the first currency stays chosen */ }
+  choices.forEach(function (input) {
+    if (input.value === kept) input.checked = true;
+    input.addEventListener('change', function () {
+      try { localStorage.setItem('nm-currency', input.value); } catch (e) { /* not remembered */ }
+    });
+  });
 })();

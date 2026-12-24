@@ -1,0 +1,36 @@
+@extends('layouts.admin')
+@section('title', 'Order '.$order->number())
+@section('content')
+<div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop.orders') }}">Orders</a></div><h1>Order {{ $order->number() }}</h1><p>{{ $order->statusLabel() }}. {{ $order->paid_at ? 'Paid '.$order->paid_at->format('j F Y, H:i').'.' : '' }}</p></div><a href="{{ route('shop.order', $order->uuid) }}">See the buyer’s page</a></div>
+@if($order->oversold && $order->isPaid())<div class="notice">You sold more than you had left. Get another one for this buyer, or refund them.</div>@endif
+<div class="panel table-scroll">
+    <h2>What they bought</h2>
+    <table><tbody>
+        @foreach($order->items as $item)<tr><td>{{ $item->label() }}</td><td>{{ $item->total($order->currency) }}</td></tr>@endforeach
+        @if($order->needs_delivery)<tr><td>Delivery</td><td>{{ \App\Support\Money::label($order->delivery_minor, $order->currency) }}</td></tr>@endif
+        <tr><th scope="row">Total</th><td><strong>{{ $order->total() }}</strong>{{ $order->provider === 'practice' ? ' (practice, no money)' : '' }}</td></tr>
+    </tbody></table>
+</div>
+<div class="panel">
+    <h2>The buyer</h2>
+    <p>{{ $order->email }}</p>
+    @if($order->delivery)
+        <p class="preserve">{{ collect([$order->delivery['name'], $order->delivery['street'], trim($order->delivery['postcode'].' '.$order->delivery['city']), $order->delivery['region'], \Locale::getDisplayRegion('-'.$order->delivery['country'], 'en'), $order->delivery['phone']])->filter()->join("\n") }}</p>
+    @elseif($order->needs_delivery)<p class="muted">The address was deleted 13 months after payment, as the privacy page says.</p>@endif
+    @if($order->isPaid())<form method="post" action="{{ route('admin.shop.order.resend', $order) }}">@csrf<button>Send the receipt again</button></form>@endif
+</div>
+@if($order->isPaid() && $order->needs_delivery)
+<form class="panel" method="post" action="{{ route('admin.shop.order.sent', $order) }}">
+    @csrf
+    <h2>{{ $order->sent_at ? 'Sent '.$order->sent_at->format('j F Y') : 'Send the parcel' }}</h2>
+    <label>Tracking number or link (optional)<input name="tracking" maxlength="200" value="{{ old('tracking', $order->tracking) }}"></label>
+    <button class="primary">{{ $order->sent_at ? 'Save the tracking' : 'I have sent it. Tell the buyer' }}</button>
+</form>
+@endif
+@if($order->isPaid())
+<details class="panel"><summary>Refund this order</summary>
+    <p>First give the money back in your Paystack account. Then record it here: the downloads of this order close. No money moves from this page.</p>
+    <form method="post" action="{{ route('admin.shop.order.refunded', $order) }}">@csrf<button>I refunded it at Paystack</button></form>
+</details>
+@endif
+@endsection

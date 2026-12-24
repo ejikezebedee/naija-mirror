@@ -86,12 +86,19 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/membership/{membership}/end', [Admin\MembershipController::class, 'end'])->whereNumber('membership')->name('membership.end');
     Route::post('/membership/gifts/{gift}/resend', [Admin\MembershipController::class, 'resend'])->whereNumber('gift')->name('membership.resend');
 
-    // The shop's products
+    // The shop: orders, delivery prices, and the products
+    Route::get('/shop/orders', [Admin\ShopOrderController::class, 'index'])->name('shop.orders');
+    Route::get('/shop/orders/{order}', [Admin\ShopOrderController::class, 'show'])->whereNumber('order')->name('shop.order');
+    Route::post('/shop/orders/{order}/sent', [Admin\ShopOrderController::class, 'sent'])->whereNumber('order')->name('shop.order.sent');
+    Route::post('/shop/orders/{order}/refunded', [Admin\ShopOrderController::class, 'refunded'])->whereNumber('order')->name('shop.order.refunded');
+    Route::post('/shop/orders/{order}/resend', [Admin\ShopOrderController::class, 'resend'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.resend');
+    Route::put('/shop/settings', [Admin\ShopOrderController::class, 'settings'])->name('shop.settings');
+    Route::post('/shop/file', [Admin\ProductController::class, 'file'])->middleware('throttle:300,1')->name('shop.file');
     Route::get('/shop', [Admin\ProductController::class, 'index'])->name('shop');
     Route::get('/shop/create', [Admin\ProductController::class, 'create'])->name('shop.create');
     Route::post('/shop', [Admin\ProductController::class, 'store'])->middleware('throttle:30,1')->name('shop.store');
     Route::get('/shop/{product}/edit', [Admin\ProductController::class, 'edit'])->name('shop.edit');
-    Route::put('/shop/{product}', [Admin\ProductController::class, 'update'])->middleware('throttle:30,1')->name('shop.update');
+    Route::put('/shop/{product}', [Admin\ProductController::class, 'update'])->whereNumber('product')->middleware('throttle:30,1')->name('shop.update');
     Route::delete('/shop/{product}', [Admin\ProductController::class, 'destroy'])->name('shop.destroy');
 
     // Advertising manager

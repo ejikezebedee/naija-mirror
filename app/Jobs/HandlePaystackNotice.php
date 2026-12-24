@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Membership;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\ShopCheckout;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,7 +27,9 @@ class HandlePaystackNotice implements ShouldQueue
     public function handle(PaystackGateway $paystack): void
     {
         if ($this->event === 'charge.success') {
-            if ($this->reference !== null) {
+            if ($this->reference !== null && ShopCheckout::owns($this->reference)) {
+                app(ShopCheckout::class)->charged($this->reference);
+            } elseif ($this->reference !== null) {
                 $paystack->charged($this->reference, $this->plan);
             }
 

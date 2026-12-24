@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Models\Setting;
+use App\Models\ShopOrder;
+use App\Services\AuditLogger;
+use App\Services\Shop\ShopCheckout;
+use App\Support\Money;
+use App\Support\Shop;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/** What was bought: who to send parcels to, refunds, and the shop's delivery prices. */
+class ShopOrderController
+{
+    public function __construct(private readonly AuditLogger $audit, private readonly ShopCheckout $shop) {}
+
+    public function index(Request $request): View
+    {
+        Gate::authorize('shop.orders');
+        $toSend = $request->query('show') === 'to-send';
+
+        return view('admin.shop.orders', [
+            'orders' => ShopOrder::query()->with('items')->where('status', '!=', ShopOrder::PENDING)
+                ->when($toSend, fn ($q) => $q->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at'))
+                ->latest('paid_at')->latest('id')->paginate(50)->withQueryString(),
+            'toSend' => $toSend,
+            'waiting' => ShopOrder::query()->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at')->count(),
+            'month' => ShopOrder::query()->where('status', ShopOrder::PAID)->where('provider', '!=', 'practice')->where('paid_at', '>=', now()->startOfMonth())
+                ->where('amount_minor', '>', 0)->selectRaw('currency, SUM(amount_minor) AS total')->groupBy('currency')->pluck('total', 'currency'),
+        ]);
+    }
+
+    public function show(ShopOrder $order): View
+    {
+        Gate::authorize('shop.orders');
+
+        return view('admin.shop.order', ['order' => $order->load('items')]);
+    }
+
+    public function sent(Request $request, ShopOrder $order): RedirectResponse
+    {
+        Gate::authorize('shop.orders');
+        $data = $request->validate(['tracking' => ['nullable', 'string', 'max:200', 'not_regex:/[\x00-\x1F\x7F]/']]);
+        abort_unless($order->isPaid() && $order->needs_delivery, 409);
+        $first = $order->toSend();
+        $told = $this->shop->markSent($order, $data['tracking'] ?? null);
+        $this->audit->record('shop.order_sent', $order);
+        $message = ! $first ? 'Saved.' : ($told ? 'Marked as sent. We emailed the buyer.' : 'Marked as sent, but the email to the buyer did not leave. Tell them yourself.');
+
+        return redirect()->route('admin.shop.order', $order)->with('message', $message);
+    }
+
+    /** The money goes back at Paystack; this records it here and closes the downloads. */
+    public function refunded(ShopOrder $order): RedirectResponse
+    {
+        Gate::authorize('shop.orders');
+        if ($order->isPaid()) {
+            $order->update(['status' => ShopOrder::REFUNDED, 'refunded_at' => now()]);
+            $this->audit->record('shop.order_refunded', $order);
+        }
+
+        return redirect()->route('admin.shop.order', $order)->with('message', 'Recorded. The downloads of this order are closed.');
+    }
+
+    public function resend(ShopOrder $order): RedirectResponse
+    {
+        Gate::authorize('shop.orders');
+        abort_unless($order->isPaid(), 409);
+        $back = redirect()->route('admin.shop.order', $order);
+
+        return $this->shop->sendReceipt($order) ? $back->with('message', 'The receipt was sent again.') : $back->withErrors(['email' => 'The email did not leave. Email may not be working.']);
+    }
+
+    public function settings(Request $request): RedirectResponse
+    {
+        Gate::authorize('shop.orders');
+        $data = $request->validate([
+            'delivery' => ['nullable', 'array:'.Shop::HOME.','.Shop::ABROAD],
+            'delivery.*' => ['array:'.implode(',', array_keys(Money::WORLD))],
+            'delivery.*.*' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100000000'],
+            'notify' => ['nullable', 'string', 'max:255', 'email:rfc'],
+            'terms' => ['nullable', 'string', 'max:3000'],
+            'charge_usd' => ['nullable', 'boolean'],
+        ]);
+        $values = [
+            'shop.delivery' => collect([Shop::HOME, Shop::ABROAD])->mapWithKeys(fn (string $zone) => [$zone => array_map(fn ($price) => Money::minor($price),
+                array_filter($data['delivery'][$zone] ?? [], fn ($price) => $price !== null && $price !== ''))])->all(),
+            'shop.notify_email' => $data['notify'] ?? null,
+            'shop.terms' => trim(str_replace("\r\n", "\n", (string) ($data['terms'] ?? ''))) ?: null,
+        ];
+        // The same switch as on the Membership screen, for the people who may change that one.
+        if ($request->has('charge_usd') && Gate::allows('membership.manage')) {
+            $values['membership.charge_usd'] = $request->boolean('charge_usd');
+        }
+        $changed = array_filter($values, fn ($value, $key) => Setting::get($key) !== $value, ARRAY_FILTER_USE_BOTH);
+        foreach ($changed as $key => $value) {
+            Setting::put($key, $value, $request->user()->id);
+        }
+        if ($changed !== []) {
+            $this->audit->record('shop.settings_changed', null, ['settings' => array_keys($changed)]);
+        }
+
+        return redirect()->route('admin.shop')->with('message', 'Saved.');
+    }
+}

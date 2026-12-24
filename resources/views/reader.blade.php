@@ -22,6 +22,10 @@
             <h2>Membership</h2>
             <p>This email address has no membership now. <a href="{{ route('membership') }}">Become a member</a></p>
         @endif
+        @if(\App\Support\Tables::ready('shop_orders') && ($bought = \App\Models\ShopOrder::query()->with('items')->where('email_hash', session('reader_hash'))->where('status', \App\Models\ShopOrder::PAID)->latest('paid_at')->limit(50)->get())->isNotEmpty())
+            <h2>What you bought</h2>
+            <ul>@foreach($bought as $o)<li><a href="{{ route('shop.order', $o->uuid) }}">{{ $o->items->map->label()->join('; ') }}</a>, {{ $o->paid_at->format('j F Y') }}</li>@endforeach</ul>
+        @endif
         <p><a href="{{ route('home') }}">Read the front page →</a></p>
         <form action="{{ route('reader.logout') }}" method="post">@csrf
             <button type="submit">Sign out</button>
