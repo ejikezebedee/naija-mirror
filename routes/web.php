@@ -80,6 +80,7 @@ Route::prefix('accountability')->name('accountability')->group(function () {
 Route::get('/videos', \App\Http\Controllers\Public\VideoRoomController::class)->middleware('page-cache:paged')->name('videos');
 Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
 Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.product');
+Route::get('/shop/collection/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'collection'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.collection');
 Route::get('/shop/listen/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'listen'])->where('slug', '[a-z0-9-]{1,180}')->middleware('throttle:120,1')->name('shop.listen');
 Route::controller(\App\Http\Controllers\Public\CartController::class)->group(function () {
     Route::get('/cart', 'show')->name('shop.cart');

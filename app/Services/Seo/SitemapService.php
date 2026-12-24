@@ -96,6 +96,11 @@ class SitemapService
             foreach (\App\Support\Rooms::products() as $product) {
                 yield ['loc' => $product->url(), 'lastmod' => $product->updated_at?->toAtomString()];
             }
+            if (\App\Models\Product::hasCatalogue()) {
+                foreach (\App\Models\ProductCollection::query()->whereHas('products', fn ($q) => $q->where('published', true))->get() as $collection) {
+                    yield ['loc' => $collection->url()];
+                }
+            }
         }
         foreach (Category::query()->with('parent')->orderBy('position')->get() as $category) {
             // A section's page lists its sub-sections' stories too (World: Asia, Americas), so they date its entry.

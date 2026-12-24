@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Services\AuditLogger;
 use App\Services\Shop\ShopFigures;
+use App\Support\Csv;
 use App\Support\Tables;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -38,7 +39,7 @@ class ShopFiguresController
         $rows = [['What', 'Currency', 'Amount'], ['From', '', $from->toDateString()], ['To', '', $to->toDateString()]];
         foreach (['sales' => 'Sales', 'delivery' => 'Delivery, included in sales', 'refunds' => 'Refunds', 'net' => 'Sales minus refunds', 'average' => 'Average order'] as $key => $label) {
             foreach ($now[$key] as $currency => $minor) {
-                $rows[] = [$label, $currency, self::plain($minor)];
+                $rows[] = [$label, $currency, Csv::money($minor)];
             }
         }
         foreach (['orders' => 'Orders', 'pieces' => 'Pieces', 'newBuyers' => 'New buyers', 'returningBuyers' => 'Returning buyers', 'free' => 'Free downloads'] as $key => $label) {
@@ -48,7 +49,7 @@ class ShopFiguresController
         $rows[] = ['Product', 'Pieces', 'Currency', 'Sales without delivery, before refunds'];
         foreach ($now['products'] as $product) {
             foreach ($product['sales'] as $currency => $minor) {
-                $rows[] = [$product['name'], $product['by'][$currency], $currency, self::plain($minor)];
+                $rows[] = [$product['name'], $product['by'][$currency], $currency, Csv::money($minor)];
             }
         }
         $rows[] = [];
@@ -57,20 +58,7 @@ class ShopFiguresController
             $rows[] = [$day, $orders];
         }
 
-        return response()->streamDownload(function () use ($rows): void {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // tells Excel that the letters are UTF-8, so Igbo and Yoruba names stay right
-            foreach ($rows as $row) {
-                // A cell that begins like a formula is run by spreadsheet programs, so it gets a quote in front.
-                fputcsv($out, array_map(fn ($cell) => is_string($cell) && preg_match('/^[=+@\t\r]|^-(?!\d+(\.\d+)?$)/D', $cell) ? "'".$cell : $cell, $row), escape: '');
-            }
-            fclose($out);
-        }, 'shop-'.$from->toDateString().'-'.$to->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
-    }
-
-    private static function plain(int $minor): string
-    {
-        return number_format($minor / 100, 2, '.', '');
+        return Csv::download('shop-'.$from->toDateString().'-'.$to->toDateString().'.csv', $rows);
     }
 
     private function allow(): void

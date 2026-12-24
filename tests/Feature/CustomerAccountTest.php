@@ -252,7 +252,7 @@ class CustomerAccountTest extends TestCase
         $this->bought($shirt);
         $story = $this->published($this->staff(\App\Enums\Role::Editor));
         $owner = $this->staff(\App\Enums\Role::Owner);
-        $this->app['migrator']->rollback([database_path('migrations')], ['step' => 1]);
+        (require database_path('migrations/2026_12_24_000400_create_customer_accounts.php'))->down();
         (new \ReflectionProperty(\App\Support\Tables::class, 'ready'))->setValue(null, []);
         $this->withSession(['reader_hash' => $this->hash()]);
         $this->get('/reader')->assertOk()->assertSee('What you bought')->assertDontSee('My addresses')->assertDontSee('Buy again');

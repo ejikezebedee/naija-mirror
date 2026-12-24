@@ -11,23 +11,55 @@
 @elseif(! app()->environment('production'))<div class="notice">Paystack test payments: no money moves.</div>@endif
 <div class="panel table-scroll">
     <table>
-        <thead><tr><th scope="col">Product</th><th scope="col">Kind</th><th scope="col">Your prices</th><th scope="col">Left</th><th scope="col">On sale</th></tr></thead>
+        <thead><tr>@if($collections !== null)<th scope="col"><span class="sr">Choose</span></th>@endif<th scope="col">Product</th><th scope="col">Kind</th><th scope="col">Your prices</th><th scope="col">Left</th><th scope="col">On sale</th></tr></thead>
         <tbody>
         @forelse($products as $p)
             @php($missing = $p->missing())
             <tr>
+                @if($collections !== null)<td><input type="checkbox" name="products[]" value="{{ $p->id }}" form="shop-together" aria-label="Choose {{ $p->name }}"></td>@endif
                 <td><a href="{{ route('admin.shop.edit', $p) }}">{{ $p->name }}</a></td>
                 <td>{{ $p->type->label() }}</td>
                 <td>{{ $p->isFree() ? 'Free' : (collect($p->prices())->map(fn ($minor, $code) => \App\Support\Money::label($minor, $code))->join(', ') ?: ($p->priceLabel() ?? 'No price')) }}</td>
                 <td>{{ $p->options ? collect($p->options)->map(fn ($left, $size) => $size.': '.($left ?? 'no limit'))->join(', ') : ($p->stock ?? 'No limit') }}</td>
-                <td>@if(! $p->published)Hidden @elseif($p->buy_url)On {{ parse_url($p->buy_url, PHP_URL_HOST) }}@elseif($p->isSoldOut())Sold out @elseif($missing === [])Yes @else Not yet. Needs {{ implode(', ', $missing) }}@endif</td>
+                <td>@if($p->publish_at)Appears {{ $p->publish_at->format('j M Y, H:i') }} UTC @elseif(! $p->published)Hidden @elseif($p->buy_url)On {{ parse_url($p->buy_url, PHP_URL_HOST) }}@elseif($p->isSoldOut())Sold out @elseif($missing === [])Yes @else Not yet. Needs {{ implode(', ', $missing) }}@endif</td>
             </tr>
         @empty
-            <tr><td colspan="5">No products yet. Add the first one to open the shop.</td></tr>
+            <tr><td colspan="6">No products yet. Add the first one to open the shop.</td></tr>
         @endforelse
         </tbody>
     </table>
 </div>
+@if($collections !== null && $products->isNotEmpty())
+<form id="shop-together" method="post" action="{{ route('admin.shop.products.together') }}">@csrf
+    <p>With the ticked products: <button name="do" value="show">Show</button> <button name="do" value="hide">Hide</button> <button name="do" value="archive">Archive</button></p></form>
+@endif
+<p><a href="{{ route('admin.shop.products.csv') }}">Download all products for Excel (CSV)</a></p>
+@if($collections !== null)
+<details class="panel" @if($errors->has('table')) open @endif><summary>Add or change many products from a table</summary>
+    <p class="muted">Use the same columns as the download, saved as CSV. The code says which product a line is about. An empty cell changes nothing, and how many are left is never changed here. New products start hidden. For their sizes, add a column “Sizes”, like “S, M, L”.</p>
+    <form method="post" action="{{ route('admin.shop.products.import') }}" enctype="multipart/form-data">@csrf
+        <label>Table<input type="file" name="table" accept=".csv,text/csv" required></label><button>Load the table</button></form>
+</details>
+@endif
+@if($collections !== null)
+<section class="panel" aria-labelledby="shop-collections"><h2 id="shop-collections">Collections</h2>
+    <p class="muted">A collection gets its own page in the shop when one of its products is on show.</p>
+    @foreach($collections as $c)
+    <details><summary>{{ $c->name }} ({{ $c->products_count }})</summary>
+        <form method="post" action="{{ route('admin.shop.collections.update', $c) }}">@csrf @method('PUT')
+            <label>Name<input name="name" required maxlength="120" value="{{ $c->name }}"></label><label>Slogan (optional)<input name="slogan" maxlength="200" value="{{ $c->slogan }}"></label><button>Save collection</button></form>
+        <form method="post" action="{{ route('admin.shop.collections.destroy', $c) }}">@csrf @method('DELETE')<button>Delete collection</button></form>
+    </details>
+    @endforeach
+    <form method="post" action="{{ route('admin.shop.collections.store') }}">@csrf
+        <label>New collection<input name="name" required maxlength="120"></label><label>Slogan (optional)<input name="slogan" maxlength="200"></label><button>Add collection</button></form>
+</section>
+@endif
+@if($archived->isNotEmpty())
+<section class="panel" aria-labelledby="shop-archived"><h2 id="shop-archived">Archived</h2>
+    <ul class="plain-list">@foreach($archived as $p)<li><a href="{{ route('admin.shop.edit', $p) }}">{{ $p->name }}</a></li>@endforeach</ul>
+</section>
+@endif
 @can('shop.settings')
 <form class="panel" method="post" action="{{ route('admin.shop.settings') }}">
     @csrf @method('PUT')

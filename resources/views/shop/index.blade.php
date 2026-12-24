@@ -14,6 +14,9 @@
         @foreach($types as $kind)<a href="{{ route('shop', ['type' => $kind->value]) }}" @if($type === $kind) aria-current="page" @endif>{{ $kind->label() }}</a>@endforeach
     </nav>
 @endif
+@if($type === null && $collections->isNotEmpty())
+    <nav class="shop-kinds" aria-label="Collections">@foreach($collections as $c)<a href="{{ $c->url() }}">{{ $c->name }}</a>@endforeach</nav>
+@endif
 @if($products->isNotEmpty())
     <div class="price-choice">
         @include('partials.currency-choice', ['name' => 'shown-currency'])

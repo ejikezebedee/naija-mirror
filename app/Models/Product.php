@@ -7,11 +7,13 @@ use App\Support\Cart;
 use App\Support\Money;
 use App\Support\Shop;
 use App\Support\ShopSwitch;
+use App\Support\Tables;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Something in the shop, sold through the site's own cart (App\Services\Shop\ShopCheckout), or on another site when
@@ -31,6 +33,15 @@ use Illuminate\Support\Collection;
  * @property array<string, int>|null $pictures the other sides, by view (VIEWS): media ids
  * @property array<string, array{0: float|int, 1: float|int}>|null $size_guide centimetres: width across the chest, length
  * @property string|null $details one fact on each line
+ * @property int|null $collection_id
+ * @property string|null $summary one line, for the page and for Google
+ * @property string|null $colour
+ * @property string|null $barcode GTIN: 8, 12, 13 or 14 numbers
+ * @property list<string>|null $tags
+ * @property array<string, string>|null $specs by SPECS, only what the owner filled in
+ * @property bool $design_preview the pictures show a design, not a photo of the real thing
+ * @property \Illuminate\Support\Carbon|null $publish_at shown from then on (shop:publish-due sets "published")
+ * @property \Illuminate\Support\Carbon|null $archived_at
  * @property string|null $sample_path a short part of a song everyone may hear
  */
 class Product extends Model
@@ -47,20 +58,53 @@ class Product extends Model
     public const SOON = 'soon';
 
     /** Sides of a product. The front is media_id; the others are in "pictures". */
-    public const VIEWS = ['front' => 'Front', 'back' => 'Back', 'worn' => 'Worn', 'detail' => 'Close-up'];
+    public const VIEWS = ['front' => 'Front', 'back' => 'Back', 'side' => 'Side', 'worn' => 'Worn', 'detail' => 'Close-up'];
 
-    protected $fillable = ['name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
+    /** Facts about the thing itself, in the order buyers read them. None is ever filled in by the site. */
+    public const SPECS = ['material' => 'Material', 'fabric_weight' => 'Fabric weight', 'weight' => 'Weight', 'care' => 'Washing and care', 'safety' => 'Safety', 'maker' => 'Made by', 'origin' => 'Made in', 'production' => 'Time to make it', 'returns' => 'Returns'];
+
+    protected $fillable = ['barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
 
     protected function casts(): array
     {
         return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer',
-            'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer', 'pictures' => 'array', 'size_guide' => 'array'];
+            'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer', 'pictures' => 'array', 'size_guide' => 'array',
+            'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Media, $this> */
     public function media(): BelongsTo
     {
         return $this->belongsTo(Media::class);
+    }
+
+    /** An address nobody else has. It is chosen once, so shared links keep working when the name changes. */
+    public static function freeSlug(string $name): string
+    {
+        $slug = $base = Str::limit(Str::slug($name) ?: 'product', 150, '');
+        for ($n = 2; self::query()->where('slug', $slug)->exists(); $n++) {
+            $slug = $base.'-'.$n;
+        }
+
+        return $slug;
+    }
+
+    /** False while a release is under way and its tables are not there yet. */
+    public static function hasCatalogue(): bool
+    {
+        return Tables::ready('product_collections');
+    }
+
+    /** @return BelongsTo<ProductCollection, $this> */
+    public function collection(): BelongsTo
+    {
+        return $this->belongsTo(ProductCollection::class, 'collection_id');
+    }
+
+    /** @return HasMany<ProductChange, $this> newest first */
+    public function history(): HasMany
+    {
+        return $this->hasMany(ProductChange::class)->orderByDesc('id');
     }
 
     /** @return HasMany<ProductVariant, $this> */
@@ -82,6 +126,12 @@ class Product extends Model
         $media = Media::query()->whereKey(array_filter($ids))->get()->keyBy('id');
 
         return collect(self::VIEWS)->map(fn (string $label, string $view) => $media->get($ids[$view] ?? 0))->filter(fn (?Media $m) => $m?->isPublic() === true);
+    }
+
+    /** Its pictures show a design of a T-shirt, not a photo. */
+    public function isDesign(): bool
+    {
+        return $this->design_preview && $this->type === ProductType::Clothing;
     }
 
     /** @return list<string> */
