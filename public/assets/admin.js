@@ -706,6 +706,11 @@ function holdSave(form, on) {
   form.querySelectorAll('button').forEach(function (b) { b.disabled = form.waitingFor > 0; });
 }
 
+document.querySelectorAll('[data-print]').forEach(function (button) {
+  button.hidden = false;
+  button.addEventListener('click', function () { window.print(); });
+});
+
 /** Two quick presses on Save send a form once. The browser's Back button gives a working form again. */
 document.querySelectorAll('form[data-once]').forEach(function (form) {
   form.addEventListener('submit', function (event) {

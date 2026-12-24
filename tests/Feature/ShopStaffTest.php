@@ -89,7 +89,7 @@ class ShopStaffTest extends TestCase
         $this->signIn($packer)->get('/admin')->assertRedirect(route('admin.shop.orders'));
         foreach (\Route::getRoutes() as $route) {
             $name = (string) $route->getName();
-            if (str_starts_with($name, 'admin.') && in_array('GET', $route->methods(), true) && $route->parameterNames() === [] && ! preg_match('/^admin\.(dashboard|shop|account|notifications|mfa)/', $name)) {
+            if (str_starts_with($name, 'admin.') && in_array('GET', $route->methods(), true) && $route->parameterNames() === [] && ! preg_match('/^admin\.(dashboard|shop|account|notifications|mfa|search$)/', $name)) {
                 $this->signIn($packer)->get(route($name))->assertForbidden();
             }
         }
@@ -189,7 +189,7 @@ class ShopStaffTest extends TestCase
             $middleware = new \App\Http\Middleware\EditorialAccess;
             foreach (\Route::getRoutes() as $route) {
                 $name = (string) $route->getName();
-                if (! str_starts_with($name, 'admin.') || $name === 'admin.dashboard' || preg_match('/^admin\.(shop|account|passkeys|mfa|notifications)(\.|$)/', $name) || ($role === 'auditor' && str_starts_with($name, 'admin.audit'))) {
+                if (! str_starts_with($name, 'admin.') || in_array($name, ['admin.dashboard', 'admin.search'], true) || preg_match('/^admin\.(shop|account|passkeys|mfa|notifications)(\.|$)/', $name) || ($role === 'auditor' && str_starts_with($name, 'admin.audit'))) {
                     continue;
                 }
                 $request = \Illuminate\Http\Request::create('/admin/x', $route->methods()[0]);

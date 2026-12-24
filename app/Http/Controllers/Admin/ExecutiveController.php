@@ -13,6 +13,8 @@ use App\Models\NewsletterSubscriber;
 use App\Models\PublicCommitment;
 use App\Models\PublicProject;
 use App\Services\Analytics\Report;
+use App\Services\Shop\ShopFigures;
+use App\Support\Tables;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +44,7 @@ class ExecutiveController
             'from' => $from,
             'to' => $to,
             'audience' => ['now' => $report->totals(), 'before' => $report->previousTotals(), 'daily' => $report->daily()],
+            'shopSales' => Gate::allows('shop.money') && Gate::allows('shop.orders') && Tables::ready('shop_orders') ? app(ShopFigures::class)->sales($from, $to) : null,
             'topStories' => $report->stories(5),
             'topSections' => $report->groups('section', 5),
             'sources' => $report->dimension('source', 5),

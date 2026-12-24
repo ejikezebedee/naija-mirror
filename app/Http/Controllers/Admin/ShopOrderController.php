@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Services\AuditLogger;
 use App\Services\Shop\ShopCheckout;
+use App\Services\Shop\ShopFigures;
 use App\Services\Shop\Stock;
 use App\Support\Money;
 use App\Support\Shop;
@@ -24,15 +25,17 @@ class ShopOrderController
     {
         Gate::authorize('shop.orders');
         $toSend = $request->query('show') === 'to-send';
+        $find = is_string($find = $request->input('find')) ? trim($find) : '';
 
         return view('admin.shop.orders', [
             'orders' => ShopOrder::query()->with('items')->where('status', '!=', ShopOrder::PENDING)
                 ->when($toSend, fn ($q) => $q->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at'))
+                ->when($find !== '', fn ($q) => $q->found($find, Gate::allows('shop.customers')))
                 ->latest('paid_at')->latest('id')->paginate(50)->withQueryString(),
             'toSend' => $toSend,
+            'find' => $find,
             'waiting' => ShopOrder::query()->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at')->count(),
-            'month' => ShopOrder::query()->where('status', ShopOrder::PAID)->where('provider', '!=', 'practice')->where('paid_at', '>=', now()->startOfMonth())
-                ->where('amount_minor', '>', 0)->selectRaw('currency, SUM(amount_minor) AS total')->groupBy('currency')->pluck('total', 'currency'),
+            'month' => collect(app(ShopFigures::class)->sales(now('UTC')->startOfMonth(), now('UTC'))),
         ]);
     }
 

@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\Comments\CommentGuard;
 use App\Services\Shop\History;
 use App\Services\Shop\Stock;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -93,6 +95,22 @@ class ShopOrder extends Model
     }
 
     /** What the owner and the buyer call it. */
+    /**
+     * By the order number, or by the buyer's whole email address when the person asking may see buyers.
+     *
+     * @param  Builder<ShopOrder>  $orders
+     */
+    public function scopeFound(Builder $orders, string $find, bool $buyers): void
+    {
+        if (preg_match('/^[0-9a-f]{4,8}$/i', $find) === 1) {
+            $orders->where('uuid', 'like', strtolower($find).'%');
+        } elseif ($buyers && str_contains($find, '@')) {
+            $orders->where('email_hash', app(CommentGuard::class)->emailHash($find));
+        } else {
+            $orders->whereRaw('1 = 0');
+        }
+    }
+
     public function number(): string
     {
         return strtoupper(substr($this->uuid, 0, 8));

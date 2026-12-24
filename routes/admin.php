@@ -87,7 +87,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/membership/gifts/{gift}/resend', [Admin\MembershipController::class, 'resend'])->whereNumber('gift')->name('membership.resend');
 
     // The shop: orders, delivery prices, and the products
+    Route::match(['get', 'post'], '/search', Admin\SearchController::class)->middleware('throttle:60,1,office-search')->name('search');
+    Route::get('/shop/figures', [Admin\ShopFiguresController::class, 'index'])->name('shop.figures');
+    Route::get('/shop/figures.csv', [Admin\ShopFiguresController::class, 'csv'])->middleware('throttle:20,1,shop-figures')->name('shop.figures.csv');
     Route::get('/shop/orders', [Admin\ShopOrderController::class, 'index'])->name('shop.orders');
+    Route::post('/shop/orders/find', [Admin\ShopOrderController::class, 'index'])->name('shop.orders.find');
     Route::get('/shop/orders/{order}', [Admin\ShopOrderController::class, 'show'])->whereNumber('order')->name('shop.order');
     Route::post('/shop/orders/{order}/sent', [Admin\ShopOrderController::class, 'sent'])->whereNumber('order')->name('shop.order.sent');
     Route::post('/shop/orders/{order}/refunded', [Admin\ShopOrderController::class, 'refunded'])->whereNumber('order')->name('shop.order.refunded');
