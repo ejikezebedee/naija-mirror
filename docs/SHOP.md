@@ -30,6 +30,15 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
   product a line is about; an empty cell changes nothing; how many are left is never read; new products start hidden with 0 left;
   one line that is not clear stops the whole table.
 
+## Finding something, and the front of the shop
+
+- **Search** (`App\Services\Shop\ShopFinder`) reads names, codes, collections, colours, tags, materials and texts. A small
+  typing mistake is understood, except in a code. Filters and the order stand in the address, so a result can be shared.
+- The price filter uses the prices the owner typed in that currency and converts nothing. The page says which currency it used.
+- **Front of the shop** (Shop screen): featured products, and one banner with its first and last day. A banner leads only to
+  the shop's own pages. "New arrivals" and "Bestsellers" fill themselves and have a switch each: arrivals need eight products
+  on show, bestsellers four different products sold in 90 days (real, paid, not refunded).
+
 ## Prices and currencies
 
 - The site never converts a price or works one out. An empty box is not offered.

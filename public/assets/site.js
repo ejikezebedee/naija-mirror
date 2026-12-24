@@ -325,9 +325,17 @@
   if (!choices.length) return;
   var kept = null;
   try { kept = localStorage.getItem('nm-currency'); } catch (e) { /* the first currency stays chosen */ }
+  var asked = document.querySelector('[data-currency-asked]');
+  if (asked) kept = asked.getAttribute('data-currency-asked');
+  var priced = document.querySelector('.shop-find select[name=in]');
+  function follow(code) {
+    if (priced && !asked && priced.querySelector('option[value="' + code + '"]')) priced.value = code;
+  }
+  if (/^[A-Z]{3}$/.test(kept || '')) follow(kept);
   choices.forEach(function (input) {
     if (input.value === kept) input.checked = true;
     input.addEventListener('change', function () {
+      follow(input.value);
       try { localStorage.setItem('nm-currency', input.value); } catch (e) { /* not remembered */ }
     });
   });

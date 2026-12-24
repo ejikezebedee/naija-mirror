@@ -119,6 +119,26 @@ section[aria-labelledby=headlines-title] .headline-row{border:0;padding:0;gap:22
 .room-shelf,.shop-shelf{margin:48px 0}
 .shelf-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,31%);gap:24px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:12px}
 .shelf-row>*{scroll-snap-align:start}
+.shop-banner{background:var(--forest);color:#fff;border-radius:var(--round);padding:clamp(22px,4vw,44px);margin:0 0 28px}
+.mirror-edition .shop-banner h2{color:#fff;margin:0 0 8px}
+.shop-banner p{margin:0 0 18px;font-size:18px;max-width:60ch}
+.mirror-edition .shop-banner .button{background:#fff;color:#0b3d24;display:inline-block;padding:12px 20px;border-radius:var(--round);font-weight:700}
+.mirror-edition .shop-banner .button:focus-visible{outline-color:#fff}
+.shop-row{margin:0 0 44px}
+.shop-find{margin:0 0 26px;max-width:860px}
+.shop-find-words{display:flex;gap:10px}
+.mirror-edition .shop-find-words input{flex:1;min-width:0;margin:0}
+.shop-find summary{padding:12px 0;font-weight:700;cursor:pointer}
+.shop-find-more{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;align-items:end;padding:16px;background:var(--soft);border-radius:var(--round)}
+.mirror-edition .shop-find-more :is(label,select,input){margin:0}
+.shop-find-more label>select{display:block;width:100%;margin-top:6px!important}
+.shop-find-price{grid-column:span 2;display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;border:0;padding:0;margin:0;min-width:0}
+.shop-find-price legend{padding:0 0 6px}
+.shop-find-price input{min-width:0;width:100%}
+.shop-find-tick{display:flex;gap:10px;align-items:center;min-height:44px}
+.mirror-edition .shop-find-tick input{width:22px;min-height:22px;flex:none}
+.shop-count a{text-decoration:underline;text-underline-offset:4px;margin-left:10px}
+@media(max-width:480px){.shop-find-more{grid-template-columns:1fr}.shop-find-price{grid-column:auto}}
 .room-empty{font-size:18px;color:var(--muted);margin:20px 0 60px}
 .show-week{margin:48px 0}
 .show-week h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;margin:0 0 18px}

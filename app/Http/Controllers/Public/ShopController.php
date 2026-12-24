@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Public;
 use App\Enums\ProductType;
 use App\Models\Product;
 use App\Models\ProductCollection;
+use App\Services\Shop\ShopFinder;
+use App\Services\Shop\ShopFront;
 use App\Support\Money;
 use App\Support\Rooms;
 use App\Support\Shop;
@@ -16,20 +18,23 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 /** The shop: digital products, T-shirts and songs. Buying goes through CartController, or another site (Product::$buy_url). */
 class ShopController
 {
-    public function index(Request $request): View
+    public function index(Request $request, ShopFront $front): View
     {
         abort_unless(Rooms::shopEnabled(), 404);
-        $asked = $request->query('type');
-        $type = is_string($asked) ? ProductType::tryFrom($asked) : null;
         $products = Product::query()->onSale()->with('media')->get();
+        $finder = new ShopFinder($products, $request->query(), $currencies = $this->currencies($products));
 
         return view('shop.index', [
-            'products' => $type === null ? $products : $products->where('type', $type)->values(),
+            'products' => $finder->found,
+            'finder' => $finder,
+            'front' => $finder->isNarrowed() ? null : $front->rows($products),
+            'asked' => $finder->asked,
             'types' => $products->pluck('type')->unique()->sortBy(fn (ProductType $t) => array_search($t, ProductType::cases(), true))->values(),
-            'type' => $type,
+            'type' => ProductType::tryFrom($finder->asked['type'] ?? ''),
             'any' => $products->isNotEmpty(),
             'collections' => Product::hasCatalogue() ? ProductCollection::query()->whereKey($products->pluck('collection_id')->filter()->unique()->all())->orderBy('name')->get() : collect(),
-            'currencies' => $this->currencies($products),
+            'others' => $finder->found->isEmpty() ? $products->take(4) : $products->take(0),
+            'currencies' => $currencies,
         ]);
     }
 
@@ -43,7 +48,9 @@ class ShopController
             'pictures' => $product->gallery(),
             'currencies' => $currencies = $this->currencies([$product]),
             'deliveryCurrencies' => $currencies ?: array_slice(Shop::currencies([$product]), 0, 1),
-            'others' => Product::query()->onSale()->with('media')->whereKeyNot($product->id)->limit(4)->get(),
+            // Its own collection first, then its own kind, then the shop's own order.
+            'others' => Product::query()->onSale()->with('media')->whereKeyNot($product->id)->get()
+                ->sortBy(fn (Product $p) => $product->collection_id !== null && $p->collection_id === $product->collection_id ? 0 : ($p->type === $product->type ? 1 : 2))->take(4)->values(),
         ]);
     }
 

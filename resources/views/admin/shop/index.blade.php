@@ -41,6 +41,26 @@
         <label>Table<input type="file" name="table" accept=".csv,text/csv" required></label><button>Load the table</button></form>
 </details>
 @endif
+@php($top = \App\Services\Shop\ShopFront::chosen())
+@if($products->isNotEmpty() || $top['banner'])
+@php($places = \App\Http\Controllers\Admin\ShopFrontController::places())
+@php($ticked = array_map('intval', old('banner') === null ? $top['featured'] : (array) old('featured', [])))
+<form class="panel" method="post" action="{{ route('admin.shop.front') }}">@csrf @method('PUT')
+    <h2>Front of the shop</h2>
+    <fieldset class="checks"><legend>Featured products, shown first</legend>
+        @foreach($products as $p)<label class="check"><input type="checkbox" name="featured[]" value="{{ $p->id }}" @checked(in_array($p->id, $ticked, true))> {{ $p->name }}{{ $p->published ? '' : ' (hidden now)' }}</label>@endforeach
+    </fieldset>
+    <h3>Banner</h3>
+    <p class="muted">A message at the top of the shop. Leave every box empty for no banner.</p>
+    <label>Title<input name="banner[title]" maxlength="80" value="{{ old('banner.title', $top['banner']['title'] ?? '') }}"></label>
+    <label>Text (optional)<input name="banner[text]" maxlength="200" value="{{ old('banner.text', $top['banner']['text'] ?? '') }}"></label>
+    <label>Leads to<select name="banner[to]"><option value="">Nowhere</option>@foreach($places as $place => $name)<option value="{{ $place }}" @selected(old('banner.to', $top['banner']['to'] ?? '') === $place)>{{ $name }}</option>@endforeach</select></label>
+    @if(isset($top['banner']['to']) && ! isset($places[$top['banner']['to']]))<p class="notice">The page this banner led to is gone. Choose another one.</p>@endif
+    <label>From (UTC, optional)<input type="datetime-local" name="banner[from]" value="{{ old('banner.from', $top['banner']['from'] ?? '') }}"></label>
+    <label>Until (UTC, optional)<input type="datetime-local" name="banner[until]" value="{{ old('banner.until', $top['banner']['until'] ?? '') }}"></label>
+    <button class="primary">Save the front</button>
+</form>
+@endif
 @if($collections !== null)
 <section class="panel" aria-labelledby="shop-collections"><h2 id="shop-collections">Collections</h2>
     <p class="muted">A collection gets its own page in the shop when one of its products is on show.</p>
