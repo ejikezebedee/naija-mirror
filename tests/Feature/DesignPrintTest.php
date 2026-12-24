@@ -206,4 +206,23 @@ class DesignPrintTest extends TestCase
         }
         $this->assertSame(0xFF0000, $this->at($this->draw($this->image(['w' => 40.0, 'h' => 40.0, 'r' => 90.0])), 50, 10)[0]);
     }
+
+    public function test_the_pdf_holds_the_same_dots_as_the_picture(): void
+    {
+        $objects = [$this->image(), $this->box(['x' => 20.0, 'o' => 0.5]), $this->text(['y' => 42.0])];
+        $image = DesignPrint::draw($objects, self::AREA, ['f' => $this->picture], 100);
+        $pdf = DesignPrint::pdf($objects, self::AREA, ['f' => $this->picture], 100);
+        $this->assertSame(3, preg_match_all('/\/Length (\d+) >>\nstream\n/', $pdf, $m, PREG_OFFSET_CAPTURE));
+        [$colours, $mask] = array_map(fn (int $n) => (string) zlib_decode(substr($pdf, $m[0][$n][1] + strlen($m[0][$n][0]), (int) $m[1][$n][0])), [1, 2]);
+        $width = imagesx($image);
+        $this->assertSame([3 * $width * imagesy($image), $width * imagesy($image)], [strlen($colours), strlen($mask)]);
+        foreach ([[35, 25], [65, 25], [20, 25], [2, 2], [50, 42]] as [$x, $y]) {
+            [$x, $y] = [(int) ($x / 25.4 * 100), (int) ($y / 25.4 * 100)];
+            $dot = imagecolorat($image, $x, $y);
+            $this->assertEqualsWithDelta(255 - (($dot >> 24) & 0x7F) * 255 / 127, ord($mask[$y * $width + $x]), 1.5);
+            if ((($dot >> 24) & 0x7F) < 127) {
+                $this->assertSame(sprintf('%06x', $dot & 0xFFFFFF), bin2hex(substr($colours, 3 * ($y * $width + $x), 3)));
+            }
+        }
+    }
 }

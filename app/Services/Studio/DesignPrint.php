@@ -156,29 +156,41 @@ final class DesignPrint
         $raw = tmpfile();
         $colours = deflate_init(ZLIB_ENCODING_DEFLATE);
         $mask = deflate_init(ZLIB_ENCODING_DEFLATE);
-        if ($raw === false || $colours === false || $mask === false || ! imagegd($image, stream_get_meta_data($raw)['uri'])) {
+        $dots = inflate_init(ZLIB_ENCODING_DEFLATE);
+        // Through a PNG, which every PHP can write (some have no imagegd()). Without filters each row is a zero, then red, green, blue and solid.
+        if ($raw === false || $colours === false || $mask === false || $dots === false || ! imagepng($image, stream_get_meta_data($raw)['uri'], 1, PNG_FILTER_NONE)) {
             throw new RuntimeException('The PDF could not be made.');
         }
         unset($image);
-        // GD's own format: 11 bytes about the picture, then for each dot how see-through it is (0 to 127), red, green, blue.
         $handle = fopen(stream_get_meta_data($raw)['uri'], 'rb') ?: throw new RuntimeException('The PDF could not be made.');
-        fseek($handle, 11);
-        $solid = '';
-        for ($n = 0; $n < 256; $n++) {
-            $solid .= chr((int) round((127 - min($n, 127)) * 255 / 127));
+        // Eight bits for each of the four, not interlaced.
+        if (substr((string) fread($handle, 33), 24, 5) !== "\x08\x06\0\0\0") {
+            throw new RuntimeException('The PDF could not be made.');
         }
-        $every = implode('', array_map(chr(...), range(0, 255)));
-        $colourData = $maskData = '';
-        for ($y = 0; $y < $height; $y++) {
-            $row = stream_get_contents($handle, 4 * $width);
-            if ($row === false || strlen($row) !== 4 * $width) {
-                throw new RuntimeException('The PDF could not be made.');
+        $colourData = $maskData = $rest = '';
+        [$row, $rows] = [1 + 4 * $width, 0];
+        while (strlen($head = (string) fread($handle, 8)) === 8 && substr($head, 4) !== 'IEND') {
+            $size = (int) (unpack('N', $head)[1] ?? 0);
+            $piece = $size > 0 ? (string) stream_get_contents($handle, $size) : '';
+            fseek($handle, 4, SEEK_CUR);
+            if (substr($head, 4) !== 'IDAT') {
+                continue;
             }
-            $colourData .= deflate_add($colours, (string) preg_replace('/.(...)/s', '$1', $row), ZLIB_NO_FLUSH);
-            $maskData .= deflate_add($mask, strtr((string) preg_replace('/(.).../s', '$1', $row), $every, $solid), ZLIB_NO_FLUSH);
+            $rest .= inflate_add($dots, $piece);
+            $whole = intdiv(strlen($rest), $row);
+            for ($n = 0; $n < $whole; $n++) {
+                $line = substr($rest, $n * $row + 1, $row - 1);
+                $colourData .= deflate_add($colours, (string) preg_replace('/(...)./s', '$1', $line), ZLIB_NO_FLUSH);
+                $maskData .= deflate_add($mask, (string) preg_replace('/...(.)/s', '$1', $line), ZLIB_NO_FLUSH);
+            }
+            $rest = substr($rest, $whole * $row);
+            $rows += $whole;
         }
         fclose($handle);
         fclose($raw);
+        if ($rows !== $height) {
+            throw new RuntimeException('The PDF could not be made.');
+        }
         $colourData .= deflate_add($colours, '', ZLIB_FINISH);
         $maskData .= deflate_add($mask, '', ZLIB_FINISH);
 
