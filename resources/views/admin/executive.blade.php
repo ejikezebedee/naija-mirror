@@ -18,7 +18,8 @@
         <div class="metric"><span class="kicker">Page views</span><strong>{{ number_format($a['views']) }}</strong><small>{!! $trend($R::change($a['views'], $b['views'])) !!} vs previous</small></div>
         <div class="metric"><span class="kicker">Read to the end</span><strong>{{ number_format($a['completions']) }}</strong><small>{!! $trend($R::change($a['completions'], $b['completions'])) !!} vs previous</small></div>
         <div class="metric"><span class="kicker">Newsletter</span><strong>{{ number_format($audienceBase['subscribers']) }}</strong><small>confirmed subscribers · +{{ $audienceBase['newSubscribers'] }} in period</small></div>
-        <div class="metric"><span class="kicker">Revenue</span><strong>—</strong><small>not connected yet (payments and advertising come in Stage 2 and 4)</small></div>
+        @if($shopSales !== null)<div class="metric"><span class="kicker">Shop sales</span><strong>{{ collect($shopSales)->map(fn ($minor, $code) => \App\Support\Money::label($minor, $code))->join(' + ') ?: '0' }}</strong><small>before refunds. <a href="{{ route('admin.shop.figures', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Shop figures</a></small></div>@endif
+        <div class="metric"><span class="kicker">Other revenue</span><strong>—</strong><small>not connected yet to this page (membership and advertising have their own pages)</small></div>
     </div>
     @php($peak = max(1, max(array_column($audience['daily'], 'visitors') ?: [0])))
     @php($slot = 700 / max(1, count($audience['daily'])))

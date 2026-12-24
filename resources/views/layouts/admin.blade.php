@@ -102,6 +102,7 @@
             <span><a href="{{ route('admin.account') }}">{{ $u->name }}</a> · {{ $u->role->label() }}
                 @php($unread = $u->unreadNotifications()->count())
                 · <a href="{{ route('admin.notifications') }}" class="bell" aria-label="Notifications{{ $unread ? ': '.$unread.' new' : '' }}">Notifications @if($unread)<span class="pill">{{ $unread }}</span>@endif</a></span>
+            <form method="post" action="{{ route('admin.search') }}" class="admin-find" role="search" aria-label="Office">@csrf<label class="sr-only" for="admin-find">Search the office</label><input id="admin-find" type="search" name="q" maxlength="200" placeholder="Search" value="{{ request()->routeIs('admin.search') && is_string(request('q')) ? request('q') : '' }}"><button>Search</button></form>
             <button type="button" data-theme-toggle aria-live="polite">Theme: system</button>
         </div>
         @can('newsroom.ai_manage')

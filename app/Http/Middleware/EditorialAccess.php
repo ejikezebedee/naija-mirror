@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EditorialAccess
 {
     /** The only pages of the office for people who work in the shop and not in the newsroom. Each page checks its own right too. */
-    private const SHOP_PAGES = ['admin.shop', 'admin.shop.*', 'admin.account', 'admin.account.*', 'admin.passkeys.*', 'admin.mfa.*', 'admin.notifications', 'admin.notifications.*'];
+    private const SHOP_PAGES = ['admin.shop', 'admin.shop.*', 'admin.account', 'admin.account.*', 'admin.passkeys.*', 'admin.mfa.*', 'admin.notifications', 'admin.notifications.*', 'admin.search'];
 
     public function handle(Request $request, Closure $next): Response
     {

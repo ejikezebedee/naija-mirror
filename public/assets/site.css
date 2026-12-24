@@ -473,3 +473,7 @@ html[data-theme=dark] .mirror-edition{--paper:#171b18;--ink:#f6f7f8;--line:#454b
 
 /* The product form's pictures. */
 .side-boxes{border:0;padding:0;margin:0 0 6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px}.side-boxes legend{font-weight:700;margin-bottom:8px;padding:0}.side-boxes img{display:block;width:160px;height:160px;object-fit:cover;margin:8px 0}.side-boxes input[type=file]{max-width:100%}
+
+.admin-find{display:flex;gap:6px;margin:0 10px 0 auto}.admin-find input{width:min(200px,32vw)}
+@media print{.print-page{color:#000}.print-page .panel{break-inside:avoid;border:0;padding:0;background:none}.print-page .bar-views{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media(max-width:700px){.admin-top{flex-wrap:wrap;gap:10px}}
