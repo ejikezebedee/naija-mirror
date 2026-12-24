@@ -66,10 +66,10 @@ final class CartController
         $cart = new Cart($request->session());
         $before = $cart->count($product, $option, $artwork);
         $taken = $cart->taken($product, $option);
-        $most = $product->most($option);
+        $most = $product->most($option, $cart->heldOrder());
         $more = (int) ($data['quantity'] ?? 1);
         if ($taken + $more > $most && ($product->isPosted() || $before === 0)) {
-            throw ValidationException::withMessages(['quantity' => $most === 0 ? 'This size is sold out.' : "You can take {$most} at most.".($taken > 0 ? " You have {$taken} in your cart." : '')]);
+            throw ValidationException::withMessages(['quantity' => $most === 0 ? ($product->leftOf($option) === 0 ? 'This size is sold out.' : 'Someone is paying for the last one now. Try again in half an hour.') : "You can take {$most} at most.".($taken > 0 ? " You have {$taken} in your cart." : '')]);
         }
         if ($before === 0 && $cart->isFull()) {
             throw ValidationException::withMessages(['product' => 'Your cart is full. Pay for these first.']);
@@ -117,7 +117,7 @@ final class CartController
         if ($free && ! RateLimiter::attempt('shop-free:'.app(CommentGuard::class)->emailHash($data['email']), 5, fn () => true, 3600)) {
             throw ValidationException::withMessages(['email' => 'Too many orders for this address. Try again in an hour.']);
         }
-        $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery, $cart->visitor());
+        $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery, $cart->visitor(), $cart->heldOrder());
         $reader = $request->session()->get('reader_hash');
         if ($delivery !== null && is_string($reader) && $request->boolean('keep_address') && Customers::ready()) {
             // The order is made already; an address that could not be kept must not stop it.
@@ -158,13 +158,18 @@ final class CartController
         if (! $order->canBePaid()) {
             return $back;
         }
-        if (! $this->shop->inStock($order)) {
-            return $back->with('payment', 'Something in this order is no longer available. Nothing was charged. Please start a new order.');
-        }
+        // A browser that opens links ahead of the reader must not take pieces from others.
+        abort_if(str_contains((string) $request->header('Sec-Purpose', (string) $request->header('Purpose')), 'prefetch'), 503);
+        $cart = new Cart($request->session());
         try {
+            $problem = $this->shop->hold($order, $cart->heldOrder() === $order->id ? null : $cart->heldOrder(), $this->mayKeep($request, $order));
+            if ($problem !== null) {
+                return $back->with('payment', $problem);
+            }
+            $cart->hold($order);
             $page = $this->shop->checkout($order);
             if ($request->session()->get('shop.cart_order') === $order->uuid) {
-                (new Cart($request->session()))->clear();
+                $cart->clear();
                 $request->session()->forget('shop.cart_order');
             }
 
@@ -174,6 +179,22 @@ final class CartController
 
             return $back->with('payment', 'The payment page did not open. Nothing was charged. Please try again. If it still does not open, go back to your cart and order again.');
         }
+    }
+
+    /** Nobody can keep the shop empty without paying. Many people share one connection, so past the limit nobody is refused. */
+    private function mayKeep(Request $request, ShopOrder $order): bool
+    {
+        $keys = ['shop-hold:'.hash('sha256', (string) $request->ip()), 'shop-hold:'.$order->email_hash];
+        foreach ($keys as $key) {
+            if (RateLimiter::tooManyAttempts($key, ShopCheckout::HOLDS_PER_VISITOR)) {
+                return false;
+            }
+        }
+        foreach ($keys as $key) {
+            RateLimiter::hit($key, ShopCheckout::HOLD_HOURS * 3600);
+        }
+
+        return true;
     }
 
     /** Back from Paystack. The address proves nothing: Paystack is asked. */

@@ -14,7 +14,8 @@
 /.phpunit.cache/
 /.phpunit.result.cache
 /bootstrap/cache/*.php
-/storage/framework/views/*.php
+/storage/framework/views/*
+!/storage/framework/views/.gitkeep
 /storage/framework/cache/*
 /storage/framework/sessions/*
 /tests/e2e/node_modules/

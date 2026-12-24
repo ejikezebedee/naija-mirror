@@ -2,6 +2,11 @@ Thank you for your order from {!! config('app.name') !!}.
 
 @foreach($order->items as $item)
 {!! $item->label() !!}: {!! $item->total($order->currency) !!}
+@if($item->later_note && $item->owed)
+{!! $item->later_note !!}
+@elseif($item->owed)
+{{ $item->owed < $item->quantity ? 'Part of this ('.$item->owed.') ' : 'This ' }}waits for new stock. We send it when it is here. Contact us if you do not want to wait.
+@endif
 @endforeach
 @if($order->needs_delivery)
 Delivery: {!! $order->delivery_minor === 0 ? 'Free' : \App\Support\Money::label($order->delivery_minor, $order->currency) !!}

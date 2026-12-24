@@ -95,9 +95,9 @@ class StudioOrderTest extends TestCase
         $this->add($this->approved(), ['quantity' => 2]);
         $this->checkout()->assertSessionHasNoErrors();
         $order = ShopOrder::query()->sole();
-        $this->assertTrue(app(ShopCheckout::class)->inStock($order));
+        $this->assertNull(app(ShopCheckout::class)->hold($order));
         Product::query()->sole()->update(['options' => ['M' => 2, 'L' => null]]);
-        $this->assertFalse(app(ShopCheckout::class)->inStock($order));
+        $this->assertNotNull(app(ShopCheckout::class)->hold($order));
     }
 
     public function test_nobody_orders_with_another_persons_design_or_on_another_shirt(): void

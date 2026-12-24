@@ -5,6 +5,8 @@ namespace App\Services\Shop;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\ShopOrder;
+use App\Models\StockHold;
+use App\Models\StockLevel;
 use App\Models\User;
 use App\Support\Tables;
 use Illuminate\Support\Facades\DB;
@@ -24,18 +26,92 @@ final class Stock
         return Tables::ready('stock_movements');
     }
 
+    /** The same for holds, places, suppliers and purchases (milestone 08). */
+    public static function hasBook(): bool
+    {
+        return self::ready() && Tables::ready('stock_holds');
+    }
+
+    /**
+     * What is promised to others of one size: pieces held for people who are paying now, pieces owed to people who paid,
+     * and pieces promised for later to people who are paying now. Inside a transaction, lock the product first.
+     *
+     * @return array{held: int, owed: int, later: int}
+     */
+    public static function promised(int $product, string $option, ?int $exceptOrder = null): array
+    {
+        $holds = StockHold::query()->where('product_id', $product)->where('option', $option)->where('until', '>', now())
+            ->when($exceptOrder !== null, fn ($q) => $q->where('order_id', '!=', $exceptOrder))->toBase()->selectRaw('SUM(quantity) AS held, SUM(later) AS later')->first();
+
+        return ['held' => (int) ($holds->held ?? 0), 'later' => (int) ($holds->later ?? 0), 'owed' => self::owed($product)[$option] ?? 0];
+    }
+
+    /** @return array<string, int> pieces paid for that wait for new stock, by size */
+    public static function owed(int $product): array
+    {
+        return self::bySize(self::owedRows()->where('i.product_id', $product), 'i.owed')[$product] ?? [];
+    }
+
+    /**
+     * Adds up order lines by product and size. Added here and not in the database, where "m" and "M" are one size.
+     *
+     * @return array<int, array<string, int>>
+     */
+    public static function bySize(\Illuminate\Database\Query\Builder $rows, string $number): array
+    {
+        $sums = [];
+        foreach ($rows->selectRaw("i.product_id, COALESCE(i.option, '') AS size, SUM({$number}) AS total")->groupByRaw("i.product_id, i.option, HEX(COALESCE(i.option, ''))")->get() as $row) {
+            $sums[(int) $row->product_id][(string) $row->size] = ($sums[(int) $row->product_id][(string) $row->size] ?? 0) + (int) $row->total;
+        }
+
+        return $sums;
+    }
+
+    /**
+     * Reads what is owed of many products at once, so a page that lists them asks no more questions while it is drawn.
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     */
+    public static function knowOwed(\Illuminate\Support\Collection $products): void
+    {
+        $posted = $products->filter(fn (Product $p) => $p->isPosted());
+        if ($posted->isEmpty() || ! self::hasBook()) {
+            return;
+        }
+        $owed = self::bySize(self::owedRows()->whereIn('i.product_id', $posted->pluck('id')->all()), 'i.owed');
+        $posted->each(fn (Product $p) => $p->knowOwed($owed[$p->id] ?? []));
+    }
+
+    /** Lines of paid orders whose parcel has not left. Their pieces are out of the number, but still on the shelf. */
+    public static function waitingRows(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('o.status', ShopOrder::PAID)->where('o.needs_delivery', true)->whereNull('o.sent_at')->whereRaw('i.quantity > i.owed');
+    }
+
+    public static function owedRows(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('i.owed', '>', 0)->where('o.status', ShopOrder::PAID)->where('o.needs_delivery', true)->whereNull('o.sent_at');
+    }
+
     /**
      * Call it inside the transaction that changed the product, with the product as it is now and its row locked. Nothing
      * may be read without a lock before that in the transaction: MariaDB would then show the sizes as they were earlier.
+     *
+     * @param  array<string, mixed>  $about  more for the history: place, note, delivery, form (StockMovement)
      */
-    public function record(Product $product, string $reason, ?ShopOrder $order = null, ?User $user = null): void
+    public function record(Product $product, string $reason, ?ShopOrder $order = null, ?User $user = null, array $about = []): void
     {
         if (self::ready()) {
-            History::write(fn () => $this->compare($product, $reason, $order, $user));
+            // What people do with the stock counts only together with its history; a sale counts anyway.
+            $about === [] ? History::write(fn () => $this->compare($product, $reason, $order, $user, $about)) : $this->compare($product, $reason, $order, $user, $about);
+        }
+        if (self::hasBook()) {
+            $this->fitPlaces($product);
         }
     }
 
-    private function compare(Product $product, string $reason, ?ShopOrder $order, ?User $user): void
+    /** @param  array<string, mixed>  $about */
+    private function compare(Product $product, string $reason, ?ShopOrder $order, ?User $user, array $about): void
     {
         $known = $product->variants()->get()->keyBy('option');
         $now = $product->options ?: ['' => $product->stock];
@@ -49,13 +125,29 @@ final class Stock
             $before = $isNew ? null : $variant->stock;
             $variant->fill(['stock' => $left, 'active' => true, 'position' => $position++] + $this->code($product, $option, $variant))->save();
             if ($isNew || $before !== $left) {
-                $this->write($product, $option, $isNew ? 'opening' : $reason, $before, $left, $order, $user);
+                $this->write($product, $option, $isNew ? 'opening' : $reason, $before, $left, $order, $user, $about);
             }
         }
         foreach ($known->where('active', true) as $variant) {
             $before = $variant->stock;
             $variant->update(['stock' => 0, 'active' => false]);
             $this->write($product, $variant->option, 'removed', $before, 0, $order, $user);
+        }
+    }
+
+    /** The other places never hold more than there is: what was sold beyond the main place came from them. */
+    private function fitPlaces(Product $product): void
+    {
+        $now = $product->options ?: ['' => $product->stock];
+        foreach (StockLevel::query()->where('product_id', $product->id)->where('quantity', '>', 0)->orderBy('id')->lockForUpdate()->get()->groupBy('option') as $option => $levels) {
+            $left = array_key_exists($option, $now) ? $now[$option] ?? 0 : 0;
+            foreach ($levels as $level) {
+                $kept = min($level->quantity, $left);
+                $left -= $kept;
+                if ($kept !== $level->quantity) {
+                    $level->update(['quantity' => $kept]);
+                }
+            }
         }
     }
 
@@ -75,10 +167,11 @@ final class Stock
         }
     }
 
-    private function write(Product $product, string $option, string $reason, ?int $before, ?int $after, ?ShopOrder $order, ?User $user): void
+    /** @param  array<string, mixed>  $about */
+    public function write(Product $product, string $option, string $reason, ?int $before, ?int $after, ?ShopOrder $order = null, ?User $user = null, array $about = []): void
     {
         $product->movements()->create(['option' => $option === '' ? null : $option, 'reason' => $reason, 'before' => $before, 'after' => $after,
-            'order_id' => $order?->id, 'user_id' => $user?->id]);
+            'order_id' => $order?->id, 'user_id' => $user?->id] + $about);
     }
 
     /**

@@ -365,7 +365,7 @@ class ShopHistoryTest extends TestCase
         $this->get('/')->assertOk();
         // The worst case: the shop was open a moment ago and its tables are gone, so every question to them fails.
         Schema::disableForeignKeyConstraints();
-        foreach (['stock_movements', 'product_variants', 'shop_order_events', 'shop_order_items', 'shop_orders', 'products'] as $table) {
+        foreach (['stock_holds', 'stocktake_lines', 'supplier_products', 'stock_levels', 'stock_movements', 'purchase_lines', 'product_variants', 'shop_order_events', 'shop_order_items', 'shop_orders', 'products'] as $table) {
             Schema::drop($table);
         }
         app(ContentCache::class)->bump();

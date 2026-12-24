@@ -94,9 +94,10 @@ final class ShopFigures
     {
         $waiting = fn () => $this->real()->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at');
         $low = [];
-        foreach (Product::query()->where('published', true)->orderBy('name')->get(['id', 'name', 'options', 'stock', 'buy_url']) as $product) {
+        foreach (Product::query()->where('published', true)->orderBy('name')->get() as $product) {
             foreach ($product->buy_url ? [] : ($product->options ?: ['' => $product->stock]) as $size => $left) {
-                if ($left !== null && $left <= self::LOW) {
+                $left = $left === null ? null : $product->leftOf((string) $size);
+                if ($left !== null && $left <= ($product->low_at ?? self::LOW)) {
                     $low[] = ['id' => $product->id, 'text' => $product->name.($size === '' ? '' : ', '.$size).': '.($left === 0 ? 'sold out' : $left.' left')];
                 }
             }

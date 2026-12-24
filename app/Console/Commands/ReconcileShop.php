@@ -3,10 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Models\ShopOrder;
+use App\Models\StockHold;
 use App\Services\Membership\PaystackGateway;
 use App\Services\Shop\ProductFiles;
 use App\Services\Shop\ShopCheckout;
 use App\Services\Shop\Stock;
+use App\Services\Shop\StockAlerts;
 use App\Services\Studio\Studio;
 use App\Support\Tables;
 use Illuminate\Console\Command;
@@ -19,7 +21,7 @@ class ReconcileShop extends Command
 
     protected $description = 'Check unconfirmed shop payments with the payment company, and send receipts that did not leave';
 
-    public function handle(PaystackGateway $paystack, ShopCheckout $shop, ProductFiles $files, Stock $stock, Studio $studio): int
+    public function handle(PaystackGateway $paystack, ShopCheckout $shop, ProductFiles $files, Stock $stock, Studio $studio, StockAlerts $alerts): int
     {
         if (! Tables::ready('shop_orders')) {
             return self::SUCCESS;
@@ -28,6 +30,9 @@ class ReconcileShop extends Command
         $shop->resendReceipts();
         if (Tables::ready('designs')) {
             $shop->remakePrintFiles();
+        }
+        if (Stock::hasBook()) {
+            StockHold::query()->whereKey(StockHold::query()->where('until', '<=', now())->pluck('id')->all())->delete();
         }
         $failed = 0;
         if ($paystack->isActive()) {
@@ -49,6 +54,10 @@ class ReconcileShop extends Command
             if (Tables::ready('designs')) {
                 $studio->prune();
             }
+        }
+        if (Stock::hasBook()) {
+            // Last, and never in the way of the payments above.
+            rescue(fn () => $alerts->send());
         }
         if ($failed > 0) {
             $this->error("{$failed} checks failed; they are tried again next time.");

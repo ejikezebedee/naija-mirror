@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $quantity
  * @property int $unit_minor
  * @property int|null $artwork_id what the customer approved, when the design is theirs
+ * @property int $owed pieces paid for that were not there; new stock goes to them first
+ * @property string|null $later_note what the buyer read about pieces that come later
  * @property-read Product|null $product
  * @property-read OrderArtwork|null $artwork
  */
@@ -24,11 +26,11 @@ class ShopOrderItem extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['product_id', 'name', 'option', 'sku', 'quantity', 'unit_minor', 'artwork_id'];
+    protected $fillable = ['product_id', 'name', 'option', 'sku', 'quantity', 'unit_minor', 'artwork_id', 'owed', 'later_note'];
 
     protected function casts(): array
     {
-        return ['quantity' => 'integer', 'unit_minor' => 'integer', 'artwork_id' => 'integer'];
+        return ['quantity' => 'integer', 'unit_minor' => 'integer', 'artwork_id' => 'integer', 'owed' => 'integer'];
     }
 
     /** @return BelongsTo<Product, $this> */

@@ -57,6 +57,28 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
 - **Not there:** removing backgrounds, bleed, colour profiles, embroidery, a choice of shirt colour, sharing by link.
   No printer has tried the files yet.
 
+## Stock, suppliers and purchases
+
+Shop, then Stock. The number on the product stays the one that counts.
+
+- **Free to sell** is what is here, less what is held for people paying now and what is owed to people who paid.
+- Opening the payment page holds the pieces for 30 minutes (`ShopCheckout::hold`). Somebody who pays later than that is owed a
+  piece: the order, its page and the receipt say so, and new pieces are kept for them until the parcel is marked as sent.
+  One connection or email address gets pieces held 5 times in 6 hours. After that they still pay, but nothing is held for them.
+- **Something changed** on a product's stock page: found, missing, used, damaged, came back, thrown away, moved. Sales and
+  refunds count by themselves; a refund asks whether the pieces go back into the stock.
+- **Places**: everything is at the main place until it is moved. A sale takes from the main place first.
+- **Count**: write what you find; finishing the count changes the numbers. Pieces sold meanwhile stay sold.
+  At the main place count everything, also what is sold and not sent yet: the page knows how many those are.
+- **Purchases** are notes for the owner. The site sends nothing to a supplier and pays nothing. What came is written down as good
+  or damaged, in parts if needed.
+- **What it cost** uses only the costs on purchases, newest first, each currency apart.
+- **Preorders**: only with the owner's words about when it comes, and a limit. Buyers read them on the product, in the cart and
+  before paying, and pay the whole price at once. Before the first one, ask the lawyer about the delivery time you name.
+- An email goes out once when a size falls to the number the owner chose for that product.
+- Rights: `shop.stock` (count, move, receive) and `shop.purchases` (suppliers and costs). Barcodes, warnings and preorders need
+  `shop.manage`. Switches on the Shop page: holding, preorders, the email.
+
 ## Prices and currencies
 
 - The site never converts a price or works one out. An empty box is not offered.
@@ -68,8 +90,7 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
 - The cart is in the session (`App\Support\Cart`): products, sizes, approved designs and quantities only. Prices are read again at checkout.
 - One order is one Paystack transaction (`nms-<order>`). It counts as paid only after our server asked Paystack and the
   amount and currency match. Payment, notice and `shop:reconcile` all end in `ShopCheckout::markPaid`, which counts once.
-- Stock goes down at payment, not in the cart. If two people pay for the last one, both orders are kept and the second says
-  "Not enough left", so the owner can get another or refund.
+- Stock goes down at payment, not in the cart, and is held while somebody pays (above).
 - The order page's address is its key, so it never shows the street address. Files are on the private disk.
 - `shop:reconcile` runs every hour (missed payments, receipts that did not leave) and every night with `--all` (two weeks of
   orders, and deletion: unpaid orders after 30 days, names and addresses 13 months after payment, unused uploads).

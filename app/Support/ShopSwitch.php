@@ -19,6 +19,12 @@ enum ShopSwitch: string
 
     case Studio = 'studio';
 
+    case Holds = 'holds';
+
+    case Later = 'later';
+
+    case LowAlerts = 'low_alerts';
+
     public function label(): string
     {
         return match ($this) {
@@ -26,6 +32,9 @@ enum ShopSwitch: string
             self::Arrivals => 'Show “New arrivals” in the shop',
             self::Bestsellers => 'Show “Bestsellers” in the shop',
             self::Studio => 'Let customers design their own T-shirt',
+            self::Holds => 'Keep a piece for a buyer while they pay',
+            self::Later => 'Sell what comes later (preorders)',
+            self::LowAlerts => 'Email me when something runs low',
         };
     }
 
@@ -36,6 +45,9 @@ enum ShopSwitch: string
             self::Arrivals => 'Your four newest products, once at least eight are on show.',
             self::Bestsellers => 'The four products that sold most in the last 90 days, counted from real paid orders. It appears once four different products have sold and at least eight are on show. Featured products are not repeated in it.',
             self::Studio => 'Only for T-shirts where you entered what your printer can print. Off: nobody can start or open a design; orders already made keep theirs.',
+            self::Holds => 'For '.\App\Services\Shop\ShopCheckout::HOLD_MINUTES.' minutes after the payment page opens, nobody else can pay for the same last piece.',
+            self::Later => 'Only for products where you wrote what the buyer must know, on their stock page. Off: they are sold out when none is left.',
+            self::LowAlerts => 'One email to the address for new orders when a size falls to your number. The list on the stock page is always there.',
         };
     }
 

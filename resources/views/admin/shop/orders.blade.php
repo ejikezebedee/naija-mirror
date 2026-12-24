@@ -4,7 +4,7 @@
 <div class="admin-heading"><div><div class="kicker">@can('shop.manage')<a href="{{ route('admin.shop') }}">Shop</a>@else Shop @endcan</div><h1>Orders</h1>
     @can('shop.money')<p>Sold this month, before refunds: {{ $month->isEmpty() ? 'nothing yet' : $month->map(fn ($total, $code) => \App\Support\Money::label((int) $total, $code))->join(', ', ' and ') }}.</p>@endcan</div></div>
 <form method="post" action="{{ route('admin.shop.orders.find') }}" class="inline-form" role="search" aria-label="Orders">@csrf<label>Find an order<input name="find" maxlength="255" value="{{ $find }}" placeholder="{{ auth()->user()->canAccess('shop.customers') ? 'Order number or email' : 'Order number' }}"></label><button>Find</button></form>
-<p>@can('shop.money')<a href="{{ route('admin.shop.figures') }}">Shop figures</a> @endcan
+<p>@if(\App\Services\Shop\Stock::hasBook() && Gate::any(['shop.stock', 'shop.purchases']))<a href="{{ route('admin.shop.stock') }}">Stock</a> @endif @can('shop.money')<a href="{{ route('admin.shop.figures') }}">Shop figures</a> @endcan
 @if($toSend)<a href="{{ route('admin.shop.orders') }}">Show all orders</a>@else<a href="{{ route('admin.shop.orders', ['show' => 'to-send']) }}">Show only parcels to send ({{ $waiting }})</a>@endif</p>
 <div class="panel table-scroll">
     <table>

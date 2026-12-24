@@ -61,8 +61,13 @@
             <p class="studio-price" data-approve-price></p>
             @if($buyable)
             @if($product->options)
-            <fieldset class="size-choice"><legend>Size</legend>@foreach($product->options as $size => $left)<label><input type="radio" name="option" value="{{ $size }}" required @disabled($left === 0)> <span>{{ $size }}{{ $left === 0 ? ' (sold out)' : '' }}</span></label>@endforeach</fieldset>
+            <fieldset class="size-choice"><legend>Size</legend>@foreach(array_keys($product->options) as $size)
+            @php($soon = $product->comesLater((string) $size))
+            @php($gone = ! $soon && $product->leftOf((string) $size) === 0)
+            <label><input type="radio" name="option" value="{{ $size }}" required @disabled($gone)> <span>{{ $size }}{{ $soon ? ' ('.mb_strtolower(\App\Models\Product::LATER[$product->later()['kind']]).')' : ($gone ? ' (sold out)' : '') }}</span></label>
+            @endforeach</fieldset>
             @endif
+            @if($product->hasLater())<p class="notice product-later"><strong>{{ $product->laterLabel() }}.</strong> {{ $product->later()['note'] }} You pay now.</p>@endif
             <label>How many<input type="number" name="quantity" value="1" min="1" max="{{ \App\Support\Cart::MAX_QUANTITY }}" inputmode="numeric" required></label>
             <label class="check"><input type="checkbox" data-approve-rights> The text is spelled right, and I may use everything in this design</label>
             @else<p>You cannot order this T-shirt yet. Your design is saved.</p>@endif

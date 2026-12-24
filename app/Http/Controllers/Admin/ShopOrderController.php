@@ -96,7 +96,7 @@ class ShopOrderController
     public function refunded(Request $request, ShopOrder $order): RedirectResponse
     {
         Gate::authorize('shop.refund');
-        if ($this->shop->markRefunded($order, $request->user())) {
+        if ($this->shop->markRefunded($order, $request->user(), $request->boolean('put_back') && Gate::allows('shop.stock'))) {
             $this->audit->record('shop.order_refunded', $order);
         }
 
