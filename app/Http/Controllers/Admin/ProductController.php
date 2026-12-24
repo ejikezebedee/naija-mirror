@@ -13,6 +13,7 @@ use App\Services\Media\ChunkedUpload;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
 use App\Services\Shop\ProductFiles;
+use App\Services\Shop\Stock;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +29,7 @@ use Illuminate\View\View;
 /** The shop's products: one page to add, change, show, hide and delete them. */
 class ProductController
 {
-    public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache, private readonly ProductFiles $files) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache, private readonly ProductFiles $files, private readonly Stock $stock) {}
 
     public function index(): View
     {
@@ -55,7 +56,10 @@ class ProductController
     {
         Gate::authorize('shop.manage');
 
-        return view('admin.shop.form', ['product' => $product->load('media')]);
+        return view('admin.shop.form', ['product' => $product->load('media')] + (Stock::ready() ? [
+            'variants' => $product->variants()->where('active', true)->get(),
+            'movements' => $product->movements()->limit(30)->get(),
+        ] : []));
     }
 
     public function update(Request $request, Product $product, MediaIngestor $ingestor): RedirectResponse
@@ -98,9 +102,10 @@ class ProductController
 
     private function save(Request $request, Product $product, MediaIngestor $ingestor): RedirectResponse
     {
-        $request->merge(['prices' => Money::typedAll((array) $request->input('prices', []))]);
+        $request->merge(['sku' => is_string($code = $request->input('sku')) && trim($code) !== '' ? mb_strtoupper(trim($code)) : null, 'prices' => Money::typedAll((array) $request->input('prices', []))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
+            'sku' => ['nullable', 'string', 'max:40', 'regex:/^[A-Z0-9]+(-[A-Z0-9]+)*$/', ...(Stock::ready() ? [Rule::unique('products', 'sku')->ignore($product->id)] : [])],
             'type' => ['required', Rule::enum(ProductType::class)],
             'description' => ['nullable', 'string', 'max:5000'],
             'prices' => ['nullable', 'array:'.implode(',', array_keys(Money::WORLD))],
@@ -122,7 +127,7 @@ class ProductController
             'pictures.*' => $picture,
             'remove_pictures' => ['nullable', 'array'],
             'remove_pictures.*' => [Rule::in(self::otherViews())],
-        ], ['buy_url.url' => 'The checkout link must start with https://', 'prices.*.numeric' => 'Write the price like 39.99.', 'prices.*.decimal' => 'Write the price like 39.99.', 'prices.*.min' => 'A price cannot be below 0.']);
+        ], ['sku.regex' => 'Use letters, numbers and single dashes in the code, like TNM-001.', 'sku.unique' => 'Another product has this code.', 'buy_url.url' => 'The checkout link must start with https://', 'prices.*.numeric' => 'Write the price like 39.99.', 'prices.*.decimal' => 'Write the price like 39.99.', 'prices.*.min' => 'A price cannot be below 0.']);
 
         $prices = $this->prices($data['prices'] ?? []);
         $options = $this->sizes((string) ($data['sizes'] ?? ''));
@@ -178,13 +183,19 @@ class ProductController
         if ($sample !== null || $request->boolean('remove_sample')) {
             $values['sample_path'] = $sample['file_path'] ?? null;
         }
+        if (Stock::ready()) {
+            $values['sku'] = $data['sku'] ?? null;
+        }
         if ($isNew) {
             // The address is set once, so links shared by buyers keep working when the name changes.
             $product->slug = $this->freeSlug($values['name']);
         }
-        $oldFiles = DB::transaction(function () use ($product, $values, $options, $were, $stock, $data): array {
+        $oldFiles = DB::transaction(function () use ($product, $values, $options, $were, $stock, $data, $request): array {
             // Something may have been sold since the form was opened: a number the owner did not touch stays as it is now.
             $now = $product->exists ? Product::query()->whereKey($product->id)->lockForUpdate()->first() : null;
+            if ($now !== null) {
+                $this->stock->record($now, 'correction');
+            }
             foreach ($options as $size => $left) {
                 if (array_key_exists($size, $were) && $were[$size] === $left && $now?->hasOption((string) $size)) {
                     $options[$size] = $now->options[$size];
@@ -197,6 +208,7 @@ class ProductController
             // The numbers are always written: this copy of the product may be older than the row.
             $product->save();
             Product::query()->whereKey($product->id)->toBase()->update(['options' => $options === [] ? null : json_encode($options), 'stock' => $stock]);
+            $this->stock->record($product, 'owner', null, $request->user());
 
             return [$now?->file_path, $now?->sample_path];
         });

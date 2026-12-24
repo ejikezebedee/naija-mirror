@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Product;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /** The buyer's cart, kept in their session: only which products, sizes and how many. Prices are always read fresh. */
 final class Cart
@@ -14,6 +15,8 @@ final class Cart
     public const MAX_QUANTITY = 20;
 
     private const KEY = 'shop.cart';
+
+    private const VISITOR = 'shop.visitor';
 
     public function __construct(private readonly Session $session) {}
 
@@ -60,6 +63,8 @@ final class Cart
         $lines = (array) $this->session->get(self::KEY, []);
         $lines[self::key($product, $option)] = ['product' => $product->id, 'option' => $option, 'quantity' => $quantity];
         $this->session->put(self::KEY, $lines);
+        // Made now and not at the checkout, so two presses at the same moment already share it.
+        $this->visitor();
     }
 
     /** @param  array<string, int>  $quantities  by line; zero takes the line out */
@@ -72,6 +77,16 @@ final class Cart
             }
         }
         $this->session->put(self::KEY, array_filter($lines, fn (array $line) => $line['quantity'] > 0));
+    }
+
+    /** A private marker of this visitor's cart. Unlike the session's own number it stays the same after signing in. */
+    public function visitor(): string
+    {
+        if (! is_string($this->session->get(self::VISITOR))) {
+            $this->session->put(self::VISITOR, Str::random(40));
+        }
+
+        return (string) $this->session->get(self::VISITOR);
     }
 
     public function clear(): void

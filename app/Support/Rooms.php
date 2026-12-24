@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Services\ContentCache;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The rooms beside the news: podcast, videos, shop and the YouTube channel. As with the podcast (App\Support\PodcastMenu),
@@ -26,10 +27,17 @@ final class Rooms
         return (bool) Setting::get('features.shop', true) && Tables::ready('products');
     }
 
+    /** Asked by news pages, so a fault of the shop closes the shop here and never the page: it is reported and answered with no. */
     public static function shopOpen(): bool
     {
-        return self::shopEnabled()
-            && app(ContentCache::class)->remember('shop-has-products', fn () => Product::query()->where('published', true)->exists(), 60, 300);
+        return rescue(fn () => self::shopEnabled()
+            && app(ContentCache::class)->remember('shop-has-products', fn () => Product::query()->where('published', true)->exists(), 60, 300), false);
+    }
+
+    /** @return Collection<int, Product> products on sale for a page that is not the shop's own; none when the shop has a fault */
+    public static function products(?int $limit = null): Collection
+    {
+        return rescue(fn () => self::shopEnabled() ? Product::query()->onSale()->with('media')->when($limit, fn (Builder $q) => $q->limit($limit))->get() : new Collection, new Collection);
     }
 
     public static function videosOpen(): bool
@@ -57,7 +65,7 @@ final class Rooms
             $video = self::videos()->first();
             $shelves = $video === null ? [] : array_filter(self::SHELVES,
                 fn (string $title, string $slug) => self::videos()->whereHas('tags', fn ($q) => $q->where('tags.slug', $slug))->exists(), ARRAY_FILTER_USE_BOTH);
-            $products = self::shopEnabled() ? Product::query()->onSale()->with('media')->get() : collect();
+            $products = self::products();
             $product = $products->first();
             $types = [];
             foreach (ProductType::cases() as $type) {

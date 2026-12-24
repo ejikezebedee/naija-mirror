@@ -102,7 +102,7 @@ final class CartController
         if ($products->every(fn (Product $p) => $p->isFree()) && ! RateLimiter::attempt('shop-free:'.app(CommentGuard::class)->emailHash($data['email']), 5, fn () => true, 3600)) {
             throw ValidationException::withMessages(['email' => 'Too many orders for this address. Try again in an hour.']);
         }
-        $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery);
+        $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery, $cart->visitor());
         // The cart is emptied when the payment page opens, so nothing is lost if it does not.
         if ($order->isPaid()) {
             $cart->clear();

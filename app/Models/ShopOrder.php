@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Shop\History;
+use App\Services\Shop\Stock;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -37,12 +39,12 @@ class ShopOrder extends Model
 
     public const REFUNDED = 'refunded';
 
-    protected $fillable = ['uuid', 'status', 'currency', 'items_minor', 'delivery_minor', 'amount_minor', 'email_hash', 'email', 'needs_delivery', 'delivery',
+    protected $fillable = ['uuid', 'fingerprint', 'status', 'currency', 'items_minor', 'delivery_minor', 'amount_minor', 'email_hash', 'email', 'needs_delivery', 'delivery',
         'provider', 'provider_reference', 'checkout_url', 'oversold', 'paid_at', 'receipt_sent_at', 'sent_at', 'tracking', 'refunded_at'];
 
     protected $attributes = ['status' => self::PENDING, 'delivery_minor' => 0, 'needs_delivery' => false, 'oversold' => false];
 
-    protected $hidden = ['email', 'email_hash', 'delivery', 'checkout_url'];
+    protected $hidden = ['fingerprint', 'email', 'email_hash', 'delivery', 'checkout_url'];
 
     protected function casts(): array
     {
@@ -54,6 +56,19 @@ class ShopOrder extends Model
     public function items(): HasMany
     {
         return $this->hasMany(ShopOrderItem::class, 'order_id');
+    }
+
+    /** @return HasMany<ShopOrderEvent, $this> */
+    public function events(): HasMany
+    {
+        return $this->hasMany(ShopOrderEvent::class, 'order_id')->orderBy('id');
+    }
+
+    public function note(string $event, ?User $user = null): void
+    {
+        if (Stock::ready()) {
+            History::write(fn () => $this->events()->create(['event' => $event, 'user_id' => $user?->id]));
+        }
     }
 
     public function isPaid(): bool

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $product_id
  * @property string $name
  * @property string|null $option
+ * @property string|null $sku the size's code on that day
  * @property int $quantity
  * @property int $unit_minor
  * @property-read Product|null $product
@@ -21,7 +22,7 @@ class ShopOrderItem extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['product_id', 'name', 'option', 'quantity', 'unit_minor'];
+    protected $fillable = ['product_id', 'name', 'option', 'sku', 'quantity', 'unit_minor'];
 
     protected function casts(): array
     {

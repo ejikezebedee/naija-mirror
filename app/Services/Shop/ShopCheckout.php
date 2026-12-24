@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
+use App\Models\User;
 use App\Services\Comments\CommentGuard;
 use App\Services\ContentCache;
 use App\Services\Membership\PaystackGateway;
@@ -31,7 +32,7 @@ final class ShopCheckout
 
     public const FREE = 'free';
 
-    public function __construct(private readonly PaystackGateway $paystack, private readonly CommentGuard $guard, private readonly ContentCache $cache) {}
+    public function __construct(private readonly PaystackGateway $paystack, private readonly CommentGuard $guard, private readonly ContentCache $cache, private readonly Stock $stock) {}
 
     public static function owns(string $reference): bool
     {
@@ -41,8 +42,19 @@ final class ShopCheckout
     /**
      * @param  Collection<string, array{product: Product, option: ?string, quantity: int}>  $lines
      * @param  array<string, string>|null  $delivery  name, address and country, when something is sent by post
+     * @param  string  $visitor  Cart::visitor(). The same visitor sending the same cart again gets the same order;
+     *                           nobody else ever does, because an order's page gives its downloads.
      */
-    public function order(Collection $lines, string $chosen, string $email, ?array $delivery): ShopOrder
+    public function order(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor): ShopOrder
+    {
+        return Cache::lock('shop:order:'.hash('sha256', $visitor), 60)->block(20, fn (): ShopOrder => $this->place($lines, $chosen, $email, $delivery, $visitor));
+    }
+
+    /**
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int}>  $lines
+     * @param  array<string, string>|null  $delivery
+     */
+    private function place(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor): ShopOrder
     {
         $products = $lines->pluck('product');
         $zone = $delivery === null ? null : Shop::zone($delivery['country']);
@@ -53,14 +65,38 @@ final class ShopCheckout
         $items = (int) $lines->sum(fn (array $line) => (int) $line['product']->priceIn($currency) * $line['quantity']);
         $fee = $zone === null ? 0 : (int) Shop::deliveryFee($zone, $currency);
 
-        $order = DB::transaction(function () use ($lines, $currency, $items, $fee, $email, $delivery): ShopOrder {
-            $order = ShopOrder::query()->create(['uuid' => (string) Str::uuid(), 'currency' => $currency, 'items_minor' => $items, 'delivery_minor' => $fee,
+        $fingerprint = null;
+        if (Stock::ready()) {
+            $cart = $lines->map(fn (array $line) => [$line['product']->id, $line['option'], $line['quantity'], $line['product']->name, $line['product']->priceIn($currency)])->values()->all();
+            $fingerprint = hash_hmac('sha256', (string) json_encode([$visitor, $cart, $currency, $fee, trim($email), $delivery, Shop::gateway()?->key()]), (string) config('app.key'));
+            $same = ShopOrder::query()->where('fingerprint', $fingerprint)->latest('id')->first();
+            if ($same?->provider === self::FREE) {
+                // It is finished at once, so for a moment the finished one also counts as "the same".
+                if ($same->canBePaid()) {
+                    $this->markPaid($same, self::FREE.'-'.$same->uuid);
+
+                    return $same;
+                }
+                if ($same->isPaid() && $same->created_at->gt(now()->subMinutes(2))) {
+                    return $same;
+                }
+            } elseif ($same?->canBePaid() && ! ($same->checkout_url === null && $same->events()->where('event', 'pay_failed')->exists())) {
+                // Not one whose payment page failed to open: Paystack may know its number already and refuse it for ever.
+                return $same;
+            }
+        }
+
+        $order = DB::transaction(function () use ($lines, $currency, $items, $fee, $email, $delivery, $fingerprint): ShopOrder {
+            $order = ShopOrder::query()->create(($fingerprint === null ? [] : ['fingerprint' => $fingerprint]) + ['uuid' => (string) Str::uuid(), 'currency' => $currency, 'items_minor' => $items, 'delivery_minor' => $fee,
                 'amount_minor' => $items + $fee, 'email' => trim($email), 'email_hash' => $this->guard->emailHash($email), 'needs_delivery' => $delivery !== null,
                 'delivery' => $delivery, 'provider' => $items + $fee === 0 ? self::FREE : (Shop::gateway()?->key() ?? throw new LogicException('No payment company is connected.'))]);
-            foreach ($lines as $line) {
-                $order->items()->create(['product_id' => $line['product']->id, 'name' => $line['product']->name, 'option' => $line['option'],
+            // In the order in which markPaid() locks them, so an order and a payment never wait for each other.
+            foreach ($lines->sortBy(fn (array $line) => $line['product']->id) as $line) {
+                $code = $fingerprint === null ? [] : ['sku' => $line['product']->variants()->where('option', (string) $line['option'])->value('sku')];
+                $order->items()->create($code + ['product_id' => $line['product']->id, 'name' => $line['product']->name, 'option' => $line['option'],
                     'quantity' => $line['quantity'], 'unit_minor' => (int) $line['product']->priceIn($currency)]);
             }
+            $order->note('placed');
 
             return $order;
         });
@@ -87,8 +123,15 @@ final class ShopCheckout
     {
         return Cache::lock('shop:checkout:'.$order->id, 60)->block(20, function () use ($order): string {
             if ($order->refresh()->checkout_url === null) {
-                $order->update(['checkout_url' => $this->paystack->start(['email' => mb_strtolower($order->email), 'amount' => $order->amount_minor,
-                    'currency' => $order->currency, 'reference' => self::REFERENCE.$order->uuid, 'callback_url' => route('shop.paid', $order->uuid)])]);
+                try {
+                    $url = $this->paystack->start(['email' => mb_strtolower($order->email), 'amount' => $order->amount_minor,
+                        'currency' => $order->currency, 'reference' => self::REFERENCE.$order->uuid, 'callback_url' => route('shop.paid', $order->uuid)]);
+                } catch (Throwable $e) {
+                    $order->note('pay_failed');
+                    throw $e;
+                }
+                $order->update(['checkout_url' => $url]);
+                $order->note('pay_opened');
             }
 
             return (string) $order->checkout_url;
@@ -133,22 +176,34 @@ final class ShopCheckout
     /** Counts once however often it is called: the order is locked and only a pending one is paid. */
     public function markPaid(ShopOrder $order, string $reference): void
     {
-        $paid = DB::transaction(function () use ($order, $reference): bool {
+        // Read before the transaction, for they never change: inside it the first reads must be the locks (Stock::record()).
+        $items = $order->items()->orderBy('product_id')->orderBy('id')->get();
+        $paid = DB::transaction(function () use ($order, $reference, $items): bool {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== ShopOrder::PENDING) {
                 return false;
             }
             $oversold = false;
-            $items = $locked->items()->orderBy('product_id')->orderBy('id')->get();
             $products = Product::query()->whereKey($items->pluck('product_id')->filter()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($items as $item) {
                 $product = $products->get($item->product_id);
-                $oversold = ($product === null || ! $product->takeFromStock($item->option, $item->quantity)) || $oversold;
+                if ($product === null) {
+                    $oversold = true;
+
+                    continue;
+                }
+                $this->stock->record($product, 'correction');
+                $oversold = ! $product->takeFromStock($item->option, $item->quantity) || $oversold;
+                $this->stock->record($product, 'sale', $locked);
             }
             $locked->update(['status' => ShopOrder::PAID, 'provider_reference' => $reference, 'paid_at' => now(), 'oversold' => $oversold]);
+            $locked->note('paid');
+            if ($oversold) {
+                $locked->note('short');
+            }
 
             return true;
-        });
+        }, 3);
         $order->refresh();
         if (! $paid) {
             return;
@@ -162,16 +217,52 @@ final class ShopCheckout
         }
     }
 
-    /** The parcel is on its way. The buyer is told once; a later change only corrects the tracking number. */
-    public function markSent(ShopOrder $order, ?string $tracking): bool
+    /**
+     * The parcel is on its way. The buyer is told once; a later change only corrects the tracking number.
+     *
+     * @return bool|null false when the email did not leave; null when nothing was done, because there is nothing to send
+     */
+    public function markSent(ShopOrder $order, ?string $tracking, ?User $user = null): ?bool
     {
-        $first = $order->toSend();
-        if (! $first && ($order->sent_at === null || ! $order->isPaid())) {
-            return false;
-        }
-        $order->update(['sent_at' => $order->sent_at ?? now(), 'tracking' => $tracking]);
+        $event = DB::transaction(function () use ($order, $tracking, $user): ?string {
+            $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isPaid() || ! $locked->needs_delivery) {
+                return null;
+            }
+            $event = $locked->toSend() ? 'sent' : 'tracking';
+            $changed = $event === 'sent' || $locked->tracking !== $tracking;
+            $locked->update(['sent_at' => $locked->sent_at ?? now(), 'tracking' => $tracking]);
+            if ($changed) {
+                $locked->note($event, $user);
+            }
 
-        return ! $first || $this->mail($order->email, new ShopOrderSent($order));
+            return $event;
+        });
+        $order->refresh();
+
+        return match ($event) {
+            'sent' => $this->mail($order->email, new ShopOrderSent($order)),
+            'tracking' => true,
+            default => null,
+        };
+    }
+
+    /** The owner gave the money back at Paystack. Only a paid order can be refunded, and only once. */
+    public function markRefunded(ShopOrder $order, ?User $user): bool
+    {
+        $done = DB::transaction(function () use ($order, $user): bool {
+            $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isPaid()) {
+                return false;
+            }
+            $locked->update(['status' => ShopOrder::REFUNDED, 'refunded_at' => now()]);
+            $locked->note('refunded', $user);
+
+            return true;
+        });
+        $order->refresh();
+
+        return $done;
     }
 
     public function resendReceipts(): void
@@ -201,6 +292,7 @@ final class ShopCheckout
         $sent = $this->mail($order->email, new ShopReceipt($order));
         if ($sent) {
             $order->update(['receipt_sent_at' => now()]);
+            $order->note('receipt');
         }
 
         return $sent;

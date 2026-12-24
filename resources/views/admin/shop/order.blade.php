@@ -6,7 +6,7 @@
 <div class="panel table-scroll">
     <h2>What they bought</h2>
     <table><tbody>
-        @foreach($order->items as $item)<tr><td>{{ $item->label() }}</td><td>{{ $item->total($order->currency) }}</td></tr>@endforeach
+        @foreach($order->items as $item)<tr><td>{{ $item->label() }}@if($item->sku)<br><span class="muted">{{ $item->sku }}</span>@endif</td><td>{{ $item->total($order->currency) }}</td></tr>@endforeach
         @if($order->needs_delivery)<tr><td>Delivery</td><td>{{ \App\Support\Money::label($order->delivery_minor, $order->currency) }}</td></tr>@endif
         <tr><th scope="row">Total</th><td><strong>{{ $order->total() }}</strong>{{ $order->provider === 'practice' ? ' (practice, no money)' : '' }}</td></tr>
     </tbody></table>
@@ -26,6 +26,12 @@
     <label>Tracking number or link (optional)<input name="tracking" maxlength="200" value="{{ old('tracking', $order->tracking) }}"></label>
     <button class="primary">{{ $order->sent_at ? 'Save the tracking' : 'I have sent it. Tell the buyer' }}</button>
 </form>
+@endif
+@if($events->isNotEmpty())
+<div class="panel table-scroll">
+    <h2>History</h2>
+    <table><tbody>@foreach($events as $e)<tr><td>{{ $e->created_at->format('j M Y, H:i') }}</td><td>{{ $e->label() }}</td></tr>@endforeach</tbody></table>
+</div>
 @endif
 @if($order->isPaid())
 <details class="panel"><summary>Refund this order</summary>

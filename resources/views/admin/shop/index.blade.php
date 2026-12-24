@@ -5,6 +5,7 @@
 @php($delivery = \App\Models\Setting::get('shop.delivery', []))
 <div class="admin-heading"><div><div class="kicker">Commercial / Shop</div><h1>Shop</h1><p>Digital products, T-shirts and songs. The Shop link appears on the site with the first product you show.</p></div><div>@can('shop.orders')<a class="pill" href="{{ route('admin.shop.orders') }}">Orders</a>@endcan <a class="primary" href="{{ route('admin.shop.create') }}">Add a product</a></div></div>
 @unless(\App\Support\Rooms::shopEnabled())<div class="notice">The shop is switched off in Publisher settings, so readers do not see it.</div>@endunless
+@unless(\App\Support\ShopSwitch::Orders->isOn())<div class="notice">New orders are switched off below, so nobody can buy.</div>@endunless
 @if($gateway === null)<div class="notice">Paystack is not connected yet, so nobody can pay. Products say “Available soon”.</div>
 @elseif($gateway->key() === 'practice')<div class="notice">Practice payments: no money moves. This works on a private copy only, never on the live site.</div>
 @elseif(! app()->environment('production'))<div class="notice">Paystack test payments: no money moves.</div>@endif
@@ -45,6 +46,16 @@
     @endcan
     <p class="muted">Paystack has no euro. Buyers who choose euros pay your dollar price, and the page tells them. Without dollars at Paystack, everyone pays your naira price.</p>
     <button class="primary">Save</button>
+</form>
+<form class="panel" method="post" action="{{ route('admin.shop.switches') }}">
+    @csrf @method('PUT')
+    <h2>Switches</h2>
+    @foreach(\App\Support\ShopSwitch::cases() as $switch)
+    <input type="hidden" name="switches[{{ $switch->value }}]" value="0">
+    <label class="check"><input type="checkbox" name="switches[{{ $switch->value }}]" value="1" @checked($switch->isOn())> {{ $switch->label() }}</label>
+    <p class="muted">{{ $switch->help() }}</p>
+    @endforeach
+    <button class="primary">Save switches</button>
 </form>
 @endcan
 @endsection

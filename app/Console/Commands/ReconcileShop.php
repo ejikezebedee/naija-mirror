@@ -6,6 +6,7 @@ use App\Models\ShopOrder;
 use App\Services\Membership\PaystackGateway;
 use App\Services\Shop\ProductFiles;
 use App\Services\Shop\ShopCheckout;
+use App\Services\Shop\Stock;
 use App\Support\Tables;
 use Illuminate\Console\Command;
 use Throwable;
@@ -17,7 +18,7 @@ class ReconcileShop extends Command
 
     protected $description = 'Check unconfirmed shop payments with the payment company, and send receipts that did not leave';
 
-    public function handle(PaystackGateway $paystack, ShopCheckout $shop, ProductFiles $files): int
+    public function handle(PaystackGateway $paystack, ShopCheckout $shop, ProductFiles $files, Stock $stock): int
     {
         if (! Tables::ready('shop_orders')) {
             return self::SUCCESS;
@@ -40,6 +41,7 @@ class ReconcileShop extends Command
         if ($all) {
             $shop->prune();
             $files->prune();
+            $stock->check();
         }
         if ($failed > 0) {
             $this->error("{$failed} checks failed; they are tried again next time.");

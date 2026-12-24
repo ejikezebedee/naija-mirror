@@ -93,7 +93,7 @@ class SitemapService
         }
         if (\App\Support\Rooms::shopOpen()) {
             yield ['loc' => route('shop')];
-            foreach (\App\Models\Product::query()->onSale()->get() as $product) {
+            foreach (\App\Support\Rooms::products() as $product) {
                 yield ['loc' => $product->url(), 'lastmod' => $product->updated_at?->toAtomString()];
             }
         }
