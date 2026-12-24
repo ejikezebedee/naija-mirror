@@ -197,9 +197,10 @@ class ShopCheckoutTest extends TestCase
     {
         $shirt = $this->shirt(['options' => ['M' => 1]]);
         $orders = [];
-        foreach ([1, 2] as $n) {
+        foreach (['ada', 'bea'] as $buyer) {
+            $this->flushSession();
             $this->add($shirt, ['option' => 'M']);
-            $this->checkout($this->address());
+            $this->checkout($this->address(['email' => "{$buyer}@example.com"]));
             $orders[] = $this->order();
         }
         $service = app(ShopCheckout::class);

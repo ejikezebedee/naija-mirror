@@ -10,6 +10,7 @@
 <form class="panel" method="post" enctype="multipart/form-data" data-once action="{{ $product->exists ? route('admin.shop.update', $product) : route('admin.shop.store') }}">
     @csrf @if($product->exists)@method('PUT')@endif
     <label>Name<input name="name" required maxlength="160" value="{{ old('name', $product->name) }}"></label>
+    <label>Your code for it (optional, like TNM-001; every size gets its own ending)<input name="sku" maxlength="40" autocomplete="off" value="{{ old('sku', $product->sku) }}"></label>
     <label>Kind<select name="type">@foreach(\App\Enums\ProductType::cases() as $kind)<option value="{{ $kind->value }}" @selected(old('type', $product->type?->value) === $kind->value)>{{ $kind->label() }}</option>@endforeach</select></label>
     <fieldset class="price-boxes"><legend>Your price</legend>
         @foreach(\App\Support\Money::WORLD as $code => $name)<label>{{ $name }} ({{ \App\Support\Money::CURRENCIES[$code] }})<input type="text" inputmode="decimal" name="prices[{{ $code }}]" maxlength="20" autocomplete="off" value="{{ old('prices.'.$code, isset($prices[$code]) ? number_format($prices[$code] / 100, 2, '.', '') : '') }}"></label>@endforeach
@@ -52,6 +53,19 @@
     <label class="check"><input type="checkbox" name="published" value="1" @checked(old('published', $product->published))> Show it in the shop</label>
     <button class="primary">Save</button>
 </form>
+@isset($movements)
+<div class="panel table-scroll">
+    <h2>In stock</h2>
+    <table><thead><tr><th scope="col">Size</th><th scope="col">Code</th><th scope="col">Left</th></tr></thead><tbody>
+        @foreach($variants as $v)<tr><td>{{ $v->option === '' ? 'One size' : $v->option }}</td><td>{{ $v->sku ?? 'No code yet' }}</td><td>{{ $v->stock ?? 'No limit' }}</td></tr>@endforeach
+    </tbody></table>
+</div>
+<details class="panel table-scroll"><summary>Stock history</summary>
+    <table><thead><tr><th scope="col">When</th><th scope="col">Size</th><th scope="col">What happened</th><th scope="col">Left</th></tr></thead><tbody>
+        @forelse($movements as $m)<tr><td>{{ $m->created_at->format('j M Y, H:i') }}</td><td>{{ $m->option ?? 'One size' }}</td><td>{{ $m->label() }}</td><td>{{ $m->numbers() }}</td></tr>@empty<tr><td colspan="4">Nothing yet.</td></tr>@endforelse
+    </tbody></table>
+</details>
+@endisset
 @if($product->exists)
     <form class="panel" method="post" action="{{ route('admin.shop.destroy', $product) }}">@csrf @method('DELETE')<p>Deleting removes the product and its page for good. To take it away for a while, untick “Show it in the shop” instead.</p><button>Delete product</button></form>
 @endif

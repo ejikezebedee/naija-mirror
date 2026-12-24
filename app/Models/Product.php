@@ -6,9 +6,11 @@ use App\Enums\ProductType;
 use App\Support\Cart;
 use App\Support\Money;
 use App\Support\Shop;
+use App\Support\ShopSwitch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,6 +18,7 @@ use Illuminate\Support\Collection;
  * buy_url is set. Until everything needed to sell it is there (missing()), it shows as "Available soon", never as a
  * button that does nothing. Every price is the owner's: an empty currency stays empty, nothing is converted.
  *
+ * @property string|null $sku the owner's code; each size adds its own ending (App\Services\Shop\Stock)
  * @property ProductType $type
  * @property int|null $price_minor
  * @property string $currency
@@ -46,7 +49,7 @@ class Product extends Model
     /** Sides of a product. The front is media_id; the others are in "pictures". */
     public const VIEWS = ['front' => 'Front', 'back' => 'Back', 'worn' => 'Worn', 'detail' => 'Close-up'];
 
-    protected $fillable = ['name', 'slug', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
+    protected $fillable = ['name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
 
     protected function casts(): array
     {
@@ -58,6 +61,18 @@ class Product extends Model
     public function media(): BelongsTo
     {
         return $this->belongsTo(Media::class);
+    }
+
+    /** @return HasMany<ProductVariant, $this> */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** @return HasMany<StockMovement, $this> newest first */
+    public function movements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class)->orderByDesc('id');
     }
 
     /** @return Collection<string, Media> what buyers may see, by view, front first */
@@ -147,6 +162,9 @@ class Product extends Model
             return [];
         }
         $missing = [];
+        if (! ShopSwitch::Orders->isOn()) {
+            $missing[] = '“'.ShopSwitch::Orders->label().'” switched on';
+        }
         if ($this->prices() === []) {
             $missing[] = 'a price';
         }

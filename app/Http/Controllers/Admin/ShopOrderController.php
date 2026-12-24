@@ -6,8 +6,10 @@ use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Services\AuditLogger;
 use App\Services\Shop\ShopCheckout;
+use App\Services\Shop\Stock;
 use App\Support\Money;
 use App\Support\Shop;
+use App\Support\ShopSwitch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -38,7 +40,7 @@ class ShopOrderController
     {
         Gate::authorize('shop.orders');
 
-        return view('admin.shop.order', ['order' => $order->load('items')]);
+        return view('admin.shop.order', ['order' => $order->load('items'), 'events' => Stock::ready() ? $order->events()->get() : collect()]);
     }
 
     public function sent(Request $request, ShopOrder $order): RedirectResponse
@@ -47,7 +49,8 @@ class ShopOrderController
         $data = $request->validate(['tracking' => ['nullable', 'string', 'max:200', 'not_regex:/[\x00-\x1F\x7F]/']]);
         abort_unless($order->isPaid() && $order->needs_delivery, 409);
         $first = $order->toSend();
-        $told = $this->shop->markSent($order, $data['tracking'] ?? null);
+        $told = $this->shop->markSent($order, $data['tracking'] ?? null, $request->user());
+        abort_if($told === null, 409);
         $this->audit->record('shop.order_sent', $order);
         $message = ! $first ? 'Saved.' : ($told ? 'Marked as sent. We emailed the buyer.' : 'Marked as sent, but the email to the buyer did not leave. Tell them yourself.');
 
@@ -55,11 +58,10 @@ class ShopOrderController
     }
 
     /** The money goes back at Paystack; this records it here and closes the downloads. */
-    public function refunded(ShopOrder $order): RedirectResponse
+    public function refunded(Request $request, ShopOrder $order): RedirectResponse
     {
         Gate::authorize('shop.orders');
-        if ($order->isPaid()) {
-            $order->update(['status' => ShopOrder::REFUNDED, 'refunded_at' => now()]);
+        if ($this->shop->markRefunded($order, $request->user())) {
             $this->audit->record('shop.order_refunded', $order);
         }
 
@@ -73,6 +75,22 @@ class ShopOrderController
         $back = redirect()->route('admin.shop.order', $order);
 
         return $this->shop->sendReceipt($order) ? $back->with('message', 'The receipt was sent again.') : $back->withErrors(['email' => 'The email did not leave. Email may not be working.']);
+    }
+
+    public function switches(Request $request): RedirectResponse
+    {
+        Gate::authorize('shop.orders');
+        $known = array_column(ShopSwitch::cases(), 'value');
+        $data = $request->validate(['switches' => ['required', 'array:'.implode(',', $known)], 'switches.*' => ['required', 'boolean']]);
+        foreach (ShopSwitch::cases() as $switch) {
+            $on = isset($data['switches'][$switch->value]) ? (bool) $data['switches'][$switch->value] : $switch->isOn();
+            if ($on !== $switch->isOn()) {
+                Setting::put($switch->key(), $on, $request->user()->id);
+                $this->audit->record('shop.switch_changed', null, ['switch' => $switch->value, 'on' => $on]);
+            }
+        }
+
+        return redirect()->route('admin.shop')->with('message', 'Saved.');
     }
 
     public function settings(Request $request): RedirectResponse
