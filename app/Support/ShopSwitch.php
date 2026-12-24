@@ -13,10 +13,16 @@ enum ShopSwitch: string
 {
     case Orders = 'orders';
 
+    case Arrivals = 'arrivals';
+
+    case Bestsellers = 'bestsellers';
+
     public function label(): string
     {
         return match ($this) {
             self::Orders => 'Take new orders',
+            self::Arrivals => 'Show “New arrivals” in the shop',
+            self::Bestsellers => 'Show “Bestsellers” in the shop',
         };
     }
 
@@ -24,6 +30,8 @@ enum ShopSwitch: string
     {
         return match ($this) {
             self::Orders => 'Off: the shop stays open to look at, and products say “Available soon”. People who ordered already can still pay and download.',
+            self::Arrivals => 'Your four newest products, once at least eight are on show.',
+            self::Bestsellers => 'The four products that sold most in the last 90 days, counted from real paid orders. It appears once four different products have sold and at least eight are on show. Featured products are not repeated in it.',
         };
     }
 

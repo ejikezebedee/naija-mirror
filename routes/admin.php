@@ -96,6 +96,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/shop/orders/{order}/sent', [Admin\ShopOrderController::class, 'sent'])->whereNumber('order')->name('shop.order.sent');
     Route::post('/shop/orders/{order}/refunded', [Admin\ShopOrderController::class, 'refunded'])->whereNumber('order')->name('shop.order.refunded');
     Route::post('/shop/orders/{order}/resend', [Admin\ShopOrderController::class, 'resend'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.resend');
+    Route::put('/shop/front', Admin\ShopFrontController::class)->name('shop.front');
     Route::put('/shop/switches', [Admin\ShopOrderController::class, 'switches'])->name('shop.switches');
     Route::put('/shop/settings', [Admin\ShopOrderController::class, 'settings'])->name('shop.settings');
     Route::post('/shop/file', [Admin\ProductController::class, 'file'])->middleware('throttle:300,1')->name('shop.file');

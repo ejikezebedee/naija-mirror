@@ -82,6 +82,13 @@ final class ShopFigures
         return $this->money($this->paid($from->copy()->startOfDay(), $to->copy()->addDay()->startOfDay()), 'amount_minor');
     }
 
+    /** @return list<int> products paid for since then and not refunded, most pieces first */
+    public function mostSold(Carbon $since): array
+    {
+        return DB::table('shop_order_items as i')->joinSub($this->real()->where('status', ShopOrder::PAID)->where('amount_minor', '>', 0)->where('paid_at', '>=', $since)->select('id'), 'o', 'o.id', '=', 'i.order_id')
+            ->whereNotNull('i.product_id')->groupBy('i.product_id')->orderByRaw('SUM(i.quantity) DESC')->orderBy('i.product_id')->pluck('i.product_id')->map(fn (mixed $id) => (int) $id)->values()->all();
+    }
+
     /** What waits for somebody now, whatever days were chosen. @return array<string, mixed> */
     public function todo(): array
     {
