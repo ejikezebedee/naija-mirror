@@ -477,3 +477,5 @@ html[data-theme=dark] .mirror-edition{--paper:#171b18;--ink:#f6f7f8;--line:#454b
 .admin-find{display:flex;gap:6px;margin:0 10px 0 auto}.admin-find input{width:min(200px,32vw)}
 @media print{.print-page{color:#000}.print-page .panel{break-inside:avoid;border:0;padding:0;background:none}.print-page .bar-views{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 @media(max-width:700px){.admin-top{flex-wrap:wrap;gap:10px}}
+.design-note{font-size:14px;color:var(--muted);margin:6px 0}.product-summary{font-size:18px;margin:0 0 10px}
+.product-specs{margin:18px 0}.product-specs div{display:grid;grid-template-columns:minmax(110px,150px) 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.product-specs dt{color:var(--muted)}.product-specs dd{margin:0;overflow-wrap:anywhere}

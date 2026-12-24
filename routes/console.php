@@ -283,6 +283,7 @@ Schedule::command('newsroom:warm-unlinked-pages')->everyMinute()->withoutOverlap
 Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
 Schedule::command('membership:reconcile')->hourlyAt(20)->withoutOverlapping();
 Schedule::command('membership:reconcile --all')->dailyAt('03:50')->withoutOverlapping();
+Schedule::command('shop:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('shop:reconcile')->hourlyAt(25)->withoutOverlapping();
 Schedule::command('shop:reconcile --all')->dailyAt('03:55')->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');

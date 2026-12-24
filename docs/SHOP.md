@@ -16,6 +16,20 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
 4. **Orders** lists what was paid. For a parcel: post it, then press "I have sent it", which emails the buyer.
 5. A refund is made in Paystack, then recorded on the order, which closes its downloads.
 
+## Many products, and what a product holds
+
+- **Details:** a short line, colour, collection, tags, barcode, and facts such as material and "made in". Buyers see only what is
+  filled in. The site never fills in a fact.
+- **Design preview:** a T-shirt whose pictures are designs says so, on the shop page and on its own page. It is ticked for every
+  new T-shirt; the owner takes it away when the pictures are photos of the real shirt.
+- **Collections** are made on the Shop screen and get a page (`/shop/collection/<name>`) once one of their products is on show.
+- **Archive** hides a product and keeps its history and orders; bringing it back leaves it hidden. **Copy** starts a new hidden
+  product with nothing in stock and no code. **Appears at** shows a product by itself (`shop:publish-due`, every minute, UTC).
+- **Changes** on the product's page lists every change with who made it (`product_changes`, never rewritten).
+- **Table (CSV):** download all products, change the table, load it again (`App\Services\Shop\ProductImport`). The code says which
+  product a line is about; an empty cell changes nothing; how many are left is never read; new products start hidden with 0 left;
+  one line that is not clear stops the whole table.
+
 ## Prices and currencies
 
 - The site never converts a price or works one out. An empty box is not offered.
@@ -39,7 +53,7 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
 Baymard's and Nielsen Norman Group's published shop research (read 2026-12-24): extra pictures behind small previews and by
 swiping; sizes as buttons with sold-out ones visible and the size guide beside them; delivery price and returns beside the
 buy button; the whole cost before the address is typed; plus and minus for quantities; no account; a clear "added" message.
-Low stock ("3 left") is only shown when it is true. Not built: reviews, discount codes, colours.
+Low stock ("3 left") is only shown when it is true. Not built: reviews, discount codes, a choice of colours in one product.
 
 Open, for the owner and a lawyer: consumers in the EU have a right to withdraw from an online purchase, with a "withdraw from
 contract" function on the site since 19 June 2026, and downloads need the buyer's agreement to lose that right.

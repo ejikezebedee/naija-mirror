@@ -100,6 +100,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/shop/settings', [Admin\ShopOrderController::class, 'settings'])->name('shop.settings');
     Route::post('/shop/file', [Admin\ProductController::class, 'file'])->middleware('throttle:300,1')->name('shop.file');
     Route::get('/shop', [Admin\ProductController::class, 'index'])->name('shop');
+    Route::get('/shop/products.csv', [Admin\ProductController::class, 'csv'])->middleware('throttle:20,1,shop-products')->name('shop.products.csv');
+    Route::post('/shop/products/import', [Admin\ProductController::class, 'import'])->middleware('throttle:10,1,shop-import')->name('shop.products.import');
+    Route::post('/shop/products/together', [Admin\ProductController::class, 'together'])->middleware('throttle:30,1,shop-together')->name('shop.products.together');
+    Route::post('/shop/collections', [Admin\ProductCollectionController::class, 'store'])->name('shop.collections.store');
+    Route::put('/shop/collections/{collection}', [Admin\ProductCollectionController::class, 'update'])->whereNumber('collection')->name('shop.collections.update');
+    Route::delete('/shop/collections/{collection}', [Admin\ProductCollectionController::class, 'destroy'])->whereNumber('collection')->name('shop.collections.destroy');
+    Route::post('/shop/{product}/archive', [Admin\ProductController::class, 'archive'])->whereNumber('product')->name('shop.archive');
+    Route::post('/shop/{product}/restore', [Admin\ProductController::class, 'restore'])->whereNumber('product')->name('shop.restore');
+    Route::post('/shop/{product}/copy', [Admin\ProductController::class, 'copy'])->whereNumber('product')->name('shop.copy');
     Route::get('/shop/create', [Admin\ProductController::class, 'create'])->name('shop.create');
     Route::post('/shop', [Admin\ProductController::class, 'store'])->middleware('throttle:30,1')->name('shop.store');
     Route::get('/shop/{product}/edit', [Admin\ProductController::class, 'edit'])->name('shop.edit');

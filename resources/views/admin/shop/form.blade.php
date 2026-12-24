@@ -6,7 +6,8 @@
 @php($pictures = $product->exists ? $product->gallery() : collect())
 @php($sizes = collect($product->options ?? [])->map(fn ($left, $size) => $left === null ? $size : $size.': '.$left)->join("\n"))
 <div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop') }}">Shop</a></div><h1>{{ $product->exists ? $product->name : 'Add a product' }}</h1></div>@if($product->exists && $product->published)<a href="{{ $product->url() }}">See it in the shop</a>@endif</div>
-@if($product->exists && ($missing = $product->missing()) !== [])<div class="notice">Not on sale yet. Needs {{ implode(', ', $missing) }}.</div>@endif
+@if($product->archived_at)<div class="notice">Archived on {{ $product->archived_at->format('j F Y') }}. Bring it back before you change it.<form method="post" action="{{ route('admin.shop.restore', $product) }}">@csrf<button>Bring it back</button></form></div>@endif
+@if($product->exists && ! $product->archived_at && ($missing = $product->missing()) !== [])<div class="notice">Not on sale yet. Needs {{ implode(', ', $missing) }}.</div>@endif
 <form class="panel" method="post" enctype="multipart/form-data" data-once action="{{ $product->exists ? route('admin.shop.update', $product) : route('admin.shop.store') }}">
     @csrf @if($product->exists)@method('PUT')@endif
     <label>Name<input name="name" required maxlength="160" value="{{ old('name', $product->name) }}"></label>
@@ -26,8 +27,25 @@
         @endforeach
     </fieldset>
     <p class="muted">Buyers want to see the front and the back, and the T-shirt on a person. Square pictures look best. Only the front is needed.</p>
+    @if($catalogue = \App\Models\Product::hasCatalogue())
+    <input type="hidden" name="design_preview" value="0">
+    <label class="check"><input type="checkbox" name="design_preview" value="1" @checked(old('design_preview', $product->design_preview))> For a T-shirt: these pictures are designs, not photos of the real shirt. The shop then says “Design preview”</label>
+    <label>One short line about it (optional, also shown by Google)<input name="summary" maxlength="200" value="{{ old('summary', $product->summary) }}"></label>
+    @endif
     <label>About this product<textarea name="description" rows="6" maxlength="5000">{{ old('description', $product->description) }}</textarea></label>
     <label>Good to know, one short fact on each line (optional)<textarea name="details" rows="4" maxlength="2000" placeholder="100% cotton&#10;Machine wash cold">{{ old('details', $product->details) }}</textarea></label>
+    @if($catalogue)
+    <div class="field-pair">
+        <label>Colour (optional)<input name="colour" maxlength="60" value="{{ old('colour', $product->colour) }}"></label>
+        <label>Collection<select name="collection_id"><option value="">None</option>@foreach($collections as $id => $name)<option value="{{ $id }}" @selected((string) old('collection_id', $product->collection_id) === (string) $id)>{{ $name }}</option>@endforeach</select></label>
+    </div>
+    <label>Barcode number (optional, only if the product has one)<input name="barcode" inputmode="numeric" maxlength="20" value="{{ old('barcode', $product->barcode) }}"></label>
+    <label>Tags, with commas between them (optional)<input name="tags" maxlength="500" value="{{ old('tags', implode(', ', $product->tags ?? [])) }}"></label>
+    <details @if($product->specs || $errors->has('specs.*')) open @endif><summary>Product details</summary>
+        <p class="muted">Write only what your printer or supplier confirmed. Buyers see just the lines you fill in.</p>
+        @foreach(\App\Models\Product::SPECS as $key => $label)<label>{{ $label }}<input name="specs[{{ $key }}]" maxlength="300" value="{{ old('specs.'.$key, $product->specs[$key] ?? '') }}"></label>@endforeach
+    </details>
+    @endif
     <div data-file-upload data-url="{{ route('admin.shop.file') }}" data-chunk-bytes="{{ (int) config('media.audio_chunk_kb') * 1024 }}" data-max-bytes="{{ \App\Services\Shop\ProductFiles::maxBytes() }}">
         <label>Songs and digital products: the file buyers get (up to {{ intdiv(\App\Services\Shop\ProductFiles::maxBytes(), 1048576) }} MB; several files = one zip)<input type="file" accept="{{ collect(\App\Services\Shop\ProductFiles::TYPES)->map(fn ($t) => '.'.$t)->join(',') }}"></label>
         <input type="hidden" name="file_token" value="{{ old('file_token') }}">
@@ -50,7 +68,9 @@
     <label>Sell it on another site instead (optional link; then buyers pay there, not here)<input type="url" name="buy_url" maxlength="2048" placeholder="https://" value="{{ old('buy_url', $product->buy_url) }}"></label>
     <label>Order in the shop (lower numbers first)<input type="number" name="position" min="0" max="9999" value="{{ old('position', $product->position ?? 0) }}"></label>
     <input type="hidden" name="published" value="0">
+    @if($catalogue && $product->exists)<input type="hidden" name="published_was" value="{{ old('published_was', $product->published ? '1' : '0') }}"><input type="hidden" name="publish_at_was" value="{{ old('publish_at_was', $product->publish_at?->format('Y-m-d\TH:i')) }}">@endif
     <label class="check"><input type="checkbox" name="published" value="1" @checked(old('published', $product->published))> Show it in the shop</label>
+    @if($catalogue)<label>Or let it appear by itself at this time (UTC, optional)<input type="datetime-local" name="publish_at" value="{{ old('publish_at', $product->publish_at?->format('Y-m-d\TH:i')) }}"></label>@endif
     <button class="primary">Save</button>
 </form>
 @isset($movements)
@@ -66,6 +86,18 @@
     </tbody></table>
 </details>
 @endisset
+@if(($changes ?? null) !== null && $changes->isNotEmpty())
+<details class="panel table-scroll"><summary>Changes</summary>
+    <table><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead><tbody>
+        @foreach($changes as $change)<tr><td>{{ $change->created_at->format('j M Y, H:i') }}</td><td>{{ $change->user?->name ?? 'The site' }}</td><td>{{ implode('; ', $change->lines()) }}</td></tr>@endforeach
+    </tbody></table>
+</details>
+@endif
+@if($product->exists && $catalogue && ! $product->archived_at)
+    <div class="panel"><p>Start a new product from this one, or put this one away. An archived product keeps its history and can come back.</p>
+        <form method="post" action="{{ route('admin.shop.copy', $product) }}">@csrf<button>Make a copy</button></form>
+        <form method="post" action="{{ route('admin.shop.archive', $product) }}">@csrf<button>Archive</button></form></div>
+@endif
 @if($product->exists)
     <form class="panel" method="post" action="{{ route('admin.shop.destroy', $product) }}">@csrf @method('DELETE')<p>Deleting removes the product and its page for good. To take it away for a while, untick “Show it in the shop” instead.</p><button>Delete product</button></form>
 @endif

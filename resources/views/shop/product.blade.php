@@ -1,11 +1,11 @@
 @extends('layouts.public')
-@php($summary = \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s+/', ' ', (string) $product->description)), 160) ?: $product->name.' from The Naija Mirror shop.')
+@php($summary = \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s+/', ' ', (string) ($product->summary ?? $product->description))), 160) ?: $product->name.' from The Naija Mirror shop.')
 @section('title', $product->name.' | Shop | '.config('app.name'))
 @section('description', $summary)
 @section('canonical', $product->url())
 @section('robots', \App\Support\Robots::for(true))
 @php($state = $product->state())
-@php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'sku' => 'NM-'.$product->id,
+@php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'sku' => $product->sku ?? 'NM-'.$product->id, 'color' => $product->colour, 'gtin' => $product->barcode, 'material' => $product->specs['material'] ?? null,
     'brand' => ['@type' => 'Brand', 'name' => config('app.name')], 'image' => $pictures->map(fn ($m) => $m->url(1200))->values()->all(),
     'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : 'InStock'), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null]))
 @section('schema')@include('partials.json-ld', ['data' => $productData])@endsection
@@ -20,6 +20,8 @@
     @else<div class="product-picture"><span class="product-blank">{{ $product->type->label() }}</span></div>@endif
     <div class="product-buy">
         <h1>{{ $product->name }}</h1>
+        @if($product->summary)<p class="product-summary">{{ $product->summary }}</p>@endif
+        @if($product->isDesign())<p class="design-note">Design preview. These pictures show the design. They are not photos of a finished T-shirt.</p>@endif
         <p class="product-price">@include('partials.product-price')</p>
         @if(! $product->isFree())@include('partials.currency-choice', ['name' => 'shown-currency'])@endif
         @if($product->sample_path)<figure class="product-sample"><figcaption>Listen to a part of it</figcaption><audio controls preload="none" src="{{ route('shop.listen', $product->slug) }}"></audio></figure>@endif
@@ -56,6 +58,11 @@
             <p class="product-soon">{{ $state === \App\Models\Product::SOLD_OUT ? 'Sold out' : 'Available soon' }}</p>
         @endif
         @if($product->facts())<ul class="product-facts">@foreach($product->facts() as $fact)<li>{{ $fact }}</li>@endforeach</ul>@endif
+        @if($product->colour || $product->specs || $product->collection_id)<dl class="product-specs">
+            @if($product->colour)<div><dt>Colour</dt><dd>{{ $product->colour }}</dd></div>@endif
+            @foreach(\App\Models\Product::SPECS as $key => $label)@isset($product->specs[$key])<div><dt>{{ $label }}</dt><dd>{{ $product->specs[$key] }}</dd></div>@endisset @endforeach
+            @if($product->collection_id && $product->collection)<div><dt>Collection</dt><dd><a href="{{ $product->collection->url() }}">{{ $product->collection->name }}</a></dd></div>@endif
+        </dl>@endif
         @if($product->description)<div class="product-about">{!! nl2br(e($product->description)) !!}</div>@endif
     </div>
 </article>

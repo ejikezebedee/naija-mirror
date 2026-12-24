@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Public;
 
 use App\Enums\ProductType;
 use App\Models\Product;
+use App\Models\ProductCollection;
 use App\Support\Money;
 use App\Support\Rooms;
 use App\Support\Shop;
@@ -27,6 +28,7 @@ class ShopController
             'types' => $products->pluck('type')->unique()->sortBy(fn (ProductType $t) => array_search($t, ProductType::cases(), true))->values(),
             'type' => $type,
             'any' => $products->isNotEmpty(),
+            'collections' => Product::hasCatalogue() ? ProductCollection::query()->whereKey($products->pluck('collection_id')->filter()->unique()->all())->orderBy('name')->get() : collect(),
             'currencies' => $this->currencies($products),
         ]);
     }
@@ -43,6 +45,16 @@ class ShopController
             'deliveryCurrencies' => $currencies ?: array_slice(Shop::currencies([$product]), 0, 1),
             'others' => Product::query()->onSale()->with('media')->whereKeyNot($product->id)->limit(4)->get(),
         ]);
+    }
+
+    public function collection(string $slug): View
+    {
+        abort_unless(Rooms::shopEnabled() && Product::hasCatalogue(), 404);
+        $collection = ProductCollection::query()->where('slug', $slug)->firstOrFail();
+        $products = Product::query()->onSale()->with('media')->where('collection_id', $collection->id)->get();
+        abort_if($products->isEmpty(), 404);
+
+        return view('shop.collection', ['collection' => $collection, 'products' => $products, 'currencies' => $this->currencies($products)]);
     }
 
     /** The part of a song everyone may hear. The song itself is only in CartController::download. */
