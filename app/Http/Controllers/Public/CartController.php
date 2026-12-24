@@ -10,9 +10,11 @@ use App\Services\Comments\CommentGuard;
 use App\Services\Membership\PaystackGateway;
 use App\Services\Shop\Customers;
 use App\Services\Shop\ShopCheckout;
+use App\Services\Studio\Studio;
 use App\Support\Cart;
 use App\Support\Members;
 use App\Support\Shop;
+use App\Support\Tables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -31,11 +33,12 @@ final class CartController
     public function show(Request $request): Response
     {
         abort_unless(Shop::enabled(), 404);
-        $lines = (new Cart($request->session()))->lines();
+        $cart = new Cart($request->session());
+        $lines = $cart->lines();
         $products = $lines->pluck('product');
         $posts = $products->contains(fn (Product $p) => $p->isPosted());
 
-        return $this->page('shop.cart', ['lines' => $lines, 'currencies' => Shop::currencies($products), 'posts' => $posts, 'countries' => $posts ? Shop::countries() : [],
+        return $this->page('shop.cart', ['lines' => $lines, 'changed' => $cart->hasChanged(), 'currencies' => Shop::currencies($products), 'posts' => $posts, 'countries' => $posts ? Shop::countries() : [],
             'signedIn' => is_string($reader = $request->session()->get('reader_hash')) && Customers::ready(),
             'usual' => $posts && is_string($reader) ? ($this->customers->addresses($reader)->first()->address ?? []) : []]);
     }
@@ -43,8 +46,16 @@ final class CartController
     public function add(Request $request): RedirectResponse
     {
         abort_unless(Shop::enabled(), 404);
-        $data = $request->validate(['product' => ['required', 'integer'], 'option' => ['nullable', 'string', 'max:40'], 'quantity' => ['nullable', 'integer', 'min:1', 'max:'.Cart::MAX_QUANTITY]]);
+        $data = $request->validate(['product' => ['required', 'integer'], 'option' => ['nullable', 'string', 'max:40'], 'artwork' => ['nullable', 'string', 'max:40'], 'quantity' => ['nullable', 'integer', 'min:1', 'max:'.Cart::MAX_QUANTITY]]);
         $product = Product::query()->onSale()->find($data['product']);
+        $artwork = null;
+        if ($product !== null && isset($data['artwork'])) {
+            $artwork = Studio::approved($request->session(), $data['artwork']);
+            if ($artwork === null || ! $artwork->fits($product)) {
+                throw ValidationException::withMessages(['artwork' => 'Open your design and approve it again.']);
+            }
+            $product = $product->withDesign(count($artwork->sides()));
+        }
         if ($product === null || $product->state() !== Product::ON_SITE) {
             throw ValidationException::withMessages(['product' => 'This cannot be bought now.']);
         }
@@ -53,16 +64,17 @@ final class CartController
             throw ValidationException::withMessages(['option' => 'Choose a size.']);
         }
         $cart = new Cart($request->session());
-        $before = $cart->count($product, $option);
+        $before = $cart->count($product, $option, $artwork);
+        $taken = $cart->taken($product, $option);
         $most = $product->most($option);
-        $quantity = $before + (int) ($data['quantity'] ?? 1);
-        if ($quantity > $most && ($product->isPosted() || $before === 0)) {
-            throw ValidationException::withMessages(['quantity' => $most === 0 ? 'This size is sold out.' : "You can take {$most} at most.".($before > 0 ? " You have {$before} in your cart." : '')]);
+        $more = (int) ($data['quantity'] ?? 1);
+        if ($taken + $more > $most && ($product->isPosted() || $before === 0)) {
+            throw ValidationException::withMessages(['quantity' => $most === 0 ? 'This size is sold out.' : "You can take {$most} at most.".($taken > 0 ? " You have {$taken} in your cart." : '')]);
         }
         if ($before === 0 && $cart->isFull()) {
             throw ValidationException::withMessages(['product' => 'Your cart is full. Pay for these first.']);
         }
-        $cart->put($product, $option, min($quantity, $most));
+        $cart->put($product, $option, min($before + $more, $most), $artwork);
 
         return redirect()->route('shop.cart')->with('added', $product->name);
     }
@@ -95,11 +107,14 @@ final class CartController
             'email' => ['required', 'string', 'max:255', 'email:rfc,filter'],
         ] + ($posts ? Customers::rules() : []), ['country.in' => 'We do not deliver to this country.'], Customers::NAMES + ['email' => 'email address']);
         $delivery = $posts ? Customers::clean($data) : null;
-        if (Shop::chargeCurrency($data['currency'], $products, $delivery === null ? null : Shop::zone($delivery['country'])) === null) {
+        $zone = $delivery === null ? null : Shop::zone($delivery['country']);
+        $currency = Shop::chargeCurrency($data['currency'], $products, $zone);
+        if ($currency === null) {
             throw ValidationException::withMessages(['country' => 'We do not deliver there in this currency. Choose another currency.']);
         }
         // Without a payment nothing stops someone sending receipts to a stranger's address, so those are counted.
-        if ($products->every(fn (Product $p) => $p->isFree()) && ! RateLimiter::attempt('shop-free:'.app(CommentGuard::class)->emailHash($data['email']), 5, fn () => true, 3600)) {
+        $free = $products->every(fn (Product $p) => (int) $p->priceIn($currency) === 0) && ($zone === null || (int) Shop::deliveryFee($zone, $currency) === 0);
+        if ($free && ! RateLimiter::attempt('shop-free:'.app(CommentGuard::class)->emailHash($data['email']), 5, fn () => true, 3600)) {
             throw ValidationException::withMessages(['email' => 'Too many orders for this address. Try again in an hour.']);
         }
         $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery, $cart->visitor());
@@ -123,7 +138,16 @@ final class CartController
 
     public function order(ShopOrder $order): Response
     {
-        return $this->page('shop.order', ['order' => $order->load('items.product'), 'payUrl' => $this->shop->payUrl($order)]);
+        return $this->page('shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.product', 'items.artwork'] : ['items.product']), 'payUrl' => $this->shop->payUrl($order)]);
+    }
+
+    /** The customer's own design in this order, as they approved it. */
+    public function design(ShopOrder $order, ShopOrderItem $item, string $side): BinaryFileResponse
+    {
+        $artwork = $item->order_id === $order->id ? $item->artwork : null;
+        abort_unless($artwork !== null && in_array($side, $artwork->sides(), true) && Storage::disk('local')->exists($artwork->picturePath($side)), 404);
+
+        return response()->file(Storage::disk('local')->path($artwork->picturePath($side)), ['Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /** On to Paystack's own page. A redirect of a link, so no form of ours posts to another site. */

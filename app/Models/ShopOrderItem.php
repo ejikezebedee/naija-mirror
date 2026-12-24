@@ -16,23 +16,31 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $sku the size's code on that day
  * @property int $quantity
  * @property int $unit_minor
+ * @property int|null $artwork_id what the customer approved, when the design is theirs
  * @property-read Product|null $product
+ * @property-read OrderArtwork|null $artwork
  */
 class ShopOrderItem extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['product_id', 'name', 'option', 'sku', 'quantity', 'unit_minor'];
+    protected $fillable = ['product_id', 'name', 'option', 'sku', 'quantity', 'unit_minor', 'artwork_id'];
 
     protected function casts(): array
     {
-        return ['quantity' => 'integer', 'unit_minor' => 'integer'];
+        return ['quantity' => 'integer', 'unit_minor' => 'integer', 'artwork_id' => 'integer'];
     }
 
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /** @return BelongsTo<OrderArtwork, $this> */
+    public function artwork(): BelongsTo
+    {
+        return $this->belongsTo(OrderArtwork::class);
     }
 
     public function label(): string

@@ -20,7 +20,7 @@ class ProductChange extends Model
 
     public const FIELDS = ['name' => 'Name', 'sku' => 'Code', 'type' => 'Kind', 'price_minor' => 'Price', 'currency' => 'Currency', 'other_prices' => 'Other prices', 'summary' => 'Short line', 'description' => 'Text',
         'details' => 'Good to know', 'colour' => 'Colour', 'barcode' => 'Barcode', 'tags' => 'Tags', 'specs' => 'Product details', 'collection_id' => 'Collection', 'size_guide' => 'Size guide', 'media_id' => 'Front picture', 'pictures' => 'Other pictures',
-        'design_preview' => 'Design preview note', 'buy_url' => 'Link to another site', 'position' => 'Order in the shop', 'published' => 'Shown in the shop', 'publish_at' => 'Appears on', 'archived_at' => 'Archived', 'file_path' => 'File for buyers', 'sample_path' => 'Sample'];
+        'design_preview' => 'Design preview note', 'buy_url' => 'Link to another site', 'position' => 'Order in the shop', 'published' => 'Shown in the shop', 'publish_at' => 'Appears on', 'archived_at' => 'Archived', 'file_path' => 'File for buyers', 'sample_path' => 'Sample', 'studio' => 'Design studio'];
 
     /** Fields short enough to show before and after. */
     private const SHORT = ['name', 'sku', 'colour', 'barcode', 'summary', 'position'];

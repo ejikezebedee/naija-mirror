@@ -401,3 +401,4 @@ section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-templat
 .mirror-edition :is(.buy-quantity,.cart-change) label{margin:0;font-weight:700}
 .cart-said{margin:0;font-size:15px;color:var(--muted)}
 .total-in{display:block;font:400 15px/1.4 var(--sans);color:var(--muted)}
+.own-design{display:flex;gap:8px;margin-top:6px}.own-design img,.own-picture{background:#fff;border:1px solid var(--line);object-fit:contain}.design-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:2px solid var(--green);border-radius:4px;font-weight:700;text-decoration:none}

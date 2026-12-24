@@ -39,6 +39,24 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
   the shop's own pages. "New arrivals" and "Bestsellers" fill themselves and have a switch each: arrivals need eight products
   on show, bestsellers four different products sold in 90 days (real, paid, not refunded).
 
+## Customers design their own shirt
+
+- **Opening it:** Shop, the T-shirt, "Design studio". The owner enters what the printer says (print size of each side, safe edge,
+  least sharpness, text size and line) and the extra price for each printed side. Empty sides are closed; no side, no studio. The
+  site suggests no number. A currency without an extra price cannot buy an own design. The switch "Design studio" closes all.
+- **Designing** (`public/assets/studio.js`): text, pictures and shapes; saved while typing, in the account or 30 days for a visitor.
+  The browser's drawing only helps. The picture a customer approves and the printed files are drawn by the server
+  (`App\Services\Studio\DesignPrint`).
+- **Approving** makes an `OrderArtwork`: its own copy of design, sizes and pictures, sealed. Nothing changes it, and the
+  database refuses to delete one that was ordered.
+- **Printing:** after the payment `MakePrintFiles` makes PNG (no background), SVG and PDF at 300 dots per inch. They are on the
+  order's page. When that fails three times the page says so and has "Try again".
+- **Limits, and why:** 40 things and 12 pictures on a side, 16 million dots a picture, 230,000 mm² a side (memory and time of the
+  worker: 350 MB and 100 seconds a file at worst, measured 2026-12-24); two large pictures at a time for the whole site; nothing is
+  accepted while less than 5 GB is free (`config/shop.php`).
+- **Not there:** removing backgrounds, bleed, colour profiles, embroidery, a choice of shirt colour, sharing by link.
+  No printer has tried the files yet.
+
 ## Prices and currencies
 
 - The site never converts a price or works one out. An empty box is not offered.
@@ -47,7 +65,7 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
 
 ## How it works
 
-- The cart is in the session (`App\Support\Cart`): products, sizes and quantities only. Prices are read again at checkout.
+- The cart is in the session (`App\Support\Cart`): products, sizes, approved designs and quantities only. Prices are read again at checkout.
 - One order is one Paystack transaction (`nms-<order>`). It counts as paid only after our server asked Paystack and the
   amount and currency match. Payment, notice and `shop:reconcile` all end in `ShopCheckout::markPaid`, which counts once.
 - Stock goes down at payment, not in the cart. If two people pay for the last one, both orders are kept and the second says

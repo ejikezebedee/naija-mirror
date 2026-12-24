@@ -2,9 +2,11 @@
 
 namespace App\Services\Shop;
 
+use App\Jobs\MakePrintFiles;
 use App\Mail\ShopOrderAlert;
 use App\Mail\ShopOrderSent;
 use App\Mail\ShopReceipt;
+use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\ShopOrder;
@@ -18,8 +20,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -32,6 +36,9 @@ final class ShopCheckout
 
     public const FREE = 'free';
 
+    /** In the order's own words, so whoever packs it always reads it. */
+    public const OWN = ', own design';
+
     public function __construct(private readonly PaystackGateway $paystack, private readonly CommentGuard $guard, private readonly ContentCache $cache, private readonly Stock $stock) {}
 
     public static function owns(string $reference): bool
@@ -40,7 +47,7 @@ final class ShopCheckout
     }
 
     /**
-     * @param  Collection<string, array{product: Product, option: ?string, quantity: int}>  $lines
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork}>  $lines
      * @param  array<string, string>|null  $delivery  name, address and country, when something is sent by post
      * @param  string  $visitor  Cart::visitor(). The same visitor sending the same cart again gets the same order;
      *                           nobody else ever does, because an order's page gives its downloads.
@@ -51,7 +58,7 @@ final class ShopCheckout
     }
 
     /**
-     * @param  Collection<string, array{product: Product, option: ?string, quantity: int}>  $lines
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork}>  $lines
      * @param  array<string, string>|null  $delivery
      */
     private function place(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor): ShopOrder
@@ -67,7 +74,7 @@ final class ShopCheckout
 
         $fingerprint = null;
         if (Stock::ready()) {
-            $cart = $lines->map(fn (array $line) => [$line['product']->id, $line['option'], $line['quantity'], $line['product']->name, $line['product']->priceIn($currency)])->values()->all();
+            $cart = $lines->map(fn (array $line) => [$line['product']->id, $line['option'], $line['quantity'], $line['product']->name, $line['product']->priceIn($currency), ...(isset($line['artwork']) ? [$line['artwork']->uuid] : [])])->values()->all();
             $fingerprint = hash_hmac('sha256', (string) json_encode([$visitor, $cart, $currency, $fee, trim($email), $delivery, Shop::gateway()?->key()]), (string) config('app.key'));
             $same = ShopOrder::query()->where('fingerprint', $fingerprint)->latest('id')->first();
             if ($same?->provider === self::FREE) {
@@ -87,13 +94,19 @@ final class ShopCheckout
         }
 
         $order = DB::transaction(function () use ($lines, $currency, $items, $fee, $email, $delivery, $fingerprint): ShopOrder {
+            // Held until the order is written, so nothing deletes an approved design meanwhile (Studio::deleteArtwork).
+            $designs = $lines->pluck('artwork')->filter()->pluck('id')->unique()->sort();
+            if ($designs->isNotEmpty() && OrderArtwork::query()->whereKey($designs->values()->all())->lockForUpdate()->count() < $designs->count()) {
+                throw ValidationException::withMessages(['cart' => 'One of your designs is no longer here. Open it and approve it again.']);
+            }
             $order = ShopOrder::query()->create(($fingerprint === null ? [] : ['fingerprint' => $fingerprint]) + ['uuid' => (string) Str::uuid(), 'currency' => $currency, 'items_minor' => $items, 'delivery_minor' => $fee,
                 'amount_minor' => $items + $fee, 'email' => trim($email), 'email_hash' => $this->guard->emailHash($email), 'needs_delivery' => $delivery !== null,
                 'delivery' => $delivery, 'provider' => $items + $fee === 0 ? self::FREE : (Shop::gateway()?->key() ?? throw new LogicException('No payment company is connected.'))]);
             // In the order in which markPaid() locks them, so an order and a payment never wait for each other.
             foreach ($lines->sortBy(fn (array $line) => $line['product']->id) as $line) {
                 $code = $fingerprint === null ? [] : ['sku' => $line['product']->variants()->where('option', (string) $line['option'])->value('sku')];
-                $order->items()->create($code + ['product_id' => $line['product']->id, 'name' => $line['product']->name, 'option' => $line['option'],
+                $code += isset($line['artwork']) ? ['artwork_id' => $line['artwork']->id] : [];
+                $order->items()->create($code + ['product_id' => $line['product']->id, 'name' => $line['product']->name.(isset($line['artwork']) ? self::OWN : ''), 'option' => $line['option'],
                     'quantity' => $line['quantity'], 'unit_minor' => (int) $line['product']->priceIn($currency)]);
             }
             $order->note('placed');
@@ -141,8 +154,13 @@ final class ShopCheckout
     /** Whether everything in an unpaid order is still there to sell. */
     public function inStock(ShopOrder $order): bool
     {
-        return $order->items()->with('product')->get()->every(fn (ShopOrderItem $item) => $item->product !== null && $item->product->published
-            && $item->product->hasOption($item->option) && $item->product->most($item->option) >= $item->quantity);
+        // A plain shirt and an own design of the same size are two lines of one stock.
+        return $order->items()->with('product')->get()->groupBy(fn (ShopOrderItem $item) => $item->product_id.'-'.$item->option)->every(function (Collection $same): bool {
+            $item = $same->first();
+
+            return $item?->product !== null && $item->product->published && $item->product->hasOption($item->option)
+                && $item->product->most($item->option) >= $same->sum('quantity');
+        });
     }
 
     /** Asks Paystack whether this order was paid, and records it. Safe to call any number of times. */
@@ -210,6 +228,7 @@ final class ShopCheckout
         }
         // After the payment is recorded: a failed email never undoes it, and resendReceipts() tries again.
         $this->cache->bump();
+        rescue(fn () => $this->makePrintFiles($items));
         $this->sendReceipt($order);
         $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
         if (is_string($to)) {
@@ -263,6 +282,36 @@ final class ShopCheckout
         $order->refresh();
 
         return $done;
+    }
+
+    /** @param  iterable<ShopOrderItem>  $items  of paid orders; files that are there already are not made again */
+    private function makePrintFiles(iterable $items): void
+    {
+        $ids = collect($items)->pluck('artwork_id')->filter()->unique();
+        foreach ($ids->isEmpty() ? [] : OrderArtwork::query()->whereKey($ids->all())->get() as $artwork) {
+            if (! $artwork->hasPrints() && ! $artwork->hasFailed()) {
+                MakePrintFiles::dispatch($artwork->id);
+            }
+        }
+    }
+
+    /** Print files that did not get made, for parcels that still have to be sent. */
+    public function remakePrintFiles(): void
+    {
+        ShopOrderItem::query()->whereNotNull('artwork_id')->whereIn('order_id', ShopOrder::query()->where('status', ShopOrder::PAID)->whereNull('sent_at')->select('id'))
+            ->chunkById(200, fn (Collection $items) => $this->makePrintFiles($items));
+    }
+
+    /** Staff ask for the files of one order again after they failed. */
+    public function retryPrintFiles(ShopOrder $order): void
+    {
+        $items = $order->items()->whereNotNull('artwork_id')->with('artwork')->get();
+        foreach ($items as $item) {
+            if ($item->artwork?->hasFailed()) {
+                Storage::disk('local')->delete($item->artwork->failedPath());
+            }
+        }
+        $this->makePrintFiles($items);
     }
 
     public function resendReceipts(): void

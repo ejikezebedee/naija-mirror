@@ -86,6 +86,8 @@ class FrontPageFreshnessTest extends TestCase
 
     public function test_saving_a_featured_story_again_renews_it(): void
     {
+        // The page names the minute: a real clock could pass into the next one between saving and looking.
+        $this->freezeSecond();
         $editor = $this->staff(Role::Editor);
         $featured = $this->storyFrom(72, ['title' => 'An older story', 'slug' => 'older', 'featured' => true]);
         $this->storyFrom(1, ['title' => 'Newest story', 'slug' => 'newest'], 'world');

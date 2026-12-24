@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Public;
 
 use App\Models\Comment;
 use App\Models\CustomerAddress;
+use App\Models\Design;
+use App\Models\DesignFile;
 use App\Models\Membership;
 use App\Models\MembershipOrder;
+use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Services\Shop\Customers;
+use App\Services\Studio\Studio;
 use App\Support\Cart;
 use App\Support\Members;
 use App\Support\Shop;
@@ -113,6 +117,9 @@ final class CustomerController
             ])->all(),
             'membership' => ! Tables::ready('memberships') ? [] : Membership::query()->where('email_hash', $reader)->get()->map(fn (Membership $m) => ['until' => $when($m->ends_at), 'renews' => $m->renews])->all(),
             'membership_payments' => ! Tables::ready('membership_orders') ? [] : MembershipOrder::query()->where('email_hash', $reader)->orderBy('id')->get()->map(fn (MembershipOrder $o) => ['kind' => $o->kind, 'plan' => $o->plan, 'status' => $o->status, 'currency' => $o->currency, 'amount_in_smallest_unit' => $o->amount_minor, 'made' => $when($o->created_at), 'paid' => $when($o->paid_at)])->all(),
+            'designs' => ! Tables::ready('designs') ? [] : Design::query()->where('owner', 'r'.$reader)->orderBy('id')->get()->map(fn (Design $d) => ['name' => $d->name, 'saved' => $when($d->updated_at), 'content' => $d->content])->all(),
+            'design_pictures' => ! Tables::ready('designs') ? [] : DesignFile::query()->where('owner', 'r'.$reader)->orderBy('id')->get()->map(fn (DesignFile $f) => ['name' => $f->name, 'uploaded' => $when($f->created_at)])->all(),
+            'approved_designs' => ! Tables::ready('designs') ? [] : OrderArtwork::query()->where('owner', 'r'.$reader)->orderBy('id')->get()->map(fn (OrderArtwork $a) => ['name' => $a->name, 'approved' => $when($a->approved_at), 'content' => $a->content])->all(),
             // Only the public ones: what a moderator holds back is asked for by hand, as the page says.
             'public_comments' => Comment::query()->where('email_hash', $reader)->where('status', 'approved')->orderBy('id')->get()->map(fn (Comment $c) => ['name' => $c->display_name, 'text' => $c->body, 'written' => $when($c->created_at)])->all(),
         ];
@@ -123,7 +130,7 @@ final class CustomerController
     }
 
     /** Removes the account and its addresses. Payment records stay, as the law asks; the page says so before. */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, Studio $studio): RedirectResponse
     {
         $request->validateWithBag('account', ['sure' => ['accepted']], ['sure.*' => 'Tick the box to delete your account.']);
         $reader = $this->reader($request);
@@ -134,6 +141,9 @@ final class CustomerController
             CustomerAddress::query()->where('email_hash', $reader)->delete();
             DB::table('reader_profiles')->where('email_hash', $reader)->delete();
         });
+        if (Tables::ready('designs')) {
+            $studio->forget($reader);
+        }
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

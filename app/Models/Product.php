@@ -42,6 +42,7 @@ use Illuminate\Support\Str;
  * @property bool $design_preview the pictures show a design, not a photo of the real thing
  * @property \Illuminate\Support\Carbon|null $publish_at shown from then on (shop:publish-due sets "published")
  * @property \Illuminate\Support\Carbon|null $archived_at
+ * @property array{areas: array<string, array{w: int|float, h: int|float, safe: int|float}>, min_dpi: int|float, min_text: int|float, min_line: int|float, shirt?: string, extra?: array<string, int>}|null $studio what the printer can print, from the owner; without it customers cannot design this
  * @property string|null $sample_path a short part of a song everyone may hear
  */
 class Product extends Model
@@ -63,13 +64,16 @@ class Product extends Model
     /** Facts about the thing itself, in the order buyers read them. None is ever filled in by the site. */
     public const SPECS = ['material' => 'Material', 'fabric_weight' => 'Fabric weight', 'weight' => 'Weight', 'care' => 'Washing and care', 'safety' => 'Safety', 'maker' => 'Made by', 'origin' => 'Made in', 'production' => 'Time to make it', 'returns' => 'Returns'];
 
-    protected $fillable = ['barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
+    /** Not a column: see withDesign(). */
+    private int $printedSides = 0;
+
+    protected $fillable = ['studio', 'barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
 
     protected function casts(): array
     {
         return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer',
             'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer', 'pictures' => 'array', 'size_guide' => 'array',
-            'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
+            'studio' => 'array', 'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Media, $this> */
@@ -159,17 +163,34 @@ class Product extends Model
         return Money::label($this->price_minor, $this->currency);
     }
 
+    /** This product with the customer's own design on so many sides: a copy whose prices include them. Never save it. */
+    public function withDesign(int $sides): static
+    {
+        $copy = clone $this;
+        $copy->printedSides = $sides;
+
+        return $copy;
+    }
+
     /** @return array<string, int> the owner's prices by currency, dollars first */
     public function prices(): array
     {
         $all = ($this->price_minor === null ? [] : [$this->currency => $this->price_minor]) + ($this->other_prices ?? []);
+        if ($this->printedSides > 0) {
+            // Only where the owner chose what a printed side costs.
+            $extra = $this->studio['extra'] ?? [];
+            $all = array_intersect_key($all, $extra);
+            foreach ($all as $code => $minor) {
+                $all[$code] = $minor + $this->printedSides * $extra[$code];
+            }
+        }
 
         return array_filter(array_map(fn (string $code) => $all[$code] ?? null, array_combine(array_keys(Money::WORLD), array_keys(Money::WORLD))), fn (?int $minor) => $minor !== null);
     }
 
     public function isFree(): bool
     {
-        return $this->price_minor === 0;
+        return $this->price_minor === 0 && $this->printedSides === 0;
     }
 
     public function priceIn(string $currency): ?int
@@ -197,6 +218,17 @@ class Product extends Model
             $this->missing() !== [] => self::SOON,
             default => self::ON_SITE,
         };
+    }
+
+    /** Customers may design this T-shirt themselves. */
+    public function hasStudio(): bool
+    {
+        return self::studioIsOpen() && $this->type === ProductType::Clothing && $this->buy_url === null && ($this->studio['areas'] ?? []) !== [];
+    }
+
+    public static function studioIsOpen(): bool
+    {
+        return Tables::ready('designs') && ShopSwitch::Studio->isOn();
     }
 
     /** Sent by post, unlike a file. */

@@ -7,6 +7,7 @@
 <header class="room-title" data-cart-count="{{ (int) $lines->sum('quantity') }}" data-cart-minutes="{{ (int) config('session.lifetime') }}"><h1>Your cart</h1></header>
 @if(session('added'))<p role="status" class="notice cart-added">{{ session('added') }} is in your cart. <a href="{{ route('shop') }}">Keep shopping</a></p>@endif
 @if(session('missing'))<p role="status" class="notice">{{ session('missing') }}</p>@endif
+@if($changed)<p role="status" class="notice">Your cart has changed since you filled it: something is no longer for sale, or fewer are left. Check it before you pay.</p>@endif
 @if($errors->any())<div role="alert" class="notice"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @if($lines->isEmpty())
     <p class="room-empty">Your cart is empty. <a href="{{ route('shop') }}">Go to the shop</a></p>
@@ -23,9 +24,10 @@
             @foreach($lines as $key => $line)
                 @php($product = $line['product'])
                 <li>
-                    <a class="product-picture" href="{{ $product->url() }}" tabindex="-1" aria-hidden="true">@if($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="110" height="110" alt="" loading="lazy">@else<span class="product-blank"></span>@endif</a>
+                    <a class="product-picture" href="{{ $product->url() }}" tabindex="-1" aria-hidden="true">@if($line['artwork'])<img class="own-picture" src="{{ route('studio.approved', [$line['artwork']->uuid, $line['artwork']->sides()[0]]) }}" width="110" height="110" alt="">@elseif($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="110" height="110" alt="" loading="lazy">@else<span class="product-blank"></span>@endif</a>
                     <div>
                         <h2><a href="{{ $product->url() }}">{{ $product->name }}</a></h2>
+                        @if($line['artwork'])<p>Your own design: {{ mb_strtolower(collect($line['artwork']->sides())->map(fn ($s) => \App\Services\Studio\DesignContent::SIDES[$s] ?? $s)->join(', ', ' and ')) }}</p>@endif
                         @if($line['option'])<p>Size {{ $line['option'] }}</p>@endif
                         <p class="product-price">@include('partials.product-price')</p>
                         <div class="cart-change">

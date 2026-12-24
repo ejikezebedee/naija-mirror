@@ -93,6 +93,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/shop/orders', [Admin\ShopOrderController::class, 'index'])->name('shop.orders');
     Route::post('/shop/orders/find', [Admin\ShopOrderController::class, 'index'])->name('shop.orders.find');
     Route::get('/shop/orders/{order}', [Admin\ShopOrderController::class, 'show'])->whereNumber('order')->name('shop.order');
+    Route::get('/shop/orders/{order}/design/{item}/{side}/{type}', [Admin\ShopOrderController::class, 'design'])->whereNumber('order')->whereNumber('item')->where('side', '[a-z_]{1,20}')->whereIn('type', ['picture', 'png', 'svg', 'pdf'])->withoutScopedBindings()->name('shop.order.design');
+    Route::post('/shop/orders/{order}/prints', [Admin\ShopOrderController::class, 'prints'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.prints');
     Route::post('/shop/orders/{order}/sent', [Admin\ShopOrderController::class, 'sent'])->whereNumber('order')->name('shop.order.sent');
     Route::post('/shop/orders/{order}/refunded', [Admin\ShopOrderController::class, 'refunded'])->whereNumber('order')->name('shop.order.refunded');
     Route::post('/shop/orders/{order}/resend', [Admin\ShopOrderController::class, 'resend'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.resend');
@@ -113,6 +115,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/shop/create', [Admin\ProductController::class, 'create'])->name('shop.create');
     Route::post('/shop', [Admin\ProductController::class, 'store'])->middleware('throttle:30,1')->name('shop.store');
     Route::get('/shop/{product}/edit', [Admin\ProductController::class, 'edit'])->name('shop.edit');
+    Route::get('/shop/{product}/studio', [Admin\StudioSettingsController::class, 'edit'])->whereNumber('product')->name('shop.studio');
+    Route::put('/shop/{product}/studio', [Admin\StudioSettingsController::class, 'update'])->whereNumber('product')->middleware('throttle:30,1');
     Route::put('/shop/{product}', [Admin\ProductController::class, 'update'])->whereNumber('product')->middleware('throttle:30,1')->name('shop.update');
     Route::delete('/shop/{product}', [Admin\ProductController::class, 'destroy'])->name('shop.destroy');
 

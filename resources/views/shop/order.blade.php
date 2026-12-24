@@ -9,7 +9,7 @@
     @elseif(session('payment'))<p role="status" class="notice">{{ session('payment') }}</p>@endif
     @if(session('address'))<p role="status" class="notice">{{ session('address') }}</p>@endif
     <dl class="order-lines">
-        @foreach($order->items as $item)<div><dt>{{ $item->label() }}</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
+        @foreach($order->items as $item)<div><dt>{{ $item->label() }}@if($item->artwork_id !== null && $item->artwork)<span class="own-design">@foreach($item->artwork->sides() as $side)<img src="{{ route('shop.order.design', [$order->uuid, $item->id, $side]) }}" width="90" alt="{{ \App\Services\Studio\DesignContent::SIDES[$side] ?? $side }} of your design" loading="lazy">@endforeach</span>@endif</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
         @if($order->needs_delivery)<div><dt>Delivery</dt><dd>{{ $order->delivery_minor === 0 ? 'Free' : \App\Support\Money::label($order->delivery_minor, $order->currency) }}</dd></div>@endif
         <div class="order-total"><dt>{{ $order->isPaid() ? 'Paid' : 'Total' }}</dt><dd>{{ $order->total() }}</dd></div>
     </dl>

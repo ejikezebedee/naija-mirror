@@ -73,6 +73,9 @@
     @if($catalogue)<label>Or let it appear by itself at this time (UTC, optional)<input type="datetime-local" name="publish_at" value="{{ old('publish_at', $product->publish_at?->format('Y-m-d\TH:i')) }}"></label>@endif
     <button class="primary">Save</button>
 </form>
+@if($product->exists && ! $product->archived_at && $product->type === \App\Enums\ProductType::Clothing && \App\Support\Tables::ready('designs'))
+    <div class="panel"><p>{{ $product->studio ? 'Customers can design this T-shirt themselves.' : 'Let customers put their own text and pictures on this T-shirt. You need the print sizes from your printer.' }}</p><a class="button" href="{{ route('admin.shop.studio', $product) }}">Design studio</a></div>
+@endif
 @isset($movements)
 <div class="panel table-scroll">
     <h2>In stock</h2>
