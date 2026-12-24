@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\Role;
+use App\Models\StaffGrant;
 use App\Models\StaffInvitation;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\NewsroomNotifier;
+use App\Support\Tables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,7 +31,8 @@ class StaffController
 
         return view('admin.staff.index', [
             // Advertiser-portal accounts are managed on the advertising screen, not here.
-            'staff' => User::query()->where('is_system', false)->where('role', '!=', Role::Advertiser->value)->orderByRaw("CASE WHEN role = 'reader' THEN 1 ELSE 0 END")->orderBy('name')->get(),
+            'staff' => User::query()->where('is_system', false)->where('role', '!=', Role::Advertiser->value)->orderByRaw("CASE WHEN role = 'reader' THEN 1 ELSE 0 END")->orderBy('name')->get()
+                ->when(Tables::ready('staff_grants'), fn ($staff) => $staff->load(['grants' => fn ($q) => $q->current()])),
             'invitations' => StaffInvitation::query()->with('inviter')->whereNull('accepted_at')->latest()->limit(50)->get(),
             'assignable' => Role::assignableBy($request->user()->role),
             'newLink' => $request->session()->pull('invitation_link'),
@@ -113,6 +116,10 @@ class StaffController
             'session_epoch' => $changed ? $user->session_epoch + 1 : $user->session_epoch,
         ])->save();
 
+        // Rights given on top of a role were given for that work: they do not come back with a new role or a reopened account.
+        if ($changed && Tables::ready('staff_grants')) {
+            $user->grants()->delete();
+        }
         if ($changed) {
             $this->audit->record($data['is_active'] ? 'staff.role_changed' : 'staff.deactivated', $user, [
                 'from' => $before['role'], 'to' => $data['role'], 'active' => (bool) $data['is_active'],
@@ -120,6 +127,48 @@ class StaffController
         }
 
         return back()->with('message', 'Access updated for '.$user->name.'.');
+    }
+
+    /** One right on top of the role, for good or until the end of a day. Nobody gives a right they do not hold. */
+    public function grant(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $this->assertCanManage($request->user(), $user);
+        abort_unless($user->role->isStaff() && Tables::ready('staff_grants'), 403);
+        $data = $request->validate([
+            'ability' => ['required', 'string', Rule::in(array_keys(Role::GRANTABLE))],
+            'until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today', 'before:+2 years'],
+        ]);
+        abort_unless($request->user()->canAccess($data['ability']), 403);
+        if ($user->role->can($data['ability'])) {
+            return back()->with('message', $user->name.' can do this already.');
+        }
+        $grant = StaffGrant::query()->updateOrCreate(['user_id' => $user->id, 'ability' => $data['ability']],
+            ['until' => isset($data['until']) ? \Illuminate\Support\Carbon::parse($data['until'])->endOfDay() : null, 'granted_by' => $request->user()->id]);
+        // The rights about orders do nothing for someone who cannot open the orders.
+        if (in_array($grant->ability, Role::ABOUT_ORDERS, true) && ! $user->role->can('shop.orders')) {
+            $orders = StaffGrant::query()->firstOrNew(['user_id' => $user->id, 'ability' => 'shop.orders']);
+            if (! $orders->exists || ($orders->until !== null && ($grant->until === null || $grant->until->gt($orders->until)))) {
+                $orders->fill(['until' => $grant->until, 'granted_by' => $request->user()->id])->save();
+            }
+        }
+        $this->audit->record('staff.right_given', $user, ['right' => $grant->ability, 'until' => $grant->until?->toDateString()]);
+
+        return back()->with('message', $user->name.' can now: '.$grant->label().'.');
+    }
+
+    public function takeBack(Request $request, User $user, int $grant): RedirectResponse
+    {
+        Gate::authorize('staff.manage');
+        $this->assertCanManage($request->user(), $user);
+        $given = $user->grants()->findOrFail($grant);
+        $given->delete();
+        if ($given->ability === 'shop.orders') {
+            $user->grants()->whereIn('ability', Role::ABOUT_ORDERS)->delete();
+        }
+        $this->audit->record('staff.right_taken_back', $user, ['right' => $given->ability]);
+
+        return back()->with('message', 'Taken back from '.$user->name.'.');
     }
 
     public function revokeSessions(Request $request, User $user): RedirectResponse

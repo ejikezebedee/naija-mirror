@@ -61,6 +61,8 @@ class AppServiceProvider extends ServiceProvider
             return [Limit::perMinute(30)->by('comments:'.$code), Limit::perDay(600)->by('comments-day:'.$code)];
         });
         // Contact form: a few messages per hour from one address is plenty for a genuine reader.
+        // Per account and not per address: many readers share one mobile network.
+        RateLimiter::for('reader-account', fn (Request $request) => Limit::perMinute(30)->by('account:'.($request->session()->get('reader_hash') ?? $request->ip())));
         RateLimiter::for('contact', fn (Request $request) => [
             Limit::perMinute(3)->by('contact:'.$request->ip()),
             Limit::perHour(10)->by('contact-hour:'.$request->ip()),

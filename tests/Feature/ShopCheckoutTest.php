@@ -431,7 +431,7 @@ class ShopCheckoutTest extends TestCase
         $this->add($this->song());
         $this->checkout();
         app(ShopCheckout::class)->markPaid($this->order(), 'a');
-        $this->withSession(['reader_hash' => app(CommentGuard::class)->emailHash('ada@example.com')])->get('/reader')->assertSee('/shop/order/'.$this->order()->uuid, false);
-        $this->withSession(['reader_hash' => app(CommentGuard::class)->emailHash('eve@example.com')])->get('/reader')->assertDontSee('/shop/order/', false);
+        $this->withReader(app(CommentGuard::class)->emailHash('ada@example.com'))->get('/reader')->assertSee('/shop/order/'.$this->order()->uuid, false);
+        $this->withReader(app(CommentGuard::class)->emailHash('eve@example.com'))->get('/reader')->assertDontSee('/shop/order/', false);
     }
 }

@@ -7,6 +7,7 @@
     <h1 id="order-title">{{ $order->isPaid() ? 'Thank you' : ($refunded ? 'This order was refunded' : 'Check your order') }}</h1>
     @if($order->isPaid())<p>{{ $order->receipt_sent_at ? 'We emailed your receipt with a link to this page.' : 'Keep the address of this page: it opens your order again.' }}</p>
     @elseif(session('payment'))<p role="status" class="notice">{{ session('payment') }}</p>@endif
+    @if(session('address'))<p role="status" class="notice">{{ session('address') }}</p>@endif
     <dl class="order-lines">
         @foreach($order->items as $item)<div><dt>{{ $item->label() }}</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
         @if($order->needs_delivery)<div><dt>Delivery</dt><dd>{{ $order->delivery_minor === 0 ? 'Free' : \App\Support\Money::label($order->delivery_minor, $order->currency) }}</dd></div>@endif

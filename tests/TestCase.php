@@ -41,6 +41,14 @@ abstract class TestCase extends \Illuminate\Foundation\Testing\TestCase
         return $this->actingAs($user)->withSession(['auth.epoch' => $user->session_epoch]);
     }
 
+    /** A reader signed in with the emailed code. */
+    protected function withReader(string $hash): static
+    {
+        \Illuminate\Support\Facades\DB::table('reader_profiles')->insertOrIgnore(['email_hash' => $hash, 'created_at' => now()]);
+
+        return $this->withSession(['reader_hash' => $hash]);
+    }
+
     protected function category(string $slug = 'politics', ?Category $parent = null): Category
     {
         return Category::firstOrCreate(['slug' => $slug], [

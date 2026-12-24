@@ -360,7 +360,7 @@ class HubDraftImporter
         if ($actor->is_system || $actor->role === Role::AiDesk) {
             throw new HubDraftException(['The newsroom system account cannot load hub drafts. They are reviewed by staff: load them under the reviewing staff member (--author=<user id>).']);
         }
-        if (! $actor->is_active || ! $actor->role->isStaff() || ! $actor->canAccess($ability)) {
+        if (! $actor->is_active || ! $actor->role->isNewsroom() || ! $actor->canAccess($ability)) {
             throw new HubDraftException(['User #'.$actor->id.' may not '.$doing.': an active staff member with that permission must load the draft.']);
         }
     }

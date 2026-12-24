@@ -8,11 +8,11 @@ use App\Models\MembershipOrder;
 use App\Services\Comments\CommentGuard;
 use App\Services\Membership\MembershipService;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\Customers;
 use App\Support\Members;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -153,8 +153,15 @@ final class MembershipController
         if (! $this->service->openGift($gift)) {
             return redirect()->route('membership.gift.open', $token);
         }
-        // The link reached the friend's own mailbox and works once: the same proof as the emailed sign-in code.
-        $this->signIn($request, $guard->emailHash($gift->recipient_email));
+        $hash = $guard->emailHash($gift->recipient_email);
+        // Gift emails get forwarded and work for months, so the link opens only a new account. One that is there already
+        // may hold addresses and orders: that needs the emailed code.
+        if ($request->session()->get('reader_hash') !== $hash) {
+            if (Customers::exists($hash)) {
+                return redirect()->route('reader')->with('membership', 'Your membership has started. Sign in with '.$this->hidden($gift->recipient_email).' to use it.');
+            }
+            $this->signIn($request, $hash);
+        }
 
         return redirect()->route('reader')->with('membership', 'Welcome. Your membership has started.');
     }
@@ -187,11 +194,14 @@ final class MembershipController
         return $this->service->findGift($token) ?? abort(404);
     }
 
+    private function hidden(string $email): string
+    {
+        return mb_substr($email, 0, 1).'…'.mb_strstr($email, '@');
+    }
+
     private function signIn(Request $request, string $hash): void
     {
-        DB::table('reader_profiles')->insertOrIgnore(['email_hash' => $hash, 'created_at' => now()]);
-        $request->session()->regenerate(true);
-        $request->session()->put(['reader_hash' => $hash, 'reader_name' => DB::table('reader_profiles')->where('email_hash', $hash)->value('display_name')]);
+        Customers::signIn($request->session(), $hash);
     }
 
     /** @param  array<string, mixed>  $data */

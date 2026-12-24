@@ -28,7 +28,7 @@
         </tbody>
     </table>
 </div>
-@can('shop.orders')
+@can('shop.settings')
 <form class="panel" method="post" action="{{ route('admin.shop.settings') }}">
     @csrf @method('PUT')
     <h2>Delivery and messages</h2>

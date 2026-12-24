@@ -71,7 +71,7 @@ class Investigation extends Model
     /** Need to know: team members, and the platform owner. Nobody else, whatever their role. */
     public function visibleTo(User $user): bool
     {
-        if (! $user->is_active || ! $user->role->isStaff()) {
+        if (! $user->is_active || ! $user->role->isNewsroom()) {
             return false;
         }
 

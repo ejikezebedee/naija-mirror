@@ -6,6 +6,7 @@
 @php($shop = \App\Support\Shop::class)
 <header class="room-title" data-cart-count="{{ (int) $lines->sum('quantity') }}" data-cart-minutes="{{ (int) config('session.lifetime') }}"><h1>Your cart</h1></header>
 @if(session('added'))<p role="status" class="notice cart-added">{{ session('added') }} is in your cart. <a href="{{ route('shop') }}">Keep shopping</a></p>@endif
+@if(session('missing'))<p role="status" class="notice">{{ session('missing') }}</p>@endif
 @if($errors->any())<div role="alert" class="notice"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @if($lines->isEmpty())
     <p class="room-empty">Your cart is empty. <a href="{{ route('shop') }}">Go to the shop</a></p>
@@ -47,13 +48,14 @@
         <p class="muted">No account needed. Fill in every box that is not marked optional.</p>
         @include('partials.currency-choice', ['name' => 'currency'])
         @if($posts)
-            <label for="co-name">Full name</label><input id="co-name" name="name" required maxlength="120" autocomplete="name" value="{{ old('name') }}">
-            <label for="co-country">Country</label><select id="co-country" name="country" required autocomplete="country"><option value="">Choose</option>@foreach($countries as $code => $country)<option value="{{ $code }}" @selected(old('country') === $code)>{{ $country }}</option>@endforeach</select>
-            <label for="co-street">Street address</label><input id="co-street" name="street" required maxlength="120" autocomplete="street-address" value="{{ old('street') }}">
-            <label for="co-city">Town or city</label><input id="co-city" name="city" required maxlength="120" autocomplete="address-level2" value="{{ old('city') }}">
-            <label for="co-region">State or region (optional)</label><input id="co-region" name="region" maxlength="120" autocomplete="address-level1" value="{{ old('region') }}">
-            <label for="co-postcode">Postcode (optional)</label><input id="co-postcode" name="postcode" maxlength="120" autocomplete="postal-code" value="{{ old('postcode') }}">
-            <label for="co-phone">Phone, so the courier can reach you</label><input id="co-phone" type="tel" name="phone" required maxlength="120" autocomplete="tel" value="{{ old('phone') }}">
+            <label for="co-name">Full name</label><input id="co-name" name="name" required maxlength="120" autocomplete="name" value="{{ old('name', $usual['name'] ?? '') }}">
+            <label for="co-country">Country</label><select id="co-country" name="country" required autocomplete="country"><option value="">Choose</option>@foreach($countries as $code => $country)<option value="{{ $code }}" @selected(old('country', $usual['country'] ?? '') === $code)>{{ $country }}</option>@endforeach</select>
+            <label for="co-street">Street address</label><input id="co-street" name="street" required maxlength="120" autocomplete="street-address" value="{{ old('street', $usual['street'] ?? '') }}">
+            <label for="co-city">Town or city</label><input id="co-city" name="city" required maxlength="120" autocomplete="address-level2" value="{{ old('city', $usual['city'] ?? '') }}">
+            <label for="co-region">State or region (optional)</label><input id="co-region" name="region" maxlength="120" autocomplete="address-level1" value="{{ old('region', $usual['region'] ?? '') }}">
+            <label for="co-postcode">Postcode (optional)</label><input id="co-postcode" name="postcode" maxlength="120" autocomplete="postal-code" value="{{ old('postcode', $usual['postcode'] ?? '') }}">
+            <label for="co-phone">Phone, so the courier can reach you</label><input id="co-phone" type="tel" name="phone" required maxlength="120" autocomplete="tel" value="{{ old('phone', $usual['phone'] ?? '') }}">
+            @if($signedIn)<label class="check"><input type="checkbox" name="keep_address" value="1" @checked(old('keep_address'))> Keep this address in my account</label>@endif
         @endif
         <label for="co-email">Email address</label><input id="co-email" type="email" name="email" required maxlength="255" autocomplete="email" value="{{ old('email') }}">
         <p class="muted">We send your receipt{{ $products->contains(fn ($p) => ! $p->isPosted()) ? ' and download link' : '' }} here. <a href="{{ route('privacy') }}#shop">Privacy</a></p>
