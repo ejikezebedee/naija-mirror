@@ -131,6 +131,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/shop/orders/{order}/sent', [Admin\ShopOrderController::class, 'sent'])->whereNumber('order')->name('shop.order.sent');
     Route::post('/shop/orders/{order}/refunded', [Admin\ShopOrderController::class, 'refunded'])->whereNumber('order')->name('shop.order.refunded');
     Route::post('/shop/orders/{order}/resend', [Admin\ShopOrderController::class, 'resend'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.resend');
+    Route::get('/shop/checkout', [Admin\CheckoutSettingsController::class, 'edit'])->name('shop.checkout');
+    Route::put('/shop/checkout', [Admin\CheckoutSettingsController::class, 'update'])->name('shop.checkout.update');
+    Route::get('/shop/discounts', [Admin\DiscountController::class, 'index'])->name('shop.discounts');
+    Route::post('/shop/discounts', [Admin\DiscountController::class, 'store'])->name('shop.discounts.store');
+    Route::get('/shop/discounts/{discount}', [Admin\DiscountController::class, 'edit'])->whereNumber('discount')->name('shop.discounts.edit');
+    Route::put('/shop/discounts/{discount}', [Admin\DiscountController::class, 'update'])->whereNumber('discount')->name('shop.discounts.update');
     Route::put('/shop/front', Admin\ShopFrontController::class)->name('shop.front');
     Route::put('/shop/switches', [Admin\ShopOrderController::class, 'switches'])->name('shop.switches');
     Route::put('/shop/settings', [Admin\ShopOrderController::class, 'settings'])->name('shop.settings');

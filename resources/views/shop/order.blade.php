@@ -10,9 +10,15 @@
     @if(session('address'))<p role="status" class="notice">{{ session('address') }}</p>@endif
     <dl class="order-lines">
         @foreach($order->items as $item)<div><dt>{{ $item->label() }}@if($item->later_note && (! $order->isPaid() || $item->owed))<span class="order-later">{{ $item->later_note }}</span>@elseif($order->isPaid() && $item->owed)<span class="order-later">{{ $item->owed < $item->quantity ? 'Part of this ('.$item->owed.') ' : 'This ' }}waits for new stock. We send it when it is here. Contact us if you do not want to wait.</span>@endif @if($item->artwork_id !== null && $item->artwork)<span class="own-design">@foreach($item->artwork->sides() as $side)<img src="{{ route('shop.order.design', [$order->uuid, $item->id, $side]) }}" width="90" alt="{{ \App\Services\Studio\DesignContent::SIDES[$side] ?? $side }} of your design" loading="lazy">@endforeach</span>@endif</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
-        @if($order->needs_delivery)<div><dt>Delivery</dt><dd>{{ $order->delivery_minor === 0 ? 'Free' : \App\Support\Money::label($order->delivery_minor, $order->currency) }}</dd></div>@endif
+        @foreach($order->extras() as [$what, $cost])<div><dt>{{ $what }}</dt><dd>{{ $cost }}</dd></div>@endforeach
         <div class="order-total"><dt>{{ $order->isPaid() ? 'Paid' : 'Total' }}</dt><dd>{{ $order->total() }}</dd></div>
     </dl>
+    @if($order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
+    @if($order->delivery_days && ! $order->sent_at && ! $refunded)<p>Delivery time: {{ $order->delivery_days }}</p>@endif
+    @if($order->gift_message)<p>Your message on the gift card:</p><blockquote class="gift-message">{{ $order->gift_message }}</blockquote>@endif
+    @if($order->billing)<p class="preserve">Bill to:
+{{ $order->billTo() }}</p>@endif
+    @if(! $order->isPaid() && $order->needs_delivery && ($order->delivery['country'] ?? 'NG') !== 'NG' && \App\Support\Shop::customs())<p class="notice">{{ \App\Support\Shop::customs() }}</p>@endif
     @if($order->isPaid())
         @php($files = $order->items->filter(fn ($item) => $item->product?->file_path !== null))
         @foreach($files as $item)
@@ -23,7 +29,7 @@
     @elseif($payUrl)
         <p>You are charged in {{ \App\Support\Shop::currencyName($order->currency) }}. If your card is in another currency, your bank changes the amount at its own rate.</p>
         @if($order->provider === 'paystack')<p>You pay on Paystack’s secure page. Your card number never reaches us.</p>@endif
-        <p class="member-actions"><a class="member-join" href="{{ $payUrl }}" rel="nofollow">Pay {{ $order->total() }}</a><a class="member-gift" href="{{ route('shop') }}">Back to the shop</a></p>
+        <p class="member-actions"><a class="member-join" href="{{ $payUrl }}" rel="nofollow">Pay {{ $order->total() }}</a><a class="member-gift" href="{{ route('shop.cart') }}">Change something</a></p>
     @elseif(! $refunded)
         <p>This order cannot be paid now. <a href="{{ route('shop') }}">Start a new one</a>. If you already paid, do not pay again: we email you when it is confirmed. <a href="{{ route('contact') }}">Contact us</a> if you need help.</p>
     @endif

@@ -13,7 +13,7 @@
     <div class="editor-grid">
         <section class="panel" aria-labelledby="stories-title">
             <h2 id="stories-title">Lead and top stories</h2>
-            <p class="muted">Pick one lead. Number up to {{ \App\Services\HomePage::TOP_MAX }} top stories (1 = first) for "Latest news"; drag rows to reorder. Number up to {{ \App\Services\HomePage::HOME_DESK_SIZE }} stories for the "Nigeria &amp; South East" row under the lead in the same way. Leave a box empty to leave a story out.</p>
+            <p class="muted">Pick one lead. Number up to {{ \App\Services\HomePage::TOP_MAX }} top stories (1 = first): three stand beside the lead, a fourth and fifth in a row of their own; drag rows to reorder. Number up to {{ \App\Services\HomePage::HOME_DESK_SIZE }} stories for the "Nigeria &amp; South East" row under the lead in the same way. Leave a box empty to leave a story out.</p>
             @php($hours = \App\Services\HomePage::choiceHours())
             <p class="muted" data-choice-expiry>Your choices hold for {{ $hours }} hours from when you save this screen (or from the story's publication, if later), then the automatic rules take over, so each morning's new stories reach the top. Saving again renews them.</p>
             @if($leadStory && $leadUntil)
@@ -61,7 +61,7 @@
 
         <section class="panel" aria-labelledby="sections-title">
             <h2 id="sections-title">Section blocks</h2>
-            <p class="muted">Order of the section blocks below the top stories (1 = first). Untick to hide a section from the front page. A section without stories is left out automatically.</p>
+            <p class="muted">Order of the section boxes below the top stories (1 = first). The running headlines take the newest story of each section shown here. Untick to hide a section from the front page. A section without stories is left out automatically.</p>
             <input type="hidden" name="sections_present" value="1">
             <div class="table-scroll"><table data-sortable="sections">
                 <thead><tr><th scope="col">Order</th><th scope="col">Show</th><th scope="col">Section</th></tr></thead>

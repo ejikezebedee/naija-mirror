@@ -63,7 +63,7 @@ class FrontPagePhotoLeadTest extends TestCase
     private function shownIds(array $page): array
     {
         $ids = $page['lead'] ? [$page['lead']->id] : [];
-        foreach (['live', 'homeDesk', 'briefing', 'latest', 'more'] as $list) {
+        foreach (['live', 'homeDesk', 'briefing', 'latest'] as $list) {
             array_push($ids, ...$page[$list]->pluck('id')->all());
         }
         foreach ([...$page['sections'], ...$page['editorial']] as $block) {

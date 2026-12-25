@@ -72,7 +72,7 @@ class FrontPagePlacementTest extends TestCase
 
         // Nigeria & South East: right after the lead block, the three home stories, newest first.
         $desk = $this->block($html, '<section class="news-block home-desk"[^>]*>');
-        $this->assertLessThan(strpos($html, 'aria-labelledby="cards-title"'), strpos($html, 'class="news-block home-desk"'));
+        $this->assertLessThan(strpos($html, 'id="ranked-title"'), strpos($html, 'class="news-block home-desk"'));
         $this->assertStringContainsString('Nigeria &amp; South East', $desk);
         $this->assertStringContainsString('href="'.route('country', 'nigeria').'"', $desk);
         $this->assertSame(3, substr_count($desk, 'class="news-card"'));
@@ -148,6 +148,8 @@ class FrontPagePlacementTest extends TestCase
         foreach (range(1, 9) as $i) {
             $this->published($editor, null, ['title' => "Story $i", 'slug' => "story-$i", 'lead_media_id' => $media->id, 'publish_at' => now()->subMinutes($i)]);
         }
+        // Cards stand on the front page for pinned stories that have no place beside the lead.
+        \App\Models\Setting::put('home.top_ids', \App\Models\Article::query()->whereIn('slug', array_map(fn (int $i) => "story-$i", range(2, 8)))->pluck('id')->all());
         $html = $this->get('/')->getContent();
 
         $this->assertSame(1, substr_count($html, 'fetchpriority="high"'), 'one prioritised image on the page');

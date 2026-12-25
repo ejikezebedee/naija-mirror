@@ -181,7 +181,7 @@ class ShopFiguresTest extends TestCase
     {
         $this->order();
         $this->order(['email' => 'eve@example.com'], [['Free song', null, 1, 0]]);
-        $page = $this->page()->assertSee('1 free download');
+        $page = $this->page()->assertSee('1 free order');
         $now = $page->viewData('now');
         $this->assertSame([1, 1, 1, 1], [$now['orders'], $now['newBuyers'], $now['free'], array_sum($now['days'])]);
     }

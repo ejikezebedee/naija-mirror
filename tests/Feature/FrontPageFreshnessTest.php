@@ -39,7 +39,6 @@ class FrontPageFreshnessTest extends TestCase
             $build['homeDesk']->pluck('id')->all(),
             $build['briefing']->pluck('id')->all(),
             $build['latest']->pluck('id')->all(),
-            $build['more']->pluck('id')->all(),
         );
         foreach ($build['sections'] as $block) {
             $ids = array_merge($ids, $block['articles']->pluck('id')->all());

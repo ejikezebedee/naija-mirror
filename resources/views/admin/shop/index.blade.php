@@ -3,7 +3,7 @@
 @section('content')
 @php($gateway = \App\Support\Shop::gateway())
 @php($delivery = \App\Models\Setting::get('shop.delivery', []))
-<div class="admin-heading"><div><div class="kicker">Commercial / Shop</div><h1>Shop</h1><p>Digital products, T-shirts and songs. The Shop link appears on the site with the first product you show.</p></div><div>@if(auth()->user()->canAccess('shop.orders') && auth()->user()->canAccess('shop.money'))<a class="pill" href="{{ route('admin.shop.figures') }}">Figures</a> @endif @if(\App\Services\Shop\Stock::hasBook() && Gate::any(['shop.stock', 'shop.purchases']))<a class="pill" href="{{ route('admin.shop.stock') }}">Stock</a> @endif @can('shop.orders')<a class="pill" href="{{ route('admin.shop.orders') }}">Orders</a>@endcan <a class="primary" href="{{ route('admin.shop.create') }}">Add a product</a></div></div>
+<div class="admin-heading"><div><div class="kicker">Commercial / Shop</div><h1>Shop</h1><p>Digital products, T-shirts and songs. The Shop link appears on the site with the first product you show.</p></div><div>@if(auth()->user()->canAccess('shop.orders') && auth()->user()->canAccess('shop.money'))<a class="pill" href="{{ route('admin.shop.figures') }}">Figures</a> @endif @if(\App\Services\Shop\Stock::hasBook() && Gate::any(['shop.stock', 'shop.purchases']))<a class="pill" href="{{ route('admin.shop.stock') }}">Stock</a> @endif @can('shop.orders')<a class="pill" href="{{ route('admin.shop.orders') }}">Orders</a>@endcan @if(\App\Support\Shop::keepsMore())@can('shop.settings')<a class="pill" href="{{ route('admin.shop.checkout') }}">Checkout</a> <a class="pill" href="{{ route('admin.shop.discounts') }}">Discounts</a>@endcan @endif <a class="primary" href="{{ route('admin.shop.create') }}">Add a product</a></div></div>
 @unless(\App\Support\Rooms::shopEnabled())<div class="notice">The shop is switched off in Publisher settings, so readers do not see it.</div>@endunless
 @unless(\App\Support\ShopSwitch::Orders->isOn())<div class="notice">New orders are switched off below, so nobody can buy.</div>@endunless
 @if($gateway === null)<div class="notice">Paystack is not connected yet, so nobody can pay. Products say “Available soon”.</div>
@@ -84,7 +84,7 @@
 <form class="panel" method="post" action="{{ route('admin.shop.settings') }}">
     @csrf @method('PUT')
     <h2>Delivery and messages</h2>
-    <p class="muted">What a buyer pays for one parcel, however much is in it. 0 = free. Leave every box of a line empty to not deliver there.</p>
+    <p class="muted">What a buyer pays for one parcel, however much is in it. 0 = free. Leave every box of a line empty to not deliver there. Buyers in other countries see and pay dollars or euros, so fill those in; naira is used there only while dollars cannot be charged.</p>
     @foreach([\App\Support\Shop::HOME => 'In Nigeria', \App\Support\Shop::ABROAD => 'Other countries'] as $zone => $label)
     <fieldset class="price-boxes"><legend>{{ $label }}</legend>
         @foreach(array_intersect_key(\App\Support\Money::WORLD, array_flip($gateway?->currencies() ?? ['USD', 'NGN'])) as $code => $name)<label>{{ $name }} ({{ \App\Support\Money::CURRENCIES[$code] }})<input type="text" inputmode="decimal" name="delivery[{{ $zone }}][{{ $code }}]" maxlength="20" autocomplete="off" value="{{ old("delivery.$zone.$code", isset($delivery[$zone][$code]) ? number_format($delivery[$zone][$code] / 100, 2, '.', '') : '') }}"></label>@endforeach

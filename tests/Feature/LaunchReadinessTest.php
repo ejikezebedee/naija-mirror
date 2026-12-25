@@ -50,18 +50,20 @@ class LaunchReadinessTest extends TestCase
         // "Latest" (shown when there is no real readership) counts too: it never repeats a story from above. The newest
         // Law story sits beside the lead (one story per section there, HomePage rule 4), the rest are Latest.
         $this->assertSame('law-1', $data['briefing']->take(HomePage::TOP_SIDE)->pluck('slug')->last());
-        $this->assertSame(['law-2', 'law-3'], $data['latest']->pluck('slug')->all());
+        $this->assertSame(['sports-6', 'sports-7', 'sports-8', 'sports-9', 'sports-10'], $data['latest']->pluck('slug')->all());
         $ids = collect([$data['lead']])->merge($data['briefing'])
-            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['latest'])->merge($data['more'])
+            ->merge(collect($data['sections'])->flatMap(fn ($s) => $s['articles']))->merge($data['latest'])
             ->merge(collect($data['editorial'])->flatMap(fn ($e) => $e['articles']))->pluck('id');
         $this->assertSame($ids->count(), $ids->unique()->count(), 'no article appears twice');
-        $this->assertSame(23, $ids->count(), 'every published article has a place');
+        // Since 2026-12-25 the front page is short on purpose: the lead, three beside it, two boxes of three, five latest.
+        $this->assertSame(15, $ids->count());
+        $this->get('/sections/business')->assertOk()->assertSee('Business story 9');
 
         $slugs = collect($data['sections'])->map(fn ($s) => $s['category']->slug)->all();
         $this->assertContains('business', $slugs);
         $this->assertNotContains('science', $slugs, 'sections without stories are hidden');
 
-        $this->get('/')->assertOk()->assertSee('Business story 6')->assertSee('More Business');
+        $this->get('/')->assertOk()->assertSee('Business story 3')->assertSee('More Business');
     }
 
     public function test_section_order_is_configurable_and_validated(): void

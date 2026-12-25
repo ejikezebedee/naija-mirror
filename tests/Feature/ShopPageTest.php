@@ -181,6 +181,37 @@ class ShopPageTest extends TestCase
         $this->get('/cart')->assertOk()->assertSeeInOrder(['Total to other countries', 'charged in US dollars', '$40']);
     }
 
+    public function test_buyers_abroad_see_and_pay_dollars_or_euros_and_not_naira(): void
+    {
+        Setting::put('membership.charge_usd', true);
+        $shirt = $this->shirt(['other_prices' => ['USD' => 1500, 'EUR' => 1400]]);
+        Setting::put('shop.delivery', ['home' => ['NGN' => 200000], 'abroad' => ['NGN' => 900000, 'USD' => 2500, 'EUR' => 2300]]);
+        $this->get('/shop/mirror-shirt')->assertOk()->assertSeeInOrder(['Delivery in Nigeria', '₦2,000', 'Delivery to other countries', '$25', 'charged as $25 in US dollars', '€23'])->assertDontSee('₦9,000');
+        $this->post('/cart', ['product' => $shirt->id, 'option' => 'L']);
+        $this->get('/cart')->assertOk()->assertSeeInOrder(['Total to other countries', 'charged in US dollars', '$40'])->assertDontSee('₦9,000');
+        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => 'ada@example.com', 'name' => 'Ada Obi', 'country' => 'DE', 'street' => '1 Example Street', 'city' => 'Berlin', 'postcode' => '10115', 'phone' => '+49 30 000000'])->assertSessionHasNoErrors();
+        $order = \App\Models\ShopOrder::query()->sole();
+        $this->assertSame(['USD', 4000], [$order->currency, $order->amount_minor]);
+    }
+
+    public function test_abroad_shows_dollars_and_what_is_charged_while_dollars_cannot_be_taken(): void
+    {
+        $shirt = $this->shirt(['other_prices' => ['USD' => 1500]]);
+        Setting::put('shop.delivery', ['home' => ['NGN' => 200000], 'abroad' => ['NGN' => 900000, 'USD' => 2500]]);
+        $this->get('/shop/mirror-shirt')->assertOk()->assertSeeInOrder(['Delivery to other countries', 'charged as ₦9,000 in naira', '$25']);
+        $this->post('/cart', ['product' => $shirt->id, 'option' => 'L']);
+        $this->get('/cart')->assertOk()->assertSeeInOrder(['Delivery to other countries', 'charged as ₦9,000 in naira', 'About $25', 'Total to other countries', 'charged as ₦17,500 in naira', 'About $40']);
+        // Free delivery abroad in one currency only is not the same order in the other: the naira stands alone.
+        foreach (['NGN' => 100000, 'USD' => 1000] as $currency => $from) {
+            Setting::put('shop.free_from', ['abroad' => [$currency => $from]]);
+            $this->get('/cart')->assertOk()->assertSee('Total to other countries')->assertDontSee('About $40')->assertDontSee('About $0')->assertDontSee('About $25');
+        }
+        Setting::put('shop.free_from', []);
+        // Without a dollar price for the product there is no dollar total to show, only what is charged.
+        $shirt->update(['other_prices' => []]);
+        $this->get('/cart')->assertOk()->assertSeeInOrder(['Delivery to other countries', '₦9,000', 'Total to other countries', '₦17,500'])->assertDontSee('About $40');
+    }
+
     public function test_a_sample_must_be_sound(): void
     {
         $owner = $this->staff(Role::Owner);

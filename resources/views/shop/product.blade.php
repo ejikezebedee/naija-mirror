@@ -54,6 +54,7 @@
                 @endif
                 @if($product->isPosted())<div class="buy-quantity"><label for="buy-quantity">How many</label>  <input id="buy-quantity" type="number" data-steps name="quantity" value="{{ old('quantity', 1) }}" min="1" max="{{ \App\Support\Cart::MAX_QUANTITY }}" inputmode="numeric"></div>@endif
                 <button class="buy-button">Add to cart</button>
+                <button class="save-later" name="save" value="1" formnovalidate>Save for later</button>
             </form>
             @if($product->isPosted())<dl class="order-lines product-delivery">@include('partials.delivery-prices', ['products' => [$product], 'currencies' => $deliveryCurrencies])</dl><p class="muted">One delivery price for the whole order.</p>
             @else<p class="muted">You download it right after you pay, and we email you the link. {{ strtoupper(pathinfo((string) $product->file_name, PATHINFO_EXTENSION)) }} file, {{ max(0.1, round($product->file_size / 1048576, 1)) }} MB.</p>@endif
@@ -61,6 +62,7 @@
             @if(! $product->isFree() && \App\Support\Shop::gateway()?->key() === 'paystack')<p class="muted">You pay on Paystack’s secure page. No account needed.</p>@endif
         @else
             <p class="product-soon">{{ $state === \App\Models\Product::SOLD_OUT ? 'Sold out' : 'Available soon' }}</p>
+            <form method="post" action="{{ route('shop.cart.add') }}">@csrf <input type="hidden" name="product" value="{{ $product->id }}"><button class="save-later" name="save" value="1">Save for later</button></form>
         @endif
         @if($product->hasStudio())<p><a class="design-link" href="{{ route('shop.design', $product->slug) }}">Design your own</a></p>@endif
         @if($product->facts())<ul class="product-facts">@foreach($product->facts() as $fact)<li>{{ $fact }}</li>@endforeach</ul>@endif

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Public;
 
 use App\Models\Comment;
 use App\Models\CustomerAddress;
+use App\Models\CustomerBasket;
 use App\Models\Design;
 use App\Models\DesignFile;
 use App\Models\Membership;
@@ -72,15 +73,18 @@ final class CustomerController
         /** @var ShopOrderItem $item */
         foreach ($order->items()->with('product')->get() as $item) {
             $product = $item->product;
-            $sold = $product !== null && $product->published && $product->state() === Product::ON_SITE && $product->hasOption($item->option);
-            $before = $sold ? $cart->count($product, $item->option) : 0;
+            // An own design comes along, never a plain shirt in its place.
+            $artwork = $item->artwork_id ? $item->artwork : null;
+            $sold = $product !== null && $product->published && $product->state() === Product::ON_SITE && $product->hasOption($item->option)
+                && (! $item->artwork_id || ($artwork?->owner === Studio::owner($request->session()) && $artwork->fits($product)));
+            $before = $sold ? $cart->count($product, $item->option, $artwork) : 0;
             $quantity = $sold ? min(max($before, $item->quantity), $product->most($item->option, $cart->heldOrder())) : 0;
             if (! $sold || $quantity === 0 || ($before === 0 && $cart->isFull())) {
                 $missing[] = $item->label();
 
                 continue;
             }
-            $cart->put($product, $item->option, $quantity);
+            $cart->put($product, $item->option, $quantity, $artwork);
             $added++;
         }
         if ($added === 0) {
@@ -106,13 +110,17 @@ final class CustomerController
         $reader = $this->reader($request);
         $when = fn ($date) => $date?->toAtomString();
         $profile = DB::table('reader_profiles')->where('email_hash', $reader)->first();
+        $basket = Tables::ready('customer_baskets') ? CustomerBasket::query()->where('email_hash', $reader)->first() : null;
         $data = [
             'made' => now()->toAtomString(),
             'profile' => ['display_name' => $profile->display_name ?? null, 'since' => $profile->created_at ?? null],
             'addresses' => $this->customers->addresses($reader)->map(fn (CustomerAddress $a) => $a->address)->all(),
+            'basket' => $this->basket($basket->lines ?? []),
+            'saved_for_later' => $this->basket($basket->saved ?? []),
             'orders' => ! Tables::ready('shop_orders') ? [] : ShopOrder::query()->with('items')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopOrder $o) => [
                 'number' => $o->number(), 'status' => $o->status, 'made' => $when($o->created_at), 'paid' => $when($o->paid_at), 'sent' => $when($o->sent_at), 'refunded' => $when($o->refunded_at),
                 'email' => $o->email, 'delivery' => $o->delivery, 'tracking' => $o->tracking, 'currency' => $o->currency, 'total_in_smallest_unit' => $o->amount_minor,
+                'discount' => $o->discount_name, 'gift_message' => $o->gift_message, 'billing' => $o->billing,
                 'items' => $o->items->map(fn (ShopOrderItem $i) => ['name' => $i->name, 'size' => $i->option, 'quantity' => $i->quantity, 'price_in_smallest_unit' => $i->unit_minor])->all(),
             ])->all(),
             'membership' => ! Tables::ready('memberships') ? [] : Membership::query()->where('email_hash', $reader)->get()->map(fn (Membership $m) => ['until' => $when($m->ends_at), 'renews' => $m->renews])->all(),
@@ -140,6 +148,9 @@ final class CustomerController
         DB::transaction(function () use ($reader): void {
             CustomerAddress::query()->where('email_hash', $reader)->delete();
             DB::table('reader_profiles')->where('email_hash', $reader)->delete();
+            if (Tables::ready('customer_baskets')) {
+                CustomerBasket::query()->where('email_hash', $reader)->delete();
+            }
         });
         if (Tables::ready('designs')) {
             $studio->forget($reader);
@@ -148,6 +159,17 @@ final class CustomerController
         $request->session()->regenerateToken();
 
         return redirect()->route('home');
+    }
+
+    /**
+     * @param  array<string, array{product: int, option: ?string, quantity?: int}>  $lines
+     * @return list<array<string, mixed>>
+     */
+    private function basket(array $lines): array
+    {
+        $names = Product::query()->whereKey(array_column($lines, 'product'))->pluck('name', 'id');
+
+        return array_values(array_map(fn (array $line) => ['name' => $names[$line['product']] ?? null, 'size' => $line['option']] + (isset($line['quantity']) ? ['quantity' => $line['quantity']] : []), $lines));
     }
 
     private function address(Request $request, int $id): CustomerAddress

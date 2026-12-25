@@ -25,6 +25,12 @@ enum ShopSwitch: string
 
     case LowAlerts = 'low_alerts';
 
+    case Discounts = 'discounts';
+
+    case Gifts = 'gifts';
+
+    case Baskets = 'baskets';
+
     public function label(): string
     {
         return match ($this) {
@@ -35,6 +41,9 @@ enum ShopSwitch: string
             self::Holds => 'Keep a piece for a buyer while they pay',
             self::Later => 'Sell what comes later (preorders)',
             self::LowAlerts => 'Email me when something runs low',
+            self::Discounts => 'Discounts and codes',
+            self::Gifts => 'Gift wrapping and gift messages',
+            self::Baskets => 'Keep a customer’s cart in their account',
         };
     }
 
@@ -48,6 +57,9 @@ enum ShopSwitch: string
             self::Holds => 'For '.\App\Services\Shop\ShopCheckout::HOLD_MINUTES.' minutes after the payment page opens, nobody else can pay for the same last piece.',
             self::Later => 'Only for products where you wrote what the buyer must know, on their stock page. Off: they are sold out when none is left.',
             self::LowAlerts => 'One email to the address for new orders when a size falls to your number. The list on the stock page is always there.',
+            self::Discounts => 'Only the ones you made. Off: none of them counts, and nobody is asked for a code.',
+            self::Gifts => 'Only when you entered a price for it, on the Checkout page.',
+            self::Baskets => 'Signed-in customers find their cart on every device. Off: a cart lives two hours in one browser.',
         };
     }
 
