@@ -229,7 +229,7 @@ class LoginController
      */
     public static function maySignIn(User $user): bool
     {
-        return ! $user->is_system && ($user->canAccess('newsroom.access') || $user->canAccess('shop.enter') || $user->canAccess('advertisers.portal'));
+        return ! $user->is_system && ($user->canAccess('newsroom.access') || $user->canAccess('shop.enter') || $user->canAccess('shop.supplier') || $user->canAccess('advertisers.portal'));
     }
 
     /** Where a signed-in person starts: the newsroom for staff, the advertiser portal for advertisers. */
@@ -238,6 +238,7 @@ class LoginController
         return match (true) {
             $user === null || $user->canAccess('newsroom.access') => route('admin.dashboard'),
             $user->canAccess('shop.enter') => $user->canAccess('shop.manage') ? route('admin.shop') : route('admin.shop.orders'),
+            $user->canAccess('shop.supplier') => route('admin.supply'),
             $user->canAccess('advertisers.portal') => route('advertiser.dashboard'),
             default => route('admin.dashboard'),
         };

@@ -13,8 +13,13 @@
         @foreach($order->extras() as [$what, $cost])<div><dt>{{ $what }}</dt><dd>{{ $cost }}</dd></div>@endforeach
         <div class="order-total"><dt>{{ $order->isPaid() ? 'Paid' : 'Total' }}</dt><dd>{{ $order->total() }}</dd></div>
     </dl>
+    @include('shop.refunds')
     @if($order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
     @if($order->delivery_days && ! $order->sent_at && ! $refunded)<p>Delivery time: {{ $order->delivery_days }}</p>@endif
+    @if($order->pickup)<p class="preserve">You collect it at {{ $order->pickup['name'] }}:
+{{ $order->pickup['address'] }}@if($order->pickup['hours'])
+
+{{ $order->pickup['hours'] }}@endif</p>@endif
     @if($order->gift_message)<p>Your message on the gift card:</p><blockquote class="gift-message">{{ $order->gift_message }}</blockquote>@endif
     @if($order->billing)<p class="preserve">Bill to:
 {{ $order->billTo() }}</p>@endif
@@ -24,7 +29,9 @@
         @foreach($files as $item)
             <p class="member-actions"><a class="member-join" href="{{ route('shop.download', [$order->uuid, $item->id]) }}" download>Download {{ $item->name }}</a><span class="muted">{{ strtoupper(pathinfo((string) $item->product->file_name, PATHINFO_EXTENSION)) }}, {{ max(0.1, round($item->product->file_size / 1048576, 1)) }} MB</span></p>
         @endforeach
-        @if($order->needs_delivery)<p>{{ $order->sent_at ? 'Your parcel was sent on '.$order->sent_at->format('j F Y').'.' : 'We email you when your parcel is on its way.' }}@if($order->tracking) Tracking: <strong>{{ $order->tracking }}</strong>@endif</p>@endif
+        @if($order->needs_delivery && \App\Services\Shop\Shipping\Parcels::ready() && ($order->pickup || $order->shipping_state))
+            @include('partials.order-parcels')
+        @elseif($order->needs_delivery)<p>{{ $order->sent_at ? 'Your parcel was sent on '.$order->sent_at->format('j F Y').'.' : 'We email you when your parcel is on its way.' }}@if($order->tracking) Tracking: <strong>{{ $order->tracking }}</strong>@endif</p>@endif
         <p class="muted">Order {{ $order->number() }}. <a href="{{ route('contact') }}">Contact us</a> if something is wrong.</p>
     @elseif($payUrl)
         <p>You are charged in {{ \App\Support\Shop::currencyName($order->currency) }}. If your card is in another currency, your bank changes the amount at its own rate.</p>

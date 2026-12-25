@@ -1,0 +1,3 @@
+<nav class="filter shop-links" aria-label="Marketing">
+@foreach(array_filter(['admin.shop.reviews' => Gate::check('shop.marketing') ? 'Reviews' : null, 'admin.shop.questions' => Gate::check('shop.manage') ? 'Questions' : null, 'admin.shop.discounts' => Gate::check('shop.settings') ? 'Discounts' : null, 'admin.shop.points' => Gate::check('shop.settings') ? 'Points' : null, 'admin.shop.partners' => Gate::check('shop.settings') ? 'Partners' : null]) as $to => $name)<a href="{{ route($to) }}" @if(request()->routeIs($to, $to.'.*')) aria-current="page" class="pill" @endif>{{ $name }}</a> @endforeach
+</nav>

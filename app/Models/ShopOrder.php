@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Comments\CommentGuard;
 use App\Services\Shop\History;
+use App\Services\Shop\Rewards;
 use App\Services\Shop\Stock;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +45,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $tax_minor inside the amount
  * @property int|null $tax_rate in hundredths of a percent
  * @property string|null $tax_country
+ * @property string|null $shipping_state how far its parcels are: part, sent, delivered or problem
+ * @property array{name: string, address: string, hours: string|null}|null $pickup where the buyer collects it
+ * @property int|null $points_used the buyer's points that paid a part
+ * @property int|null $points_minor what they were worth
+ * @property int|null $partner_id who brought the buyer (App\Models\ShopPartner)
  */
 class ShopOrder extends Model
 {
@@ -55,17 +61,27 @@ class ShopOrder extends Model
 
     protected $fillable = ['uuid', 'fingerprint', 'status', 'currency', 'items_minor', 'delivery_minor', 'amount_minor', 'email_hash', 'email', 'needs_delivery', 'delivery',
         'provider', 'provider_reference', 'checkout_url', 'oversold', 'paid_at', 'receipt_sent_at', 'sent_at', 'tracking', 'refunded_at',
-        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country'];
+        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country', 'shipping_state', 'pickup', 'points_used', 'points_minor', 'points_short', 'pay_closed_at', 'partner_id'];
 
     protected $attributes = ['status' => self::PENDING, 'delivery_minor' => 0, 'needs_delivery' => false, 'oversold' => false];
 
     protected $hidden = ['fingerprint', 'email', 'email_hash', 'delivery', 'checkout_url', 'gift_message', 'billing'];
 
+    protected static function booted(): void
+    {
+        static::updated(function (self $order): void {
+            if ($order->wasChanged('status')) {
+                Rewards::settle($order);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return ['email' => 'encrypted', 'delivery' => 'encrypted:array', 'items_minor' => 'integer', 'delivery_minor' => 'integer', 'amount_minor' => 'integer',
             'needs_delivery' => 'boolean', 'oversold' => 'boolean', 'paid_at' => 'datetime', 'receipt_sent_at' => 'datetime', 'sent_at' => 'datetime', 'refunded_at' => 'datetime',
-            'discount_id' => 'integer', 'discount_minor' => 'integer', 'discount_until' => 'datetime', 'wrap_minor' => 'integer', 'gift_message' => 'encrypted', 'billing' => 'encrypted:array', 'tax_minor' => 'integer', 'tax_rate' => 'integer'];
+            'discount_id' => 'integer', 'discount_minor' => 'integer', 'discount_until' => 'datetime', 'wrap_minor' => 'integer', 'gift_message' => 'encrypted', 'billing' => 'encrypted:array', 'tax_minor' => 'integer', 'tax_rate' => 'integer', 'pickup' => 'array',
+            'points_used' => 'integer', 'points_minor' => 'integer', 'points_short' => 'boolean', 'pay_closed_at' => 'datetime', 'partner_id' => 'integer'];
     }
 
     /** @return HasMany<ShopOrderItem, $this> */
@@ -74,10 +90,28 @@ class ShopOrder extends Model
         return $this->hasMany(ShopOrderItem::class, 'order_id');
     }
 
+    /** @return HasMany<PaymentAttempt, $this> */
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(PaymentAttempt::class, 'order_id')->orderBy('number');
+    }
+
+    /** @return HasMany<ShopRefund, $this> */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(ShopRefund::class, 'order_id')->orderBy('id');
+    }
+
     /** @return HasMany<ShopOrderEvent, $this> */
     public function events(): HasMany
     {
         return $this->hasMany(ShopOrderEvent::class, 'order_id')->orderBy('id');
+    }
+
+    /** @return HasMany<Shipment, $this> its parcels; ask Parcels::ready() first */
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(Shipment::class, 'order_id')->orderBy('number');
     }
 
     public function note(string $event, ?User $user = null): void
@@ -135,8 +169,11 @@ class ShopOrder extends Model
         if ($this->discount_name !== null && $this->discount_minor > 0) {
             $lines[] = [$this->discount_name, '−'.Money::label($this->discount_minor, $this->currency)];
         }
+        if ($this->points_used > 0) {
+            $lines[] = [number_format($this->points_used).' of your points', '−'.Money::label($this->points_minor, $this->currency)];
+        }
         if ($this->needs_delivery) {
-            $lines[] = ['Delivery'.($this->delivery_method === null ? '' : ', '.$this->delivery_method).($this->discount_name !== null && $this->discount_minor === 0 ? ' ('.$this->discount_name.')' : ''),
+            $lines[] = [($this->pickup !== null ? $this->delivery_method : 'Delivery'.($this->delivery_method === null ? '' : ', '.$this->delivery_method)).($this->discount_name !== null && $this->discount_minor === 0 ? ' ('.$this->discount_name.')' : ''),
                 $this->delivery_minor === 0 ? 'Free' : Money::label($this->delivery_minor, $this->currency)];
         }
         if ($this->wrap_minor !== null) {
@@ -171,8 +208,11 @@ class ShopOrder extends Model
         return match (true) {
             $this->status === self::REFUNDED => 'Refunded',
             ! $this->isPaid() => 'Not paid',
-            $this->toSend() => 'To send',
-            $this->needs_delivery => 'Sent',
+            $this->shipping_state === 'problem' => $this->pickup === null ? 'Problem with a parcel' : 'Not collected',
+            $this->shipping_state === 'part' => $this->pickup === null ? 'Partly sent' : 'Partly ready to collect',
+            $this->toSend() => $this->pickup === null ? 'To send' : 'To get ready',
+            $this->needs_delivery && $this->pickup !== null => $this->shipping_state === 'delivered' ? 'Collected' : 'Ready to collect',
+            $this->needs_delivery => $this->shipping_state === 'delivered' ? 'Delivered' : 'Sent',
             default => 'Done',
         };
     }

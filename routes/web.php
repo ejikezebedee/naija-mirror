@@ -79,7 +79,31 @@ Route::prefix('accountability')->name('accountability')->group(function () {
 // The rooms beside the news (App\Support\Rooms): videos and the shop
 Route::get('/videos', \App\Http\Controllers\Public\VideoRoomController::class)->middleware('page-cache:paged')->name('videos');
 Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
-Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.product');
+Route::get('/partners', [\App\Http\Controllers\Public\ShopPartnerController::class, 'page'])->name('shop.partners');
+Route::get('/shop/feed.xml', [\App\Http\Controllers\Public\ShopController::class, 'feed'])->name('shop.feed');
+Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware([\App\Http\Middleware\RememberProduct::class, 'page-cache'])->name('shop.product');
+// An email about a cart somebody left, only for customers who asked for it
+Route::controller(\App\Http\Controllers\Public\BasketReminderController::class)->group(function () {
+    Route::post('/reader/cart-reminder', 'agree')->middleware('throttle:reader-account')->name('reader.reminder');
+    Route::delete('/reader/cart-reminder', 'stop')->middleware('throttle:reader-account')->name('reader.reminder.stop');
+    Route::get('/shop/reminder/{uuid}', 'page')->whereUuid('uuid')->middleware('signed')->name('shop.reminder.stop');
+    Route::post('/shop/reminder/{uuid}', 'off')->whereUuid('uuid')->middleware('signed')->name('shop.reminder.off')
+        ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]); // RFC 8058 one-click, like the newsletter; the signature authorises it
+});
+// Links that bring buyers: customers who invite friends, and partners with a commission
+Route::controller(\App\Http\Controllers\Public\ShopPartnerController::class)->middleware('throttle:reader-account')->group(function () {
+    Route::get('/shop/with/{code}', 'visit')->where('code', '[A-Za-z0-9-]{1,20}')->name('shop.with');
+    Route::post('/partners', 'join')->name('shop.partners.join');
+    Route::post('/reader/invite', 'invite')->name('reader.invite');
+});
+// Wish lists, reviews by buyers, and what this browser looked at
+Route::controller(\App\Http\Controllers\Public\ShopCareController::class)->middleware('throttle:reader-account')->group(function () {
+    Route::post('/reader/wishes', 'wish')->name('reader.wishes');
+    Route::delete('/reader/wishes/{product}', 'unwish')->whereNumber('product')->name('reader.wish.delete');
+    Route::post('/shop/{slug}/review', 'review')->where('slug', '[a-z0-9-]{1,180}')->name('shop.review');
+    Route::delete('/shop/{slug}/review', 'unreview')->where('slug', '[a-z0-9-]{1,180}')->name('shop.unreview');
+    Route::post('/shop/looked/forget', 'forgetLooked')->name('shop.looked.forget');
+});
 Route::get('/shop/collection/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'collection'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.collection');
 Route::get('/shop/listen/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'listen'])->where('slug', '[a-z0-9-]{1,180}')->middleware('throttle:120,1')->name('shop.listen');
 // A customer's own design of a T-shirt (App\Services\Studio)

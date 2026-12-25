@@ -4,11 +4,13 @@
 @section('content')
 @php($money = \App\Support\Money::class)
 @php($shop = \App\Support\Shop::class)
+@php($states = false)
 <header class="room-title" data-cart-count="{{ (int) $lines->sum('quantity') }}" data-cart-minutes="{{ (int) config('session.lifetime') }}"><h1>Your cart</h1></header>
 @if(session('added'))<p role="status" class="notice cart-added">{{ session('added') }} is in your cart. <a href="{{ route('shop') }}">Keep shopping</a></p>@endif
 @if(session('kept'))<p role="status" class="notice">{{ session('kept') }}</p>@endif
 @if(session('missing'))<p role="status" class="notice">{{ session('missing') }}</p>@endif
 @if($changed)<p role="status" class="notice" data-changed>Your cart has changed since you filled it: something is no longer for sale, or fewer are left. What is only sold out for now is under “Saved for later”. Check it before you pay.</p>@endif
+@if($unpaid)<p class="notice">You have not paid for order {{ $unpaid->number() }} yet. It keeps {{ $unpaid->points_used > 0 ? 'your points' : 'the discount '.$unpaid->discount_name }}. <a href="{{ route('shop.order', $unpaid->uuid) }}">Open that order</a></p>@endif
 @if($errors->any())<div role="alert" class="notice"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @if($lines->isEmpty())
     <p class="room-empty">Your cart is empty. <a href="{{ route('shop') }}">Go to the shop</a></p>
@@ -55,12 +57,26 @@
         <h2 id="checkout-title">Checkout</h2>
         <p class="muted">No account needed. Fill in every box that is not marked optional.</p>
         @include('partials.currency-choice', ['name' => 'currency'])
-        @if($posts)
+        @if($spots !== [])
+        <fieldset class="collect-choice"><legend>How do you want to get it?</legend>
+            @if($countries !== [])<button form="collect-form" name="collect" value="home" aria-pressed="{{ $collect === null ? 'true' : 'false' }}">Send it to my address</button>@endif
+            @foreach($spots as $id => $point)<button form="collect-form" name="collect" value="{{ $id }}" aria-pressed="{{ $collect === $id ? 'true' : 'false' }}">Collect it: {{ $point['name'] }}</button>@endforeach
+        </fieldset>
+        @endif
+        @if($collect !== null)
+            <input type="hidden" name="collect" value="{{ $collect }}">
+            <p class="preserve">{{ $spots[$collect]['address'] }}</p>
+            @if($spots[$collect]['hours'])<p>{{ $spots[$collect]['hours'] }}</p>@endif
             <label for="co-name">Full name</label><input id="co-name" name="name" required maxlength="120" autocomplete="name" value="{{ old('name', $usual['name'] ?? '') }}">
-            <label for="co-country">Country</label><select id="co-country" name="country" required autocomplete="country"><option value="">Choose</option>@foreach($countries as $code => $country)<option value="{{ $code }}" @selected(old('country', $usual['country'] ?? '') === $code)>{{ $country }}</option>@endforeach</select>
+            <label for="co-phone">Phone</label><input id="co-phone" type="tel" name="phone" required maxlength="120" autocomplete="tel" value="{{ old('phone', $usual['phone'] ?? '') }}">
+        @elseif($posts)
+            <label for="co-name">Full name</label><input id="co-name" name="name" required maxlength="120" autocomplete="name" value="{{ old('name', $usual['name'] ?? '') }}">
+            <label for="co-country">Country</label><select id="co-country" name="country" required autocomplete="country" @if($own) data-choice @endif><option value="">Choose</option>@foreach($countries as $code => $country)<option value="{{ $code }}" @selected(old('country', $place['country'] ?: ($usual['country'] ?? '')) === $code)>{{ $country }}</option>@endforeach</select>
             <label for="co-street">Street address</label><input id="co-street" name="street" required maxlength="120" autocomplete="street-address" value="{{ old('street', $usual['street'] ?? '') }}">
             <label for="co-city">Town or city</label><input id="co-city" name="city" required maxlength="120" autocomplete="address-level2" value="{{ old('city', $usual['city'] ?? '') }}">
-            <label for="co-region">State or region (optional)</label><input id="co-region" name="region" maxlength="120" autocomplete="address-level1" value="{{ old('region', $usual['region'] ?? '') }}">
+            @php($states = $own && \App\Services\Shop\Shipping\Zones::hasStates())
+            <label for="co-region">{{ $states ? 'State or region (in Nigeria, the delivery price depends on it)' : 'State or region (optional)' }}</label><input id="co-region" name="region" maxlength="120" autocomplete="address-level1" @if($own) data-choice @endif @if($states) list="co-states" @endif value="{{ old('region', $place['region'] ?: ($usual['region'] ?? '')) }}">
+            @if($states)<datalist id="co-states">@foreach(\App\Services\Shop\Shipping\States::ALL as $state)<option value="{{ $state }}">@endforeach</datalist>@endif
             <label for="co-postcode">Postcode (optional)</label><input id="co-postcode" name="postcode" maxlength="120" autocomplete="postal-code" value="{{ old('postcode', $usual['postcode'] ?? '') }}">
             <label for="co-phone">Phone, so the courier can reach you</label><input id="co-phone" type="tel" name="phone" required maxlength="120" autocomplete="tel" value="{{ old('phone', $usual['phone'] ?? '') }}">
             @if($signedIn)<label class="check"><input type="checkbox" name="keep_address" value="1" @checked(old('keep_address'))> Keep this address in my account</label>@endif
@@ -69,20 +85,26 @@
         @endif
         <label for="co-email">Email address</label><input id="co-email" type="email" name="email" required maxlength="255" autocomplete="email" value="{{ old('email') }}">
         <p class="muted">We send your receipt{{ $products->contains(fn ($p) => ! $p->isPosted()) ? ' and download link' : '' }} here. <a href="{{ route('privacy') }}#shop">Privacy</a></p>
-        @foreach($methods as $zone => $ways)@if($ways !== [])
-        <fieldset class="plan-choice" data-zone="{{ $zone }}"><legend>{{ $zone === $shop::HOME ? 'Delivery in Nigeria' : 'Delivery to other countries' }}</legend>
-            @php($picked = isset($ways[$choices['method'][$zone] ?? '']) ? $choices['method'][$zone] : 'standard')
-            <label><input type="radio" name="method[{{ $zone }}]" value="standard" data-choice @checked($picked === 'standard')> <span>Usual delivery @if($shop::standardDays($zone))<span class="muted">{{ $shop::standardDays($zone) }}</span>@endif</span></label>
-            @foreach($ways as $id => $way)<label><input type="radio" name="method[{{ $zone }}]" value="{{ $id }}" data-choice @checked($picked === $id)> <span>{{ $way['name'] }} @foreach($currencies as $code)@php($in = $shop::chargeCurrency($code, $products, $zone))@if($in)<span data-price-in="{{ $code }}">{{ $money::label($way['prices'][$in], $in) }}</span>@endif @endforeach @if($way['days'])<span class="muted">{{ $way['days'] }}</span>@endif</span></label>@endforeach
+        <div data-cart-sums>
+        @foreach($methods as $zone => $ways)@if($zone !== $collect && count($ways) > ($shop::isUsual($zone) ? 0 : 1))
+        <fieldset class="plan-choice" data-zone="{{ $zone }}"><legend>{{ $shop::placeLabel($zone) }}</legend>
+            @php($picked = isset($ways[$choices['method'][$zone] ?? '']) ? $choices['method'][$zone] : ($shop::isUsual($zone) ? 'standard' : (string) array_key_first($ways)))
+            @if($shop::isUsual($zone))<label><input type="radio" name="method[{{ $zone }}]" value="standard" data-choice @checked($picked === 'standard')> <span>Usual delivery @if($shop::standardDays($zone))<span class="muted">{{ $shop::standardDays($zone) }}</span>@endif</span></label>@endif
+            @foreach($ways as $id => $way)<label><input type="radio" name="method[{{ $zone }}]" value="{{ $id }}" data-choice @checked($picked === (string) $id)> <span>{{ $way['name'] }} @foreach($currencies as $code)@php($in = $shop::chargeCurrency($code, $products, $zone, $grams))@if($in)<span data-price-in="{{ $code }}">{{ $money::label($way['prices'][$in], $in) }}</span>@endif @endforeach @if($way['days'])<span class="muted">{{ $way['days'] }}</span>@endif</span></label>@endforeach
         </fieldset>
         @endif @endforeach
+        @if($nowhere)<p class="notice">@if($shop::delivers($shop::zone($place['country'], $place['region'])))We have no delivery price for this parcel to that place. <a href="{{ route('contact') }}">Contact us</a>.@else We do not deliver there.@endif</p>
+        @elseif($own && $place['country'] === '')<p class="muted">Some places have their own delivery price. Choose your country to see yours.</p>
+        @elseif($states && $place['country'] === 'NG' && \App\Services\Shop\Shipping\States::code($place['region']) === null)<p class="muted">Write your state to see its delivery price.</p>@endif
+        </div>
         @if($wraps)
         <label class="check"><input type="checkbox" name="wrap" value="1" data-choice @checked($choices['wrap'] ?? false)> Wrap it as a gift @foreach($currencies as $code)@php($in = $shop::chargeCurrency($code, $products))<span data-price-in="{{ $code }}">({{ $shop::wrapPrice($in) === 0 ? 'free' : $money::label((int) $shop::wrapPrice($in), $in) }})</span> @endforeach</label>
         <label for="co-gift">Message on the gift card (optional)</label><textarea id="co-gift" name="gift_message" rows="3" maxlength="300">{{ old('gift_message') }}</textarea>
         @endif
+        @if($points > 0)<label class="check"><input type="checkbox" name="points" value="1" data-choice @checked($choices['points'] ?? false)> <span>Pay with my points. You have {{ number_format($points) }}. <span class="muted">{{ \App\Services\Shop\Loyalty::worthText() }}. They pay for products, not for delivery.</span></span></label>@endif
         @if($codes)
         <label for="co-code">Discount code (optional)</label><div class="code-box"><input id="co-code" name="code" maxlength="50" autocomplete="off" autocapitalize="characters" spellcheck="false" data-choice value="{{ old('code', $choices['code'] ?? '') }}"><button name="_method" value="PUT" formaction="{{ route('shop.cart.update') }}" formnovalidate data-choose>Use this code</button></div>
-        @elseif($wraps || array_filter($methods))<button name="_method" value="PUT" formaction="{{ route('shop.cart.update') }}" formnovalidate data-choose>Show the new total</button>
+        @elseif($wraps || $own || $points > 0 || array_filter($methods))<button name="_method" value="PUT" formaction="{{ route('shop.cart.update') }}" formnovalidate data-choose>Show the new total</button>
         @endif
         <p class="cart-said" role="status" data-choices-said></p>
         @if($shop::keepsMore())@include('partials.billing-fields')@endif
@@ -104,8 +126,10 @@
         <label class="check"><input type="checkbox" name="news" value="1" @checked(old('news'))> Email me The Mirror briefing, our newsletter. It is not needed for your order. You confirm it in a separate email.</label>
         @if($shop::terms())<details><summary>Delivery and returns</summary><p>{!! nl2br(e($shop::terms())) !!}</p></details>@endif
         <button type="submit" data-cart-pay>{{ $free ? 'Get it' : 'Continue to payment' }}</button>
+        @if($signedIn && \App\Models\BasketReminder::open() && \App\Models\BasketReminder::of(session('reader_hash')) === null)<p class="muted">Not ready yet? <a href="{{ route('reader') }}#cart-reminder">Let us remind you of your cart by email</a>.</p>@endif
         <p class="muted">You check everything once more before you pay.@if($shop::gateway()?->key() === 'paystack') You pay on Paystack’s secure page: your card number never reaches us.@endif</p>
     </form>
+    @if($spots !== [])<form id="collect-form" method="post" action="{{ route('shop.cart.update') }}" hidden>@csrf @method('PUT')</form>@endif
     @endif
 </div>
 @endif
@@ -129,4 +153,5 @@
     </ul>
 </section>
 @endif
+@include('partials.shop-looked', ['currencies' => $currencies, 'looked' => (new \App\Support\LookedAt(session()->driver()))->products($lines->pluck('product.id')->all())])
 @endsection

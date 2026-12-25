@@ -88,6 +88,25 @@ final class Stock
         return DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('o.status', ShopOrder::PAID)->where('o.needs_delivery', true)->whereNull('o.sent_at')->whereRaw('i.quantity > i.owed');
     }
 
+    /**
+     * How many pieces wait on the shelf for a parcel that has not left, by product and size.
+     *
+     * @param  list<int>  $products
+     * @return array<int, array<string, int>>
+     */
+    public static function waiting(array $products): array
+    {
+        $rows = self::waitingRows()->whereIn('i.product_id', $products);
+        if (! Tables::ready('shipment_events')) {
+            return self::bySize($rows, 'i.quantity - i.owed');
+        }
+        // Of an order in several parcels, only the pieces that have not left are still here.
+        $gone = DB::table('shipment_items as p')->join('shipments as s', 's.id', '=', 'p.shipment_id')->whereNotNull('s.sent_at')->groupBy('p.order_item_id')
+            ->selectRaw("p.order_item_id, SUM(CASE WHEN s.status = 'returned' THEN p.put_back ELSE p.quantity END) - SUM(p.taken) AS pieces");
+
+        return array_filter(array_map(array_filter(...), self::bySize($rows->leftJoinSub($gone, 'g', 'g.order_item_id', '=', 'i.id'), 'i.quantity - i.owed - COALESCE(g.pieces, 0)')));
+    }
+
     public static function owedRows(): \Illuminate\Database\Query\Builder
     {
         return DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('i.owed', '>', 0)->where('o.status', ShopOrder::PAID)->where('o.needs_delivery', true)->whereNull('o.sent_at');
@@ -132,6 +151,28 @@ final class Stock
             $before = $variant->stock;
             $variant->update(['stock' => 0, 'active' => false]);
             $this->write($product, $variant->option, 'removed', $before, 0, $order, $user);
+        }
+    }
+
+    /**
+     * Puts pieces of an order into the stock or takes them out. The order is locked already.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\ShopOrderItem>  $items
+     * @param  callable(\App\Models\ShopOrderItem): int  $change
+     */
+    public function change(ShopOrder $order, \Illuminate\Support\Collection $items, string $reason, callable $change, ?User $user): void
+    {
+        // Always in the same order, so two orders never wait for each other.
+        $products = Product::query()->whereKey($items->pluck('product_id')->filter()->unique()->values()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        foreach ($items as $item) {
+            $product = $products->get($item->product_id);
+            $left = $product?->options ? $product->options[(string) $item->option] ?? null : $product?->stock;
+            if ($product === null || ! $product->hasOption($item->option) || $left === null || ($by = $change($item)) === 0) {
+                continue;
+            }
+            $this->record($product, 'correction');
+            $product->setLeft($item->option, max(0, $left + $by));
+            $this->record($product, $reason, $order, $user);
         }
     }
 

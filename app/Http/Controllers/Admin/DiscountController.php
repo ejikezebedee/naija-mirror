@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\Product;
+use App\Models\ProductCollection;
 use App\Models\ShopDiscount;
 use App\Models\ShopOrder;
 use App\Services\AuditLogger;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -22,8 +24,14 @@ final class DiscountController
     {
         $this->allow();
         $used = ShopOrder::query()->whereNotNull('discount_id')->where('status', '!=', ShopOrder::PENDING)->selectRaw('discount_id, COUNT(*) AS total')->groupBy('discount_id')->pluck('total', 'discount_id');
+        // Orders where several counted name the first one; here every one is counted once.
+        $together = ShopDiscount::hasMore() ? DB::table('shop_order_discounts')->join('shop_orders', 'shop_orders.id', '=', 'shop_order_discounts.order_id')->where('shop_orders.status', '!=', ShopOrder::PENDING)
+            ->whereRaw('shop_orders.discount_id <> shop_order_discounts.discount_id')->selectRaw('shop_order_discounts.discount_id, COUNT(*) AS total')->groupBy('shop_order_discounts.discount_id')->pluck('total', 'discount_id') : collect();
+        foreach ($together as $id => $total) {
+            $used[$id] = (int) ($used[$id] ?? 0) + (int) $total;
+        }
 
-        return view('admin.shop.discounts', ['discounts' => ShopDiscount::query()->orderByDesc('active')->orderByDesc('id')->get(), 'used' => $used, 'discount' => new ShopDiscount(['active' => true]), 'products' => $this->products(null)]);
+        return view('admin.shop.discounts', ['discounts' => ShopDiscount::query()->orderByDesc('id')->get()->sortByDesc('active')->values(), 'used' => $used, 'discount' => new ShopDiscount(['active' => true]), 'products' => $this->products(null), 'collections' => $this->collections()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -39,7 +47,7 @@ final class DiscountController
     {
         $this->allow();
 
-        return view('admin.shop.discount', ['discount' => $discount, 'products' => $this->products($discount)]);
+        return view('admin.shop.discount', ['discount' => $discount, 'products' => $this->products($discount), 'collections' => $this->collections()]);
     }
 
     public function update(Request $request, ShopDiscount $discount): RedirectResponse
@@ -65,18 +73,25 @@ final class DiscountController
             'amounts' => ['nullable', $money], 'amounts.*' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:100000000'],
             'minimum' => ['nullable', $money], 'minimum.*' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:100000000'],
             // Asked for by name: a list that lost its ticks must never turn into "everything".
-            'scope' => ['required', Rule::in(['all', 'some'])], 'products' => ['nullable', 'required_if:scope,some', 'array', 'max:500'], 'products.*' => ['integer', Rule::exists('products', 'id')],
+            'scope' => ['required', Rule::in(['all', 'some', 'collections'])], 'products' => ['nullable', 'required_if:scope,some', 'array', 'max:500'], 'products.*' => ['integer', Rule::exists('products', 'id')],
             'starts_at' => ['nullable', 'date'], 'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'most' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'collections' => ['nullable', 'required_if:scope,collections', 'array', 'max:100'], 'collections.*' => ['integer', Rule::exists('product_collections', 'id')],
+            'buy_pieces' => ['nullable', 'required_if:kind,buy_get', 'integer', 'min:1', 'max:20'], 'get_pieces' => ['nullable', 'required_if:kind,buy_get', 'integer', 'min:1', 'max:20'],
+            'min_pieces' => ['nullable', 'integer', 'min:2', 'max:400'], 'zone' => ['nullable', Rule::in([ShopDiscount::HOME, ShopDiscount::ABROAD])],
         ], ['code.regex' => 'A code has 3 to 40 letters and numbers.', 'code.unique' => 'You have a discount with this code.', 'percent.*' => 'Write a whole number from 1 to 100.',
-            'amounts.*.*' => 'Write the amount like 5.00.', 'minimum.*.*' => 'Write the amount like 50.00.', 'scope.required' => 'Choose whether it is for all products.', 'products.required_if' => 'Tick at least one product, or choose all products.', 'ends_at.after' => 'It must end after it starts.']);
+            'amounts.*.*' => 'Write the amount like 5.00.', 'minimum.*.*' => 'Write the amount like 50.00.', 'scope.required' => 'Choose whether it is for all products.', 'products.required_if' => 'Tick at least one product, or choose all products.', 'collections.required_if' => 'Tick at least one collection, or choose all products.', 'buy_pieces.*' => 'Write how many to buy, from 1 to 20.', 'get_pieces.*' => 'Write how many cost less, from 1 to 20.', 'ends_at.after' => 'It must end after it starts.']);
         $amounts = CheckoutSettingsController::money($data['amounts'] ?? []);
         if ($data['kind'] === 'amount' && $amounts === []) {
             throw \Illuminate\Validation\ValidationException::withMessages(['amounts' => 'Write how much it takes off, in at least one currency.']);
         }
 
-        return ['name' => $data['name'], 'code' => $data['code'] ?? null, 'kind' => $data['kind'], 'percent' => $data['kind'] === 'percent' ? (int) $data['percent'] : null, 'amounts' => $data['kind'] === 'amount' ? $amounts : null,
-            'minimum' => CheckoutSettingsController::money($data['minimum'] ?? []) ?: null, 'products' => $data['scope'] === 'all' ? null : array_map('intval', array_values($data['products'])),
+        $more = ! ShopDiscount::hasMore() ? [] : ['first_order' => $request->boolean('first_order'), 'stacks' => $request->boolean('stacks'), 'zone' => $data['zone'] ?? null, 'min_pieces' => isset($data['min_pieces']) ? (int) $data['min_pieces'] : null,
+            'collections' => $data['scope'] === 'collections' ? array_map('intval', array_values($data['collections'])) : null,
+            'buy_pieces' => $data['kind'] === 'buy_get' ? (int) $data['buy_pieces'] : null, 'get_pieces' => $data['kind'] === 'buy_get' ? (int) $data['get_pieces'] : null];
+
+        return $more + ['name' => $data['name'], 'code' => $data['code'] ?? null, 'kind' => $data['kind'], 'percent' => $data['kind'] === 'percent' || ($data['kind'] === 'buy_get' && isset($data['percent'])) ? (int) $data['percent'] : null, 'amounts' => $data['kind'] === 'amount' ? $amounts : null,
+            'minimum' => CheckoutSettingsController::money($data['minimum'] ?? []) ?: null, 'products' => $data['scope'] === 'some' ? array_map('intval', array_values($data['products'])) : null,
             'starts_at' => $data['starts_at'] ?? null, 'ends_at' => $data['ends_at'] ?? null, 'most' => isset($data['most']) ? (int) $data['most'] : null, 'once' => $request->boolean('once'), 'active' => $request->boolean('active')];
     }
 
@@ -85,6 +100,12 @@ final class DiscountController
     {
         return Product::query()->where(fn ($q) => $q->whereNull('archived_at')->orWhereIn('id', $discount->products ?? []))->orderBy('name')->get()
             ->mapWithKeys(fn (Product $p) => [$p->id => $p->name.($p->archived_at === null ? '' : ' (archived)')]);
+    }
+
+    /** @return \Illuminate\Support\Collection<int, string> */
+    private function collections(): \Illuminate\Support\Collection
+    {
+        return ShopDiscount::hasMore() && Product::hasCatalogue() ? ProductCollection::query()->orderBy('name')->pluck('name', 'id') : collect();
     }
 
     private function allow(): void

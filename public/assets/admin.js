@@ -9,6 +9,21 @@
 (function () {
   var token = (document.querySelector('meta[name="csrf-token"]') || {}).content;
 
+  // A table wider than its box: the keyboard must be able to scroll it too.
+  var reach = function () {
+    document.querySelectorAll('.table-scroll').forEach(function (box) {
+      if (box.scrollWidth <= box.clientWidth) { return; }
+      box.tabIndex = 0;
+      var title = box.querySelector('caption, h2');
+      if (box.tagName === 'DIV' && title) {
+        box.setAttribute('role', 'region');
+        box.setAttribute('aria-label', title.textContent.trim());
+      }
+    });
+  };
+  reach();
+  window.addEventListener('resize', reach);
+
   document.querySelectorAll('[data-select-on-focus]').forEach(function (input) {
     input.addEventListener('focus', function () { input.select(); });
   });

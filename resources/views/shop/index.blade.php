@@ -7,6 +7,8 @@
 @section('schema')@include('partials.json-ld', ['data' => app(\App\Services\Seo\SchemaBuilder::class)->webPage('CollectionPage', route('shop'), 'Shop', $summary, [['name' => 'Home', 'item' => route('home')], ['name' => 'Shop', 'item' => route('shop')]])])@endsection
 @section('content')
 <header class="room-title"><h1>Shop</h1></header>
+@if(session('partner') === 'affiliate')<p class="notice" role="status">You came through the link of one of our partners. They may earn from what you buy. You pay the same.</p>
+@elseif(session('partner') === 'friend')<p class="notice" role="status">You came through the link of a friend. They may get points when you buy.</p>@endif
 <p class="shop-cart-link"><a href="{{ route('shop.cart') }}">Your cart<span data-cart-shown></span></a></p>
 @if($front && $front['banner'])
     <section class="shop-banner" aria-labelledby="shop-banner-title"><h2 id="shop-banner-title">{{ $front['banner']['title'] }}</h2>@if($front['banner']['text'])<p>{{ $front['banner']['text'] }}</p>@endif
@@ -40,4 +42,5 @@
 @else
     <p class="room-empty">The shop opens with its first product.</p>
 @endif
+@include('partials.shop-questions')
 @endsection
