@@ -14,6 +14,7 @@ Every public page renders `resources/views/partials/social-meta.blade.php` (incl
 Which picture is used (`App\Support\ShareImage`):
 
 1. A story uses its own picture at 1200 wide (`ShareImage::storyImageUrl()`: `Article::ownImageUrl(1200)` when the model has it, else `Article::imageUrl(1200)`, which on `main` is the story's own picture). The media pipeline already makes a 1200-pixel-wide copy of every photo whose original is at least that wide. Narrower photos use their largest copy. Width and height come from the stored derivative list, so they are exact. Existing photos did not need to be processed again.
+   In a link preview a photo above 300 KB gives way to its next smaller copy, because chat apps leave out heavy pictures; feeds keep the full width.
 2. If that address is not a JPEG, PNG, WebP or GIF (the legacy SVG drawings, for example), or the story has no picture, the story's headline card is used: section, headline and logo as a 1200x630 JPEG at `/share-cards/<code>-<fingerprint>.jpg` (`App\Support\ShareCard`). Link previews cannot show SVG. A story that may not have one (not public, retracted, noindexed, or with letters the font cannot draw) uses the branded card `public/brand/og-default.jpg` (1200x630).
 3. All other pages (home, sections, `/politics`, `/autonomist-movements`, author pages, static pages) use the branded card.
 
@@ -25,7 +26,8 @@ Which picture is used (`App\Support\ShareImage`):
 
 `https://thenaijamirror.com/s/<code>` (`App\Support\ShortLink`, `ShortLinkController`). The code is the story's number written in base 36, for example `/s/3uw`, about 32 characters instead of 77 to 112.
 
-- Forwards with a 301 to the story's `/news/` address. That address stays the canonical one, so search engines keep indexing the long address.
+- Readers of chat apps and social networks (`BotDetector::isLinkPreview`: WhatsApp, Facebook, Telegram, X, LinkedIn, Slack, Discord and others) are not forwarded: they get a small page with the story's own preview tags at once. If a caching proxy is ever put in front, it must keep `Vary: User-Agent` apart.
+- Everyone else is forwarded with a 301 to the story's `/news/` address. That address stays the canonical one, so search engines keep indexing the long address.
 - Only published, visible stories forward. Drafts, scheduled or embargoed stories, archived stories, unknown codes and other spellings of a code (a leading zero, capital letters) all get the same 404.
 - The destination is always this site's own story route, so it is not an open redirect. The query string is dropped.
 - Sent without a session cookie, with `X-Robots-Tag: noindex` and `Cache-Control: public, max-age=3600`.
@@ -33,7 +35,7 @@ Which picture is used (`App\Support\ShareImage`):
 - The lookup is cached for 1 to 5 minutes, but only for story numbers up to the highest visible one. A made-up code above that number gets a 404 without writing anything to the cache. Visitors therefore cannot fill Redis (512 MB, `noeviction`) with entries for codes that do not exist. A story that becomes visible only because its embargo time passes can take up to about a minute to get a working short link; publishing and scheduled publishing reset the cache at once.
 - Not in any sitemap and not blocked in `robots.txt`, so link-preview robots can follow it to the story.
 
-The share bar on a story (`partials/share.blade.php`) puts the short link into WhatsApp, X, Telegram, email, "Copy short link" and the phone's own share menu. It also shows the short link as text, so readers without JavaScript can copy it. Facebook and LinkedIn get the canonical address directly, because they show a card and not the address. The copy and native-share buttons stay hidden until `site.js` finds clipboard or Web Share support. No third-party script loads.
+The share bar on a story (`partials/share.blade.php`) puts the headline, the summary and the short link into WhatsApp and "Copy for WhatsApp" (since 2026-12-25; a retracted story says "Retracted:" and gives no summary), and the short link into X, Telegram, email, "Copy short link" and the phone's own share menu. It also shows the short link as text, so readers without JavaScript can copy it. Facebook and LinkedIn get the canonical address directly, because they show a card and not the address. The copy and native-share buttons stay hidden until `site.js` finds clipboard or Web Share support. No third-party script loads.
 
 ## Story addresses (slugs) are unchanged
 

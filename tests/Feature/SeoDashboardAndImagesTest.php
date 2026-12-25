@@ -125,6 +125,20 @@ class SeoDashboardAndImagesTest extends TestCase
         $this->assertSame(0, $items[$without->title]);
     }
 
+    public function test_a_heavy_photo_keeps_its_full_width_in_the_feed(): void
+    {
+        config(['site.indexable' => true]);
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $photo = $this->media($this->staff(), 1600, 'heavy');
+        $photo->update(['variants' => array_map(fn (int $w) => ['format' => 'jpeg', 'width' => $w, 'height' => (int) ($w * 9 / 16), 'path' => "media/{$photo->uuid}/{$w}.jpg"], [800, 1200])]);
+        foreach ([800 => 100_000, 1200 => 340_000] as $width => $bytes) {
+            \Illuminate\Support\Facades\Storage::disk('public')->put("media/{$photo->uuid}/{$width}.jpg", str_repeat('x', $bytes));
+        }
+        $story = $this->published($this->staff(), $this->section('business'), ['lead_media_id' => $photo->id]);
+        $this->assertNotSame($photo->url(1200), \App\Support\ShareImage::forArticle($story)->url, 'a chat gets a lighter copy');
+        $this->assertStringContainsString('<media:content url="'.$photo->url(1200).'"', (string) $this->get(route('feed'))->assertOk()->getContent());
+    }
+
     public function test_a_story_names_its_section_feed_for_discover_follow(): void
     {
         $story = $this->published($this->staff(), $this->section('business'), ['title' => 'Follow me']);

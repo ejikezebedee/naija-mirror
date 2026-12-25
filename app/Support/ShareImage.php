@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Storage;
  * A story uses its own picture (storyImageUrl below), asked for at 1200 pixels wide (the media pipeline already
  * makes a 1200 derivative when the original is at least that wide; otherwise the largest one is used).
  *
+ * A photo above MAX_BYTES gives way to its next smaller copy.
+ *
  * A story without a picture, or with only an SVG drawing (link previews cannot show SVG), shares its headline card
  * (ShareCard: headline, section and logo, 1200x630), so that two such stories do not look the same in a chat. Its alt
  * text says that it is a text card. It is for link previews only: structured data, sitemaps and feeds use
@@ -22,6 +24,9 @@ use Illuminate\Support\Facades\Storage;
 final class ShareImage
 {
     private const RASTER_TYPES = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif'];
+
+    /** Many chat apps leave out a preview picture above about 300 KB. */
+    private const MAX_BYTES = 300_000;
 
     public const DEFAULT_PATH = 'brand/og-default.jpg';
 
@@ -39,9 +44,10 @@ final class ShareImage
         return new self(asset(self::DEFAULT_PATH), 1200, 630, 'image/jpeg', config('app.name').' logo');
     }
 
-    public static function forArticle(Article $article): self
+    /** @param  bool  $light  for a link preview: a heavy photo gives way to a smaller copy (feeds need the full width) */
+    public static function forArticle(Article $article, bool $light = true): self
     {
-        $url = self::storyImageUrl($article);
+        $url = ($light ? self::lightPhotoUrl($article) : null) ?? self::storyImageUrl($article);
         $type = $url === null ? null : self::rasterType($url);
         if ($url === null || $type === null) {
             return self::headlineCard($article) ?? self::default();
@@ -60,6 +66,28 @@ final class ShareImage
 
         return $url === null ? null : new self($url, ShareCard::WIDTH, ShareCard::HEIGHT, 'image/jpeg',
             config('app.name').' text card (no photograph): '.ShareCard::headline($article));
+    }
+
+    /** The largest copy of the story's photo, up to 1200 wide, that a chat app still shows; null when that cannot be told. */
+    private static function lightPhotoUrl(Article $article): ?string
+    {
+        $media = $article->leadMedia;
+        if ($media === null || ! $media->isPublic()) {
+            return null;
+        }
+        $disk = Storage::disk('public');
+        foreach ([1200, 800, 480] as $width) {
+            $url = $media->url($width);
+            $path = collect($media->variantsFor('jpeg'))->pluck('path')->first(fn (string $path) => $disk->url($path) === $url);
+            if ($path === null || ! $disk->exists($path)) {
+                return null;
+            }
+            if ($disk->size($path) <= self::MAX_BYTES) {
+                return $url;
+            }
+        }
+
+        return null;
     }
 
     /** The story's own picture at 1200 wide (never its section card: Article::ownImageUrl). */

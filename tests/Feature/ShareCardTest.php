@@ -319,6 +319,14 @@ class ShareCardTest extends TestCase
         }
     }
 
+    public function test_a_rupee_amount_is_written_with_letters_so_the_story_keeps_its_card(): void
+    {
+        $story = $this->story(['title' => 'Royals sign pacer for ₹15 crore, a record']);
+        $this->assertSame('Royals sign pacer for Rs 15 crore, a record', ShareCard::headline($story));
+        $this->assertSame(ShareCard::url($story), ShareImage::forArticle($story)->url);
+        $this->assertSame('For Rs 15', ShareCard::clean('For ₹ 15'));
+    }
+
     public function test_the_headline_is_drawn_with_composed_letters_and_plain_spaces_and_hyphens(): void
     {
         $story = new Article(['title' => " Nd\u{69}\u{323}  Igbo\u{A0}na\u{2011}ari\u{323}o\u{323} go\u{AD}ọ\u{200B}mentị "]);
