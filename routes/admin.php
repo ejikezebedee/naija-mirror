@@ -86,6 +86,26 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/membership/{membership}/end', [Admin\MembershipController::class, 'end'])->whereNumber('membership')->name('membership.end');
     Route::post('/membership/gifts/{gift}/resend', [Admin\MembershipController::class, 'resend'])->whereNumber('gift')->name('membership.resend');
 
+    // The Storytellers room: what readers sent, and the office's own stories and people
+    Route::controller(Admin\StorytellersController::class)->prefix('storytellers')->group(function () {
+        Route::get('/', 'index')->name('storytellers');
+        Route::get('/stories/create', 'create')->name('storytellers.create');
+        Route::post('/stories', 'store')->name('storytellers.store');
+        Route::get('/stories/{story}', 'edit')->whereNumber('story')->name('storytellers.story');
+        Route::put('/stories/{story}', 'update')->whereNumber('story')->name('storytellers.update');
+        Route::get('/stories/{story}/picture', 'picture')->whereNumber('story')->name('storytellers.picture');
+        Route::post('/stories/{story}/publish', 'publish')->whereNumber('story')->name('storytellers.publish');
+        Route::post('/stories/{story}/unpublish', 'unpublish')->whereNumber('story')->name('storytellers.unpublish');
+        Route::post('/stories/{story}/refuse', 'refuse')->whereNumber('story')->name('storytellers.refuse');
+        Route::post('/stories/{story}/remove', 'remove')->whereNumber('story')->name('storytellers.remove');
+        Route::post('/refuse', 'refuseMany')->name('storytellers.refuse-many');
+        Route::post('/leftovers', 'leftovers')->name('storytellers.leftovers');
+        Route::get('/people/{person}/picture', 'portrait')->whereNumber('person')->name('storytellers.person.picture');
+        Route::get('/people/{person}', 'person')->whereNumber('person')->name('storytellers.person');
+        Route::put('/people/{person}', 'updatePerson')->whereNumber('person')->name('storytellers.person.update');
+        Route::delete('/people/{person}', 'removePerson')->whereNumber('person')->name('storytellers.person.remove');
+    });
+
     // The shop: orders, delivery prices, and the products
     Route::match(['get', 'post'], '/search', Admin\SearchController::class)->middleware('throttle:60,1,office-search')->name('search');
     // Stock, counting, suppliers and purchases

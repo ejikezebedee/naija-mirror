@@ -138,6 +138,8 @@ enum Role: string
         // sponsored-article requests (App\Http\Middleware\AdvertiserAccess). Holds no newsroom permission.
         'advertisers.portal' => ['advertiser'],
         'enquiries.manage' => [...self::EDITORS, 'moderator'],
+        // The Storytellers room: readers' own stories, with the senders' email addresses.
+        'storytellers.manage' => self::EDITORS,
         // Desks, assignments for everyone, front-page choices and breaking news.
         'newsroom.manage' => self::EDITORS,
         // Executive dashboard: the organisation's KPIs on one page.

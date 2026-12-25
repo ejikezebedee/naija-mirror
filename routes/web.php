@@ -78,6 +78,14 @@ Route::prefix('accountability')->name('accountability')->group(function () {
 });
 // The rooms beside the news (App\Support\Rooms): videos and the shop
 Route::get('/videos', \App\Http\Controllers\Public\VideoRoomController::class)->middleware('page-cache:paged')->name('videos');
+// People tell their own stories (App\Support\StoryRoom). The form comes before the people, and nobody can have its address.
+Route::controller(\App\Http\Controllers\Public\StorytellersController::class)->group(function () {
+    Route::get('/storytellers', 'index')->middleware('page-cache:paged')->name('storytellers');
+    Route::get('/storytellers/'.\App\Support\StoryRoom::FORM_SLUG, 'tell')->name('storytellers.tell');
+    Route::post('/storytellers/'.\App\Support\StoryRoom::FORM_SLUG, 'send')->middleware('throttle:20,60,story-form')->name('storytellers.send');
+    Route::get('/storytellers/{person}', 'person')->where('person', '[a-z0-9-]{1,100}')->middleware('page-cache')->name('storytellers.person');
+    Route::get('/storytellers/{person}/{story}', 'story')->where(['person' => '[a-z0-9-]{1,100}', 'story' => '[a-z0-9-]{1,100}'])->middleware('page-cache')->name('storytellers.story');
+});
 Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
 Route::get('/partners', [\App\Http\Controllers\Public\ShopPartnerController::class, 'page'])->name('shop.partners');
 Route::get('/shop/feed.xml', [\App\Http\Controllers\Public\ShopController::class, 'feed'])->name('shop.feed');
@@ -185,6 +193,17 @@ Route::get('/cards/{section}.svg', \App\Http\Controllers\Public\BrandCardControl
 Route::get('/share-cards/{code}-{version}.jpg', \App\Http\Controllers\Public\ShareCardController::class)
     ->where(['code' => \App\Support\ShortLink::PATTERN, 'version' => '[0-9a-f]{12}'])
     ->middleware('throttle:120,1,share-card')->name('share-card')->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+        \App\Http\Middleware\EnsureSessionIsCurrent::class,
+    ]);
+// The same for a personal story of the Storytellers room (App\Support\StoryRoom).
+Route::get('/share-cards/storytellers/{story}-{version}.jpg', [\App\Http\Controllers\Public\StorytellersController::class, 'card'])
+    ->where(['story' => '[1-9][0-9]{0,17}', 'version' => '[0-9a-f]{12}'])
+    ->middleware('throttle:120,1,share-card')->name('storytellers.card')->withoutMiddleware([
         \Illuminate\Cookie\Middleware\EncryptCookies::class,
         \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
         \Illuminate\Session\Middleware\StartSession::class,

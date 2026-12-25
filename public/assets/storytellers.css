@@ -1,0 +1,98 @@
+/*
+ * The Storytellers room: sand and clay beside the site's green, and a moon over every story without a photograph, for
+ * stories told in the evening. Loaded only by the pages that show a story of this room, before site.css and network.css,
+ * so every rule names .mirror-edition. Every colour has a dark-mode value.
+ */
+.mirror-edition{--sand:#f7ecdc;--clay:#8a3a12;--clay-deep:#6b2c0e;--moon:#f6dfae}
+html[data-theme=dark] .mirror-edition{--sand:#2a1d13;--clay:#f2b48a;--clay-deep:#6b2c0e;--moon:#f6dfae}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition{--sand:#2a1d13;--clay:#f2b48a}}
+.mirror-edition .tale-intro{max-width:52ch;margin:-10px 0 30px;font-size:19px;line-height:1.5;color:var(--muted)}
+.mirror-edition .tale-kind{display:block;margin:0 0 8px;font:700 15px/1.3 var(--sans);color:var(--clay)}
+.mirror-edition .tale-by{margin:0;font-size:16px;line-height:1.4;color:var(--muted)}
+.mirror-edition .tale-by strong,.mirror-edition .tale-by a{color:var(--ink);font-weight:700}
+
+/* The newest story, right across the page. */
+.mirror-edition .tale-lead{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:28px 48px;padding:52px 0;background:var(--sand);box-shadow:0 0 0 100vmax var(--sand);clip-path:inset(0 -100vmax)}
+.mirror-edition .tale-lead.has-picture{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.mirror-edition .tale-lead:not(.has-picture)::after{content:"";position:absolute;inset-inline-end:0;top:50%;width:260px;height:260px;margin-top:-130px;border-radius:50%;background:radial-gradient(circle at 38% 36%,var(--moon) 0 42%,#e9b872 70%,#c97a3c)}
+.mirror-edition .tale-lead:not(.has-picture)>div{padding-inline-end:320px}
+.mirror-edition .tale-lead h2{margin:0 0 16px;font-size:clamp(32px,4.4vw,60px);line-height:1.04}
+.mirror-edition .tale-lead .tale-teaser{max-width:56ch;margin:0 0 18px;font:400 20px/1.55 Georgia,serif;color:var(--ink)}
+.mirror-edition .tale-lead img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:var(--round)}
+
+/* The other stories. */
+.mirror-edition .tale-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px 28px;margin:0 0 24px}
+.mirror-edition .tale-shelf{margin:52px 0 0}
+.mirror-edition .tale{position:relative;display:flex;flex-direction:column}
+.mirror-edition .tale img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:var(--round);margin:0 0 14px}
+.mirror-edition .tale h3{margin:0 0 8px;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
+.mirror-edition .tale h3 a::after{content:"";position:absolute;inset:0;border-radius:var(--round)}
+.mirror-edition .tale h3 a:focus-visible{outline:0}
+.mirror-edition .tale h3 a:focus-visible::after{outline:3px solid var(--focus);outline-offset:3px}
+.mirror-edition .tale-words{align-self:start;overflow:hidden;min-height:290px;padding:112px 22px 22px;justify-content:flex-end;border-radius:var(--round);background:radial-gradient(circle at calc(100% - 54px) 54px,var(--moon) 0 33px,transparent 34px) var(--clay-deep)}
+.mirror-edition .tale-words :is(h3,h3 a,.tale-kind,.tale-by,.tale-by strong){color:#fff}
+.mirror-edition .tale-teaser{overflow-wrap:anywhere}
+
+/* The people. */
+.mirror-edition .tale-people{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px 28px}
+.mirror-edition .tale-people a{display:flex;align-items:center;gap:14px;min-height:64px}
+.mirror-edition .tale-people strong{display:block;font:700 19px/1.25 var(--display);overflow-wrap:anywhere}
+.mirror-edition .tale-people span span{color:var(--muted);font-size:15px}
+.mirror-edition .tale-face{flex:none;display:grid;place-items:center;overflow:hidden;width:60px;height:60px;border-radius:50%;background:var(--clay-deep);color:var(--moon);font:700 26px/1 var(--display)}
+.mirror-edition .tale-face img{width:100%;height:100%;object-fit:cover}
+.mirror-edition .tale-person{display:flex;align-items:center;gap:26px;padding:36px 0 28px}
+.mirror-edition .tale-person .tale-face{width:116px;height:116px;font-size:50px}
+.mirror-edition .tale-person h1{margin:0 0 6px;font-size:clamp(32px,5vw,60px);line-height:1.02;overflow-wrap:anywhere}
+.mirror-edition .tale-about{max-width:62ch;margin:0 0 36px;font:400 20px/1.6 Georgia,serif;overflow-wrap:anywhere}
+
+/* A story. */
+.mirror-edition .tale-label{margin:0 0 22px;padding:14px 18px;border-radius:var(--round);background:var(--sand);color:var(--ink);font-size:16px;line-height:1.45}
+.mirror-edition .tale-page .byline{display:flex;align-items:center;gap:14px}
+.mirror-edition .tale-page .byline a{font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.mirror-edition .tale-page :is(h1,.standfirst){overflow-wrap:anywhere}
+.mirror-edition .tale-page figure img{width:100%;height:auto;border-radius:var(--round)}
+.mirror-edition .tale-page .tale-ask{font-size:15px;color:var(--muted)}
+.mirror-edition :is(.tale-ask,.tale-form) a{text-decoration:underline;text-underline-offset:3px}
+
+/* The invitation, and the front page's strip. */
+.mirror-edition .tale-call{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 32px;margin:56px 0;padding:32px;border-radius:var(--round);background:var(--sand)}
+.mirror-edition .tale-call h2{margin:0 0 6px;font-size:clamp(26px,3vw,36px);line-height:1.1}
+.mirror-edition .tale-call p{margin:0;max-width:56ch;line-height:1.5}
+.mirror-edition .tale-strip{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:20px 28px;margin:44px 0;padding:26px 30px;border-radius:var(--round);background:var(--sand)}
+.mirror-edition .tale-strip img,.mirror-edition .tale-moon{width:132px;height:132px;border-radius:50%;object-fit:cover}
+.mirror-edition .tale-moon{background:radial-gradient(circle at 38% 36%,var(--moon) 0 42%,#e9b872 70%,#c97a3c)}
+.mirror-edition .tale-strip h2{margin:0 0 6px;font:700 16px/1.3 var(--sans);letter-spacing:0}
+.mirror-edition .tale-strip h2 a{color:var(--clay)}
+.mirror-edition .tale-strip h3{margin:0 0 6px;font-size:clamp(24px,2.6vw,34px);line-height:1.1;overflow-wrap:anywhere}
+.mirror-edition .tale-form{background:var(--sand)}
+.mirror-edition .tale-form input[type=file]{padding:12px 0;border:0;background:none;max-width:100%}
+.mirror-edition .tale-form textarea{resize:vertical;min-height:280px;line-height:1.55}
+
+@media(max-width:1000px){
+.mirror-edition .tale-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mirror-edition .tale-lead:not(.has-picture)::after{width:180px;height:180px;margin-top:-90px}
+.mirror-edition .tale-lead:not(.has-picture)>div{padding-inline-end:215px}
+}
+@media(max-width:700px){
+.mirror-edition .tale-grid,.mirror-edition .tale-lead.has-picture{grid-template-columns:minmax(0,1fr)}
+.mirror-edition .tale-grid{gap:30px}
+.mirror-edition .tale-lead{padding:30px 0 34px}
+.mirror-edition .tale-lead.has-picture>picture{order:-1}
+.mirror-edition .tale-lead:not(.has-picture)>div{padding:128px 0 0}
+.mirror-edition .tale-lead:not(.has-picture)::after{inset-inline:0 auto;top:30px;width:104px;height:104px;margin:0}
+.mirror-edition .tale-words{min-height:0}
+.mirror-edition .tale-person{gap:18px;padding-top:26px}
+.mirror-edition .tale-person .tale-face{width:78px;height:78px;font-size:34px}
+.mirror-edition .tale-call{padding:24px 18px;margin:40px 0}
+.mirror-edition .tale-strip{grid-template-columns:auto minmax(0,1fr);align-items:start;padding:20px 18px;gap:12px 16px}
+.mirror-edition .tale-strip img,.mirror-edition .tale-moon{width:72px;height:72px}
+.mirror-edition .tale-strip .room-more{grid-column:1/-1}
+}
+/* The office's pages: pictures at their own size, and tick boxes that long titles cannot squeeze. */
+.tale-seen{width:auto;max-width:min(100%,480px)}
+.tale-seen[width="160"]{max-width:160px}
+.tale-also{border:1px solid var(--line);border-radius:3px;padding:10px;margin:0 0 15px;min-width:0}
+.tale-also legend{font-weight:700;padding:0 6px}
+.tale-also .check{align-items:flex-start;margin:0 0 12px}
+.tale-also .check input{flex:none;width:20px;height:20px}
+.remove-story[open]:has(.tale-also){max-width:560px}

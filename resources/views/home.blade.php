@@ -45,6 +45,7 @@
 
     @include('partials.rooms-band')
     @include('partials.shop-shelf')
+    @include('partials.storytellers-strip')
     @include('partials.member-panel')
 
     @if($sections !== [])
@@ -93,6 +94,7 @@
     </section>
     @include('partials.rooms-band')
     @include('partials.shop-shelf')
+    @include('partials.storytellers-strip')
     @include('partials.member-panel')
 @endif
 @endsection

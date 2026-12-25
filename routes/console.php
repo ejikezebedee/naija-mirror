@@ -106,6 +106,26 @@ Artisan::command('enquiries:prune', function () {
     return 0;
 })->purpose('Delete contact-form enquiries that have passed their retention period');
 
+/* Stories readers sent that were refused, never answered or taken off the site, and the senders' email addresses (privacy notice). */
+Artisan::command('storytellers:prune', function () {
+    if (! \App\Support\Tables::ready('storyteller_stories')) {
+        return 0;
+    }
+    $done = app(\App\Services\Storytellers\StoryDesk::class)->prune();
+    $this->info("Deleted {$done['stories']} story(ies), {$done['people']} person(s) without a story and {$done['emails']} email address(es). Files still to delete: {$done['files_left']}.");
+
+    return 0;
+})->purpose('Delete readers\' stories and email addresses that have passed their retention period');
+
+/* One notice an hour at most about stories that wait (the first goes out with the story itself). */
+Artisan::command('storytellers:tell-office', function () {
+    if (\App\Support\Tables::ready('storyteller_stories')) {
+        app(\App\Services\Storytellers\StoryDesk::class)->tellOffice();
+    }
+
+    return 0;
+})->purpose('Tell the office about readers\' stories that wait, at most once an hour');
+
 /* Newsletter sign-ups that were never confirmed are deleted after 30 days (privacy notice). */
 Artisan::command('newsletter:prune-pending', function () {
     $count = \App\Models\NewsletterSubscriber::query()->where('status', 'pending')
@@ -293,6 +313,8 @@ Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');
 Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
+Schedule::command('storytellers:prune')->dailyAt('03:35');
+Schedule::command('storytellers:tell-office')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('analytics:sync')->dailyAt('06:15');
 // Read-only SEO report, saved to storage/app/private/seo/reports and shown on Admin → SEO reports;
 // renders pages inside the app at a quiet hour.

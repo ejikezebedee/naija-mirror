@@ -87,6 +87,10 @@
                 @php($openEnquiries = \App\Models\Enquiry::query()->where('status', 'new')->count())
                 <a href="{{ route('admin.enquiries') }}" @if(request()->routeIs('admin.enquiries*')) aria-current="page" @endif>Reader enquiries @if($openEnquiries)<span class="pill">{{ $openEnquiries }} new</span>@endif</a>
             @endcan
+            @can('storytellers.manage')
+                @php($waitingStories = \App\Support\Tables::ready('storyteller_stories') ? \App\Models\StorytellerStory::query()->where('status', 'waiting')->count() : 0)
+                <a href="{{ route('admin.storytellers') }}" @if(request()->routeIs('admin.storytellers*')) aria-current="page" @endif>Storytellers @if($waitingStories)<span class="pill">{{ $waitingStories }} waiting</span>@endif</a>
+            @endcan
             @if($u->canAccess('staff.manage') || $u->canAccess('settings.manage') || $u->canAccess('audit.view') || $u->canAccess('integrations.manage'))
                 <span class="nav-group">Administration</span>
             @endif

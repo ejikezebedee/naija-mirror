@@ -33,6 +33,7 @@
     </section>
     @if(\App\Support\Members::enabled())@include('pages.partials.membership-privacy')@endif
     @if(\App\Support\Shop::enabled())@include('pages.partials.shop-privacy')@endif
+    @if(\App\Support\StoryRoom::formOpen())@include('pages.partials.storytellers-privacy')@endif
     <section class="article-body">
         <h2>Automatic translations</h2>
         <p>We use a local <a href="https://db-ip.com/">DB-IP</a> country database to estimate a language from your connection. In multilingual countries, we also use the languages requested by your browser. You can override this under Language. Your choice stays in this browser until you select Auto or clear site data.</p>
