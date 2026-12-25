@@ -73,7 +73,7 @@ class FrontPageLayoutTest extends TestCase
         $top = $this->block($html, '<section class="news-block news-block-top"[^>]*>');
         $this->assertStringContainsString('<h2 class="lead-title"><a href="'.route('article', 'africa-1').'">Africa story 1</a></h2>', $top);
         $this->assertStringContainsString('Africa summary 1', $top);
-        $this->assertSame(3, substr_count($top, 'class="lb-side-story"'));
+        $this->assertSame(3, substr_count($top, 'class="lb-side-story'));
         foreach (['Africa story 2', 'Politics story 1', 'Law story 1'] as $title) {
             $this->assertStringContainsString('>'.$title.'<', $top);
         }
@@ -85,7 +85,7 @@ class FrontPageLayoutTest extends TestCase
         $this->assertStringContainsString('id="block-africa"', $html);
         $this->assertStringNotContainsString('id="block-business"', $html);
         $politicsBlock = $this->block($html, '<section class="news-block" aria-labelledby="block-politics"[^>]*>');
-        $this->assertSame(1, substr_count($politicsBlock, 'class="news-card"'), 'one story with its picture');
+        $this->assertSame(1, preg_match_all('~class="news-card[ "]~', $politicsBlock), 'one story as a card');
         $this->assertSame(2, substr_count($politicsBlock, '<li>'), 'and two headlines');
         $this->assertStringContainsString('href="'.route('politics').'">More Politics', $politicsBlock);
 
@@ -99,16 +99,17 @@ class FrontPageLayoutTest extends TestCase
             $this->assertStringContainsString('>Africa story '.$i.'<', $ranked);
             $this->assertSame(1, substr_count($html, 'href="'.route('article', "africa-$i").'"'), "africa-$i appears once");
         }
-        // Law story 1 stands beside the lead, where every story has a cover since 2026-12-22: picture and headline both link.
-        $this->assertSame(2, substr_count($html, 'href="'.route('article', 'law-1').'"'), 'law-1 stands in one place only');
+        // Law story 1 stands beside the lead; it has no picture, so its headline is the cover and the only link (2026-12-25).
+        $this->assertSame(1, substr_count($html, 'href="'.route('article', 'law-1').'"'), 'law-1 stands in one place only');
 
         // Everything escaped; the newsletter band uses the existing sign-up route.
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringContainsString('Senate &lt;script&gt;alert(1)&lt;/script&gt; vote', $html);
         $this->assertMatchesRegularExpression('~<section class="wrap newsletter newsletter-band" id="newsletter"[^>]*>.*action="'.preg_quote(route('newsletter.subscribe'), '~').'"~s', $html);
-        // Images below the lead are lazy: the three beside it and the picture of each section box.
+        // Images below the lead are lazy: two beside it and none in the Politics box (Law story 1 and the Senate story
+        // have no picture: they are covers, and a cover never loads one).
         preg_match_all('~<img\b[^>]*>~', substr($top, strpos($top, 'lb-side')).$politicsBlock, $images);
-        $this->assertCount(4, $images[0]);
+        $this->assertCount(2, $images[0]);
         foreach ($images[0] as $img) {
             $this->assertStringContainsString('loading="lazy"', $img);
         }
@@ -265,15 +266,15 @@ class FrontPageLayoutTest extends TestCase
         $page = $this->get('/politics')->assertOk()->getContent();
         $top = $this->block($page, '<section class="news-block news-block-top"[^>]*>');
         $this->assertStringContainsString('<h2 class="lead-title"><a href="'.route('article', 'politics-item-1').'">Politics item 1</a></h2>', $top);
-        $this->assertSame(3, substr_count($top, 'class="lb-side-story"'));
+        $this->assertSame(3, substr_count($top, 'class="lb-side-story'));
         $more = $this->block($page, '<section class="news-block" aria-labelledby="listing-more-title">');
-        $this->assertSame(2, substr_count($more, 'class="news-card"'));
+        $this->assertSame(2, preg_match_all('~class="news-card[ "]~', $more));
         $this->assertStringContainsString('rel="next"', $page);
 
         // Page 2: the card grid only.
         $second = $this->get('/politics?page=2')->assertOk()->getContent();
         $this->assertStringNotContainsString('news-block-top', $second);
-        $this->assertSame(2, substr_count($second, 'class="news-card"'));
+        $this->assertSame(2, preg_match_all('~class="news-card[ "]~', $second));
     }
 
     public function test_relative_times_read_like_a_news_site(): void

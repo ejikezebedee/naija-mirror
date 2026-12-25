@@ -2,7 +2,7 @@
 @php($level = $level ?? 3)
 <article class="video-card{{ ($large ?? false) ? ' video-card-large' : '' }}">
     <div class="video-cover">
-        @include('partials.story-image', ['class' => 'news-card-media', 'sizes' => ($large ?? false) ? '(min-width: 1001px) 800px, calc(100vw - 32px)' : \App\Support\ImageSizes::CARD, 'maxWidth' => ($large ?? false) ? 1200 : 800])
+        @include('partials.story-image', ['always' => true, 'class' => 'news-card-media', 'sizes' => ($large ?? false) ? '(min-width: 1001px) 800px, calc(100vw - 32px)' : \App\Support\ImageSizes::CARD, 'maxWidth' => ($large ?? false) ? 1200 : 800])
         <span class="play-mark" aria-hidden="true"></span>
     </div>
     <div class="video-text">

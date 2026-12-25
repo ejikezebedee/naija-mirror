@@ -26,7 +26,7 @@ final class Navigation
             return self::build();
         }
 
-        return app(\App\Services\ContentCache::class)->remember('nav:v5', fn () => self::build(), 300, 3600);
+        return app(\App\Services\ContentCache::class)->remember('nav:v6', fn () => self::build(), 300, 3600);
     }
 
     /**

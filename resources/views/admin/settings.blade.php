@@ -28,6 +28,8 @@
             </fieldset>
             <fieldset class="panel">
                 <legend>Reader features</legend>
+                <input type="hidden" name="features__listen" value="0">
+                <label class="check"><input type="checkbox" name="features__listen" value="1" @checked($v('features.listen') ?? true)> Readers can listen to a story (their own phone or computer reads it aloud; free, and the text is sent to nobody)</label>
                 <input type="hidden" name="features__comments" value="0">
                 <label class="check"><input type="checkbox" name="features__comments" value="1" @checked($v('features.comments'))> Allow reader comments on articles where editors enable them</label>
                 <p class="muted">A commenter's first comment, and any comment that needs a check, waits for a moderator. After a moderator has published one of their comments, later comments from the same email address and display name appear at once, and moderators can still hide or remove them (see Audience, Comments).</p>

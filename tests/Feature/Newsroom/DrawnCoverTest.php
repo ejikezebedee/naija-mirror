@@ -72,25 +72,25 @@ class DrawnCoverTest extends TestCase
         $this->get('/news/'.$article->slug)->assertOk()->assertSee('The Naija Mirror');
     }
 
-    public function test_a_drawn_cover_on_top_of_a_page_is_shown_whole(): void
+    public function test_a_drawn_cover_on_top_of_a_page_is_a_headline_panel_without_the_picture(): void
     {
         $media = $this->cover()->assertCreated()->json('media.id');
         $package = $this->verifiedPackage(['image_media_id' => $media]);
         $article = Article::query()->findOrFail($this->api('POST', '/packages/'.$package.'/publish', [], $this->publishSecret)->assertOk()->json('article.id'));
         $page = $article->category->url();
-        $this->assertStringContainsString('<div class="lead-block drawn-cover', $this->get($page)->assertOk()->getContent());
+        $html = $this->get($page)->assertOk()->getContent();
+        $this->assertStringContainsString('<div class="lead-block no-media', $html);
+        $this->assertStringNotContainsString(Media::query()->findOrFail($media)->uuid, $html, 'the headline is not shown a second time as a picture');
 
         // An ordinary photo keeps the large frame with the headline panel over it.
         Media::query()->findOrFail($media)->forceFill(['license' => 'Staff photo'])->save();
         $this->app['cache']->flush();
         $html = $this->get($page)->assertOk()->getContent();
         $this->assertStringContainsString('<div class="lead-block', $html);
-        $this->assertStringNotContainsString('drawn-cover', $html);
+        $this->assertStringNotContainsString('no-media', $html);
+        $this->assertStringContainsString(Media::query()->findOrFail($media)->uuid, $html);
 
-        // The words fill the picture: its own shape at every width, and never a panel over it.
         $css = (string) file_get_contents(public_path('assets/network.css'));
-        $this->assertMatchesRegularExpression('~\.news-block-top \.drawn-cover \.lb-media\.lb-media img\{[^}]*aspect-ratio:16/9;max-height:none~', $css);
-        $this->assertMatchesRegularExpression('~@media\(min-width:721px\)\{\s*\.mirror-edition \.news-block-top \.drawn-cover \.lb-media\{grid-area:1/6/2/-1~', $css);
         // On phones every top picture fills the screen from edge to edge, also where a smaller file is offered (sections).
         $this->assertStringContainsString('.mirror-edition .news-block-top .lb-media{order:-1;align-self:stretch}', $css);
     }

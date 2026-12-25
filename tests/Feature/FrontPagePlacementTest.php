@@ -63,7 +63,7 @@ class FrontPagePlacementTest extends TestCase
         // sections, never two from the movements desk.
         $top = $this->block($html, '<section class="news-block news-block-top"[^>]*>');
         $this->assertStringContainsString('Movement story 1', $top);
-        preg_match_all('~<article class="lb-side-story">.*?</article>~s', $top, $side);
+        preg_match_all('~<article class="lb-side-story[^"]*">.*?</article>~s', $top, $side);
         $this->assertCount(3, $side[0]);
         $this->assertSame(0, substr_count(implode('', $side[0]), 'Movement story'), 'the lead is from the movements desk, so the side list is not');
         foreach (['World story 1', 'Africa story', 'Business story'] as $title) {
@@ -75,7 +75,7 @@ class FrontPagePlacementTest extends TestCase
         $this->assertLessThan(strpos($html, 'id="ranked-title"'), strpos($html, 'class="news-block home-desk"'));
         $this->assertStringContainsString('Nigeria &amp; South East', $desk);
         $this->assertStringContainsString('href="'.route('country', 'nigeria').'"', $desk);
-        $this->assertSame(3, substr_count($desk, 'class="news-card"'));
+        $this->assertSame(3, preg_match_all('~class="news-card[ "]~', $desk));
         $this->assertLessThan(strpos($desk, 'Ohanaeze meets governors'), strpos($desk, 'Senate passes budget'));
         $this->assertLessThan(strpos($desk, 'Enugu road reopens'), strpos($desk, 'Ohanaeze meets governors'));
 

@@ -150,7 +150,7 @@ class IgboSectionTest extends TestCase
         preg_match('~<ul class="nav-row nav-primary">(.*?)</ul>~s', $front, $primary);
         $this->assertNotEmpty($primary);
         preg_match_all('~<a href="[^"]*"[^>]*>([^<]+)</a>~', $primary[1], $labels);
-        $this->assertSame(['Home', 'Politics', 'Igbo News', 'Nigeria', 'Africa', 'World', 'Business', 'Technology', 'Health', 'Culture', 'Sport', 'Opinion', 'More'], $labels[1]);
+        $this->assertSame(['Home', 'Latest', 'Politics', 'Igbo News', 'Nigeria', 'Africa', 'World', 'Business', 'Technology', 'Health', 'Culture', 'Sport', 'Opinion', 'More'], $labels[1]);
 
         // The footer's section row alone, on an article page (not the front page or /sections), reaches every old
         // menu address: every section is one click away from every page.

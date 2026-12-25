@@ -151,10 +151,17 @@ class SectionController
         return view('author', ['author' => $user, 'articles' => $articles]);
     }
 
+    /** Every section together, newest first. */
+    public function latest(Request $request): View
+    {
+        return $this->listing($request, $this->articles(), 'Latest news', null, 'Every story in the order we published it, newest first. Times are Nigerian time.', extra: ['layout' => 'days']);
+    }
+
     public function search(Request $request): View
     {
         $data = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
         $q = trim((string) ($data['q'] ?? ''));
+        $newest = $request->query('sort') === 'new';
 
         $query = $this->articles();
         $ranked = ($q !== '' && mb_strlen($q) >= 2 && $this->searchIndex->enabled()) ? $this->searchIndex->search($q) : null;
@@ -165,8 +172,8 @@ class SectionController
             if ($ranked === []) {
                 $query->whereRaw('1 = 0');
             } else {
-                $query->whereIn('articles.id', $ranked)->reorder()
-                    ->orderByRaw('CASE articles.id '.implode(' ', array_map(fn (int $id, int $rank) => 'WHEN '.$id.' THEN '.$rank, $ranked, array_keys($ranked))).' END');
+                $query->whereIn('articles.id', $ranked)->when(! $newest, fn (Builder $b) => $b->reorder()
+                    ->orderByRaw('CASE articles.id '.implode(' ', array_map(fn (int $id, int $rank) => 'WHEN '.$id.' THEN '.$rank, $ranked, array_keys($ranked))).' END'));
             }
         } elseif (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
             $query->whereFullText(['title', 'excerpt', 'body'], $q);
@@ -176,7 +183,9 @@ class SectionController
         }
 
         return view('listing', [
-            'articles' => $this->paginate($request, $query, allowEmptyFirstPage: true, keep: ['q']),
+            'articles' => $this->paginate($request, $query, allowEmptyFirstPage: true, keep: $newest ? ['q', 'sort'] : ['q']),
+            'newest' => $newest,
+            'orders' => $ranked !== null, // the database knows no best match: it always answers newest first
             'title' => $q === '' ? 'Search' : 'Search results for “'.$q.'”',
             'description' => 'Search The Naija Mirror.',
             'category' => null,

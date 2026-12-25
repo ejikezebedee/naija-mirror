@@ -31,6 +31,7 @@ return [
                 ['section' => 'accountability'],
             ],
         ],
+        ['key' => 'latest', 'label' => 'Latest', 'route' => 'latest'],
         ['key' => 'politics', 'label' => 'Politics', 'section' => 'politics', 'sub' => [['route' => 'politics.data', 'label' => 'Political database']]],
         ['key' => 'igbo', 'label' => 'Igbo News', 'section' => 'igbo'],
         [

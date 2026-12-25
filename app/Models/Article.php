@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ArticleKind;
 use App\Enums\ArticleStatus;
+use App\Services\Newsroom\DrawnCovers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -81,6 +82,17 @@ class Article extends Model
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
     public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'provenance', 'provenance_source'];
+
+    /** @var array<string, list<string>> cover colour => sections (self::coverTone) */
+    private const COVER_TONES = [
+        'igbo' => ['igbo', 'south-east'],
+        'movements' => ['autonomist-movements'],
+        'africa' => ['africa', 'african-politics'],
+        'world' => ['world', 'asia', 'americas', 'european-politics', 'international-politics', 'geopolitics'],
+        'work' => ['business', 'technology', 'science', 'health', 'education'],
+        'arts' => ['culture', 'entertainment', 'opinion'],
+        'sport' => ['sports'],
+    ];
 
     public const ILLUSTRATIONS = ['governance', 'city', 'innovation', 'education'];
 
@@ -419,6 +431,39 @@ class Article extends Model
     public function imageUrl(int $width = 1200): ?string
     {
         return $this->ownImageUrl($width) ?? $this->brandCardUrl();
+    }
+
+    /**
+     * The story's photograph, or null. Our own drawn cover (StoryCover) is the headline as a picture: right for a link
+     * preview, but on a page it would say the headline twice, so there it does not count as a photograph.
+     */
+    public function photo(): ?Media
+    {
+        $media = $this->leadMedia;
+
+        return $media && $media->isPublic() && ! DrawnCovers::isOurs($media) ? $media : null;
+    }
+
+    /** A story on a page has a picture of its own: a photograph or an older illustration. Without one it is a cover (coverTone). */
+    public function hasPicture(): bool
+    {
+        return $this->photo() !== null || (! $this->leadMedia?->isPublic() && $this->ownImageUrl() !== null);
+    }
+
+    /** The colour of the cover of a story without a photograph (network.css, .tone-…): by its section, else its parent section. */
+    public function coverTone(): string
+    {
+        /** @var Category|null $parent */
+        $parent = $this->category->parent;
+        foreach ([$this->category->slug, $parent?->slug] as $slug) {
+            foreach (self::COVER_TONES as $tone => $sections) {
+                if (in_array($slug, $sections, true)) {
+                    return $tone;
+                }
+            }
+        }
+
+        return 'nigeria';
     }
 
     /** The story's own image: approved media first, then legacy illustrations; null when it has neither. */

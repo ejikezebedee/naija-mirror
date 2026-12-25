@@ -12,6 +12,7 @@ use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\Podcast;
 use App\Support\Rooms;
+use App\Support\StoryCover;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -99,7 +100,7 @@ class HomePage
     private const LEAD_PHOTO_POOL = 10;
 
     /** Rule 2: kinds the photo preference never lifts into the lead (paid and opinion content). */
-    private const NOT_LIFTED_FOR_PHOTO = [ArticleKind::Sponsored->value, ArticleKind::Opinion->value];
+    public const NOT_LIFTED_FOR_PHOTO = [ArticleKind::Sponsored->value, ArticleKind::Opinion->value];
 
     /** Candidates looked at when spreading the side stories across sections (rule 4). */
     private const SIDE_POOL = 40;
@@ -214,7 +215,7 @@ class HomePage
     }
 
     /**
-     * Rule 2: the newest story of the query whose lead photo readers can see (Media::isPublic, so not the section card),
+     * Rule 2: the newest story of the query whose lead photo readers can see (Article::photo: not the section card and not our own drawn cover),
      * or null. Looks at the newest LEAD_PHOTO_POOL stories with an approved photo.
      *
      * Only reporting is lifted this way: a sponsored (paid) post or an opinion piece usually has a photo while news often
@@ -225,8 +226,9 @@ class HomePage
      */
     private function newestWithPhoto(Builder $query): ?Article
     {
-        return $query->whereNotIn('kind', self::NOT_LIFTED_FOR_PHOTO)->whereHas('leadMedia', fn (Builder $m) => $m->where('status', Media::APPROVED)->whereNotNull('variants'))
-            ->limit(self::LEAD_PHOTO_POOL)->get()->first(fn (Article $a) => $a->leadMedia?->isPublic() === true);
+        return $query->whereNotIn('kind', self::NOT_LIFTED_FOR_PHOTO)->whereHas('leadMedia', fn (Builder $m) => $m->where('status', Media::APPROVED)->whereNotNull('variants')
+            ->where(fn (Builder $l) => $l->whereNull('license')->orWhere('license', '!=', StoryCover::LICENCE)))
+            ->limit(self::LEAD_PHOTO_POOL)->get()->first(fn (Article $a) => $a->photo() !== null);
     }
 
     /**

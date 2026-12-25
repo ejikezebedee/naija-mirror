@@ -273,6 +273,30 @@
   else window.addEventListener('load', register);
 })();
 
+/* The phone header: Menu opens the rest of the header, Search opens it with the cursor in the search box. */
+(function () {
+  var button = document.querySelector('[data-site-menu]');
+  var header = document.getElementById('site-header');
+  if (!button || !header) return;
+  header.setAttribute('data-ready', ''); // theme-init.js hides nothing without this
+  function set(open) {
+    header.classList.toggle('is-open', open);
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  button.addEventListener('click', function () { set(!header.classList.contains('is-open')); });
+  document.querySelector('[data-site-search]').addEventListener('click', function (event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    set(true);
+    document.getElementById('site-search').focus();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape' || !header.classList.contains('is-open') || header.querySelector('.room-menu[open]')) return;
+    set(false);
+    button.focus();
+  });
+})();
+
 /*
  * The Watch and Shop menus (partials/rooms-nav) are native <details>: they open and close without this script. It closes
  * an open menu on Escape (focus returns to its button) and when the reader clicks or tabs outside it.

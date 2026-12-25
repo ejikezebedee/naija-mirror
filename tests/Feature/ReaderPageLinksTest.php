@@ -67,7 +67,7 @@ class ReaderPageLinksTest extends TestCase
         foreach (['/', '/about', '/podcast', '/sections'] as $path) {
             $html = $this->get($path)->assertOk()->getContent();
             $this->assertStringNotContainsString('listen-link', $html, $path);
-            preg_match('~<header class="wrap site-header">.*?</header>~s', $html, $header);
+            preg_match('~<header class="wrap site-header"[^>]*>.*?</header>~s', $html, $header);
             preg_match('~<footer.*?</footer>~s', $html, $footer);
             $this->assertStringNotContainsString($hub, $header[0].$footer[0], $path);
         }
