@@ -120,6 +120,9 @@ class StaffController
         if ($changed && Tables::ready('staff_grants')) {
             $user->grants()->delete();
         }
+        if ($changed && Tables::ready('supplier_users')) {
+            \Illuminate\Support\Facades\DB::table('supplier_users')->where('user_id', $user->id)->delete();
+        }
         if ($changed) {
             $this->audit->record($data['is_active'] ? 'staff.role_changed' : 'staff.deactivated', $user, [
                 'from' => $before['role'], 'to' => $data['role'], 'active' => (bool) $data['is_active'],

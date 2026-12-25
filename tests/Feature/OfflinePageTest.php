@@ -29,6 +29,9 @@ class OfflinePageTest extends TestCase
             $this->assertMatchesRegularExpression($pattern, '/'.str_replace('*', 'x', $path));
         }
 
+        // A partner who is signed in reads there what they earned.
+        $this->assertMatchesRegularExpression($pattern, '/partners');
+
         // Every page behind a sign-in, for signed-out people only, or opened with a signed personal link.
         $checked = 0;
         foreach (Route::getRoutes()->getRoutes() as $route) {
@@ -40,7 +43,7 @@ class OfflinePageTest extends TestCase
         }
         $this->assertGreaterThan(50, $checked);
 
-        foreach (['/', '/politics', '/news/reader-letters', '/news/login-problems', '/readers', '/sections/education', '/about', '/search'] as $public) {
+        foreach (['/', '/politics', '/partnership-news', '/news/reader-letters', '/news/login-problems', '/readers', '/sections/education', '/about', '/search'] as $public) {
             $this->assertDoesNotMatchRegularExpression($pattern, $public);
         }
     }

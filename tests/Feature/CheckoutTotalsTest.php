@@ -518,7 +518,8 @@ class CheckoutTotalsTest extends TestCase
         if (DB::getDriverName() !== 'sqlite') {
             $this->markTestSkipped('Tables cannot be taken away inside a test there.');
         }
-        $this->artisan('migrate:rollback', ['--step' => 1]);
+        $this->artisan('migrate:rollback', ['--path' => ['database/migrations/2026_12_25_000100_checkout_totals.php', 'database/migrations/2026_12_26_003001_shop_parcels.php']]);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('shop_discounts'));
         (new \ReflectionProperty(\App\Support\Tables::class, 'ready'))->setValue(null, []);
         $order = $this->buy($this->shirt());
         $this->assertSame(1200000, $order->amount_minor);

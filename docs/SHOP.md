@@ -14,7 +14,12 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
    Prices can be typed as 39.99, 39,99, $39.99 or 1,250.50 (`Money::typed`).
 3. The product list says "Yes" under "On sale", or what is still needed.
 4. **Orders** lists what was paid. For a parcel: post it, then press "I have sent it", which emails the buyer.
-5. A refund is made in Paystack, then recorded on the order, which closes its downloads.
+5. **Refund:** give the money back in the Paystack account, then open the order and write it down there, all of it or a part.
+   Giving it back from the site itself is built and **switched off** (Shop page, "Give money back from an order's page"), because
+   two things are not proven yet; see "Before refunds are switched on" below. Once on: write how much and why, then press "Give ...
+   back now". Without a limit, only the owner can press it. A limit for staff is set under **Orders**, **Payments**.
+6. **Payments** shows every payment and, at the top, what needs a look: paid twice, another amount, a bank's question, a refund
+   that failed or waits.
 
 ## Many products, and what a product holds
 
@@ -79,6 +84,33 @@ Shop, then Stock. The number on the product stays the one that counts.
 - Rights: `shop.stock` (count, move, receive) and `shop.purchases` (suppliers and costs). Barcodes, warnings and preorders need
   `shop.manage`. Switches on the Shop page: holding, preorders, the email.
 
+## Suppliers and production for a customer's order
+
+Shop, then Supplier orders or Production. Purchases are for your own stock; a supplier order is for one customer's order.
+
+- On a paid order choose "Choose suppliers and make production jobs". One order can go to several suppliers. No piece can be
+  ordered twice: what a refused or cancelled order had is free again.
+- A supplier order goes: waits for approval, approved, sent, yes or no, on its way, arrived. **The site sends nothing.** You
+  download the page or the table and give it to the supplier, then press "I have sent it". Every cost must be written down before
+  the approval, 0 for free. The page asks once more when it costs more than the buyer paid, or when the currencies differ.
+- "Your rules": only an owner or administrator approves supplier orders, until you write a limit for a currency. Up to the limit
+  others with the right may approve; it counts all supplier orders for one customer's order together. Also there: the address for
+  parcels that come to you.
+- Straight to the buyer: the switch "Let suppliers send parcels straight to the buyer" on the Shop page is **off**. With it the supplier gets the name,
+  address and phone number, and the privacy page says so. The site hides them again when the parcel arrived, or 14 days after it was
+  marked as sent. Ask the lawyer first, and have an agreement with the supplier.
+- Automatic connections are closed. Each says on the supplier's page what it needs (`app/Services/Shop/Suppliers/Channels.php`).
+  A connection implements `SupplierChannel`; it runs only when a person with the right presses the button for an approved order.
+- A production job holds size, colour, pieces, how it is made and the customer's approved design. It goes: waiting, being made,
+  made, checked. A job does not start when the design was changed, its files are missing or the order was refunded. Bad pieces can be
+  made again, never more than were bad. At a supplier this is a new supplier order that waits for approval. After an approval only
+  the ready-by day of a job can change.
+- People at a supplier: invite them with the role "Supplier", then add them on the supplier's page. They see only what was sent to
+  that supplier, never an email address or what a buyer paid.
+- `shop:supply-late` tells the office once when a day has passed: the one a supplier promised, or the one a job must be ready by.
+- Rights: `shop.purchases` (suppliers, costs), `shop.supply_approve` (approve and send), `shop.production` (jobs and the files for
+  the printer), `shop.bank` (bank details, owner and finance manager), `shop.supplier` (a person at a supplier).
+
 ## Basket, discounts, delivery and tax
 
 Shop, then Checkout and Discounts (`shop.settings`). Every sum comes from one place, `App\Services\Shop\Totals`.
@@ -107,8 +139,22 @@ Shop, then Checkout and Discounts (`shop.settings`). Every sum comes from one pl
 ## How it works
 
 - The cart is in the session, or with the account (`App\Support\Cart`): products, sizes, approved designs and quantities only. Prices are read again at checkout.
-- One order is one Paystack transaction (`nms-<order>`). It counts as paid only after our server asked Paystack and the
-  amount and currency match. Payment, notice and `shop:reconcile` all end in `ShopCheckout::markPaid`, which counts once.
+- An order has one Paystack transaction (`nms-<order>`), and a new one (`-2`, `-3`) only after Paystack said the last one
+  failed (`payment_attempts`). It counts as paid only after our server asked Paystack and the amount and currency match.
+  Payment, notice and `shop:reconcile` all end in `ShopCheckout::markPaid`, which counts once. A second payment that succeeds
+  all the same is marked "Paid twice" for a person to give back.
+- `App\Services\Shop\Payments\PaymentCompany` is what the shop needs from a payment company; `PaystackShop` is the only one
+  for real money. Orders, tries and refunds do not know Paystack.
+- A refund (`shop_refunds`) is written down as "being sent" before the message leaves, and is sent **once**. Without an answer it is
+  only asked about, every hour or by a button; nothing ever sends it again. "No money moved" is written only when Paystack said no
+  to that one message, or when its list shows other refunds of the same payment and not this one. An empty or unclear list means
+  "unknown": the amount still counts as given, and only the owner can close it after looking in the Paystack account.
+- It counts when Paystack says "processed", and the order is refunded when all of its money went back. A signed notice only says
+  when to ask.
+- A new payment page opens only when Paystack answers, at that moment, that every earlier page failed.
+- Logs name the order number, never `nms-...`, which holds the address of the buyer's page.
+- Refunds of one order count together against the limit, and above it nobody agrees to their own, the owner included.
+- Not found by itself: a second refund made in the Paystack account for a payment that has a refund here already.
 - Stock goes down at payment, not in the cart, and is held while somebody pays (above).
 - The order page's address is its key, so it never shows the street address. Files are on the private disk.
 - `shop:reconcile` runs every hour (missed payments, receipts that did not leave) and every night with `--all` (two weeks of
@@ -125,8 +171,20 @@ Low stock ("3 left") is only shown when it is true. Not built: reviews, a choice
 Open, for the owner and a lawyer: consumers in the EU have a right to withdraw from an online purchase, with a "withdraw from
 contract" function on the site since 19 June 2026, and downloads need the buyer's agreement to lose that right.
 
+## Before refunds are switched on
+
+With a Paystack **test** account and somebody of the shop pressing, find out and write down here, with the date:
+
+1. Send one refund twice with the same `reference`. Does Paystack refuse the second (409) and give the money back once?
+2. Does `GET /refund?transaction=<number of the payment>` list only that payment's refunds, and does each show our number (`nmr-...`)
+   in `reference` or `merchant_note`? Does `GET /refund?reference=nmr-...` find it, and how soon?
+
+Both come from Paystack's published samples only. If either is not so, leave the switch off and tell the builder.
+
 ## Checked
 
 `tests/Feature/ShopCheckoutTest.php` uses simulated Paystack answers. On 2026-12-24 one order (two T-shirts and a song, euros
 chosen, naira charged) was paid with a real Paystack **test** account on a private copy, downloaded and marked as sent.
 Not checked: real money, dollars (the test account refuses them), and the notice address, which a private copy cannot receive.
+`ShopPaymentsTest` and `ShopRefundsTest` use a pretend Paystack built from its published samples (2026-12-25). No refund, second
+try or bank question was tried with a Paystack account yet, not even a test one.

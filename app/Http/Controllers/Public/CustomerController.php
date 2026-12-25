@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Models\AffiliateCommission;
+use App\Models\BasketReminder;
 use App\Models\Comment;
 use App\Models\CustomerAddress;
 use App\Models\CustomerBasket;
@@ -11,9 +13,18 @@ use App\Models\Membership;
 use App\Models\MembershipOrder;
 use App\Models\OrderArtwork;
 use App\Models\Product;
+use App\Models\PaymentAttempt;
+use App\Models\ProductReview;
+use App\Models\Shipment;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
+use App\Models\ShopPartner;
+use App\Models\ShopRefund;
+use App\Models\ShopWish;
 use App\Services\Shop\Customers;
+use App\Services\Shop\Loyalty;
+use App\Services\Shop\Payments\Attempts;
+use App\Services\Shop\Shipping\Parcels;
 use App\Services\Studio\Studio;
 use App\Support\Cart;
 use App\Support\Members;
@@ -117,12 +128,21 @@ final class CustomerController
             'addresses' => $this->customers->addresses($reader)->map(fn (CustomerAddress $a) => $a->address)->all(),
             'basket' => $this->basket($basket->lines ?? []),
             'saved_for_later' => $this->basket($basket->saved ?? []),
-            'orders' => ! Tables::ready('shop_orders') ? [] : ShopOrder::query()->with('items')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopOrder $o) => [
+            'orders' => ! Tables::ready('shop_orders') ? [] : ShopOrder::query()->with(Attempts::ready() ? ['items', 'refunds', 'attempts'] : ['items'])->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopOrder $o) => [
                 'number' => $o->number(), 'status' => $o->status, 'made' => $when($o->created_at), 'paid' => $when($o->paid_at), 'sent' => $when($o->sent_at), 'refunded' => $when($o->refunded_at),
-                'email' => $o->email, 'delivery' => $o->delivery, 'tracking' => $o->tracking, 'currency' => $o->currency, 'total_in_smallest_unit' => $o->amount_minor,
+                'email' => $o->email, 'delivery' => $o->delivery, 'collect_at' => $o->pickup, 'tracking' => $o->tracking, 'parcels' => ! Parcels::ready() ? [] : $o->shipments()->whereNotNull('sent_at')->get()->map(fn (Shipment $s) => ['number' => $s->number, 'status' => $s->status, 'sent' => $when($s->sent_at), 'delivered' => $when($s->delivered_at), 'carrier' => $s->carrier_name, 'tracking' => $s->tracking])->all(), 'currency' => $o->currency, 'total_in_smallest_unit' => $o->amount_minor,
+                // All that the privacy page says we keep about each try. The reference stays out: it holds the order's secret address.
+                'tries_to_pay' => Attempts::ready() ? $o->attempts->map(fn (PaymentAttempt $a) => ['on' => $when($a->paid_at ?? $a->created_at), 'result' => PaymentAttempt::STATES[$a->state] ?? $a->state, 'amount_in_smallest_unit' => $a->amount_minor, 'currency' => $a->currency, 'number_at_the_payment_company' => $a->provider_id, 'way' => $a->channel, 'fee_in_smallest_unit' => $a->fee_minor, 'questioned_by_your_bank' => $a->dispute !== null])->all() : [],
+                'given_back' => Attempts::ready() ? $o->refunds->where('state', ShopRefund::DONE)->map(fn (ShopRefund $r) => ['on' => $when($r->done_at), 'amount_in_smallest_unit' => $r->amount_minor])->values()->all() : [],
                 'discount' => $o->discount_name, 'gift_message' => $o->gift_message, 'billing' => $o->billing,
                 'items' => $o->items->map(fn (ShopOrderItem $i) => ['name' => $i->name, 'size' => $i->option, 'quantity' => $i->quantity, 'price_in_smallest_unit' => $i->unit_minor])->all(),
             ])->all(),
+            'wish_list' => ! Tables::ready('shop_wishes') ? [] : ShopWish::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopWish $w) => ['name' => $w->product?->name, 'added' => $when($w->created_at)])->all(),
+            'reviews' => ! Tables::ready('product_reviews') ? [] : ProductReview::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ProductReview $r) => ['product' => $r->product?->name, 'name' => $r->name, 'stars' => $r->stars, 'text' => $r->text, 'status' => $r->status, 'written' => $when($r->created_at)])->all(),
+            'cart_reminder' => ($reminder = BasketReminder::of($reader)) === null ? null : ['email' => $reminder->email, 'you_agreed_to' => $reminder->consent, 'on' => $when($reminder->consented_at), 'last_sent' => $when($reminder->reminded_at)],
+            'points' => Loyalty::book($reader, 1000)->map(fn ($e) => ['points' => (int) $e->points, 'why' => Loyalty::KINDS[$e->kind] ?? $e->kind, 'note' => $e->note, 'on' => $e->created_at])->all(),
+            'partner' => ! Loyalty::ready() ? [] : ShopPartner::query()->where('email_hash', $reader)->get()->map(fn (ShopPartner $p) => ['kind' => $p->kind, 'code' => $p->code, 'name' => $p->name, 'email' => $p->email, 'about' => $p->about, 'status' => $p->status, 'link_opened' => $p->visits,
+                'commissions' => $p->commissions->map(fn (AffiliateCommission $c) => ['amount_in_smallest_unit' => $c->amount_minor, 'currency' => $c->currency, 'status' => $c->status, 'made' => $when($c->created_at)])->all()])->all(),
             'membership' => ! Tables::ready('memberships') ? [] : Membership::query()->where('email_hash', $reader)->get()->map(fn (Membership $m) => ['until' => $when($m->ends_at), 'renews' => $m->renews])->all(),
             'membership_payments' => ! Tables::ready('membership_orders') ? [] : MembershipOrder::query()->where('email_hash', $reader)->orderBy('id')->get()->map(fn (MembershipOrder $o) => ['kind' => $o->kind, 'plan' => $o->plan, 'status' => $o->status, 'currency' => $o->currency, 'amount_in_smallest_unit' => $o->amount_minor, 'made' => $when($o->created_at), 'paid' => $when($o->paid_at)])->all(),
             'designs' => ! Tables::ready('designs') ? [] : Design::query()->where('owner', 'r'.$reader)->orderBy('id')->get()->map(fn (Design $d) => ['name' => $d->name, 'saved' => $when($d->updated_at), 'content' => $d->content])->all(),
@@ -151,10 +171,20 @@ final class CustomerController
             if (Tables::ready('customer_baskets')) {
                 CustomerBasket::query()->where('email_hash', $reader)->delete();
             }
+            if (Loyalty::ready()) {
+                ShopPartner::forget($reader);
+            }
+            foreach (['shop_wishes', 'product_reviews', 'loyalty_entries', 'basket_reminders'] as $table) {
+                if (Tables::ready($table)) {
+                    DB::table($table)->where('email_hash', $reader)->delete();
+                }
+            }
         });
         if (Tables::ready('designs')) {
             $studio->forget($reader);
         }
+        // Their reviews are gone from the product pages at once.
+        app(\App\Services\ContentCache::class)->bump();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

@@ -524,3 +524,7 @@ html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{backg
 .mirror-edition .cart-lines h3{font-size:20px;line-height:1.2;margin:0 0 4px}
 .gift-message{margin:8px 0 16px;padding:14px 18px;background:var(--paper);border-radius:var(--round);white-space:pre-line}
 
+.collect-choice{border:0;padding:0;margin:8px 0!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.collect-choice legend{font-weight:700;padding:0;margin-bottom:8px}
+.mirror-edition .member-form .collect-choice button{background:var(--paper);color:inherit;border:2px solid var(--line);border-radius:var(--round);padding:14px;margin:0;font-weight:400;text-align:start;overflow-wrap:anywhere}.mirror-edition .member-form .collect-choice button[aria-pressed=true]{border-color:var(--signal);font-weight:700}
+/* Shop: reviews, questions and answers. */
+.product-reviews,.shop-questions{margin:48px 0;max-width:760px}.review-list{list-style:none;margin:20px 0;padding:0}.review-list li{padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.review-list p{margin:0 0 6px}.review-stars{color:var(--red);letter-spacing:2px;unicode-bidi:isolate}html[data-theme=dark] .review-stars{color:var(--signal)}.shop-questions details,.product-reviews details{border-top:1px solid var(--line);padding:6px 0}.shop-questions summary,.product-reviews summary{cursor:pointer;font-weight:700;padding:8px 0;min-height:24px}.shop-text{overflow-wrap:anywhere}.shop-text :is(p,li) a:not(.buy-button){text-decoration:underline;text-underline-offset:4px}

@@ -267,7 +267,7 @@
  */
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|shop\/(?:order|pay|paid|practice|download|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|shop\/(?:order|pay|paid|practice|download|reminder|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
   var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register);
@@ -438,7 +438,8 @@
   var said = lines.querySelector('[data-cart-said]');
   var wait, busy = false, waiting = [];
   function names(root) {
-    return Array.prototype.map.call(root.querySelectorAll('.cart-page .member-form [name]'), function (field) { return field.name + (field.type === 'radio' ? field.value : ''); }).join();
+    // The ways to deliver are drawn again with the sums, so they may differ.
+    return Array.prototype.map.call(root.querySelectorAll('.cart-page .member-form [name]:not([data-cart-sums] [name])'), function (field) { return field.name + (field.type === 'radio' ? field.value : ''); }).join();
   }
   function controls() { return Array.prototype.slice.call(lines.querySelectorAll('.cart-lines input, .cart-lines select, .cart-lines button')); }
   // Both forms wait in one line: a new number and a new choice at the same moment are both sent, one after the other.
@@ -468,8 +469,11 @@
       lines.querySelector('.cart-lines').replaceWith(document.importNode(fresh, true));
       arm(lines);
       if (at >= 0 && controls()[at]) controls()[at].focus({ preventScroll: true });
+      var on = document.activeElement;
+      on = on && on.closest('[data-cart-sums]') && on.name ? '[data-cart-sums] [name="' + on.name + '"][value="' + on.value + '"]' : null;
       var sums = page.querySelectorAll('[data-cart-sums]');
       document.querySelectorAll('[data-cart-sums]').forEach(function (old, i) { old.replaceWith(document.importNode(sums[i], true)); });
+      if (on && (on = document.querySelector(on))) on.focus({ preventScroll: true });
       document.querySelector('[data-cart-count]').setAttribute('data-cart-count', page.querySelector('[data-cart-count]').getAttribute('data-cart-count'));
       document.dispatchEvent(new Event('cart-count'));
       if (pay) pay.disabled = false;
@@ -477,7 +481,8 @@
   }
   window.addEventListener('pageshow', function () { if (pay) pay.disabled = false; });
   lines.addEventListener('change', function () { send(function () { return new FormData(lines); }, said); });
-  // How it is delivered, wrapping and a code change the sums too. Only these are sent, never the address.
+  // How it is delivered, wrapping and a code change the sums too. Only these are sent, never the address; the country and
+  // state only where the owner gave places their own price.
   var form = pay && pay.form;
   var chosen = form && form.querySelector('[data-choices-said]');
   if (!chosen) return;
@@ -485,7 +490,7 @@
     send(function () {
       var data = new FormData();
       new FormData(form).forEach(function (value, name) {
-        if (/^(_token|choices|wrap|code|method\[)/.test(name)) data.append(name, value);
+        if (/^(_token|choices|wrap|points|code|method\[)/.test(name) || (/^(country|region)$/.test(name) && form.querySelector('[data-choice][name=country]'))) data.append(name, value);
       });
       data.append('_method', 'PUT');
       return data;

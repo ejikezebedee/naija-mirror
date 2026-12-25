@@ -4,6 +4,7 @@
 @php([$who, $money] = [auth()->user()->canAccess('shop.customers'), auth()->user()->canAccess('shop.money')])
 <div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop.orders') }}">Orders</a></div><h1>Order {{ $order->number() }}</h1><p>{{ $order->statusLabel() }}. {{ $order->paid_at ? 'Paid '.$order->paid_at->format('j F Y, H:i').'.' : '' }}</p></div>@if($who && $money)<a href="{{ route('shop.order', $order->uuid) }}">See the buyer’s page</a>@endif</div>
 @if($order->oversold && $order->isPaid())<div class="notice">You sold more than you had left. Get more for this buyer, or refund them.</div>@endif
+@if($order->points_short && $order->isPaid())<div class="notice">The buyer had used these points for another order when this payment came in, so {{ $order->points_used }} points took {{ \App\Support\Money::label($order->points_minor, $order->currency) }} off that they did not have. Decide yourself: send it, ask the buyer, or refund.</div>@endif
 <div class="panel table-scroll">
     <h2>What they bought</h2>
     <table><tbody>
@@ -13,6 +14,8 @@
     </tbody></table>
     @if($money && $order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
     @if($order->delivery_days && $order->toSend())<p>The buyer was told: {{ $order->delivery_days }}</p>@endif
+    @if($order->pickup)<p class="preserve"><strong>The buyer collects it at {{ $order->pickup['name'] }}</strong>
+{{ $order->pickup['address'] }}</p>@endif
 </div>
 @foreach($order->items as $item)@if($item->artwork_id !== null && $item->artwork)
 @php($made = $item->artwork->hasPrints())
@@ -25,17 +28,20 @@
     @foreach($item->artwork->sides() as $side)
         @php([$name, $area] = [\App\Services\Studio\DesignContent::SIDES[$side] ?? $side, $item->artwork->areas[$side]])
         <figure><img src="{{ route('admin.shop.order.design', [$order, $item, $side, 'picture']) }}" alt="{{ $name }} of the customer’s design" loading="lazy">
-            <figcaption>{{ $name }}, {{ $area['w'] }} × {{ $area['h'] }} mm @if($order->isPaid() && $item->artwork->isIntact())<br>@foreach(array_keys(\App\Models\OrderArtwork::TYPES) as $type)@if(\Illuminate\Support\Facades\Storage::disk('local')->exists($item->artwork->printPath($side, $type)))<a href="{{ route('admin.shop.order.design', [$order, $item, $side, $type]) }}" download>{{ strtoupper($type) }}</a>@endif @endforeach @endif</figcaption></figure>
+            <figcaption>{{ $name }}, {{ $area['w'] }} × {{ $area['h'] }} mm @if($order->isPaid() && $item->artwork->isIntact() && auth()->user()->canAccess('shop.production'))<br>@foreach(array_keys(\App\Models\OrderArtwork::TYPES) as $type)@if(\Illuminate\Support\Facades\Storage::disk('local')->exists($item->artwork->printPath($side, $type)))<a href="{{ route('admin.shop.order.design', [$order, $item, $side, $type]) }}" download>{{ strtoupper($type) }}</a>@endif @endforeach @endif</figcaption></figure>
     @endforeach
     </div>
     <p class="muted">Approved by the customer on {{ $item->artwork->approved_at->format('j F Y, H:i') }}. Nothing changes it now. The PNG has no background.</p>
 </div>
 @endif @endforeach
+@include('admin.shop.order-supply')
 @if($who)
 <div class="panel">
     <h2>The buyer</h2>
     <p>{{ $order->email }}</p>
-    @if($order->delivery)
+    @if($order->delivery && $order->pickup)
+        <p class="preserve">{{ collect([$order->delivery['name'], $order->delivery['phone']])->filter()->join("\n") }}</p>
+    @elseif($order->delivery)
         <p class="preserve">{{ collect([$order->delivery['name'], $order->delivery['street'], trim($order->delivery['postcode'].' '.$order->delivery['city']), $order->delivery['region'], \Locale::getDisplayRegion('-'.$order->delivery['country'], 'en'), $order->delivery['phone']])->filter()->join("\n") }}</p>
     @elseif($order->needs_delivery)<p class="muted">The address was deleted 13 months after payment, as the privacy page says.</p>@endif
     @if($order->gift_message)<h3>Message for the gift card</h3><p class="preserve">{{ $order->gift_message }}</p>@endif
@@ -45,8 +51,10 @@
 @elseif($order->delivery && $money)
 <div class="panel"><h2>The buyer</h2><p>{{ \Locale::getDisplayRegion('-'.$order->delivery['country'], 'en') }}. Your role does not show who it is.</p></div>
 @endif
-@if($order->isPaid() && $order->needs_delivery && auth()->user()->canAccess('shop.send'))
-<form class="panel" method="post" action="{{ route('admin.shop.order.sent', $order) }}">
+@if(\App\Services\Shop\Shipping\Parcels::isOn() && $order->needs_delivery)
+@include('admin.shop.parcels')
+@elseif($order->isPaid() && $order->needs_delivery && auth()->user()->canAccess('shop.send'))
+<form class="panel" method="post" action="{{ route('admin.shop.order.sent', $order) }}" data-once>
     @csrf
     <h2>{{ $order->sent_at ? 'Sent '.$order->sent_at->format('j F Y') : 'Send the parcel' }}</h2>
     <label>Tracking number or link (optional)<input name="tracking" maxlength="200" value="{{ old('tracking', $order->tracking) }}"></label>
@@ -59,10 +67,5 @@
     <table><tbody>@foreach($events as $e)<tr><td>{{ $e->created_at->format('j M Y, H:i') }}</td><td>{{ $e->label() }}</td></tr>@endforeach</tbody></table>
 </div>
 @endif
-@if($order->isPaid() && auth()->user()->canAccess('shop.refund'))
-<details class="panel"><summary>Refund this order</summary>
-    <p>First give the money back in your Paystack account. Then record it here: the downloads of this order close. No money moves from this page.</p>
-    <form method="post" action="{{ route('admin.shop.order.refunded', $order) }}">@csrf @if($order->needs_delivery && \App\Services\Shop\Stock::hasBook() && Gate::allows('shop.stock'))<label class="check"><input type="checkbox" name="put_back" value="1"> Put the pieces back into the stock: they are here and can be sold</label>@endif<button>I refunded it at Paystack</button></form>
-</details>
-@endif
+@include('admin.shop.refunds')
 @endsection

@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Models\Membership;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\Payments\Attempts;
+use App\Services\Shop\Payments\Refunds;
 use App\Services\Shop\ShopCheckout;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,6 +33,14 @@ class HandlePaystackNotice implements ShouldQueue
                 app(ShopCheckout::class)->charged($this->reference);
             } elseif ($this->reference !== null) {
                 $paystack->charged($this->reference, $this->plan);
+            }
+
+            return;
+        }
+        if (str_starts_with($this->event, 'refund.') || str_starts_with($this->event, 'charge.dispute.')) {
+            $payment = $this->reference !== null && ShopCheckout::owns($this->reference) && Attempts::ready() ? app(Attempts::class)->find(PaystackGateway::KEY, $this->reference) : null;
+            if ($payment !== null) {
+                str_starts_with($this->event, 'refund.') ? app(Refunds::class)->notice($payment, $this->event === 'refund.processed') : app(Attempts::class)->disputed($payment);
             }
 
             return;

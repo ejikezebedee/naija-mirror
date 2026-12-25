@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\ProductType;
+use App\Services\Shop\Shipping\Load;
+use App\Services\Shop\Shipping\Zones;
 use App\Services\Shop\Stock;
 use App\Support\Cart;
 use App\Support\Money;
@@ -272,7 +274,9 @@ class Product extends Model
         } elseif ($this->isPosted() && ! Shop::delivers()) {
             $missing[] = 'a delivery price';
         } elseif ($this->prices() !== [] && ! $this->canBeCharged()) {
-            $missing[] = Shop::takes() === ['NGN'] ? 'a price in naira' : 'a price in dollars or naira';
+            // Where every delivery price depends on the weight, a product without one cannot be sent anywhere.
+            $missing[] = $this->isPosted() && Zones::weigh() && Load::grams([['product' => $this, 'quantity' => 1]]) === null ? 'its weight, or a delivery price in the same currency'
+                : (Shop::takes() === ['NGN'] ? 'a price in naira' : 'a price in dollars or naira');
         }
 
         return $missing;
@@ -280,9 +284,10 @@ class Product extends Model
 
     private function canBeCharged(): bool
     {
-        $zones = $this->isPosted() ? [Shop::HOME, Shop::ABROAD] : [null];
+        $zones = $this->isPosted() ? Shop::zones() : [null];
+        $grams = Load::grams([['product' => $this, 'quantity' => 1]]);
 
-        return collect($zones)->contains(fn (?string $zone) => Shop::chargeCurrency('NGN', [$this], $zone) !== null);
+        return collect($zones)->contains(fn (?string $zone) => Shop::chargeCurrency('NGN', [$this], $zone, $grams) !== null);
     }
 
     public function isSoldOut(): bool

@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\ShopDiscount;
 use App\Services\Membership\PaymentGateway;
+use App\Services\Shop\Shipping\Zones;
 
 /**
  * What the shop's pages need to know: which currencies can be charged, and what delivery costs. The owner types every
@@ -41,17 +42,18 @@ final class Shop
      * naira, and only one in which the owner priced everything in the cart (and its delivery). The page says so first.
      *
      * @param  iterable<Product>  $products
+     * @param  int|null  $grams  how heavy it is, where a price depends on it (Load::grams)
      */
-    public static function chargeCurrency(string $chosen, iterable $products, ?string $zone = null): ?string
+    public static function chargeCurrency(string $chosen, iterable $products, ?string $zone = null, ?int $grams = null): ?string
     {
         $products = collect($products);
         if ($zone === null && $products->every(fn (Product $p) => $p->isFree())) {
             return $chosen;
         }
         // What goes abroad is paid in dollars; naira only while nothing else can be charged.
-        foreach ($zone === self::ABROAD && $chosen === 'NGN' ? ['USD', 'NGN'] : [$chosen, 'USD', 'NGN'] as $currency) {
+        foreach ($zone !== null && self::isAbroad($zone) && $chosen === 'NGN' ? ['USD', 'NGN'] : [$chosen, 'USD', 'NGN'] as $currency) {
             if (in_array($currency, self::takes(), true) && $products->every(fn (Product $p) => $p->priceIn($currency) !== null)
-                && ($zone === null || self::deliveryFee($zone, $currency) !== null)) {
+                && ($zone === null || self::deliveryFee($zone, $currency, $grams) !== null)) {
                 return $currency;
             }
         }
@@ -73,8 +75,11 @@ final class Shop
     }
 
     /** For one order, whatever its size; null when the owner set none: the shop then does not deliver there. */
-    public static function deliveryFee(string $zone, string $currency): ?int
+    public static function deliveryFee(string $zone, string $currency, ?int $grams = null): ?int
     {
+        if (! self::isUsual($zone)) {
+            return array_values(Zones::ways($zone, [$currency], $grams))[0]['prices'][$currency] ?? null;
+        }
         $fee = Setting::get('shop.delivery', [])[$zone][$currency] ?? null;
 
         return is_int($fee) ? $fee : null;
@@ -82,26 +87,97 @@ final class Shop
 
     public static function delivers(?string $zone = null): bool
     {
-        return collect($zone === null ? [self::HOME, self::ABROAD] : [$zone])
-            ->contains(fn (string $z) => collect(self::takes())->contains(fn (string $c) => self::deliveryFee($z, $c) !== null));
+        $own = array_filter(Zones::all(), fn (array $z) => ! $z['blocked']);
+
+        return collect($zone === null ? self::zones() : [$zone])
+            ->contains(fn (string $z) => collect(self::takes())->contains(fn (string $c) => self::isUsual($z) ? self::deliveryFee($z, $c) !== null
+                : isset(Zones::points()[$z]['prices'][$c]) || collect($own[$z]['methods'] ?? [])->contains(fn (array $m) => collect($m['steps'])->contains(fn (array $s) => isset($s['prices'][$c])))));
     }
 
-    public static function zone(string $country): string
+    /** Which prices count for an address: a zone of the owner (Zones), or the usual ones. */
+    public static function zone(string $country, ?string $region = null): string
     {
-        return $country === 'NG' ? self::HOME : self::ABROAD;
+        return Zones::at($country, $region) ?? ($country === 'NG' ? self::HOME : self::ABROAD);
+    }
+
+    /** @return list<string> every place with its own delivery price: the usual two, the owner's zones, and where buyers collect */
+    public static function zones(): array
+    {
+        return [self::HOME, self::ABROAD, ...array_keys(Zones::all()), ...array_keys(Zones::points())];
+    }
+
+    public static function isUsual(string $zone): bool
+    {
+        return $zone === self::HOME || $zone === self::ABROAD;
+    }
+
+    public static function isAbroad(string $zone): bool
+    {
+        return $zone === self::ABROAD || (! self::isUsual($zone) && Zones::isAbroad($zone));
+    }
+
+    /** "Delivery in Nigeria", "Delivery to Ghana", "Collect it: Example desk"; with $total "Total in Nigeria". */
+    public static function placeLabel(string $zone, bool $total = false): string
+    {
+        return match (true) {
+            $zone === self::HOME => $total ? 'Total in Nigeria' : 'Delivery in Nigeria',
+            $zone === self::ABROAD => $total ? 'Total to other countries' : 'Delivery to other countries',
+            isset(Zones::points()[$zone]) => $total ? 'Total' : 'You collect it',
+            default => ($total ? 'Total to ' : 'Delivery to ').Zones::name($zone),
+        };
     }
 
     /**
-     * The owner's other ways to deliver, besides the usual one, that have a price in all of these currencies.
+     * The owner's other ways to deliver, besides the usual one, that have a price in all of these currencies. In one of
+     * his own zones it is every way there, and the first is the usual one. For a buyer, ask offers().
      *
      * @param  list<string>  $currencies
-     * @return array<string, array{id: string, zone: string, name: string, days: ?string, prices: array<string, int>}> by id
+     * @return array<string, array{id: string, zone: string, name: string, days: ?string, prices: array<string, int>, free_from?: array<string, int>}> by id
      */
-    public static function methods(string $zone, array $currencies): array
+    public static function methods(string $zone, array $currencies, ?int $grams = null): array
     {
+        if (! self::isUsual($zone)) {
+            return Zones::ways($zone, $currencies, $grams);
+        }
         $methods = array_filter((array) Setting::get('shop.methods', []), fn (array $m) => $m['zone'] === $zone && $currencies !== [] && array_diff($currencies, array_keys($m['prices'])) === []);
 
         return self::keepsMore() ? array_column($methods, null, 'id') : [];
+    }
+
+    /**
+     * Every currency in which these products, sent there, can really be charged.
+     *
+     * @param  iterable<Product>  $products
+     * @return list<string>
+     */
+    public static function charged(string $zone, iterable $products, ?int $grams): array
+    {
+        return array_values(array_unique(array_filter(array_map(fn (string $code) => self::chargeCurrency($code, $products, $zone, $grams), self::currencies($products)))));
+    }
+
+    /**
+     * The one rule for what a buyer sees, ticks and pays: the ways that have a price in every currency they can be charged
+     * in there, so changing the currency never changes the way. Where the owner's zone has no such way there is nothing to
+     * tick, and the first way in the charged currency counts.
+     *
+     * @param  iterable<Product>  $products
+     * @return array<string, array{id: string, zone: string, name: string, days: ?string, prices: array<string, int>, free_from?: array<string, int>}> by id
+     */
+    public static function offers(string $zone, string $currency, iterable $products, ?int $grams): array
+    {
+        $ways = self::methods($zone, self::charged($zone, $products, $grams), $grams);
+
+        return $ways !== [] || self::isUsual($zone) ? $ways : array_slice(self::methods($zone, [$currency], $grams), 0, 1, true);
+    }
+
+    /**
+     * What the usual way costs, read in another currency than the charged one if the owner priced it there too.
+     *
+     * @param  iterable<Product>  $products
+     */
+    public static function usualFee(string $zone, string $charged, string $read, iterable $products, ?int $grams): ?int
+    {
+        return self::isUsual($zone) ? self::deliveryFee($zone, $read) : (array_values(self::offers($zone, $charged, $products, $grams))[0]['prices'][$read] ?? null);
     }
 
     /** How long the usual delivery takes, in the owner's words. */
@@ -147,7 +223,17 @@ final class Shop
     /** @return array<string, string> code => name, only where the shop delivers */
     public static function countries(): array
     {
-        return array_filter(self::allCountries(), fn (string $code) => self::delivers(self::zone($code)), ARRAY_FILTER_USE_KEY);
+        // Asked once for each zone and not for each country: every question reads the settings again.
+        $zones = Zones::all();
+        $of = [];
+        foreach ($zones as $key => $zone) {
+            foreach ($zone['states'] === [] ? $zone['countries'] : ['states'] as $place) {
+                $of[$place][] = $key;
+            }
+        }
+        $open = array_filter(array_combine($all = [self::HOME, self::ABROAD, ...array_keys($zones)], array_map(self::delivers(...), $all)));
+
+        return array_filter(self::allCountries(), fn (string $code) => array_intersect(array_merge($of[$code] ?? [$code === 'NG' ? self::HOME : self::ABROAD], $code === 'NG' ? $of['states'] ?? [] : []), array_keys($open)) !== [], ARRAY_FILTER_USE_KEY);
     }
 
     /** @return array<string, string> code => name, Nigeria first */

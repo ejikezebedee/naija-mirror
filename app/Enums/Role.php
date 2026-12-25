@@ -40,6 +40,8 @@ enum Role: string
     case CustomerSupport = 'customer_support';
     /** Reads the orders without the buyers' names, and the audit log. Changes nothing. */
     case Auditor = 'auditor';
+    /** A person at a supplier: only the orders sent to that supplier (App\Http\Middleware\EditorialAccess), nothing else of the shop. */
+    case Supplier = 'supplier';
     // Newsroom colleagues for the readers' side.
     case MarketingManager = 'marketing_manager';
     case SeoManager = 'seo_manager';
@@ -98,14 +100,28 @@ enum Role: string
         'shop.money' => ['owner', 'administrator', 'store_manager', 'finance_manager', 'customer_support', 'auditor'],
         // Marking a parcel as sent.
         'shop.send' => ['owner', 'administrator', 'store_manager', 'warehouse_manager'],
-        // Recording a refund.
+        // Asking for a refund, sending it up to the owner's limit, and writing one down that was made at the payment company.
         'shop.refund' => ['owner', 'administrator', 'store_manager', 'finance_manager'],
+        // Agreeing to somebody else's refund above the limit (App\Services\Shop\Payments\Refunds::whyNot).
+        'shop.refund-approve' => ['owner', 'administrator'],
+        // Setting that limit, and agreeing to every refund while there is none. Never given to one person.
+        'shop.refund-rules' => ['owner'],
         // Counting, moving, receiving and correcting pieces.
         'shop.stock' => ['owner', 'administrator', 'commercial_manager', 'store_manager', 'product_manager', 'warehouse_manager'],
         // Suppliers, purchases and what they cost.
         'shop.purchases' => ['owner', 'administrator', 'store_manager', 'finance_manager'],
+        // Saying yes to a supplier order and sending it: from then on it costs money.
+        'shop.supply_approve' => ['owner', 'administrator', 'store_manager'],
+        // Production jobs, the files for the printer and the quality checks.
+        'shop.production' => ['owner', 'administrator', 'store_manager', 'production_manager'],
+        // Suppliers' bank details.
+        'shop.bank' => ['owner', 'finance_manager'],
+        // A supplier's own page: what was sent to them, without buyers' email addresses and payments.
+        'shop.supplier' => ['supplier'],
         // Delivery prices, the switches, terms and where order emails go.
         'shop.settings' => ['owner', 'administrator'],
+        // Which reviews appear, and how promotions did. Rates and discounts stay with shop.settings.
+        'shop.marketing' => ['owner', 'administrator', 'commercial_manager', 'store_manager', 'marketing_manager'],
         // Membership: prices, benefits, members, gifts and orders (readers' email addresses are shown there).
         'membership.manage' => ['owner', 'administrator'],
         'ads.manage' => ['owner', 'administrator', 'commercial_manager'],
@@ -148,13 +164,16 @@ enum Role: string
         'shop.customers' => 'See buyers and their addresses',
         'shop.money' => 'See what buyers paid',
         'shop.send' => 'Mark parcels as sent',
-        'shop.refund' => 'Record refunds',
+        'shop.refund' => 'Ask for refunds and write them down',
+        'shop.refund-approve' => 'Agree to refunds above the limit',
         'shop.stock' => 'Change the stock',
         'shop.purchases' => 'See suppliers, purchases and costs',
+        'shop.supply_approve' => 'Approve and send supplier orders',
+        'shop.production' => 'Make and check products',
     ];
 
     /** Rights that need shop.orders as well. */
-    public const ABOUT_ORDERS = ['shop.customers', 'shop.money', 'shop.send', 'shop.refund'];
+    public const ABOUT_ORDERS = ['shop.customers', 'shop.money', 'shop.send', 'shop.refund', 'shop.refund-approve'];
 
     /**
      * Abilities a role holds only for stories in the sections of its desks (Master plan: "Scoped").
@@ -198,6 +217,7 @@ enum Role: string
             self::ProductionManager => 'Production manager',
             self::CustomerSupport => 'Customer support',
             self::Auditor => 'Auditor',
+            self::Supplier => 'Supplier (own orders only)',
             self::MarketingManager => 'Marketing manager',
             self::SeoManager => 'SEO manager',
         };
@@ -227,9 +247,10 @@ enum Role: string
             self::StoreManager => 'Runs the shop: products, stock, purchases, orders, parcels and refunds. No newsroom.',
             self::ProductManager => 'Shop products and their stock only. No orders and no buyers.',
             self::WarehouseManager => 'Packs and sends: orders with addresses, without the money. Counts, moves and receives the stock.',
-            self::ProductionManager => 'Sees what was ordered, to make it. No buyers and no money.',
+            self::ProductionManager => 'Makes and checks what was ordered, with the files for the printer. No buyers and no money.',
             self::CustomerSupport => 'Helps buyers: sees orders, addresses and payments, and sends receipts again.',
             self::Auditor => 'Reads shop payments without buyers\' names, and the audit log. Changes nothing.',
+            self::Supplier => 'A person at a supplier. Sees only the orders you sent to that supplier. Choose the supplier on the Suppliers page.',
             self::MarketingManager => 'Newsletters, subscribers and audience figures.',
             self::SeoManager => 'Search engines, redirects and audience figures.',
         };

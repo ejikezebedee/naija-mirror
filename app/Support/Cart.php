@@ -7,6 +7,7 @@ use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
+use App\Services\Shop\Loyalty;
 use App\Services\Shop\Stock;
 use App\Services\Studio\Studio;
 use Illuminate\Contracts\Session\Session;
@@ -42,6 +43,9 @@ final class Cart
 
     /** The order whose pieces are held for this visitor while they pay. */
     private const HELD = 'shop.held_order';
+
+    /** Orders of this visit whose payment page was opened. */
+    private const OPENED = 'shop.opened_orders';
 
     public function __construct(private readonly Session $session) {}
 
@@ -173,13 +177,13 @@ final class Cart
         $this->session->forget(self::CHOICES);
     }
 
-    /** @return array{method?: array<string, string>, wrap?: bool, code?: ?string} */
+    /** @return array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, place?: array{country: string, region: string}, collect?: ?string} */
     public function choices(): array
     {
         return (array) $this->session->get(self::CHOICES, []);
     }
 
-    /** @param  array{method?: array<string, string>, wrap?: bool, code?: ?string}  $choices */
+    /** @param  array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, place?: array{country: string, region: string}, collect?: ?string}  $choices */
     public function choose(array $choices): void
     {
         $this->session->put(self::CHOICES, $choices);
@@ -189,6 +193,16 @@ final class Cart
     public function hold(ShopOrder $order): void
     {
         $this->session->put(self::HELD, $order->id);
+        $this->session->put(self::OPENED, array_slice(array_values(array_unique([...(array) $this->session->get(self::OPENED, []), $order->id])), -10));
+    }
+
+    /** An order of this visit that is not paid and has a discount or points, which another order cannot have meanwhile. */
+    public function unpaid(): ?ShopOrder
+    {
+        $ids = (array) $this->session->get(self::OPENED, []);
+
+        return $ids === [] || ! Loyalty::ready() ? null : ShopOrder::query()->whereKey($ids)->where('status', ShopOrder::PENDING)->whereNull('pay_closed_at')->where('created_at', '>', now()->subDay())
+            ->where(fn ($q) => $q->where('points_used', '>', 0)->orWhereNotNull('discount_id'))->latest('id')->first();
     }
 
     public function heldOrder(): ?int

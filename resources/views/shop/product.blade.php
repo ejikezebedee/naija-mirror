@@ -7,8 +7,11 @@
 @php($state = $product->state())
 @php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'sku' => $product->sku ?? 'NM-'.$product->id, 'color' => $product->colour, 'gtin' => $product->barcode, 'material' => $product->specs['material'] ?? null,
     'brand' => ['@type' => 'Brand', 'name' => config('app.name')], 'image' => $pictures->map(fn ($m) => $m->url(1200))->values()->all(),
-    'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : ($product->onlyLater() ? ($product->later()['kind'] === 'preorder' ? 'PreOrder' : 'BackOrder') : 'InStock')), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null]))
-@section('schema')@include('partials.json-ld', ['data' => $productData])@endsection
+    'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : ($product->onlyLater() ? ($product->later()['kind'] === 'preorder' ? 'PreOrder' : 'BackOrder') : 'InStock')), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null,
+    // Only from approved reviews by buyers, the ones on this page.
+    'aggregateRating' => $reviews ? ['@type' => 'AggregateRating', 'ratingValue' => $reviews['average'], 'reviewCount' => $reviews['count'], 'bestRating' => 5, 'worstRating' => 1] : null,
+    'review' => $reviews ? $reviews['latest']->map(fn ($r) => ['@type' => 'Review', 'author' => ['@type' => 'Person', 'name' => $r->name], 'datePublished' => $r->created_at?->format('Y-m-d'), 'reviewBody' => $r->text, 'reviewRating' => ['@type' => 'Rating', 'ratingValue' => $r->stars, 'bestRating' => 5, 'worstRating' => 1]])->values()->all() : null]))
+@section('schema')@include('partials.json-ld', ['data' => $productData])@include('partials.json-ld', ['data' => ['@context' => 'https://schema.org'] + app(\App\Services\Seo\SchemaBuilder::class)->breadcrumbList([['name' => 'Home', 'item' => route('home')], ['name' => 'Shop', 'item' => route('shop')], ['name' => $product->name, 'item' => $product->url()]])])@endsection
 @section('content')
 <div class="shop-bar">
 <nav class="crumb" aria-label="Breadcrumb"><a href="{{ route('shop') }}">Shop</a> / <a href="{{ route('shop', ['type' => $product->type->value]) }}">{{ $product->type->label() }}</a></nav>
@@ -20,6 +23,8 @@
     @else<div class="product-picture"><span class="product-blank">{{ $product->type->label() }}</span></div>@endif
     <div class="product-buy">
         <h1>{{ $product->name }}</h1>
+        @if(session('care'))<p role="status" class="notice">{{ session('care') }}</p>@endif
+        @if($reviews)<p><a href="#reviews">{{ $reviews['average'] }} out of 5, {{ $reviews['count'] }} {{ $reviews['count'] === 1 ? 'review' : 'reviews' }}</a></p>@endif
         @if($product->summary)<p class="product-summary">{{ $product->summary }}</p>@endif
         @if($product->isDesign())<p class="design-note">Design preview. These pictures show the design. They are not photos of a finished T-shirt.</p>@endif
         <p class="product-price">@include('partials.product-price')</p>
@@ -64,6 +69,7 @@
             <p class="product-soon">{{ $state === \App\Models\Product::SOLD_OUT ? 'Sold out' : 'Available soon' }}</p>
             <form method="post" action="{{ route('shop.cart.add') }}">@csrf <input type="hidden" name="product" value="{{ $product->id }}"><button class="save-later" name="save" value="1">Save for later</button></form>
         @endif
+        @includeWhen($wishes, 'partials.product-wish')
         @if($product->hasStudio())<p><a class="design-link" href="{{ route('shop.design', $product->slug) }}">Design your own</a></p>@endif
         @if($product->facts())<ul class="product-facts">@foreach($product->facts() as $fact)<li>{{ $fact }}</li>@endforeach</ul>@endif
         @if($product->colour || $product->specs || $product->collection_id)<dl class="product-specs">
@@ -74,6 +80,8 @@
         @if($product->description)<div class="product-about">{!! nl2br(e($product->description)) !!}</div>@endif
     </div>
 </article>
+@includeWhen($reviews || $mine || $mayReview, 'partials.product-reviews')
+@include('partials.shop-questions')
 @if($others->isNotEmpty())
     <section class="shop-shelf" aria-labelledby="others-title">
         <div class="room-head"><h2 id="others-title">More from the shop</h2></div>

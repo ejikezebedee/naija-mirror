@@ -286,6 +286,9 @@ Schedule::command('membership:reconcile --all')->dailyAt('03:50')->withoutOverla
 Schedule::command('shop:publish-due')->everyMinute()->withoutOverlapping();
 Schedule::command('shop:reconcile')->hourlyAt(25)->withoutOverlapping();
 Schedule::command('shop:reconcile --all')->dailyAt('03:55')->withoutOverlapping();
+Schedule::command('shop:supply-late')->dailyAt('07:10')->withoutOverlapping();
+Schedule::command('shop:marketing')->dailyAt('04:05')->withoutOverlapping();
+Schedule::command('shop:remind')->hourlyAt(40)->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');

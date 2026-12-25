@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\OrderArtwork;
+use App\Models\PaymentAttempt;
 use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Services\AuditLogger;
+use App\Services\Shop\Payments\Attempts;
+use App\Services\Shop\Payments\Refunds;
+use App\Services\Shop\Shipping\Parcels;
 use App\Services\Shop\ShopCheckout;
 use App\Services\Shop\ShopFigures;
 use App\Services\Shop\Stock;
@@ -35,11 +39,13 @@ class ShopOrderController
         return view('admin.shop.orders', [
             'orders' => ShopOrder::query()->with('items')->where('status', '!=', ShopOrder::PENDING)
                 ->when($toSend, fn ($q) => $q->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at'))
+                ->when($request->query('show') === 'problems' && Parcels::ready(), fn ($q) => $q->where('status', ShopOrder::PAID)->where('shipping_state', 'problem'))
                 ->when($find !== '', fn ($q) => $q->found($find, Gate::allows('shop.customers')))
                 ->latest('paid_at')->latest('id')->paginate(50)->withQueryString(),
             'toSend' => $toSend,
             'find' => $find,
             'waiting' => ShopOrder::query()->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at')->count(),
+            'problems' => Parcels::isOn() ? ShopOrder::query()->where('status', ShopOrder::PAID)->where('shipping_state', 'problem')->count() : 0,
             'month' => collect(app(ShopFigures::class)->sales(now('UTC')->startOfMonth(), now('UTC'))),
         ]);
     }
@@ -55,6 +61,8 @@ class ShopOrderController
     public function design(ShopOrder $order, ShopOrderItem $item, string $side, string $type): BinaryFileResponse
     {
         Gate::authorize('shop.orders');
+        // The files for the printer only for the people who make things; the picture for everybody who sees orders.
+        abort_unless($type === 'picture' || Gate::allows('shop.production'), 403);
         $artwork = $item->order_id === $order->id ? $item->artwork : null;
         abort_unless($artwork !== null && in_array($side, $artwork->sides(), true), 404);
         $disk = Storage::disk('local');
@@ -92,15 +100,27 @@ class ShopOrderController
         return $this->back($order)->with('message', $message);
     }
 
-    /** The money goes back at Paystack; this records it here and closes the downloads. */
-    public function refunded(Request $request, ShopOrder $order): RedirectResponse
+    /** The money went back in the Paystack account; this records it here, and closes the downloads once all of it did. */
+    public function refunded(Request $request, ShopOrder $order, Refunds $refunds, Attempts $attempts): RedirectResponse
     {
         Gate::authorize('shop.refund');
-        if ($this->shop->markRefunded($order, $request->user(), $request->boolean('put_back') && Gate::allows('shop.stock'))) {
-            $this->audit->record('shop.order_refunded', $order);
+        $request->merge(['amount' => Money::typed($request->input('amount'), $order->currency)]);
+        $data = $request->validate(ShopRefundController::amount() + ['payment' => ['nullable', 'integer']], ShopRefundController::WORDS);
+        $payments = Attempts::ready() ? $attempts->of($order)->filter(fn (PaymentAttempt $one) => $one->hasMoney()) : collect();
+        $payment = isset($data['payment']) ? $payments->firstWhere('id', (int) $data['payment']) : $payments->firstWhere('state', PaymentAttempt::PAID);
+        abort_if(isset($data['payment']) && $payment === null, 404);
+        if (! isset($data['payment']) && $payments->count() > 1) {
+            return $this->back($order)->withErrors(['refund' => 'This order was paid twice. Say which payment you gave back.']);
+        }
+        try {
+            if ($refunds->byHand($order, $payment, isset($data['amount']) ? Money::minor($data['amount']) : null, $request->user(), $request->boolean('put_back') && Gate::allows('shop.stock'))) {
+                $this->audit->record('shop.order_refunded', $order, $payment?->state === PaymentAttempt::EXTRA ? ['second_payment' => true] : []);
+            }
+        } catch (\DomainException $no) {
+            return $this->back($order)->withErrors(['refund' => $no->getMessage()]);
         }
 
-        return $this->back($order)->with('message', 'Recorded. The downloads of this order are closed.');
+        return $this->back($order)->with('message', $payment?->state === PaymentAttempt::EXTRA ? 'Recorded. The order stays as it is.' : ($order->isPaid() ? 'Recorded. The order stays open, because only a part was given back.' : 'Recorded. The downloads of this order are closed.'));
     }
 
     public function resend(ShopOrder $order): RedirectResponse

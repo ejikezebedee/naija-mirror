@@ -25,6 +25,9 @@
             <p>This email address has no membership now. <a href="{{ route('membership') }}">Become a member</a></p>
         @endif
         @include('partials.reader-orders')
+        @includeWhen(\App\Services\Shop\Customers::ready() && \App\Support\Shop::enabled(), 'partials.reader-rewards')
+        @includeWhen(\App\Models\ShopWish::open() && \App\Support\Shop::enabled(), 'partials.reader-wishes')
+        @includeWhen(\App\Services\Shop\Customers::ready(), 'partials.reader-reminder')
         @includeWhen(\App\Services\Shop\Customers::ready(), 'partials.reader-account')
         <p><a href="{{ route('home') }}">Read the front page →</a></p>
         <form action="{{ route('reader.logout') }}" method="post">@csrf

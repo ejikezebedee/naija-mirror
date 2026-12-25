@@ -29,7 +29,7 @@ Bill to:
 
 Keep this link to yourself: whoever has it can open your order.
 @if($order->needs_delivery)
-We email you again when your parcel is on its way.
+{{ $order->pickup ? 'We email you again when you can collect it.' : 'We email you again when your parcel is on its way.' }}
 @endif
 
 Order: {{ $order->number() }}

@@ -4,6 +4,8 @@ namespace App\Services\Shop;
 
 use App\Models\Product;
 use App\Models\ShopOrder;
+use App\Models\ShopRefund;
+use App\Services\Shop\Payments\Attempts;
 use App\Support\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -30,7 +32,7 @@ final class ShopFigures
     {
         [$start, $end] = [$from->copy()->startOfDay(), $to->copy()->addDay()->startOfDay()];
         $sales = $this->money($this->paid($start, $end), 'amount_minor');
-        $refunds = $this->money($this->real()->where('status', ShopOrder::REFUNDED)->where('refunded_at', '>=', $start)->where('refunded_at', '<', $end), 'amount_minor');
+        $refunds = $this->refunds($start, $end);
         $counts = $this->paid($start, $end)->selectRaw('currency, COUNT(*) AS total')->groupBy('currency')->pluck('total', 'currency');
         $net = $average = [];
         foreach ($sales as $currency => $sum) {
@@ -70,6 +72,9 @@ final class ShopFigures
     {
         $bought = fn () => $this->real()->whereIn('status', [ShopOrder::PAID, ShopOrder::REFUNDED])->where('amount_minor', '>', 0);
         $kept = $this->money($bought()->where('status', ShopOrder::PAID), 'amount_minor');
+        foreach (Attempts::ready() ? $this->givenBack()->where('o.status', ShopOrder::PAID)->pluck('total', 'currency') : [] as $currency => $sum) {
+            $kept[$currency] = ($kept[$currency] ?? 0) - (int) $sum;
+        }
         $buyers = $bought()->selectRaw('currency, COUNT(DISTINCT email_hash) AS total')->groupBy('currency')->pluck('total', 'currency');
         $each = [];
         foreach ($kept as $currency => $sum) {
@@ -114,6 +119,33 @@ final class ShopFigures
             'unfinished' => $this->real()->where('status', ShopOrder::PENDING)->where('created_at', '<', now()->subDay())->count(),
             'low' => $low,
         ];
+    }
+
+    /**
+     * Money given back on these days, whole or in part. An order refunded before refunds had their own records counts whole.
+     *
+     * @return array<string, int> by currency
+     */
+    private function refunds(Carbon $start, Carbon $end): array
+    {
+        $whole = $this->real()->where('status', ShopOrder::REFUNDED)->where('refunded_at', '>=', $start)->where('refunded_at', '<', $end);
+        if (! Attempts::ready()) {
+            return $this->money($whole, 'amount_minor');
+        }
+        $refunds = $this->money($whole->whereDoesntHave('refunds', fn ($q) => $q->where('state', ShopRefund::DONE)->where('extra', false)), 'amount_minor');
+        foreach ($this->givenBack()->where('r.done_at', '>=', $start)->where('r.done_at', '<', $end)->pluck('total', 'currency') as $currency => $sum) {
+            $refunds[$currency] = ($refunds[$currency] ?? 0) + (int) $sum;
+        }
+        ksort($refunds);
+
+        return $refunds;
+    }
+
+    /** By currency. A payment that came twice was never counted as a sale, so giving it back is not counted either. */
+    private function givenBack(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('shop_refunds as r')->join('shop_orders as o', 'o.id', '=', 'r.order_id')->where('o.provider', '!=', 'practice')->where('r.state', ShopRefund::DONE)->where('r.extra', false)
+            ->selectRaw('r.currency, SUM(r.amount_minor) AS total')->groupBy('r.currency');
     }
 
     /** @return Builder<ShopOrder> */

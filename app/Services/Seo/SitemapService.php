@@ -98,7 +98,7 @@ class SitemapService
         if (\App\Support\Rooms::shopOpen()) {
             yield ['loc' => route('shop')];
             foreach (\App\Support\Rooms::products() as $product) {
-                yield ['loc' => $product->url(), 'lastmod' => $product->updated_at?->toAtomString()];
+                yield ['loc' => $product->url(), 'lastmod' => $product->updated_at?->toAtomString(), 'images' => $product->gallery()->map(fn ($m) => ['loc' => (string) $m->url(1200)])->filter(fn (array $i) => $i['loc'] !== '')->values()->all()];
             }
             if (\App\Models\Product::hasCatalogue()) {
                 foreach (\App\Models\ProductCollection::query()->whereHas('products', fn ($q) => $q->where('published', true))->get() as $collection) {

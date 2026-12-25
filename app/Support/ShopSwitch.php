@@ -31,6 +31,38 @@ enum ShopSwitch: string
 
     case Baskets = 'baskets';
 
+    case Retries = 'retries';
+
+    case Refunds = 'refunds';
+
+    case Supply = 'supply';
+
+    case DirectSupply = 'direct_supply';
+
+    case Zones = 'zones';
+
+    case Pickups = 'pickups';
+
+    case Parcels = 'parcels';
+
+    case Wishes = 'wishes';
+
+    case Reviews = 'reviews';
+
+    case Looked = 'looked';
+
+    case Questions = 'questions';
+
+    case Points = 'points';
+
+    case Invites = 'invites';
+
+    case Partners = 'partners';
+
+    case Reminders = 'reminders';
+
+    case Feed = 'feed';
+
     public function label(): string
     {
         return match ($this) {
@@ -44,6 +76,22 @@ enum ShopSwitch: string
             self::Discounts => 'Discounts and codes',
             self::Gifts => 'Gift wrapping and gift messages',
             self::Baskets => 'Keep a customer’s cart in their account',
+            self::Retries => 'Let a buyer try again after a declined payment',
+            self::Refunds => 'Give money back from an order’s page',
+            self::Supply => 'Supplier orders and production',
+            self::DirectSupply => 'Let suppliers send parcels straight to the buyer',
+            self::Zones => 'Delivery prices for certain places',
+            self::Pickups => 'Let buyers collect their order',
+            self::Parcels => 'Send an order in parcels, with papers to print',
+            self::Wishes => 'Wish lists',
+            self::Reviews => 'Reviews by buyers',
+            self::Looked => 'Show “You looked at” in the cart',
+            self::Questions => 'Questions and answers',
+            self::Points => 'Points for customers',
+            self::Invites => 'Customers can invite friends',
+            self::Partners => 'Partners with a commission',
+            self::Reminders => 'Reminder of a cart somebody left',
+            self::Feed => 'Product list for Google Shopping',
         };
     }
 
@@ -60,12 +108,30 @@ enum ShopSwitch: string
             self::Discounts => 'Only the ones you made. Off: none of them counts, and nobody is asked for a code.',
             self::Gifts => 'Only when you entered a price for it, on the Checkout page.',
             self::Baskets => 'Signed-in customers find their cart on every device. Off: a cart lives two hours in one browser.',
+            self::Retries => 'Only after Paystack says the payment failed. Off: one payment page for each order; after a declined payment the buyer orders again.',
+            self::Refunds => 'Leave this off until it has been tried with a Paystack test account: it is not proven yet that Paystack refuses the same refund twice, and that it can find one for us when its answer got lost. Until then, give money back in your Paystack account and write it down on the order. When it is on, money goes only when somebody with the right presses the button.',
+            self::Supply => 'Buyers see nothing of it. Nothing goes to a supplier unless a person approves it and sends it. Off: these pages are closed for you and for suppliers, and everything is kept.',
+            self::DirectSupply => 'Off until you say yes, because the supplier then gets the buyer’s name, address and phone number. The privacy page says so while this is on.',
+            self::Zones => 'Only the places you entered on the Delivery page. Off: every place has the usual prices again, also one you closed.',
+            self::Pickups => 'Only at the places you entered on the Delivery page, with a price (0 = free). Off: everything is sent.',
+            self::Parcels => 'Packing list, address label, several parcels for one order, and what happened to each. Off: an order has one “sent” button. What you wrote down stays.',
+            self::Wishes => 'Signed-in customers can keep products on a list in their account.',
+            self::Reviews => 'Only people who bought a product can write one, and it waits on the Reviews page until you approve it. Without approved reviews a product shows no stars.',
+            self::Looked => 'The last products somebody opened, kept in their own browser session. Nothing is stored about them.',
+            self::Questions => 'Only the ones you wrote, on the product’s page or at the end of the shop page.',
+            self::Points => 'Starts only when you wrote how much to spend for one point, on the Points page. Off: nobody collects or uses points, and nobody loses any.',
+            self::Invites => 'Starts only when you chose what a friend or the one who invites gets, on the Points page.',
+            self::Partners => 'Starts only when you wrote the commission, on the Partners page. The site counts it; you approve it and pay it yourself.',
+            self::Reminders => 'Off until you turn it on. Customers can then ask for it in their account. Only they get one email, a day after they left something in the cart, never two in a week, and stop it with one click.',
+            self::Feed => 'A list at /shop/feed.xml that Google can read. It does nothing until you open a Google Merchant Center account and give it this address. Only T-shirts with a real photo and a price are in it.',
         };
     }
 
     public function isOn(): bool
     {
-        return (bool) Setting::get($this->key(), true);
+        // Refunds wait for a try with a Paystack test account (docs/SHOP.md). A supplier gets nobody's address, and nobody gets emails
+        // that sell something, before the owner says yes. Everything else is on.
+        return (bool) Setting::get($this->key(), ! in_array($this, [self::Refunds, self::DirectSupply, self::Reminders], true));
     }
 
     public function key(): string

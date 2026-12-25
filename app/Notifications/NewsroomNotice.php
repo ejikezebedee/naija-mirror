@@ -20,6 +20,7 @@ class NewsroomNotice extends Notification implements ShouldQueue
     public const KINDS = [
         'assignment' => 'Assignment', 'review_requested' => 'Review requested', 'review_decided' => 'Review decision',
         'complaint' => 'Complaint', 'community_report' => 'Community report', 'newsroom_ai' => 'Automated newsroom',
+        'supply' => 'Suppliers and production',
     ];
 
     public function __construct(public string $kind, public string $title, public string $url)

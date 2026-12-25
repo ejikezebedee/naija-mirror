@@ -132,7 +132,7 @@ final class StockBook
             abort_if($count->closed_at !== null, 409);
             $products = Product::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             // The main place still has the pieces whose parcels have not left; the number does not count them any more.
-            $waiting = $count->place_id === null ? Stock::bySize(Stock::waitingRows()->whereIn('i.product_id', $ids), 'i.quantity - i.owed') : [];
+            $waiting = $count->place_id === null ? Stock::waiting($ids) : [];
             $known = $count->lines()->get()->keyBy(fn (\App\Models\StocktakeLine $l) => $l->product_id.'|'.$l->option);
             foreach ($counted as $key => $number) {
                 [$id, $option] = explode('|', $key, 2);
@@ -194,7 +194,7 @@ final class StockBook
         $variants = ProductVariant::query()->whereIn('product_id', $ids)->where('active', true)->orderBy('position')->orderBy('id')->get()->groupBy('product_id');
         $held = StockHold::query()->whereIn('product_id', $ids)->where('until', '>', now())->toBase()->selectRaw('product_id, `option`, SUM(quantity) AS total')->groupBy('product_id', 'option')->get()->keyBy($by);
         $owed = Stock::bySize(Stock::owedRows()->whereIn('i.product_id', $ids), 'i.owed');
-        $waiting = Stock::bySize(Stock::waitingRows()->whereIn('i.product_id', $ids), 'i.quantity - i.owed');
+        $waiting = Stock::waiting($ids);
         $incoming = $this->expected()->whereIn('l.product_id', $ids)->get()->keyBy($by);
         $levels = StockLevel::query()->whereIn('product_id', $ids)->get()->groupBy($by);
         $rows = [];

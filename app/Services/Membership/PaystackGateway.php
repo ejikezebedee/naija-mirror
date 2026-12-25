@@ -6,6 +6,7 @@ use App\Enums\MembershipPlan;
 use App\Models\Membership;
 use App\Models\MembershipOrder;
 use App\Models\Setting;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -22,6 +23,9 @@ final class PaystackGateway implements PaymentGateway
 {
     public const KEY = 'paystack';
 
+    /** So many refunds of one payment are read; a list that is full may leave some out. */
+    public const REFUNDS = 50;
+
     private const API = 'https://api.paystack.co';
 
     private const REFERENCE = 'nm-';
@@ -31,6 +35,9 @@ final class PaystackGateway implements PaymentGateway
 
     /** Every plan ever made here: renewals at an old price must still be recognised. */
     private const PLANS = 'membership.paystack_plans';
+
+    /** @var array<string, mixed> the state in Paystack's last answer, by reference */
+    private array $answers = [];
 
     public function __construct(private readonly MembershipService $service) {}
 
@@ -101,17 +108,42 @@ final class PaystackGateway implements PaymentGateway
      */
     public function verified(string $reference, int $amount, string $currency): ?array
     {
-        $payment = $this->payment($reference);
-        if ($payment === null) {
+        return self::matches($this->seen($reference), $reference, $amount, $currency);
+    }
+
+    /** What Paystack says about a payment now, whether it succeeded or not. @return array<string, mixed> */
+    public function seen(string $reference): array
+    {
+        $payment = $this->call('get', '/transaction/verify/'.rawurlencode($reference));
+        $this->answers = [$reference => $payment['status'] ?? null];
+
+        return $payment;
+    }
+
+    /**
+     * The one check that decides whether an answer of seen() is our money.
+     *
+     * @param  array<string, mixed>  $payment
+     * @return array<string, mixed>|null
+     */
+    public static function matches(array $payment, string $reference, int $amount, string $currency): ?array
+    {
+        if (! self::succeeded($payment, $reference)) {
             return null;
         }
         // "requested_amount" is ours; "amount" is larger when the account makes the payer carry Paystack's fee.
         $asked = (int) ($payment['requested_amount'] ?? $payment['amount']);
         if ($asked !== $amount || (int) $payment['amount'] < $amount || $payment['currency'] !== $currency) {
-            throw new RuntimeException('A Paystack payment does not match its order '.$reference.'.');
+            throw new PaymentMismatch('A Paystack payment does not match its order '.self::named($reference).'.');
         }
 
         return $payment;
+    }
+
+    /** Whether Paystack's last answer about this payment was that it cannot succeed. "Abandoned" is not that: the page may still be open. */
+    public function cannotSucceed(string $reference): bool
+    {
+        return in_array($this->answers[$reference] ?? null, ['failed', 'reversed'], true);
     }
 
     /** Asks Paystack whether this order was paid, and records it. Safe to call any number of times. */
@@ -235,9 +267,48 @@ final class PaystackGateway implements PaymentGateway
     /** @return array<string, mixed>|null the payment, when Paystack says it succeeded */
     private function payment(string $reference): ?array
     {
-        $payment = $this->call('get', '/transaction/verify/'.rawurlencode($reference));
+        $payment = $this->seen($reference);
 
-        return ($payment['status'] ?? null) === 'success' && ($payment['reference'] ?? null) === $reference && isset($payment['amount'], $payment['currency']) ? $payment : null;
+        return self::succeeded($payment, $reference) ? $payment : null;
+    }
+
+    /** @param  array<string, mixed>  $payment */
+    private static function succeeded(array $payment, string $reference): bool
+    {
+        return ($payment['status'] ?? null) === 'success' && ($payment['reference'] ?? null) === $reference && isset($payment['amount'], $payment['currency']);
+    }
+
+    /**
+     * Gives money back. Paystack's published samples say that it takes one "reference" only once; that is not proven with an
+     * account, so nothing here may count on it: a refund is sent once and then only asked about.
+     *
+     * @param  array{transaction: string, amount: int, currency: string, reference: string, merchant_note: string}  $data
+     * @return array<string, mixed>
+     */
+    public function refund(array $data): array
+    {
+        return $this->call('post', '/refund', $data);
+    }
+
+    /** @return array<string, mixed> */
+    public function refundById(string $id): array
+    {
+        return $this->call('get', '/refund/'.rawurlencode($id));
+    }
+
+    /**
+     * @param  array<string, string>  $about  "transaction" (Paystack's number of the payment) or "reference" (ours of the refund)
+     * @return array<array-key, mixed> at most REFUNDS of them; whether Paystack listens to $about is not proven
+     */
+    public function refunds(array $about): array
+    {
+        return $this->call('get', '/refund', $about + ['perPage' => (string) self::REFUNDS]);
+    }
+
+    /** What Paystack says about the buyer's complaint at their bank. @return array<string, mixed> */
+    public function dispute(string $transactionId): array
+    {
+        return $this->call('get', '/dispute/transaction/'.rawurlencode($transactionId));
     }
 
     /** @return list<array<string, mixed>> this member's subscriptions to our plans */
@@ -310,13 +381,24 @@ final class PaystackGateway implements PaymentGateway
         if (! $this->isActive()) {
             throw new RuntimeException('Paystack is not connected.');
         }
-        $response = Http::withToken($this->secret())->acceptJson()->connectTimeout(5)->timeout(15)->{$method}(self::API.$path, $data);
+        try {
+            $response = Http::withToken($this->secret())->acceptJson()->connectTimeout(5)->timeout(15)->{$method}(self::API.$path, $data);
+        } catch (ConnectionException $e) {
+            // Without the first one: its text holds the whole address.
+            throw new ConnectionException(self::named($e->getMessage()));
+        }
         if (! $response->successful() || $response->json('status') !== true) {
             // Never the request or the answer: they can hold a reader's address.
-            throw new RuntimeException('Paystack refused '.strtok($path, '?').' (HTTP '.$response->status().').');
+            throw new PaystackRefused('Paystack refused '.self::named((string) strtok($path, '?')).' (HTTP '.$response->status().').', $response->status());
         }
 
         return (array) $response->json('data', []);
+    }
+
+    /** For the log: a shop payment's reference holds the secret address of the buyer's page, so only the order number stays. */
+    public static function named(string $text): string
+    {
+        return (string) preg_replace_callback('/nms-([0-9a-f]{8})-[0-9a-f-]{27}(?:-(\d{1,3})(?!\d))?/i', fn (array $m): string => 'order '.strtoupper($m[1]).(isset($m[2]) ? ' try '.$m[2] : ''), $text);
     }
 
     private function secret(): string

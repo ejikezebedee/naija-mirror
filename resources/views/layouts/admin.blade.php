@@ -33,13 +33,13 @@
             @can('articles.create')<a href="{{ route('admin.post-video') }}" @if(request()->routeIs('admin.post-video')) aria-current="page" @endif>Post a video</a>@endcan
             @can('articles.create')<a href="{{ route('admin.create', ['kind' => 'podcast']) }}" @if(request()->routeIs('admin.create') && request('kind') === 'podcast') aria-current="page" @endif>New podcast episode</a>@endcan
             @if($u->canAccess('newsroom.access'))<a href="{{ route('admin.calendar') }}" @if(request()->routeIs('admin.calendar')) aria-current="page" @endif>Editorial calendar</a>@endif
-            <a href="{{ route('admin.assignments') }}" @if(request()->routeIs('admin.assignments*')) aria-current="page" @endif>Assignments @php($myOpen = \App\Models\Assignment::query()->active()->where('assignee_id', $u->id)->count())@if($myOpen)<span class="pill">{{ $myOpen }}</span>@endif</a>
+            @can('newsroom.access')<a href="{{ route('admin.assignments') }}" @if(request()->routeIs('admin.assignments*')) aria-current="page" @endif>Assignments @php($myOpen = \App\Models\Assignment::query()->active()->where('assignee_id', $u->id)->count())@if($myOpen)<span class="pill">{{ $myOpen }}</span>@endif</a>@endcan
             @can('newsroom.manage')
                 @php($breakingOn = \App\Models\BreakingAlert::query()->active()->count())
                 <a href="{{ route('admin.frontpage') }}" @if(request()->routeIs('admin.frontpage')) aria-current="page" @endif>Front page</a>
                 <a href="{{ route('admin.breaking') }}" @if(request()->routeIs('admin.breaking')) aria-current="page" @endif>Breaking news @if($breakingOn)<span class="pill">on</span>@endif</a>
             @endcan
-            <a href="{{ route('admin.investigations') }}" @if(request()->routeIs('admin.investigations*')) aria-current="page" @endif>Investigations</a>
+            @can('newsroom.access')<a href="{{ route('admin.investigations') }}" @if(request()->routeIs('admin.investigations*')) aria-current="page" @endif>Investigations</a>@endcan
             @if($u->canAccess('media.upload'))<a href="{{ route('admin.videos') }}" @if(request()->routeIs('admin.videos*')) aria-current="page" @endif>Videos</a>@endif
             @if($u->canAccess('datasets.manage'))<a href="{{ route('admin.datasets') }}" @if(request()->routeIs('admin.datasets*')) aria-current="page" @endif>Datasets &amp; charts</a>@endif
             @if($u->canAccessAnywhere('newsroom.manage'))<a href="{{ route('admin.desks') }}" @if(request()->routeIs('admin.desks*')) aria-current="page" @endif>Desks</a>@endif
@@ -68,7 +68,8 @@
             @can('newsletter.send')<a href="{{ route('admin.newsletter.campaigns') }}" @if(request()->routeIs('admin.newsletter.campaign*', 'admin.newsletter.preview')) aria-current="page" @endif>Newsletter issues</a>@endcan
             @can('comments.moderate')<a href="{{ route('admin.comments') }}" @if(request()->routeIs('admin.comments')) aria-current="page" @endif>Reader comments</a>@endcan
             @can('membership.manage')<a href="{{ route('admin.membership') }}" @if(request()->routeIs('admin.membership*')) aria-current="page" @endif>Membership</a>@endcan
-            @can('shop.manage')<a href="{{ route('admin.shop') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop</a>@elsecan('shop.orders')<a href="{{ route('admin.shop.orders') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop orders</a>@endcan
+            @can('shop.manage')<a href="{{ route('admin.shop') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop</a>@elsecan('shop.orders')<a href="{{ route('admin.shop.orders') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop orders</a>@elsecan('shop.marketing')<a href="{{ route('admin.shop.reviews') }}" @if(request()->routeIs('admin.shop*')) aria-current="page" @endif>Shop reviews</a>@endcan
+            @can('shop.supplier')<a href="{{ route('admin.supply') }}" @if(request()->routeIs('admin.supply*')) aria-current="page" @endif>Orders for you</a>@endcan
             @can('ads.manage')<a href="{{ route('admin.ads') }}" @if(request()->routeIs('admin.ads*') && ! request()->routeIs('admin.ads.invoice*', 'admin.ads.sponsored*', 'admin.ads.revenue')) aria-current="page" @endif>Advertising</a>@endcan
             @can('ads.invoices')<a href="{{ route('admin.ads.invoices') }}" @if(request()->routeIs('admin.ads.invoice*')) aria-current="page" @endif>Invoices</a>@endcan
             @can('ads.manage')<a href="{{ route('admin.placements') }}" @if(request()->routeIs('admin.placements')) aria-current="page" @endif>House ads</a>@endcan
@@ -102,7 +103,7 @@
             <span><a href="{{ route('admin.account') }}">{{ $u->name }}</a> · {{ $u->role->label() }}
                 @php($unread = $u->unreadNotifications()->count())
                 · <a href="{{ route('admin.notifications') }}" class="bell" aria-label="Notifications{{ $unread ? ': '.$unread.' new' : '' }}">Notifications @if($unread)<span class="pill">{{ $unread }}</span>@endif</a></span>
-            <form method="post" action="{{ route('admin.search') }}" class="admin-find" role="search" aria-label="Office">@csrf<label class="sr-only" for="admin-find">Search the office</label><input id="admin-find" type="search" name="q" maxlength="200" placeholder="Search" value="{{ request()->routeIs('admin.search') && is_string(request('q')) ? request('q') : '' }}"><button>Search</button></form>
+            @cannot('shop.supplier')<form method="post" action="{{ route('admin.search') }}" class="admin-find" role="search" aria-label="Office">@csrf<label class="sr-only" for="admin-find">Search the office</label><input id="admin-find" type="search" name="q" maxlength="200" placeholder="Search" value="{{ request()->routeIs('admin.search') && is_string(request('q')) ? request('q') : '' }}"><button>Search</button></form>@endcannot
             <button type="button" data-theme-toggle aria-live="polite">Theme: system</button>
         </div>
         @can('newsroom.ai_manage')

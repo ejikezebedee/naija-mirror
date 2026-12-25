@@ -8,9 +8,9 @@ use App\Mail\ShopOrderSent;
 use App\Mail\ShopReceipt;
 use App\Models\CustomerBasket;
 use App\Models\OrderArtwork;
+use App\Models\PaymentAttempt;
 use App\Models\Product;
 use App\Models\Setting;
-use App\Models\ShopDiscount;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Models\StockHold;
@@ -18,6 +18,12 @@ use App\Models\User;
 use App\Services\Comments\CommentGuard;
 use App\Services\ContentCache;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\Payments\Attempts;
+use App\Services\Shop\Payments\Companies;
+use App\Services\Shop\Shipping\Load;
+use App\Services\Shop\Shipping\Parcels;
+use App\Services\Shop\Shipping\Zones;
+use App\Services\Shop\Suppliers\Supply;
 use App\Support\Shop;
 use App\Support\ShopSwitch;
 use Illuminate\Support\Collection;
@@ -35,8 +41,7 @@ use Throwable;
 /** The one place shop orders are written. An order counts as paid only after this server asked the payment company. */
 final class ShopCheckout
 {
-    /** Tells the shop's payments from memberships ("nm-") on the same account. */
-    private const REFERENCE = 'nms-';
+    private const REFERENCE = Attempts::REFERENCE;
 
     public const FREE = 'free';
 
@@ -51,7 +56,7 @@ final class ShopCheckout
     /** In the order's own words, so whoever packs it always reads it. */
     public const OWN = ', own design';
 
-    public function __construct(private readonly PaystackGateway $paystack, private readonly CommentGuard $guard, private readonly ContentCache $cache, private readonly Stock $stock, private readonly Totals $totals) {}
+    public function __construct(private readonly PaystackGateway $paystack, private readonly CommentGuard $guard, private readonly ContentCache $cache, private readonly Stock $stock, private readonly Totals $totals, private readonly Attempts $attempts, private readonly Parcels $parcels) {}
 
     public static function owns(string $reference): bool
     {
@@ -64,7 +69,7 @@ final class ShopCheckout
      * @param  string  $visitor  Cart::visitor(). The same visitor sending the same cart again gets the same order;
      *                           nobody else ever does, because an order's page gives its downloads.
      * @param  int|null  $before  the same visitor's earlier order, whose pieces are held for them
-     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string}  $more
+     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string, account?: ?string, partner?: ?string}  $more
      */
     public function order(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor, ?int $before = null, array $more = []): ShopOrder
     {
@@ -74,20 +79,22 @@ final class ShopCheckout
     /**
      * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>  $lines
      * @param  array<string, string>|null  $delivery
-     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string}  $more
+     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string, account?: ?string, partner?: ?string}  $more
      */
     private function place(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor, ?int $before, array $more): ShopOrder
     {
         $notes = $this->laterNotes($lines, $before);
         $products = $lines->pluck('product');
-        $zone = $delivery === null ? null : Shop::zone($delivery['country']);
-        $currency = Shop::chargeCurrency($chosen, $products, $zone);
+        $point = Zones::points()[$more['choices']['collect'] ?? ''] ?? null;
+        if ($delivery !== null && isset($more['choices']['collect']) && $point === null) {
+            throw ValidationException::withMessages(['collect' => 'You cannot collect it there any more. Choose again.']);
+        }
+        $zone = $delivery === null ? null : ($point === null ? Shop::zone($delivery['country'], $delivery['region'] ?? null) : $more['choices']['collect']);
+        $currency = Shop::chargeCurrency($chosen, $products, $zone, Load::grams($lines));
         if ($currency === null || $lines->isEmpty()) {
             throw new LogicException('This cart cannot be paid.');
         }
         $buyer = $this->guard->emailHash($email);
-        $quote = $this->totals->of($lines, $currency, $zone, $more['choices'] ?? [], $buyer, array_filter([$before]));
-        $extra = Shop::keepsMore() ? $this->extra($quote, $delivery['country'] ?? $more['country'] ?? null, $more) : [];
 
         $fingerprint = $same = null;
         if (Stock::ready()) {
@@ -107,23 +114,36 @@ final class ShopCheckout
                 }
             }
         }
-        // Only now: a second press on a finished free order must not find its own code used up.
+        // Only now: a second press on a finished free order must not find its own code used up, nor one on an open order its own points.
+        $own = $same?->canBePaid() && ! $this->attempts->isOver($same) ? $same->id : null;
+        // Only the account whose address this is can pay with its points.
+        $points = ($more['choices']['points'] ?? false) && ($more['account'] ?? null) === $buyer;
+        $can = $points ? Loyalty::available($buyer, $own) : 0;
+        if ($points && $can === 0 && Loyalty::held($buyer)) {
+            throw ValidationException::withMessages(['points' => 'Your points are kept for another order whose payment page you opened. Pay for that one, or order without points. If its payment fails, you get them back.']);
+        }
+        $quote = $this->totals->of($lines, $currency, $zone, $more['choices'] ?? [], $buyer, array_filter([$before]), $can, $delivery['country'] ?? null, $more['account'] ?? null, $own);
+        $extra = Shop::keepsMore() ? $this->extra($quote, $delivery['country'] ?? $more['country'] ?? null, $more) + Promises::columns($quote, $more, $buyer) : [];
+        $extra += $delivery === null || $point === null ? [] : ['pickup' => ['name' => $point['name'], 'address' => $point['address'], 'hours' => $point['hours']]];
         $quote->check();
         if ($same !== null && $same->provider !== self::FREE) {
             // The same cart can cost something else by now, when a discount or a delivery price changed.
             $costs = ['delivery_minor' => $quote->delivery, 'amount_minor' => $quote->total()] + array_diff_key($extra, ['gift_message' => 1, 'billing' => 1]);
-            if ($same->only(array_keys($costs)) == $costs && $same->canBePaid() && ! ($same->checkout_url === null && $same->events()->where('event', 'pay_failed')->exists())) {
+            if ($same->only(array_keys($costs)) == $costs && $same->canBePaid() && ! $this->attempts->isOver($same) && ! ($same->checkout_url === null && $same->events()->where('event', 'pay_failed')->exists())) {
                 // Not one whose payment page failed to open: Paystack may know its number already and refuse it for ever.
                 return $same;
             }
         }
 
         $order = DB::transaction(function () use ($lines, $currency, $quote, $extra, $buyer, $before, $email, $delivery, $fingerprint, $notes): ShopOrder {
-            // Nothing is paid for a free order, so the limit of its discount is held here and not at the payment page.
-            if ($quote->total() === 0 && $quote->discount !== null) {
-                $discount = ShopDiscount::query()->whereKey($quote->discount->id)->lockForUpdate()->first();
-                if ($discount === null || ! $discount->runs() || $discount->isUsedUp($buyer, array_filter([$before]))) {
-                    throw ValidationException::withMessages(['code' => 'The discount '.$quote->discount->label().' is no longer valid.']);
+            // Nothing is paid for a free order, so the limit of its discounts is held here and not at the payment page.
+            if ($quote->total() === 0 && ($quote->counted !== [] || $quote->points > 0)) {
+                $locked = Promises::lock($quote->discountIds(), $quote->points > 0 ? $buyer : null);
+                if (($elsewhere = Promises::elsewhere($locked, $buyer)) !== null) {
+                    throw ValidationException::withMessages(['code' => $elsewhere]);
+                }
+                if (! Promises::good($locked, $quote->discountIds(), $buyer, array_filter([$before]), $quote->points)) {
+                    throw ValidationException::withMessages(['code' => 'The discount '.($extra['discount_name'] ?? 'with your points').' is no longer valid.']);
                 }
                 $extra['discount_until'] = now()->addMinutes(self::HOLD_MINUTES);
             }
@@ -142,6 +162,10 @@ final class ShopCheckout
                 $code += isset($notes[$key]) ? ['later_note' => $notes[$key]] : [];
                 $order->items()->create($code + ['product_id' => $line['product']->id, 'name' => $line['product']->name.(isset($line['artwork']) ? self::OWN : ''), 'option' => $line['option'],
                     'quantity' => $line['quantity'], 'unit_minor' => (int) $line['product']->priceIn($currency)]);
+            }
+            Promises::write($order, $quote);
+            if ($quote->total() === 0 && $quote->points > 0) {
+                Loyalty::hold($order);
             }
             $order->note('placed');
 
@@ -167,7 +191,7 @@ final class ShopCheckout
         // A free order sends its receipt at once to an address nobody checked, so no text of the sender goes with it.
         $billing = $quote->total() === 0 ? null : ($more['billing'] ?? null);
 
-        return ['discount_id' => $quote->discount?->id, 'discount_name' => $quote->discount?->label(), 'discount_minor' => $quote->off, 'delivery_method' => $quote->method, 'delivery_days' => $quote->days,
+        return ['discount_id' => $quote->discount?->id, 'discount_name' => $quote->counted === [] ? null : mb_substr(collect($quote->counted)->map(fn (array $one) => $one[0]->label())->join(' + '), 0, 80), 'discount_minor' => $quote->off, 'delivery_method' => $quote->method, 'delivery_days' => $quote->days,
             'wrap_minor' => $quote->wrap, 'gift_message' => $more['gift_message'] ?? null, 'billing' => $billing,
             'tax_minor' => $rate === null ? null : Totals::taxIn($quote->total(), $rate), 'tax_rate' => $rate, 'tax_country' => $rate === null ? null : $country];
     }
@@ -204,16 +228,41 @@ final class ShopCheckout
             : URL::temporarySignedRoute('shop.practice', now()->addHours(2), ['order' => $order->uuid]);
     }
 
-    /** Paystack's page for this order. One order has one transaction, so opening it twice can never charge twice. */
+    /**
+     * Paystack's page for this order. Opening it twice gives the same payment, so it can never charge twice. Only after
+     * Paystack says that payment failed does the buyer get a new one (Attempts).
+     */
     public function checkout(ShopOrder $order): string
     {
         return Cache::lock('shop:checkout:'.$order->id, 60)->block(20, function () use ($order): string {
-            if ($order->refresh()->checkout_url === null) {
+            $order->refresh();
+            if (Attempts::ready()) {
+                // Asking takes a moment, in which a notice can pay the order: so it is read again, before and after a page opens.
+                $declined = $this->areDeclined($order);
+                $there = route('shop.order', $order->uuid);
+                if (! $order->refresh()->canBePaid()) {
+                    return $there;
+                }
+                try {
+                    $page = $this->attempts->page($order, $declined, fn (string $event) => $order->note($event));
+                } catch (Throwable $e) {
+                    // Nobody has the address of a page, or every page they have failed. So nobody can pay there.
+                    if ($declined || $this->attempts->shown($order)->isEmpty()) {
+                        rescue(fn () => $this->close($order));
+                    }
+                    throw $e;
+                }
+
+                return $order->fresh()?->canBePaid() === true ? $page : $there;
+            }
+            if ($order->checkout_url === null) {
                 try {
                     $url = $this->paystack->start(['email' => mb_strtolower($order->email), 'amount' => $order->amount_minor,
                         'currency' => $order->currency, 'reference' => self::REFERENCE.$order->uuid, 'callback_url' => route('shop.paid', $order->uuid)]);
                 } catch (Throwable $e) {
                     $order->note('pay_failed');
+                    // Nobody has the address of a page, so nobody can pay there.
+                    rescue(fn () => $this->close($order));
                     throw $e;
                 }
                 $order->update(['checkout_url' => $url]);
@@ -222,6 +271,33 @@ final class ShopCheckout
 
             return (string) $order->checkout_url;
         });
+    }
+
+    /**
+     * Asks about the pages the buyer saw, before another one opens. True only when each of them is declined by an answer that
+     * came just now: what was written down earlier does not count, because the buyer can still pay on an old page. A payment
+     * that is found is recorded.
+     */
+    private function areDeclined(ShopOrder $order): bool
+    {
+        $shown = $this->attempts->shown($order);
+        foreach ($shown as $try) {
+            try {
+                if ($this->attempts->ask($try)) {
+                    $this->markPaid($order, $try->reference);
+
+                    return false;
+                }
+            } catch (Throwable) {
+                // Kept with the payment (PaymentAttempt::PROBLEMS) and asked again every hour.
+                return false;
+            }
+            if ($try->state !== PaymentAttempt::FAILED) {
+                return false;
+            }
+        }
+
+        return $shown->isNotEmpty();
     }
 
     /**
@@ -239,24 +315,30 @@ final class ShopCheckout
         }
         // Read before the transaction, for they never change: inside it the first reads must be the locks (Stock::record()).
         $items = $order->items()->orderBy('product_id')->orderBy('id')->get();
+        $promised = Promises::of($order);
+        $counts = $promised !== [] || $order->points_used > 0;
 
         try {
-            DB::transaction(function () use ($order, $before, $items, $gone, $keep): void {
+            $hold = fn () => DB::transaction(function () use ($order, $before, $items, $promised, $counts, $gone, $keep): void {
                 // Both orders first, and in one go: a payment that comes in for the earlier one never waits crosswise.
                 $orders = ShopOrder::query()->whereKey(array_filter([$order->id, $before]))->orderBy('id')->lockForUpdate()->get();
                 if ($orders->find($order->id)?->canBePaid() !== true) {
                     throw new \DomainException($gone);
                 }
                 // Always before the products, and asked after them: only then does this look at the newest orders.
-                $discount = $order->discount_id === null ? null : ShopDiscount::query()->whereKey($order->discount_id)->lockForUpdate()->first();
+                $locked = Promises::lock($promised, $order->points_used > 0 ? $order->email_hash : null);
                 $products = $this->lockProducts($items);
-                if ($order->discount_id !== null && ($discount === null || ! ShopSwitch::Discounts->isOn() || ! $discount->runs() || $discount->isUsedUp($order->email_hash, array_filter([$order->id, $before])))) {
-                    throw new \DomainException('The discount '.$order->discount_name.' is no longer valid. Nothing was charged. Please order again from your cart.');
+                if (($elsewhere = Promises::elsewhere($locked, $order->email_hash, $order->id)) !== null) {
+                    throw new \DomainException($elsewhere);
+                }
+                if (! Promises::good($locked, $promised, $order->email_hash, array_filter([$order->id, $before]), (int) $order->points_used, $order->id)) {
+                    throw new \DomainException('The discount '.($order->discount_name ?? 'with your points').' is no longer valid. Nothing was charged. Please order again from your cart.');
                 }
                 if ($before !== null) {
                     $this->free($before);
                     if (Shop::keepsMore()) {
-                        ShopOrder::query()->whereKey($before)->where('status', ShopOrder::PENDING)->update(['discount_until' => null]);
+                        // Frees a code with a limit for all buyers. What is for one order of a buyer, and points, stay with the earlier order: it can still be paid.
+                        ShopOrder::query()->whereKey($before)->where('status', ShopOrder::PENDING)->whereNotNull('checkout_url')->update(['discount_until' => null]);
                     }
                 }
                 $holds = [];
@@ -279,8 +361,11 @@ final class ShopCheckout
                     $holds[] = ['product_id' => $product->id, 'option' => (string) $item->option, 'quantity' => $quantity - $short, 'later' => $short];
                 }
                 // Counted even when no pieces are kept: otherwise a code could be used without limit.
-                if ($discount !== null) {
-                    ShopOrder::query()->whereKey($order->id)->update(['discount_until' => now()->addMinutes(self::HOLD_MINUTES)]);
+                if ($counts) {
+                    ShopOrder::query()->whereKey($order->id)->update(['discount_until' => now()->addMinutes(self::HOLD_MINUTES)] + (Loyalty::ready() ? ['pay_closed_at' => null] : []));
+                }
+                if ($order->points_used > 0) {
+                    Loyalty::hold($order);
                 }
                 if (! $keep) {
                     return;
@@ -290,6 +375,8 @@ final class ShopCheckout
                     StockHold::query()->create($hold + ['order_id' => $order->id, 'until' => now()->addMinutes(self::HOLD_MINUTES)]);
                 }
             }, 3);
+            // One after the other for each buyer, so two orders with different first-order discounts see each other.
+            $counts ? Cache::lock('shop:buyer:'.$order->email_hash, 60)->block(20, $hold) : $hold();
         } catch (\DomainException $no) {
             // Everything is as it was, also what was held for the order before.
             return $no->getMessage();
@@ -339,8 +426,38 @@ final class ShopCheckout
         if ($order->status !== ShopOrder::PENDING) {
             return $order->isPaid();
         }
+        if (Attempts::ready()) {
+            $problem = null;
+            foreach ($this->attempts->toAsk($order) as $try) {
+                try {
+                    if ($this->attempts->ask($try)) {
+                        $this->markPaid($order, $try->reference);
+
+                        return true;
+                    }
+                } catch (Throwable $e) {
+                    // One without an answer must not hide another that was paid.
+                    $problem ??= $e;
+                }
+            }
+
+            if ($problem !== null) {
+                throw $problem;
+            }
+            // Not in the first half hour: the buyer may be trying again, on the same page or on a new one. Without new tries it is over now.
+            if (($order->discount_until?->isFuture() !== true || $this->attempts->isOver($order)) && $this->attempts->haveFailed($order)) {
+                $this->close($order, 'pay_closed');
+            }
+
+            return false;
+        }
         $reference = self::REFERENCE.$order->uuid;
         if ($this->paystack->verified($reference, $order->amount_minor, $order->currency) === null) {
+            // Not in the first half hour: the buyer may be trying again with another card on the same page.
+            if ($this->paystack->cannotSucceed($reference) && $order->discount_until?->isFuture() !== true) {
+                $this->close($order, 'pay_closed');
+            }
+
             return false;
         }
         $this->markPaid($order, $reference);
@@ -348,17 +465,87 @@ final class ShopCheckout
         return true;
     }
 
+    /**
+     * This payment cannot succeed: its points go back to the buyer, and a discount for one order can be used for another one.
+     * If it is paid after all, markPaid() takes the points again or tells the staff that they are gone.
+     */
+    private function close(ShopOrder $order, ?string $event = null): void
+    {
+        if (! Loyalty::ready() || ($order->discount_id === null && $order->points_used === 0)) {
+            return;
+        }
+        DB::transaction(function () use ($order, $event): void {
+            $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->first();
+            if ($locked?->status !== ShopOrder::PENDING || $locked->pay_closed_at !== null) {
+                return;
+            }
+            Loyalty::release($locked);
+            $locked->update(['discount_until' => null, 'pay_closed_at' => now()]);
+            if ($event !== null) {
+                $locked->note($event);
+            }
+        }, 3);
+    }
+
+    /** Orders whose payment page never opened, because the server stopped between keeping the points and opening it. */
+    public function closeUnopened(): void
+    {
+        if (Loyalty::ready()) {
+            ShopOrder::query()->where('status', ShopOrder::PENDING)->whereNull('checkout_url')->whereNull('pay_closed_at')->where('discount_until', '<=', now())->lazyById(100)->each(fn (ShopOrder $order) => $this->close($order));
+        }
+    }
+
     /** Paystack reported a payment with one of the shop's references. */
     public function charged(string $reference): void
     {
+        if (Attempts::ready()) {
+            $try = $this->attempts->find(PaystackGateway::KEY, $reference)
+                ?? throw new RuntimeException('Paystack reports a payment for a shop order that does not exist: '.PaystackGateway::named($reference));
+            if (! $try->hasMoney() && ! $this->settle($try)) {
+                throw new RuntimeException('A shop payment is not confirmed yet.');
+            }
+
+            return;
+        }
         $order = ShopOrder::query()->where('provider', PaystackGateway::KEY)->where('uuid', Str::after($reference, self::REFERENCE))->first();
         if ($order === null) {
             // Money without an order must be seen: the failed job shows it to the newsroom's technical checks.
-            throw new RuntimeException('Paystack reports a payment for a shop order that does not exist: '.$reference);
+            throw new RuntimeException('Paystack reports a payment for a shop order that does not exist: '.PaystackGateway::named($reference));
         }
         if ($order->status === ShopOrder::PENDING && ! $this->confirm($order)) {
             throw new RuntimeException('A shop payment is not confirmed yet.');
         }
+    }
+
+    /** Asks about this one payment and records it: it pays the order, or it came on top of one that did. */
+    public function settle(PaymentAttempt $try): bool
+    {
+        if (! $this->attempts->ask($try)) {
+            return false;
+        }
+        $this->markPaid($try->order, $try->reference);
+
+        return true;
+    }
+
+    /** Payments left open when their order was paid another way: if one is paid after all, somebody has to give it back. @return int how many got no answer */
+    public function lookForExtra(int $days): int
+    {
+        $failed = 0;
+        $tries = PaymentAttempt::query()->with('order')->whereIn('state', [PaymentAttempt::OPEN, PaymentAttempt::FAILED])->whereNotNull('page')->whereBetween('created_at', [now()->subDays($days), now()->subMinutes(5)])
+            ->whereHas('order', fn ($q) => $q->where('status', '!=', ShopOrder::PENDING));
+        foreach ($tries->lazyById(100) as $try) {
+            try {
+                if (Companies::of($try->provider)?->isActive()) {
+                    $this->settle($try);
+                }
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+
+        return $failed;
     }
 
     /** Counts once however often it is called: the order is locked and only a pending one is paid. */
@@ -366,13 +553,26 @@ final class ShopCheckout
     {
         // Read before the transaction, for they never change: inside it the first reads must be the locks (Stock::record()).
         $items = $order->items()->orderBy('product_id')->orderBy('id')->get();
-        $paid = DB::transaction(function () use ($order, $reference, $items): bool {
+        $extra = false;
+        $paid = DB::transaction(function () use ($order, $reference, $items, &$extra): bool {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== ShopOrder::PENDING) {
+                $extra = Attempts::ready() && $this->attempts->extra($locked, $reference);
+                if ($extra) {
+                    $locked->note('paid_twice');
+                }
+
                 return false;
             }
-            $oversold = false;
+            $oversold = $gone = false;
+            // The customer first, then the products, as in hold().
+            Promises::lock([], $locked->points_used > 0 ? $locked->email_hash : null);
             $products = $this->lockProducts($items);
+            if ($locked->points_used > 0) {
+                History::write(function () use ($locked, &$gone): void {
+                    $gone = ! Loyalty::take($locked);
+                });
+            }
             $own = Stock::hasBook() ? StockHold::query()->where('order_id', $order->id)->where('until', '>', now())->get()->mapWithKeys(fn (StockHold $h) => [$h->product_id.'-'.$h->option => $h->quantity])->all() : [];
             foreach ($items as $item) {
                 $product = $products->get($item->product_id);
@@ -389,8 +589,14 @@ final class ShopCheckout
             if (Stock::hasBook()) {
                 $this->free($order->id);
             }
-            $locked->update(['status' => ShopOrder::PAID, 'provider_reference' => $reference, 'paid_at' => now(), 'oversold' => $oversold]);
+            if (Attempts::ready() && Companies::of($locked->provider) !== null) {
+                $this->attempts->paid($locked, $reference);
+            }
+            $locked->update(['status' => ShopOrder::PAID, 'provider_reference' => $reference, 'paid_at' => now(), 'oversold' => $oversold] + ($gone ? ['points_short' => true] : []));
             $locked->note('paid');
+            if ($gone) {
+                $locked->note('points_gone');
+            }
             if ($oversold) {
                 $locked->note('short');
             }
@@ -398,6 +604,9 @@ final class ShopCheckout
             return true;
         }, 3);
         $order->refresh();
+        if ($extra) {
+            $this->attempts->alert($order, 'This order was paid twice. Open it and give the second payment back.');
+        }
         if (! $paid) {
             return;
         }
@@ -442,17 +651,7 @@ final class ShopCheckout
      */
     private function changeStock(ShopOrder $order, Collection $items, string $reason, callable $change, ?User $user): void
     {
-        $products = $this->lockProducts($items);
-        foreach ($items as $item) {
-            $product = $products->get($item->product_id);
-            $left = $product?->options ? $product->options[(string) $item->option] ?? null : $product?->stock;
-            if ($product === null || ! $product->hasOption($item->option) || $left === null || ($by = $change($item)) === 0) {
-                continue;
-            }
-            $this->stock->record($product, 'correction');
-            $product->setLeft($item->option, max(0, $left + $by));
-            $this->stock->record($product, $reason, $order, $user);
-        }
+        $this->stock->change($order, $items, $reason, $change, $user);
     }
 
     /**
@@ -462,6 +661,9 @@ final class ShopCheckout
      */
     public function markSent(ShopOrder $order, ?string $tracking, ?User $user = null): ?bool
     {
+        if (Parcels::ready()) {
+            return $this->parcels->sendRest($order, $tracking, $user);
+        }
         $owed = Stock::hasBook() ? $order->items()->where('owed', '>', 0)->orderBy('product_id')->orderBy('id')->get() : collect();
         $event = DB::transaction(function () use ($order, $tracking, $user, $owed): ?string {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -503,7 +705,8 @@ final class ShopCheckout
             $locked->update(['status' => ShopOrder::REFUNDED, 'refunded_at' => now()]);
             $locked->note('refunded', $user);
             if ($items->isNotEmpty()) {
-                $this->changeStock($locked, $items, 'refund', fn (ShopOrderItem $item) => $item->product?->isPosted() ? $item->quantity - $item->owed : 0, $user);
+                $out = Parcels::ready() ? $this->parcels->takeBack($locked) : null;
+                $this->changeStock($locked, $items, 'refund', fn (ShopOrderItem $item) => $item->product?->isPosted() ? ($out === null ? $item->quantity - $item->owed : $out[$item->id] ?? 0) : 0, $user);
             }
 
             return true;
@@ -559,13 +762,22 @@ final class ShopCheckout
             try {
                 // Paystack is asked one last time; an order with a payment that does not match is kept.
                 if ($order->checkout_url === null || ! $this->confirm($order)) {
-                    $order->delete();
+                    DB::transaction(function () use ($order): void {
+                        if (ShopOrder::query()->whereKey($order->id)->lockForUpdate()->first()?->status === ShopOrder::PENDING) {
+                            if (Loyalty::ready()) {
+                                Loyalty::release($order);
+                            }
+                            $order->delete();
+                        }
+                    }, 3);
                 }
             } catch (Throwable $e) {
                 report($e);
             }
         }
-        ShopOrder::query()->whereNotNull('delivery')->where('paid_at', '<', now()->subMonthsNoOverflow(13))->update(['delivery' => null]);
+        ShopOrder::query()->whereNotNull('delivery')->where('paid_at', '<', now()->subMonthsNoOverflow(13))->update(['delivery' => null, 'tracking' => null]);
+        $this->parcels->prune();
+        Supply::prune();
         if (Shop::keepsMore()) {
             ShopOrder::query()->where(fn ($q) => $q->whereNotNull('gift_message')->orWhereNotNull('billing'))->where('paid_at', '<', now()->subMonthsNoOverflow(13))->update(['gift_message' => null, 'billing' => null]);
             CustomerBasket::query()->where('updated_at', '<', now()->subDays(CustomerBasket::KEPT))->delete();

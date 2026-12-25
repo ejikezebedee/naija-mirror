@@ -84,6 +84,7 @@
     </tbody></table>
 </div>
 @if(\App\Services\Shop\Stock::hasBook() && $product->isPosted())<div class="panel"><p>Damaged ones, counting, barcodes, preorders and when to warn you:</p><a class="button" href="{{ route('admin.shop.stock.product', $product) }}">Stock of this product</a></div>@endif
+@if(\App\Services\Shop\Shipping\Parcels::ready() && $product->isPosted())<div class="panel"><p>Weight, size and what customs ask in other countries:</p><a class="button" href="{{ route('admin.shop.parcel.product', $product) }}">Parcel and customs</a></div>@endif
 <details class="panel table-scroll"><summary>Stock history</summary>
     <table><thead><tr><th scope="col">When</th><th scope="col">Size</th><th scope="col">What happened</th><th scope="col">Left</th></tr></thead><tbody>
         @forelse($movements as $m)<tr><td>{{ $m->created_at->format('j M Y, H:i') }}</td><td>{{ $m->option ?? 'One size' }}</td><td>{{ $m->label() }}</td><td>{{ $m->numbers() }}</td></tr>@empty<tr><td colspan="4">Nothing yet.</td></tr>@endforelse
