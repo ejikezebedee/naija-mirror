@@ -65,7 +65,7 @@ html{overflow-x:clip}
 .ticker li a{display:block;padding:12px 28px 12px 0;font:600 16px/1.3 var(--sans)}
 .ticker li a:focus-visible{outline-offset:-3px}
 .ticker b{color:var(--green);margin-right:6px}
-.ticker button{background:none;border:0;color:var(--ink);font:600 14px/1 var(--sans);padding:14px 4px;min-width:52px;min-height:44px;cursor:pointer}
+.ticker button{position:relative;z-index:1;background:none;border:0;color:var(--ink);font:600 14px/1 var(--sans);padding:14px 4px;min-width:52px;min-height:44px;cursor:pointer}
 .ticker button span+span,.ticker.is-paused button span{display:none}
 .ticker.is-paused button span+span{display:inline}
 /* The line itself always starts at the left and moves left; Arabic headlines in it keep their own direction. */
