@@ -99,6 +99,26 @@ class SocialShareTest extends TestCase
         $this->assertArrayNotHasKey('twitter:site', $meta, 'no X account is configured');
     }
 
+    public function test_a_picture_too_heavy_for_a_chat_app_gives_way_to_its_smaller_copy(): void
+    {
+        // WhatsApp is widely reported to leave out a preview picture above about 300 KB (its own guide says 600 KB).
+        Storage::fake('public');
+        $owner = $this->staff();
+        $media = $this->media($owner, [[480, 270], [800, 450], [1200, 675]]);
+        foreach ([480 => 50_000, 800 => 200_000, 1200 => 340_000] as $width => $bytes) {
+            Storage::disk('public')->put("media/{$media->uuid}/{$width}.jpg", str_repeat('x', $bytes));
+        }
+        $this->published($owner, null, ['slug' => 'heavy', 'lead_media_id' => $media->id]);
+        $meta = $this->meta($this->get('/news/heavy')->assertOk()->getContent());
+        $this->assertSame(Storage::disk('public')->url("media/{$media->uuid}/800.jpg"), $this->one($meta, 'og:image'));
+        $this->assertSame(['800', '450'], [$this->one($meta, 'og:image:width'), $this->one($meta, 'og:image:height')]);
+
+        // Light enough: the large one, as before.
+        Storage::disk('public')->put("media/{$media->uuid}/1200.jpg", str_repeat('x', 250_000));
+        app(\App\Services\ContentCache::class)->bump();
+        $this->assertSame(Storage::disk('public')->url("media/{$media->uuid}/1200.jpg"), ShareImage::forArticle(Article::query()->where('slug', 'heavy')->firstOrFail())->url);
+    }
+
     public function test_a_narrow_photo_uses_its_largest_derivative_with_the_real_size(): void
     {
         $owner = $this->staff();
@@ -255,6 +275,77 @@ class SocialShareTest extends TestCase
         $this->get('/s/'.$code.'?to=https://evil.example')->assertStatus(301)->assertRedirect($story->url());
     }
 
+    public function test_a_chat_app_gets_the_preview_from_the_short_link_itself(): void
+    {
+        config(['site.indexable' => true]);
+        $owner = $this->staff();
+        $media = $this->media($owner, [[480, 270], [1200, 675]]);
+        $story = $this->published($owner, null, ['slug' => 'budget-passes', 'title' => 'Budget "passes"', 'excerpt' => 'What the <vote> means', 'lead_media_id' => $media->id]);
+        $path = '/s/'.ShortLink::code($story->id);
+        $page = $this->meta($this->get('/news/budget-passes')->getContent());
+
+        foreach (['WhatsApp/2.2587.9 W', 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', 'TelegramBot (like TwitterBot)', 'LinkedInBot/1.0', 'Slackbot-LinkExpanding 1.0'] as $agent) {
+            $response = $this->withHeader('User-Agent', $agent)->get($path)->assertOk();
+            $html = $response->getContent();
+            $meta = $this->meta($html);
+            foreach (['og:title', 'og:description', 'og:url', 'og:type', 'og:image', 'og:image:width', 'og:image:type', 'twitter:card'] as $key) {
+                $this->assertSame($page[$key], $meta[$key], $key.' as on the story page');
+            }
+            $this->assertSame($story->url(), $this->canonical($html));
+            $this->assertStringContainsString('<a href="'.$story->url().'">', $html, 'a person who gets here can go on');
+            $this->assertStringNotContainsString('<vote>', $html);
+            $this->assertSame('noindex', $response->headers->get('X-Robots-Tag'));
+            $this->assertStringContainsString('User-Agent', (string) $response->headers->get('Vary'));
+            $this->assertSame([], $response->headers->getCookies());
+        }
+        // Readers (also in a chat app's own browser) and search engines are forwarded as before.
+        foreach (['Mozilla/5.0 (Windows NT 10.0) Chrome/159.0.0.0', 'Googlebot/2.1', 'Mozilla/5.0 (Linux; Android 14) Chrome/159.0 Mobile Safari/537.36 Viber/24.1',
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 WhatsApp/2.25'] as $agent) {
+            $response = $this->withHeader('User-Agent', $agent)->get($path)->assertStatus(301)->assertRedirect($story->url());
+            $this->assertStringContainsString('User-Agent', (string) $response->headers->get('Vary'));
+        }
+        // Nothing of an unpublished story, whoever asks.
+        $draft = $this->article($owner, null, ['slug' => 'a-draft']);
+        $this->published($owner, null, ['slug' => 'newer']);
+        app(\App\Services\ContentCache::class)->bump();
+        $this->withHeader('User-Agent', 'WhatsApp/2.2587.9 W')->get('/s/'.ShortLink::code($draft->id))->assertNotFound();
+    }
+
+    public function test_the_shared_message_is_short_and_safe_for_a_chat(): void
+    {
+        $story = $this->published($this->staff(), null, ['slug' => 'long', 'title' => 'A *starred* headline', 'excerpt' => "First line.\n".str_repeat('A long summary that goes on. ', 20)]);
+        $message = ShortLink::message($story);
+        $this->assertStringStartsWith("*A starred headline*\n\nFirst line. A long summary", $message);
+        $this->assertStringEndsWith("\n\nRead more: ".ShortLink::url($story), $message);
+        $this->assertLessThan(420, mb_strlen($message));
+        $story->update(['excerpt' => '']);
+        $this->assertSame("*A starred headline*\n\nRead more: ".ShortLink::url($story), ShortLink::message($story));
+    }
+
+    public function test_a_request_with_another_port_never_changes_the_preview_others_get(): void
+    {
+        config(['app.url' => 'https://thenaijamirror.com']);
+        $path = '/s/'.ShortLink::code($this->published($this->staff(), null, ['slug' => 'budget-passes'])->id);
+        $this->withHeader('User-Agent', 'WhatsApp/2.2587.9 W')->get('https://thenaijamirror.com:8443'.$path)->assertOk();
+        $html = (string) $this->withHeader('User-Agent', 'WhatsApp/2.2587.9 W')->get('https://thenaijamirror.com'.$path)->assertOk()->getContent();
+        $this->assertStringNotContainsString(':8443', $html);
+        $this->assertStringContainsString('content="https://thenaijamirror.com/news/budget-passes"', $html);
+    }
+
+    public function test_a_retracted_story_is_shared_as_retracted_and_without_its_claims(): void
+    {
+        $story = $this->published($this->staff(), null, ['slug' => 'withdrawn', 'title' => 'A claim', 'excerpt' => 'Details of the claim']);
+        $story->corrections()->create(['type' => 'retraction', 'note' => 'We withdrew this story.', 'published_at' => now(), 'user_id' => $story->user_id]);
+        $story = $story->fresh();
+        $this->assertSame("*Retracted: A claim*\n\nRead more: ".ShortLink::url($story), ShortLink::message($story));
+        $html = (string) $this->get('/news/withdrawn')->assertOk()->getContent();
+        $this->assertStringContainsString('data-share-title="Retracted: A claim" data-share-text=""', $html);
+        $this->assertStringContainsString('&amp;text='.rawurlencode('Retracted: A claim').'"', $html);
+        $preview = $this->meta((string) $this->withHeader('User-Agent', 'WhatsApp/2.2587.9 W')->get('/s/'.ShortLink::code($story->id))->assertOk()->getContent());
+        $this->assertStringStartsWith('Retracted: A claim', (string) $this->one($preview, 'og:title'));
+        $this->assertStringNotContainsString('Details', (string) $this->one($preview, 'og:description'));
+    }
+
     public function test_short_link_is_404_for_unknown_unpublished_scheduled_and_embargoed_stories(): void
     {
         $author = $this->staff();
@@ -340,7 +431,11 @@ class SocialShareTest extends TestCase
 
         $html = $this->get('/news/budget-and-you')->assertOk()->getContent();
         $this->assertStringContainsString('aria-label="Share this story"', $html);
-        $this->assertStringContainsString('href="https://wa.me/?text='.$t.'%20'.$s.'"', $html);
+        // Owner, 2026-12-25: a chat must show what the story says even when WhatsApp makes no picture card.
+        $message = "*Budget & you*\n\nSummary\n\nRead more: ".$short;
+        $this->assertStringContainsString('href="https://wa.me/?text='.rawurlencode($message).'"', $html);
+        $this->assertStringContainsString('data-copy-link="'.e($message).'" data-copied="Copied. Paste it into your chat and wait for the picture before you send."', $html);
+        $this->assertStringContainsString('data-share-text="Summary"', $html);
         $this->assertStringContainsString('href="https://x.com/intent/post?url='.$s.'&amp;text='.$t.'"', $html);
         $this->assertStringContainsString('href="https://t.me/share/url?url='.$s.'&amp;text='.$t.'"', $html);
         $this->assertStringContainsString('href="mailto:?subject='.$t.'&amp;body='.$t.'%0A%0A'.$s.'"', $html);

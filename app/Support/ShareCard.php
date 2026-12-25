@@ -165,6 +165,7 @@ final class ShareCard
     public static function clean(string $text): string
     {
         $text = Normalizer::normalize($text, Normalizer::FORM_C) ?: '';
+        $text = (string) preg_replace('/₹\s*/u', 'Rs ', $text); // the font has no rupee sign
         $text = (string) preg_replace(['/[\x{AD}\x{200B}-\x{200F}\x{2060}\x{FEFF}]/u', '/[\x{2010}\x{2011}]/u', '/[\s\p{Z}\p{Cc}]+/u'], ['', '-', ' '], $text);
 
         return trim($text);

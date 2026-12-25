@@ -145,7 +145,9 @@
     if (!navigator.share) return;
     button.hidden = false;
     button.addEventListener('click', function () {
-      navigator.share({ title: button.getAttribute('data-share-title'), url: button.getAttribute('data-share-url') }).catch(function () { /* dismissed */ });
+      var title = button.getAttribute('data-share-title');
+      var text = button.getAttribute('data-share-text');
+      navigator.share({ title: title, text: title + (text ? '\n\n' + text : ''), url: button.getAttribute('data-share-url') }).catch(function () { /* dismissed */ });
     });
   });
   document.querySelectorAll('[data-copy-link]').forEach(function (button) {
@@ -154,7 +156,7 @@
     button.addEventListener('click', function () {
       var status = button.parentNode.querySelector('.share-status');
       var url = button.getAttribute('data-copy-link');
-      var done = function (ok) { if (status) status.textContent = ok ? 'Link copied.' : 'Copy failed: ' + url; };
+      var done = function (ok) { if (status) status.textContent = ok ? button.getAttribute('data-copied') || 'Link copied.' : 'Copy failed: ' + url; };
       navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(false); });
     });
   });

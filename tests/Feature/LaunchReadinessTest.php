@@ -176,9 +176,9 @@ class LaunchReadinessTest extends TestCase
 
         $html = $this->get('/news/budget-and-you')->assertOk()->getContent();
         $url = rawurlencode($article->url());
-        // Text shares and "copy" carry the short /s/ link since 2026-12-12 (SocialShareTest); Facebook keeps the canonical one.
+        // Text shares and "copy" carry the short /s/ link since 2026-12-12 (SocialShareTest), WhatsApp with the summary since 2026-12-25; Facebook keeps the canonical one.
         $short = \App\Support\ShortLink::url($article);
-        $this->assertStringContainsString('https://wa.me/?text='.rawurlencode('Budget & you').'%20'.rawurlencode($short), $html);
+        $this->assertStringContainsString('https://wa.me/?text='.rawurlencode("*Budget & you*\n\nSummary\n\nRead more: ".$short).'"', $html);
         $this->assertStringContainsString('https://www.facebook.com/sharer/sharer.php?u='.$url, $html);
         $this->assertStringContainsString('data-copy-link="'.$short.'"', $html);
         preg_match_all('~<script[^>]+src="([^"]+)"~', $html, $scripts);

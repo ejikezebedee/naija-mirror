@@ -19,7 +19,7 @@
 {{-- The story's own approved photo at 1200 wide (Media RSS), for feed readers and Google Discover's Follow feature; a story
      without one has none (never the site logo or a section drawing: App\Support\ShareImage). --}}
 @php($feedPhoto = \App\Support\ShareImage::storyImageUrl($article))
-@if($feedPhoto !== null && \App\Support\ShareImage::rasterType($feedPhoto) !== null)@php($feedImage = \App\Support\ShareImage::forArticle($article))
+@if($feedPhoto !== null && \App\Support\ShareImage::rasterType($feedPhoto) !== null)@php($feedImage = \App\Support\ShareImage::forArticle($article, light: false))
 <media:content url="{{ $feedImage->url }}" medium="image" type="{{ $feedImage->type }}"@if($feedImage->width && $feedImage->height) width="{{ $feedImage->width }}" height="{{ $feedImage->height }}"@endif/>
 @endif
 </item>

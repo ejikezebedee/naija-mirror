@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Article;
+use Illuminate\Support\Str;
 
 /**
  * Short share links: thenaijamirror.com/s/<code>, where the code is the story's number written in base 36
@@ -40,6 +41,28 @@ final class ShortLink
     public static function forSharing(Article $article): string
     {
         return $article->exists && $article->isVisible() ? self::url($article) : $article->url();
+    }
+
+    /** The headline as others are told it: a retracted story says so before anything else. */
+    public static function headline(Article $article): string
+    {
+        return ($article->corrections->contains('type', 'retraction') ? 'Retracted: ' : '').$article->title;
+    }
+
+    /** What the story is about, in a line or two: the summary its link preview shows. Claims that were retracted are not repeated. */
+    public static function summary(Article $article): string
+    {
+        return $article->corrections->contains('type', 'retraction') ? '' : Str::limit(Str::squish((string) ($article->seo_description ?: $article->excerpt)), 240, '…', preserveWords: true);
+    }
+
+    /**
+     * The message for a chat (owner, 2026-12-25: "people are afraid to click on link they don't know what is behind it"):
+     * the headline, what the story says, and only then the link. WhatsApp prints *words* in bold. It can be read even
+     * when the app makes no picture card, which the sender's own app decides.
+     */
+    public static function message(Article $article): string
+    {
+        return implode("\n\n", array_filter(['*'.Str::squish(str_replace('*', '', self::headline($article))).'*', self::summary($article), 'Read more: '.self::forSharing($article)]));
     }
 
     /** The short link without "https://", for showing on the page. */
