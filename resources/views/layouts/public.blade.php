@@ -39,7 +39,13 @@
     </div>
 </div>
 @endif
-<header class="wrap site-header">
+<header class="wrap site-header" id="site-header">
+    {{-- Phones only, and only with JavaScript: the rest of the header opens with Menu (site.js); without it all of it is shown.
+         It stands first, so that Tab and a screen reader go from Menu forward into what it opened. --}}
+    <div class="phone-tools">
+        <a class="site-search-button" href="{{ route('search') }}" data-site-search aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></a>
+        <button type="button" class="site-menu-button" data-site-menu aria-expanded="false" aria-controls="site-header"><i aria-hidden="true"></i><span>Menu</span></button>
+    </div>
     <div class="topline">
         <span>{{ now()->setTimezone(config('site.display_timezone'))->format('l, j F Y') }}</span>
         <span class="edition">Nigeria · Africa · The World</span>

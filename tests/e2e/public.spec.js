@@ -2,6 +2,12 @@
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 
+/** On a phone the theme, language and sign-in stand behind the Menu button (site.js): open it as a reader does. */
+async function openMenu(page) {
+  const menu = page.locator('[data-site-menu]');
+  if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') await menu.click();
+}
+
 /** Pages checked for WCAG 2.2 A/AA rules that axe can detect automatically (not a full audit). */
 const pages = ['/', '/reader', '/politics', '/politics/data', '/search?q=governance', '/about', '/editorial-policy', '/corrections', '/contact', '/privacy', '/cookies', '/politics/data/search?q=test', '/login', '/no-such-page', '/podcast',
   // Editorial sections (register item ENG-07): one open (the seeded analysis stories), one not open yet; the sections index;
@@ -20,6 +26,7 @@ for (const path of pages) {
 test('dark theme persists across reloads without a flash', async ({ page }) => {
   await page.goto('/');
   const toggle = page.locator('[data-theme-toggle]').first();
+  await openMenu(page);
   await toggle.click(); // system -> light
   await toggle.click(); // light -> dark
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -29,6 +36,21 @@ test('dark theme persists across reloads without a flash', async ({ page }) => {
   await expect(toggle).toHaveText('Theme: dark');
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(background).toBe('rgb(18, 21, 18)');
+});
+
+test('the menu of a phone opens, closes with Escape and passes axe', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The Menu button is for phones');
+  await page.goto('/');
+  const menu = page.locator('[data-site-menu]');
+  await expect(page.locator('[data-theme-toggle]').first()).toBeHidden();
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-theme-toggle]').first()).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
 });
 
 test('dark mode passes axe colour contrast', async ({ page }) => {
@@ -159,9 +181,10 @@ test('editorial sections pass axe colour contrast in dark mode', async ({ page }
   }
 });
 
-test('reader entry is visible on mobile and desktop and keeps the newsroom separate', async ({ page }) => {
+test('reader entry is on every page, behind Menu on a phone, and keeps the newsroom separate', async ({ page }) => {
   await page.goto('/');
   const login = page.locator('.site-header .reader-link');
+  await openMenu(page);
   await expect(login).toBeVisible();
   await login.click();
   await expect(page).toHaveURL(/\/reader$/);

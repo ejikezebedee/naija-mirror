@@ -5,7 +5,7 @@
  * Headlines: Bricolage Grotesque (SIL Open Font License, fonts/bricolage-OFL.txt), served from this site; it carries the
  * Igbo and Yoruba dotted vowels and the naira sign. Reading text stays in the reader's own system font, to stay light.
  */
-@font-face{font-family:Bricolage;src:url(fonts/bricolage-bold.ttf) format("truetype");font-weight:600 800;font-display:swap}
+@font-face{font-family:Bricolage;src:url(fonts/bricolage-bold.woff) format("woff");font-weight:600 800;font-display:swap}
 .mirror-edition{--display:Bricolage,"Arial Narrow",Arial,sans-serif;--green:#0b5c2c;--forest:#0a3d20;--red:#b3121d;--signal:var(--red);--ink:#16130f;--paper:#fff;--soft:#eef3ec;--line:#d5dcd2;--muted:#575c53;--room:#0a3d20;--room-ink:#fff;--room-muted:#c5d6c9;--round:10px;border-top:0}
 html[data-theme=dark] .mirror-edition{--green:#7fdca0;--forest:#0d3a20;--red:#c3202c;--signal:#ff8d92;--ink:#f3f5f0;--paper:#121512;--soft:#1c221c;--line:#3a423a;--muted:#b8c0b5;--room:#0c2a18}
 @media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition{--green:#7fdca0;--forest:#0d3a20;--red:#c3202c;--signal:#ff8d92;--ink:#f3f5f0;--paper:#121512;--soft:#1c221c;--line:#3a423a;--muted:#b8c0b5;--room:#0c2a18}}
@@ -351,12 +351,91 @@ html{overflow-x:clip}
 .mirror-edition .site-header .tools a[href="#newsletter"]{display:none}
 }
 
-/* Our own drawn cover as the top picture: its words reach the edges, so it is never cropped and nothing lies over it. */
-.mirror-edition .news-block-top .drawn-cover .lb-media.lb-media img{aspect-ratio:16/9;max-height:none}
-@media(min-width:721px){
-.mirror-edition .news-block-top .drawn-cover .lb-media{grid-area:1/6/2/-1;align-self:center}
-.mirror-edition .news-block-top .drawn-cover .lb-text.lb-text{grid-area:1/1/2/6;align-self:stretch;display:flex;flex-direction:column;justify-content:center;border-radius:var(--round)}
-.mirror-edition .news-block-top .drawn-cover .lead-title.lead-title{font-size:clamp(24px,2.9vw,40px);line-height:1.06}
+/* A story without a photograph is a cover made of its own headline: a panel in the section's colour with a short piece of
+   the cap band on top. The headline stands there once, as text, and is sharp in every size and language. */
+.mirror-edition{--tone:#0b4a2d}
+.tone-igbo{--tone:#6b1226}.tone-movements{--tone:#43246b}.tone-africa{--tone:#74390a}.tone-world{--tone:#123c70}
+.tone-work{--tone:#0c4c57}.tone-arts{--tone:#5c1b4a}.tone-sport{--tone:#1f1c18}
+.mirror-edition .is-cover.is-cover h3{position:relative;display:flex;align-items:flex-end;aspect-ratio:16/9;margin:0 0 12px;padding:34px 18px 16px;border-radius:var(--round);background:var(--tone);color:#fff;font-size:22px;line-height:1.14}
+.is-cover h3 a{width:100%}
+.is-cover h3 a::after{content:"";position:absolute;inset:0;border-radius:var(--round)}
+.is-cover h3 a:focus-visible{outline:0}
+.is-cover h3 a:focus-visible::after{outline:3px solid var(--focus);outline-offset:3px}
+.is-cover h3::before{content:"";position:absolute;inset-inline-start:18px;top:0;width:54px;height:7px;background:linear-gradient(90deg,#d5202c 0 28px,#fff 28px 36px,#16130f 36px)}
+/* On a section's own page every cover would have the same colour: below the top row they are light, so photographs stand out. */
+.mirror-edition .listing-cards .is-cover.is-cover h3{background:color-mix(in srgb,var(--tone) 9%,var(--paper));color:var(--ink)}
+.mirror-edition .listing-cards .is-cover.is-cover h3::before{background:var(--tone)}
+html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{background:color-mix(in srgb,var(--tone) 45%,var(--paper))}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition .listing-cards .is-cover.is-cover h3{background:color-mix(in srgb,var(--tone) 45%,var(--paper))}}
+@media(max-width:720px){
+.mirror-edition .is-cover.is-cover.is-cover{display:block}
+.mirror-edition .is-cover.is-cover h3{aspect-ratio:auto;padding:24px 16px 14px;font-size:20px;margin-bottom:8px}
+}
+
+/* A fine edge, so a photograph with a white sky does not melt into the page. */
+.lb-media img,.news-card-media img,.story-row-media img,.lead-figure img{outline:1px solid rgba(20,30,24,.14);outline-offset:-1px}
+
+/* The short phone header: logo, YouTube, Search and Menu in one row, then the sections. */
+.phone-tools{display:none}
+@media(max-width:720px){
+.js .mirror-edition .site-header.site-header{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"logo channel phone" "tools tools tools" "rooms rooms rooms" "nav nav nav" "search search search" "language language language";column-gap:4px}
+.js .site-header:not(.is-open) :is(.topline,.rooms,.subline,.nav-secondary,#mirror-languages){display:none!important}
+/* A page the site translated by itself keeps its warning and the way back to the original in sight (language.js). */
+.js:not(:lang(en)) .mirror-edition .site-header:not(.is-open) #mirror-languages:not([hidden]){display:flex!important;grid-area:language;justify-self:stretch;flex-wrap:wrap;white-space:normal;padding:6px 0}
+.js:not(:lang(en)) .site-header:not(.is-open) #mirror-languages :is(label,select){display:none}
+.js .phone-tools{grid-area:phone;display:flex;gap:4px}
+.js .mirror-edition .site-header .masthead{padding:10px 0}
+.js .mirror-edition .site-header .masthead .brand-logo{width:148px}
+.js .site-header .yt-button{width:44px;height:44px;padding:0;justify-content:center;background:none;gap:0}
+.js .site-header .yt-button svg{width:30px;height:22px}
+.js .site-header .yt-button rect{fill:var(--red)}
+.js .site-header .yt-button path{fill:#fff}
+.js .site-header .yt-button>span:not(.sr){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.site-search-button,.site-menu-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;border:0;border-radius:var(--round);background:none;color:var(--ink);font:700 16px/1 var(--display);cursor:pointer}
+.site-menu-button{background:var(--soft);padding:0 12px}
+.site-menu-button i{width:16px;height:12px;border-block:2px solid currentColor;position:relative}
+.site-menu-button i::after{content:"";position:absolute;inset:3px 0 auto;border-top:2px solid currentColor}
+.is-open .site-menu-button i{height:16px;transform:rotate(45deg);border:0;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 100% no-repeat}
+.is-open .site-menu-button i::after{display:none}
+.js .mirror-edition .site-header.is-open .nav-primary.nav-primary{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;overflow:visible;-webkit-mask-image:none;mask-image:none;padding:0}
+.js .site-header.is-open .nav-primary>li{margin:0}
+.js .mirror-edition .site-header.is-open .nav-primary a{display:block;padding:12px 0;border-bottom:1px solid var(--line);font-size:16px}
+.js .mirror-edition .site-header.is-open .nav-secondary.nav-secondary{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none;padding:10px 0;gap:0 14px}
+.js .site-header.is-open .nav-secondary>li{margin:0}
+.js .mirror-edition .site-header.is-open #mirror-languages:not([hidden]){grid-area:language;padding:10px 0}
+.js .mirror-edition .site-header.is-open .topline{border:0;padding:6px 0 14px}
+}
+/* The smallest phones: the menu button keeps its name for screen readers but shows only its sign, so the logo stays whole. */
+@media(max-width:374px){
+.site-menu-button{padding:0}
+.site-menu-button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.js .mirror-edition .site-header .masthead .brand-logo{width:min(148px,100%)}
+}
+
+/* Listen to this story (listen.js). */
+.listen{display:flex;gap:8px;margin:18px 0}
+.listen[hidden]{display:none}
+.listen button{min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:var(--round);background:var(--soft);color:var(--ink);font:700 16px/1 var(--display);cursor:pointer}
+.is-read-aloud{background:var(--soft);box-shadow:0 0 0 8px var(--soft);border-radius:2px}
+
+/* A list to read down: search results and Latest news. The time stands in its own column, a photograph on the right. */
+.story-rows{border-top:1px solid var(--line)}
+.story-row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:0 24px;padding:18px 0;border-bottom:1px solid var(--line);max-width:1000px}
+.story-row-when{margin:0;padding-top:3px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mirror-edition .story-row h3{margin:0 0 6px;font-size:21px;line-height:1.2}
+.story-row-text>p{margin:0 0 6px;color:var(--muted);max-width:68ch}
+.story-row-media{width:200px}
+.story-row-media img{width:100%;height:auto;aspect-ratio:5/3;object-fit:cover;border-radius:var(--round)}
+.story-day{margin-top:28px}
+.story-day h2{margin:0 0 12px;font-size:24px}
+.topic-nav a[aria-current]{background:var(--ink);color:var(--paper)}
+@media(max-width:720px){
+.story-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:14px 0}
+.story-row-when{grid-column:1;font-size:13px;padding:0}
+.story-row-text{grid-column:1}
+.story-row-media{grid-area:1/2/3/3;width:104px;padding-top:4px}
+.mirror-edition .story-row h3{font-size:18px}
+.story-row-text>p:not(.meta){display:none}
 }
 
 /* The shop's cart and checkout. */

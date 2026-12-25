@@ -23,7 +23,7 @@
     @php($cards = $briefing->slice(\App\Services\HomePage::TOP_SIDE))
     @includeWhen($headlines->isNotEmpty(), 'partials.headline-ticker')
     <section class="news-block news-block-top" aria-label="Lead story" data-area="Home: Lead story">
-        @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories', 'sideImages' => true, 'cover' => true, 'mediaSizes' => \App\Support\ImageSizes::HERO])
+        @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories', 'sideImages' => true, 'mediaSizes' => \App\Support\ImageSizes::HERO])
     </section>
     {{-- Nigeria & South East (App\Services\HomePage, rule 3): editors' picks, then the newest home stories. --}}
     @if($homeDesk->isNotEmpty())
@@ -70,7 +70,7 @@
         <section class="news-block ranked" aria-labelledby="ranked-title" data-area="{{ $trending->isNotEmpty() ? 'Home: Most read' : 'Home: Latest' }}">
             <div class="block-head">
                 <h2 class="block-label" id="ranked-title">{{ $trending->isNotEmpty() ? 'Most read' : 'Latest' }}</h2>
-                <span class="block-note">{{ $trending->isNotEmpty() ? 'This week, counted from reader visits' : 'More recent stories, newest first' }}</span>
+                <span class="block-note">@if($trending->isNotEmpty())This week, counted from reader visits@else<a href="{{ route('latest') }}">All latest news</a>@endif</span>
             </div>
             <ol class="ranked-list" role="list">
                 @foreach($ranked as $item)

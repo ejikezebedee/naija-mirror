@@ -150,6 +150,8 @@ Route::get('/data/{slug}/download.csv', [DataController::class, 'csv'])->where('
 Route::get('/podcast/feed.xml', [PodcastController::class, 'feed'])->name('podcast.feed');
 Route::get('/topics/{tag:slug}', [SectionController::class, 'tag'])->middleware('page-cache:paged')->name('tag');
 Route::get('/authors/{user:slug}', [SectionController::class, 'author'])->middleware('page-cache:paged')->name('author');
+// Every section together, newest first: what came in since the reader's last visit.
+Route::get('/latest', [SectionController::class, 'latest'])->middleware('page-cache:paged')->name('latest');
 Route::get('/search', [SectionController::class, 'search'])->middleware('throttle:search')->name('search');
 Route::get('/news/{slug}', [ArticleController::class, 'show'])->middleware('page-cache')->name('article');
 // The section card in the image slot of a story without a photo (Article::imageUrl): text only, not a photograph.

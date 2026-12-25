@@ -41,6 +41,7 @@ class SettingsController
         'page.privacy' => ['nullable', 'string', 'max:40000'],
         'page.corrections_policy' => ['nullable', 'string', 'max:10000'],
         'features.comments' => ['nullable', 'boolean'],
+        'features.listen' => ['nullable', 'boolean'],
         'features.shop' => ['nullable', 'boolean'],
         'social.youtube_url' => ['nullable', 'string', 'max:300'],
         'show.schedule' => ['nullable', 'string', 'max:2000'],
@@ -135,7 +136,10 @@ class SettingsController
             if ($key === 'features.shop' && Rooms::shopEnabled() === $request->boolean($field)) {
                 continue; // on is the default: nothing stored until it changes
             }
-            $value = in_array($key, ['features.comments', 'features.shop'], true) ? $request->boolean($field) : ($data[$field] ?? null);
+            if ($key === 'features.listen' && (! $request->has($field) || (bool) Setting::get($key, true) === $request->boolean($field))) {
+                continue; // on is the default: nothing stored until it changes
+            }
+            $value = in_array($key, ['features.comments', 'features.listen', 'features.shop'], true) ? $request->boolean($field) : ($data[$field] ?? null);
             if (is_string($value)) {
                 // Browsers send textarea line breaks as CRLF; stored texts use LF. Without this, every
                 // save would look like a change to every multi-line text and create false revisions.

@@ -1,4 +1,4 @@
-<article class="story">
+<article class="story{{ $item->hasPicture() ? '' : ' is-cover tone-'.$item->coverTone() }}">
     @include('partials.story-image', ['sizes' => \App\Support\ImageSizes::CARD])
     <div class="kicker"><a href="{{ $item->category->url() }}">{{ $item->category->name }}</a> <span class="kind kind-{{ $item->kind->value }}">{{ $item->kind->label() }}</span></div>
     <h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>

@@ -19,7 +19,7 @@ class BrandCardTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_story_without_an_image_shows_its_section_card_in_the_image_slots_only(): void
+    public function test_a_story_without_an_image_is_shown_as_a_headline_never_as_the_section_card(): void
     {
         $article = $this->story();
         $card = route('brand-card', 'business');
@@ -28,16 +28,17 @@ class BrandCardTest extends TestCase
         $this->assertTrue($article->usesBrandCard());
 
         $page = $this->get('/news/'.$article->slug)->assertOk();
-        $page->assertSee('src="'.$card.'"', false);
-        $page->assertSee('Business · no photograph is available for this story');
+        // Since 2026-12-25 the text follows the headline at once: no "no photograph" card on pages.
+        $page->assertDontSee('src="'.$card.'"', false);
+        $page->assertDontSee('no photograph is available for this story');
         // Social networks get the story's headline card (ShareCard), search engines no picture: never this card.
         $page->assertDontSee('<meta property="og:image" content="'.$card.'"', false);
         $page->assertSee('<meta property="og:image" content="'.ShareCard::url($article).'"', false);
         $this->assertStringNotContainsString('/cards/', (string) json_encode($this->schemaImages($page->getContent())));
         $this->getJson('/api/v1/articles/'.$article->slug)->assertOk()->assertJsonPath('data.image', null);
 
-        // The section page lists it with the card in its image slot.
-        $this->get($article->category->url())->assertOk()->assertSee('src="'.$card.'"', false);
+        // The section page leads with its headline as a panel, without the card.
+        $this->get($article->category->url())->assertOk()->assertDontSee('src="'.$card.'"', false)->assertSee('lead-block no-media', false);
     }
 
     public function test_the_card_is_text_only_independent_of_the_device_theme_and_escaped(): void

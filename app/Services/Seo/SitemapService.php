@@ -82,6 +82,10 @@ class SitemapService
     private function pages(): iterable
     {
         yield ['loc' => route('home')];
+        $latest = Article::query()->visible()->max('publish_at');
+        if ($latest) {
+            yield ['loc' => route('latest'), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
+        }
         // The rooms beside the news (App\Support\Rooms): each is listed once it has something in it.
         $video = \App\Support\Rooms::videos()->where('indexable', true)->max('publish_at');
         if ($video) {

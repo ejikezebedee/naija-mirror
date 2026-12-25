@@ -47,13 +47,13 @@
     @php($readerText = \App\Services\Newsroom\ReaderText::forSources($article->sourceRecords))
     @php($retraction = $article->corrections->firstWhere('type', 'retraction'))
     @if($retraction)
-        <div class="notice notice-strong" role="note">
+        <div class="notice notice-strong" role="note" data-listen-part>
             <strong>Retracted</strong> on <time datetime="{{ $retraction->published_at->toAtomString() }}">{{ $retraction->published_at->setTimezone($tz)->format('j F Y') }}</time>. The central claims of this article can no longer be relied on.
             <span class="preserve">{{ $readerText->note($retraction->note) }}</span>
         </div>
     @endif
-    <h1>{{ $article->title }}</h1>
-    <p class="standfirst">{{ $article->excerpt }}</p>
+    <h1 data-listen-part>{{ $article->title }}</h1>
+    <p class="standfirst" data-listen-part>{{ $article->excerpt }}</p>
     @if($commentsOpen)
         <a class="discussion-link" href="#comments">Reader discussion ↓</a>
     @endif
@@ -75,40 +75,46 @@
         @endif
         · {{ $article->isPodcast() && $article->audio ? $article->audio->durationLabel().' listen' : $article->readingMinutes().' min read' }}
     </div>
-    <p class="kind-note">{{ $article->kindNote() }}</p>
+    <p class="kind-note"@if($article->kind !== \App\Enums\ArticleKind::News) data-listen-part @endif>{{ $article->kindNote() }}</p>
+    {{-- The reader's own device reads the story aloud (assets/listen.js shows the button only where a voice is installed). --}}
+    @if(! $locked && ! $article->audio && $article->kind !== \App\Enums\ArticleKind::Live && \App\Models\Setting::get('features.listen', true))
+        <p class="listen" data-listen hidden><button type="button" data-listen-play><span data-state="play">Listen to this story</span><span data-state="pause" hidden>Pause</span><span data-state="resume" hidden>Continue</span></button><button type="button" data-listen-stop hidden>Stop</button></p>
+        @push('head')<script src="{{ asset('assets/listen.js') }}?v={{ $assetVersion }}" defer></script>@endpush
+    @endif
     {{-- One label per story (App\Support\Disclosure): paid, agency or partner copy, or a later staff edit of a newsroom
          story; none for staff reporting and opinion, whose byline and type note say it. No AI wording for readers (owner
          decision of 2026-12-13); every story ends with "Spotted an error?" and the complaints link. --}}
     @php($disclosure = \App\Support\Disclosure::for($article))
     @if($disclosure->text)
-        <p class="notice{{ $disclosure->type === \App\Support\Disclosure::EDITED ? '' : ' notice-strong' }} disclosure disclosure-{{ $disclosure->type }}" role="note" data-disclosure="{{ $disclosure->type }}">{{ $disclosure->text }}</p>
+        <p class="notice{{ $disclosure->type === \App\Support\Disclosure::EDITED ? '' : ' notice-strong' }} disclosure disclosure-{{ $disclosure->type }}" role="note" data-listen-part data-disclosure="{{ $disclosure->type }}">{{ $disclosure->text }}</p>
     @endif
     @if($article->affiliate_links)
-        <p class="notice" role="note">This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>
+        <p class="notice" role="note" data-listen-part>This article contains affiliate links. If you buy something through them, The Naija Mirror may earn a commission. This does not influence our editorial decisions.</p>
     @endif
 
     {{-- Featured video (YouTube or TikTok): a click-to-load placeholder, nothing requested from the platform before Play. --}}
     @if($featuredVideo = $locked ? null : $article->featuredVideo())
         {!! $featuredVideo->placeholder($article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', $featuredVideo->isTikTok() ? '(min-width: 400px) 340px, 100vw' : '(min-width: 900px) 790px, 100vw', false) : null) !!}
-    @elseif($article->leadMedia?->isPublic())
+    @elseif($photo = $article->photo())
         <figure class="lead-figure">
-            {!! \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, (string) $article->leadMedia->alt, '(min-width: 900px) 790px, calc(100vw - 32px)', false, true) !!}
-            @if($article->leadMedia->caption || $article->leadMedia->credit)
-                <figcaption>{{ $article->leadMedia->caption }} @if($article->leadMedia->credit)<span class="credit">{{ $article->leadMedia->credit }}</span>@endif</figcaption>
+            {!! \App\Services\Content\Renderers\MediaImageRenderer::picture($photo, (string) $photo->alt, '(min-width: 900px) 790px, calc(100vw - 32px)', false, true) !!}
+            @if($photo->caption || $photo->credit)
+                <figcaption>{{ $photo->caption }} @if($photo->credit)<span class="credit">{{ $photo->credit }}</span>@endif</figcaption>
             @endif
         </figure>
-    @elseif($article->imageUrl())
-        <figure><img src="{{ $article->imageUrl() }}" width="800" height="480" alt="" fetchpriority="high"><figcaption>{{ $article->usesBrandCard() ? $article->category->name.' · no photograph is available for this story' : 'Illustration · The Naija Mirror' }}</figcaption></figure>
+    @elseif($article->hasPicture())
+        {{-- Without a picture the text follows the headline at once. --}}
+        <figure><img src="{{ $article->ownImageUrl() }}" width="800" height="480" alt="" fetchpriority="high"><figcaption>Illustration · The Naija Mirror</figcaption></figure>
     @endif
 
     @if($article->factCheck && $article->factCheck->isSignedOff())
         <section class="verdict verdict-{{ $article->factCheck->rating->value }}" aria-labelledby="verdict-title">
-            <h2 id="verdict-title">Our verdict: {{ $article->factCheck->rating->label() }}</h2>
+            <h2 id="verdict-title" data-listen-part>Our verdict: {{ $article->factCheck->rating->label() }}</h2>
             {{-- Never a movement website's address or link, nor the page of a source shown unlinked (ReaderText; follow-up
                  review of PR 62, item 1): checked when the verdict is saved and again here. --}}
-            <p><strong>Claim:</strong> “{{ $readerText->note($article->factCheck->claim) }}” — {{ $readerText->note($article->factCheck->claimant) }}@if($article->factCheck->claim_date), {{ $article->factCheck->claim_date->format('j F Y') }}@endif
+            <p data-listen-part><strong>Claim:</strong> “{{ $readerText->note($article->factCheck->claim) }}” — {{ $readerText->note($article->factCheck->claimant) }}@if($article->factCheck->claim_date), {{ $article->factCheck->claim_date->format('j F Y') }}@endif
                 @if($article->factCheck->claim_url)@if($readerText->mayLink($article->factCheck->claim_url)) (<a href="{{ $article->factCheck->claim_url }}" rel="noopener nofollow">where the claim was made</a>)@else<span class="claim-unlinked"> (the page where the claim was made is not linked)</span>@endif @endif</p>
-            <p class="preserve">{{ $readerText->note($article->factCheck->rating_explanation) }}</p>
+            <p class="preserve" data-listen-part>{{ $readerText->note($article->factCheck->rating_explanation) }}</p>
         </section>
     @endif
 
@@ -238,13 +244,13 @@
 
 @include('partials.placement', ['placement' => $placement ?? null, 'slot' => 'article-inline'])
 
-@if($commentsOpen)
-    @include('partials.comments')
-@endif
-
 @if($related->count())
     <div class="section-heading"><h2>Related reporting</h2></div>
     <div class="story-grid four" data-area="Related reporting">@foreach($related as $item)@include('partials.card')@endforeach</div>
+@endif
+
+@if($commentsOpen)
+    @include('partials.comments')
 @endif
 @unless($preview)@include('partials.most-read')@endunless
 @endsection

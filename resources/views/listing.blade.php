@@ -75,7 +75,14 @@
             <input id="search-page" type="search" name="q" maxlength="120" value="{{ is_string(request('q')) ? request('q') : '' }}">
             <button>Search</button>
         </form>
-        @if(request()->filled('q'))<p class="muted" role="status">{{ $articles->total() }} {{ \Illuminate\Support\Str::plural('result', $articles->total()) }}</p>@endif
+        @if(request()->filled('q'))<p class="muted" role="status">{{ $articles->total() }} {{ \Illuminate\Support\Str::plural('result', $articles->total()) }}</p>
+            @if(($orders ?? false) && $articles->total() > 1)
+                <nav class="topic-nav" aria-label="Order of the results">
+                    <a href="{{ route('search', ['q' => request('q')]) }}" @unless($newest) aria-current="true"@endunless>Best match</a>
+                    <a href="{{ route('search', ['q' => request('q'), 'sort' => 'new']) }}" @if($newest) aria-current="true"@endif>Newest</a>
+                </nav>
+            @endif
+        @endif
     @endif
 </header>
 @if($articles->isEmpty())
@@ -87,8 +94,10 @@
     {{-- A heading between the page title (h1) and the result headlines (h3), so the outline has no gap. --}}
     <section aria-labelledby="results-title">
         <h2 class="sr" id="results-title">Results</h2>
-        <div class="story-grid">@foreach($articles as $item)@include('partials.card')@endforeach</div>
+        <div class="story-rows">@foreach($articles as $item)@include('partials.story-row', ['when' => 'date'])@endforeach</div>
     </section>
+@elseif(($layout ?? null) === 'days')
+    @include('partials.story-days')
 @else
     @include('partials.story-listing')
 @endif
