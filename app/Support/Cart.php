@@ -2,9 +2,11 @@
 
 namespace App\Support;
 
+use App\Models\CustomerBasket;
 use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\ShopOrder;
+use App\Models\ShopOrderItem;
 use App\Services\Shop\Stock;
 use App\Services\Studio\Studio;
 use Illuminate\Contracts\Session\Session;
@@ -18,10 +20,23 @@ final class Cart
 
     public const MAX_QUANTITY = 20;
 
+    public const MAX_SAVED = 50;
+
     private const KEY = 'shop.cart';
 
     /** Kept apart: a version of the site from before the design studio must never take an own design for a plain shirt. */
     private const DESIGNS = 'shop.cart_designs';
+
+    /** Products kept for later, by line. */
+    private const SAVED = 'shop.saved';
+
+    /** What the buyer chose at the checkout: how it is delivered, wrapping, and a code. */
+    private const CHOICES = 'shop.choices';
+
+    /** The account this session's cart belongs to. */
+    private const ACCOUNT = 'shop.cart_account';
+
+    private bool $followed = false;
 
     private const VISITOR = 'shop.visitor';
 
@@ -53,7 +68,7 @@ final class Cart
                 continue;
             }
             // Lines of the same size share what is left of it.
-            $same = self::key($product, $option);
+            $same = self::key($product->id, $option);
             $rooms[$same] ??= $product->room($option, $this->heldOrder());
             $quantity = min((int) $line['quantity'], ($product->isPosted() ? self::MAX_QUANTITY : 1) - ($taken[$same] ?? 0), array_sum($rooms[$same]) - ($taken[$same] ?? 0));
             if ($quantity > 0) {
@@ -64,6 +79,110 @@ final class Cart
         }
 
         return collect($lines);
+    }
+
+    /** @return Collection<string, array{product: Product, option: ?string}> what was saved for later and is still in the shop */
+    public function saved(): Collection
+    {
+        $this->follow();
+        $saved = (array) $this->session->get(self::SAVED, []);
+        $products = Product::query()->onSale()->with('media')->whereKey(array_column($saved, 'product'))->get()->keyBy('id');
+
+        $lines = [];
+        foreach ($saved as $key => $line) {
+            $product = $products->get($line['product']);
+            if ($product !== null) {
+                $lines[(string) $key] = ['product' => $product, 'option' => $line['option'] === null ? null : (string) $line['option']];
+            }
+        }
+
+        return collect($lines);
+    }
+
+    public function save(Product $product, ?string $option): void
+    {
+        $this->follow();
+        $saved = (array) $this->session->get(self::SAVED, []);
+        $saved[self::key($product->id, $option)] = ['product' => $product->id, 'option' => $option];
+        $this->session->put(self::SAVED, array_slice($saved, -self::MAX_SAVED, null, true));
+        $this->remember();
+    }
+
+    public function forgetSaved(string $key): void
+    {
+        $this->follow();
+        $this->session->put(self::SAVED, array_diff_key((array) $this->session->get(self::SAVED, []), [$key => true]));
+        $this->remember();
+    }
+
+    /**
+     * Other sizes of some lines, all at once, so two sizes can change places. The same size twice is one line.
+     *
+     * @param  array<string, array{product: Product, option: string, artwork: ?OrderArtwork}>  $changes  by line
+     */
+    public function resize(array $changes): void
+    {
+        $lines = [];
+        foreach ($this->kept() as $key => $line) {
+            $to = $changes[$key] ?? null;
+            if ($to !== null) {
+                [$key, $line['option']] = [self::key($to['product']->id, $to['option'], $to['artwork']?->uuid), $to['option']];
+            }
+            $lines[$key] = ['quantity' => min(self::MAX_QUANTITY, $line['quantity'] + ($lines[$key]['quantity'] ?? 0))] + $line;
+        }
+        $this->keep($lines);
+    }
+
+    /** Makes the cart what lines() shows. What is still in the shop but cannot be bought now is saved for later. */
+    public function tidy(): void
+    {
+        $shown = $this->lines();
+        $lines = [];
+        $saved = (array) $this->session->get(self::SAVED, []);
+        $designs = OrderArtwork::query()->whereIn('uuid', array_filter(array_column($this->kept(), 'artwork')))->where('owner', Studio::owner($this->session))->pluck('uuid')->all();
+        $inShop = Product::query()->onSale()->whereKey(array_column($this->kept(), 'product'))->pluck('id')->all();
+        foreach ($this->kept() as $key => $line) {
+            if ($shown->has($key)) {
+                $lines[$key] = ['quantity' => $shown[$key]['quantity']] + $line;
+            } elseif (isset($line['artwork'])) {
+                // A design that is still kept comes back when the studio or its product does.
+                if (in_array($line['artwork'], $designs, true)) {
+                    $lines[$key] = $line;
+                }
+            } elseif (in_array($line['product'], $inShop, true)) {
+                $saved[$key] = ['product' => $line['product'], 'option' => $line['option']];
+            }
+        }
+        $this->session->put(self::SAVED, array_slice($saved, -self::MAX_SAVED, null, true));
+        $this->keep($lines);
+    }
+
+    /** Takes out what this order has. What was added since then, maybe on another device, stays. */
+    public function ordered(ShopOrder $order): void
+    {
+        $lines = $this->kept();
+        /** @var ShopOrderItem $item */
+        foreach ($order->items()->get() as $item) {
+            $design = $item->artwork_id ? $item->artwork?->uuid : null;
+            $key = self::key((int) $item->product_id, $item->option, $design);
+            if (isset($lines[$key])) {
+                $lines[$key]['quantity'] -= $item->quantity;
+            }
+        }
+        $this->keep(array_filter($lines, fn (array $line) => $line['quantity'] > 0));
+        $this->session->forget(self::CHOICES);
+    }
+
+    /** @return array{method?: array<string, string>, wrap?: bool, code?: ?string} */
+    public function choices(): array
+    {
+        return (array) $this->session->get(self::CHOICES, []);
+    }
+
+    /** @param  array{method?: array<string, string>, wrap?: bool, code?: ?string}  $choices */
+    public function choose(array $choices): void
+    {
+        $this->session->put(self::CHOICES, $choices);
     }
 
     /** Remembers for which order pieces are held now. */
@@ -80,7 +199,7 @@ final class Cart
     /** How many of this line are in the cart now. */
     public function count(Product $product, ?string $option, ?OrderArtwork $artwork = null): int
     {
-        return (int) ($this->kept()[self::key($product, $option, $artwork)]['quantity'] ?? 0);
+        return (int) ($this->kept()[self::key($product->id, $option, $artwork?->uuid)]['quantity'] ?? 0);
     }
 
     /** How many of this size are in the cart now, whatever is printed on them. */
@@ -111,7 +230,7 @@ final class Cart
     public function put(Product $product, ?string $option, int $quantity, ?OrderArtwork $artwork = null): void
     {
         $lines = $this->kept();
-        $lines[self::key($product, $option, $artwork)] = ['product' => $product->id, 'option' => $option, 'quantity' => $quantity] + ($artwork === null ? [] : ['artwork' => $artwork->uuid]);
+        $lines[self::key($product->id, $option, $artwork?->uuid)] = ['product' => $product->id, 'option' => $option, 'quantity' => $quantity] + ($artwork === null ? [] : ['artwork' => $artwork->uuid]);
         $this->keep($lines);
         // Made now and not at the checkout, so two presses at the same moment already share it.
         $this->visitor();
@@ -141,12 +260,93 @@ final class Cart
 
     public function clear(): void
     {
-        $this->session->forget([self::KEY, self::DESIGNS]);
+        $this->follow();
+        $this->session->forget([self::KEY, self::DESIGNS, self::CHOICES]);
+        $this->remember();
+    }
+
+    /** The account whose cart this is, or null while carts live in the session only. */
+    private function account(): ?string
+    {
+        $reader = $this->session->get('reader_hash');
+
+        return is_string($reader) ? $reader : null;
+    }
+
+    private static function inAccounts(): bool
+    {
+        return Tables::ready('customer_baskets') && ShopSwitch::Baskets->isOn();
+    }
+
+    /**
+     * Brings the session's cart in line with the account's, once a request. The account's row is the truth, so every device
+     * shows the same. What was in the cart before signing in is added; signing out leaves nothing behind in the browser.
+     */
+    private function follow(): void
+    {
+        if ($this->followed) {
+            return;
+        }
+        $this->followed = true;
+        $of = $this->session->get(self::ACCOUNT);
+        if (! self::inAccounts()) {
+            $this->session->forget(self::ACCOUNT);
+
+            return;
+        }
+        $reader = $this->account();
+        if ($of !== null && $of !== $reader) {
+            $this->session->forget([self::KEY, self::DESIGNS, self::SAVED, self::CHOICES, self::ACCOUNT, self::HELD]);
+        }
+        if ($reader === null) {
+            return;
+        }
+        $basket = CustomerBasket::query()->where('email_hash', $reader)->first();
+        if ($of === $reader) {
+            if ($basket !== null) {
+                $this->fill($basket->lines, $basket->saved);
+            }
+
+            return;
+        }
+        $lines = $basket->lines ?? [];
+        foreach ((array) $this->session->get(self::KEY, []) + (array) $this->session->get(self::DESIGNS, []) as $key => $line) {
+            if (isset($lines[$key]) || count($lines) < self::MAX_LINES) {
+                $lines[$key] = ['quantity' => max($line['quantity'], $lines[$key]['quantity'] ?? 0)] + $line;
+            }
+        }
+        $this->fill($lines, array_slice(($basket->saved ?? []) + (array) $this->session->get(self::SAVED, []), 0, self::MAX_SAVED, true));
+        $this->session->put(self::ACCOUNT, $reader);
+        if ($lines !== [] || $this->session->get(self::SAVED) !== []) {
+            $this->remember();
+        }
+    }
+
+    /**
+     * @param  array<string, array{product: int, option: ?string, quantity: int, artwork?: string}>  $lines
+     * @param  array<string, array{product: int, option: ?string}>  $saved
+     */
+    private function fill(array $lines, array $saved): void
+    {
+        $this->session->put(self::KEY, array_filter($lines, fn (array $line) => ! isset($line['artwork'])));
+        $this->session->put(self::DESIGNS, array_filter($lines, fn (array $line) => isset($line['artwork'])));
+        $this->session->put(self::SAVED, $saved);
+    }
+
+    /** Writes the cart into the account it belongs to. */
+    private function remember(): void
+    {
+        $reader = $this->account();
+        if ($reader !== null && self::inAccounts() && $this->session->get(self::ACCOUNT) === $reader) {
+            CustomerBasket::query()->updateOrCreate(['email_hash' => $reader], ['lines' => (array) $this->session->get(self::KEY, []) + (array) $this->session->get(self::DESIGNS, []), 'saved' => (array) $this->session->get(self::SAVED, [])]);
+        }
     }
 
     /** @return array<string, array{product: int, option: ?string, quantity: int, artwork?: string}> */
     private function kept(): array
     {
+        $this->follow();
+
         return (array) $this->session->get(self::KEY, []) + (array) $this->session->get(self::DESIGNS, []);
     }
 
@@ -155,11 +355,12 @@ final class Cart
     {
         $this->session->put(self::KEY, array_filter($lines, fn (array $line) => ! isset($line['artwork'])));
         $this->session->put(self::DESIGNS, array_filter($lines, fn (array $line) => isset($line['artwork'])));
+        $this->remember();
     }
 
     /** A plain key: sizes may hold any character, and the key is a form field name. */
-    private static function key(Product $product, ?string $option, ?OrderArtwork $artwork = null): string
+    private static function key(int $product, ?string $option, ?string $design = null): string
     {
-        return $product->id.'-'.substr(sha1((string) $option), 0, 10).($artwork === null ? '' : '-'.substr(sha1($artwork->uuid), 0, 12));
+        return $product.'-'.substr(sha1((string) $option), 0, 10).($design === null ? '' : '-'.substr(sha1($design), 0, 12));
     }
 }

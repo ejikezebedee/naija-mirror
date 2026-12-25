@@ -18,12 +18,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Builds the front page as blocks (owner's request of 2026-12-12, "follow the method" of big news sites): the lead
- * story with its top stories beside it, a row of four cards, a row of five headlines, then one block per section
- * (lead, side list, cards). Every block is optional: a section with no stories is left out. No article appears twice
- * in these blocks. The numbered list is "Most read" only when real human readership exists (article_views, bot
- * views subtracted); being a readership ranking, it may repeat a story shown above. Otherwise it is "Latest": the
- * newest stories not shown anywhere else on the page, so it never repeats one.
+ * Builds the front page. Since 2026-12-25 it is short on purpose (owner: "the Homepage is getting too long"): a running
+ * line with the newest headline of every section, the lead story with three beside it, the "Nigeria & South East" row,
+ * one small box for each section (a picture story and two headlines) and a numbered list of five. Everything else is on
+ * the section pages. A box without stories is left out. No article appears twice in these blocks; the running line and
+ * "Most read" are lists of their own and may repeat one. "Most read" needs real human readership (article_views, bot
+ * views subtracted); otherwise the list is "Latest": the newest stories not shown anywhere else on the page.
  *
  * Placement rules (audit brief of 2026-12-13, P1 item 8 and P2 item 11), written here and on the Front page screen:
  *  1. Editors' choices come first: the lead, the pinned top stories and the "Nigeria & South East" picks.
@@ -44,39 +44,35 @@ use Illuminate\Support\Facades\DB;
  *     publication and the moment the choice was made: the Front page save for the screen's choices, featured_at (a
  *     person turned "featured" on or saved the story again with it ticked) for "featured". After that rules 2 to 4 fill the place. Nothing is deleted: the setting and the flag stay,
  *     and saving them again renews them.
- *  6. Editorial sections (config/editorial_sections.php, register item ENG-07): after every EDITORIAL_EVERY section blocks
- *     comes the next open editorial section (App\Support\EditorialSections::isOpen) that still has at least
- *     EDITORIAL_MIN stories not shown above it, with up to EDITORIAL_SIZE of them; open sections not placed that way
- *     follow the last section block. Like every block, each takes the newest stories not already on the page, in the
- *     order the page shows them, so a section that has not opened, or whose stories are all shown above, has no block.
- *     It never takes the last stories of a section block further down: a later section with no more than
- *     EDITORIAL_SIZE stories left keeps its newest one, so it still gets its block.
+ *  6. Editorial sections (config/editorial_sections.php, register item ENG-07): after the section boxes comes a box for
+ *     every open editorial section (App\Support\EditorialSections::isOpen) that still has at least EDITORIAL_MIN
+ *     stories not shown above it, with up to EDITORIAL_SIZE of them.
+ *  7. The running line (self::headlines): the newest story of each section shown on this page, at most HEADLINE_DAYS old,
+ *     newest first. Never the lead (it stands right below), a paid story, or a retracted one: a bare headline cannot say so.
  */
 class HomePage
 {
     /** Default order of section blocks; the newsroom can change it in Publisher settings. */
     public const DEFAULT_SECTIONS = ['igbo', 'politics', 'africa', 'world', 'business', 'sports', 'technology', 'education', 'science', 'health', 'entertainment', 'culture', 'opinion'];
 
-    /** A section block: its lead story, up to three beside it and a row of four cards. */
-    public const SECTION_SIZE = 8;
+    /** A section box: a story with its picture and two headlines. */
+    public const SECTION_SIZE = 3;
 
-    /** The top block after the lead: three beside it, a row of four cards and a row of five headlines. */
+    /** The stories beside the lead. Only an editor who pins more than these gets a row of cards for the rest. */
     public const TOP_SIDE = 3;
 
-    public const TOP_CARDS = 4;
+    /** Rule 7: the running line needs this many headlines, and takes none older than this many days. */
+    public const HEADLINES_MIN = 3;
 
-    public const TOP_HEADLINES = 5;
+    public const HEADLINE_DAYS = 7;
 
     /** Rule 6: an editorial section block shows up to this many stories, and only with at least EDITORIAL_MIN. */
-    public const EDITORIAL_SIZE = 4;
+    public const EDITORIAL_SIZE = 3;
 
     public const EDITORIAL_MIN = 2;
 
-    /** Rule 6: one editorial section block after every this many section blocks. */
-    public const EDITORIAL_EVERY = 2;
-
     /** The numbered list (Most read, or Latest when there is no real readership). */
-    public const RANKED_SIZE = 10;
+    public const RANKED_SIZE = 5;
 
     public const TRENDING_DAYS = 7;
 
@@ -141,44 +137,29 @@ class HomePage
         $deskPicks = $this->take($this->chosen($curation['desk_ids'], $chosenAt['desk'])->take(self::HOME_DESK_SIZE));
         $homeDesk = $deskPicks->concat($this->take(self::homeDesk($this->articles())->whereNotIn('id', $this->shown)
             ->limit(max(0, self::HOME_DESK_SIZE - $deskPicks->count()))->get()));
-        // The top stories: editors' picks first, then the side list spread across sections (rule 4), then the newest.
-        // The view splits them into the side list, the card row and the headline row, in that order.
-        $topSize = self::TOP_SIDE + self::TOP_CARDS + self::TOP_HEADLINES;
+        // The top stories: editors' picks first, then stories spread across sections (rule 4).
         $side = $this->take($this->spread(self::TOP_SIDE - min(self::TOP_SIDE, $pinned->count()), $lead, $pinned));
-        $briefing = $pinned->concat($side)->concat($this->take($this->articles()->whereNotIn('id', $this->shown)
-            ->limit(max(0, $topSize - $pinned->count() - $side->count()))->get()));
+        $briefing = $pinned->concat($side);
         $trending = $this->trending();
 
-        $sections = [];
-        $editorial = [];
-        $queue = EditorialSections::open();
-        $categories = [];
+        $sections = $categories = [];
         foreach (self::configuredSections() as $slug) {
             $category = Category::query()->with('children')->where('slug', $slug)->whereNull('parent_id')->first();
-            if ($category) {
-                $categories[] = $category;
+            if ($category === null) {
+                continue;
             }
-        }
-        foreach ($categories as $i => $category) {
+            $categories[] = $category;
             $items = $this->take($this->sectionStories($category)->whereNotIn('id', $this->shown)->limit(self::SECTION_SIZE)->get());
             if ($items->isNotEmpty()) {
                 $sections[] = ['category' => $category, 'articles' => $items];
-                // Rule 6: after every second section block, the next open editorial section that still has stories.
-                if (count($sections) % self::EDITORIAL_EVERY === 0) {
-                    $this->nextEditorial($queue, $editorial, count($sections) - 1, array_slice($categories, $i + 1));
-                }
             }
         }
-        // Open editorial sections not placed yet follow the last section block.
-        while ($queue !== []) {
-            $this->nextEditorial($queue, $editorial, null, []);
-        }
+        $headlines = $this->headlines($categories, $lead);
+        $editorial = $this->editorial();
 
         // Without real readership the numbered list is "Latest": the newest stories not already on the page (it
         // used to repeat the top block's headlines), so on a small site it may be short or absent.
         $latest = $trending->isEmpty() ? $this->take($this->articles()->whereNotIn('id', $this->shown)->limit(self::RANKED_SIZE)->get()) : collect();
-
-        $more = $this->take($this->articles()->whereNotIn('id', $this->shown)->limit(6)->get());
 
         // Podcast episodes get their own strip instead of crowding the news blocks above.
         $podcasts = Podcast::episodes()->limit(self::PODCAST_STRIP_SIZE)->get();
@@ -188,44 +169,48 @@ class HomePage
         $videos = Rooms::videos()->when($lead, fn (Builder $q) => $q->whereKeyNot($lead->id))->limit(self::VIDEO_BAND_SIZE)->get();
         $products = Rooms::products(self::SHOP_SHELF_SIZE);
 
-        return compact('live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'more', 'podcasts', 'videos', 'products');
+        return compact('headlines', 'live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'podcasts', 'videos', 'products');
     }
 
     /**
-     * Rule 6: takes open editorial sections off the queue until one has at least EDITORIAL_MIN stories not shown above,
-     * and adds its block (up to EDITORIAL_SIZE stories), shown after section block $after (null: after the last one).
+     * Rule 7: the newest headline of each section for the running line.
      *
-     * The block never takes the last stories of a section block further down ($later, review of PR 89, finding 2): a
-     * later section with no more than EDITORIAL_SIZE stories left keeps its newest one, so it still gets its block.
-     *
-     * @param  list<string>  $queue
-     * @param  list<array{slug: string, title: string, url: string, articles: Collection<int, Article>, after: ?int}>  $editorial
-     * @param  list<Category>  $later
+     * @param  list<Category>  $categories
+     * @return Collection<int, Article>
      */
-    private function nextEditorial(array &$queue, array &$editorial, ?int $after, array $later): void
+    private function headlines(array $categories, ?Article $lead): Collection
     {
-        if ($queue === []) {
-            return;
-        }
-        $kept = [];
-        foreach ($later as $category) {
-            $left = $this->sectionStories($category)->whereNotIn('id', $this->shown)->limit(self::EDITORIAL_SIZE + 1)->pluck('id');
-            if ($left->isNotEmpty() && $left->count() <= self::EDITORIAL_SIZE) {
-                $kept[] = (int) $left->first();
+        $found = collect();
+        foreach ($categories as $category) {
+            // A story listed in two sections (Igbo News) runs once.
+            $story = $this->sectionStories($category)->where('publish_at', '>=', now()->subDays(self::HEADLINE_DAYS))->where('kind', '!=', ArticleKind::Sponsored->value)
+                ->whereDoesntHave('corrections', fn (Builder $q) => $q->where('type', 'retraction'))
+                ->whereNotIn('id', $found->pluck('id')->push($lead->id ?? 0)->all())->first();
+            if ($story !== null) {
+                $found->push($story);
             }
         }
-        while ($queue !== []) {
-            $slug = array_shift($queue);
-            $items = EditorialSections::stories($slug)->with(['category.parent', 'author', 'leadMedia'])
-                ->whereNotIn('articles.id', array_merge($this->shown, $kept))->orderByDesc('publish_at')->orderByDesc('id')
-                ->limit(self::EDITORIAL_SIZE)->get();
-            if ($items->count() >= self::EDITORIAL_MIN) {
-                $editorial[] = ['slug' => $slug, 'title' => (string) EditorialSections::get($slug)['title'], 'url' => EditorialSections::url($slug),
-                    'articles' => $this->take($items), 'after' => $after];
 
-                return;
+        return $found->count() < self::HEADLINES_MIN ? collect() : $found->sortByDesc(fn (Article $a) => [$a->publish_at?->getTimestamp(), $a->id])->values();
+    }
+
+    /**
+     * Rule 6: the boxes of the open editorial sections that have enough stories not shown above.
+     *
+     * @return list<array{slug: string, title: string, url: string, articles: Collection<int, Article>}>
+     */
+    private function editorial(): array
+    {
+        $boxes = [];
+        foreach (EditorialSections::open() as $slug) {
+            $items = EditorialSections::stories($slug)->with(['category.parent', 'author', 'leadMedia'])
+                ->whereNotIn('articles.id', $this->shown)->orderByDesc('publish_at')->orderByDesc('id')->limit(self::EDITORIAL_SIZE)->get();
+            if ($items->count() >= self::EDITORIAL_MIN) {
+                $boxes[] = ['slug' => $slug, 'title' => (string) EditorialSections::get($slug)['title'], 'url' => EditorialSections::url($slug), 'articles' => $this->take($items)];
             }
         }
+
+        return $boxes;
     }
 
     /**
@@ -413,7 +398,7 @@ class HomePage
     }
 
     /**
-     * Most read in the last week, up to ten (self::mostRead).
+     * Most read in the last week, up to RANKED_SIZE (self::mostRead).
      *
      * @return Collection<int, Article>
      */

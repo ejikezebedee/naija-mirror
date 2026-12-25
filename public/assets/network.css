@@ -10,7 +10,7 @@
 html[data-theme=dark] .mirror-edition{--green:#7fdca0;--forest:#0d3a20;--red:#c3202c;--signal:#ff8d92;--ink:#f3f5f0;--paper:#121512;--soft:#1c221c;--line:#3a423a;--muted:#b8c0b5;--room:#0c2a18}
 @media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition{--green:#7fdca0;--forest:#0d3a20;--red:#c3202c;--signal:#ff8d92;--ink:#f3f5f0;--paper:#121512;--soft:#1c221c;--line:#3a423a;--muted:#b8c0b5;--room:#0c2a18}}
 .mirror-edition main :is(h1,h2,h3,h4),.mirror-edition .newsletter-band h2{font-family:var(--display);letter-spacing:-.015em;text-wrap:balance}
-.mirror-edition :is(.lead-title,.news-card h3,.lb-side-story h3,.headline-row h3,.article-page h1,.section-hero h1,.story-grid h3){letter-spacing:-.015em}
+.mirror-edition :is(.lead-title,.news-card h3,.lb-side-story h3,.article-page h1,.section-hero h1,.story-grid h3){letter-spacing:-.015em}
 
 /* Header: a thin line of links, the masthead with the rooms, then the news sections. */
 .mirror-edition .site-header{grid-template-columns:auto minmax(0,1fr) 210px auto;grid-template-areas:"tools tools tools tools" "logo rooms search channel" "nav nav nav nav";gap:0 24px;position:relative}
@@ -55,12 +55,27 @@ html[data-theme=dark] .mirror-edition{--green:#7fdca0;--forest:#0d3a20;--red:#c3
 html{overflow-x:clip}
 .mirror-edition main{padding-top:0}
 
-/* Front page: headlines in brief, then the cover story. */
-.brief-title{font:700 22px/1.2 var(--display);margin:0}
-section[aria-labelledby=headlines-title]{display:grid;grid-template-columns:110px minmax(0,1fr);gap:24px;align-items:start;margin:22px 0}
-section[aria-labelledby=headlines-title] .headline-row{border:0;padding:0;gap:22px}
-.mirror-edition .headline-row h3{font-size:16px;line-height:1.25}
-.mirror-edition .headline-row .meta{font-size:12px}
+/* Front page: the running headlines, then the cover story. */
+.ticker{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 16px;margin:18px 0 22px;border-block:1px solid var(--line)}
+.ticker h2{font:700 15px/1.2 var(--sans);margin:0;background:#b3121d;color:#fff;padding:14px;white-space:nowrap}
+.ticker-window{overflow-x:auto;scrollbar-width:none}
+.ticker-window::-webkit-scrollbar{display:none}
+.ticker ul{list-style:none;margin:0;padding:0;display:flex;width:max-content}
+.ticker li{white-space:nowrap}
+.ticker li a{display:block;padding:12px 28px 12px 0;font:600 16px/1.3 var(--sans)}
+.ticker li a:focus-visible{outline-offset:-3px}
+.ticker b{color:var(--green);margin-right:6px}
+.ticker button{background:none;border:0;color:var(--ink);font:600 14px/1 var(--sans);padding:14px 4px;min-width:52px;min-height:44px;cursor:pointer}
+.ticker button span+span,.ticker.is-paused button span{display:none}
+.ticker.is-paused button span+span{display:inline}
+/* The line itself always starts at the left and moves left; Arabic headlines in it keep their own direction. */
+.ticker.is-running .ticker-window{overflow:hidden;direction:ltr}
+[dir=rtl] .ticker li{direction:rtl}
+.ticker-track{display:flex;width:max-content;direction:ltr;animation:ticker 90s linear infinite}
+.ticker.is-paused .ticker-track,.ticker-window:is(:hover,:focus-within) .ticker-track{animation-play-state:paused}
+/* From the keyboard the line stands still at its beginning, so the headline with the focus can be scrolled to. */
+.ticker-window:has(a:focus-visible) .ticker-track{animation:none}
+@keyframes ticker{to{transform:translateX(-50%)}}
 .mirror-edition .news-block-top{margin:0 0 44px}
 .mirror-edition .news-block-top .lead-block.lead-block.lead-block{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0 24px;align-items:end}
 .news-block-top .lb-media{grid-area:1/1/2/-1}
@@ -77,24 +92,11 @@ section[aria-labelledby=headlines-title] .headline-row{border:0;padding:0;gap:22
 .mirror-edition .news-block-top .lb-side-story.lb-side-story h3{font-size:24px;line-height:1.15}
 .mirror-edition :is(.news-card-media,.lb-media) img{border-radius:var(--round)}
 .mirror-edition .news-card h3{font-size:20px;line-height:1.18}
-.mirror-edition .edition-index{border:0;margin:0 0 20px}
-.mirror-edition .edition-index summary{font:700 15px/1.5 var(--sans)}
 
 /* Section headings: large names, no rules or tags. */
 .mirror-edition .block-head,.room-head{border:0;padding:0;margin:0 0 18px;display:flex;justify-content:space-between;align-items:baseline;gap:6px 20px;flex-wrap:wrap}
 .mirror-edition .block-label.block-label,.room-head h2{font:700 clamp(26px,2.6vw,36px)/1.1 var(--display);letter-spacing:-.015em;text-transform:none;border:0;padding:0;margin:0}
-.mirror-edition .desk-grid .block-label.block-label{font-size:24px}
 .block-more,.room-more{font-weight:700;color:var(--green);font-size:15px}
-.feature-desks>.news-block{margin:56px 0}
-.mirror-edition .feature-desks .lead-block.lead-block.lead-block{grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:28px 32px;align-items:center}
-.mirror-edition .feature-desks .lead-block.no-media.no-media{grid-template-columns:minmax(0,1fr)}
-.feature-desks .lb-media{order:-1}
-.mirror-edition .feature-desks h3.lead-title{font:700 clamp(28px,3vw,42px)/1.08 var(--display)}
-.mirror-edition .feature-desks .lead-block .lb-side{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;border:0;padding:0}
-.mirror-edition .feature-desks .lb-side-story{border:0;margin:0;padding:0}
-.feature-desks .card-row{gap:24px;border-top:1px solid var(--line);padding-top:18px}
-.feature-desks .card-row :is(.news-card-media,.news-card>p:not(.meta)){display:none}
-.mirror-edition .feature-desks .card-row h3{font-size:17px}
 
 /* The rooms: Watch is the dark room, right across the page. */
 .room-band{background:var(--room);color:var(--room-ink);box-shadow:0 0 0 100vmax var(--room);clip-path:inset(0 -100vmax);padding:44px 0 48px;margin:48px 0}
@@ -194,17 +196,49 @@ section[aria-labelledby=headlines-title] .headline-row{border:0;padding:0;gap:22
 .mirror-edition .footer{border:0;margin-top:0;padding-top:44px}
 .footer .social-links{margin:12px 0;font-weight:700}
 
+/* Front page: one small box for each section; everything else is on the section's own page. */
+.section-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:40px 24px;margin:44px 0}
+.section-boxes-text{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-top:1px solid var(--line);padding-top:28px}
+.mirror-edition .section-boxes>.news-block{margin:0;min-width:0;display:flex;flex-direction:column}
+.mirror-edition .section-boxes .block-label.block-label{font-size:23px;margin-bottom:12px}
+.mirror-edition .section-boxes .news-card h3{font-size:18px;margin-bottom:4px}
+.section-boxes .news-card>p:not([class]){display:none}
+.box-headlines{list-style:none;margin:10px 0 0;padding:0}
+.box-headlines li{border-top:1px solid var(--line);padding:10px 0}
+.section-boxes-text .box-headlines{margin:0}.section-boxes-text li:first-child{border:0;padding-top:0}
+.box-headlines h3{font:600 16px/1.3 var(--sans);margin:0}
+.section-boxes .block-more{margin-top:auto;padding-top:8px}
+/* One box alone in the last row takes the whole row, so it leaves no hole. */
+@media(min-width:1001px){
+.section-boxes:not(.section-boxes-text)>.news-block:last-child:nth-child(4n+1){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
+.section-boxes>.news-block:last-child:nth-child(4n+1) .block-label{grid-column:1/-1}
+.section-boxes>.news-block:last-child:nth-child(4n+1) .news-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:24px}
+.section-boxes>.news-block:last-child:nth-child(4n+1) .news-card-media{grid-row:1/3}
+.section-boxes>.news-block:last-child:nth-child(4n+1) .box-headlines{margin:0}
+}
+
 @media(max-width:1180px){
 .mirror-edition .site-header{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"tools tools tools" "logo search channel" "rooms rooms rooms" "nav nav nav"}
 .rooms>ul{margin-left:-12px;padding-bottom:6px}
 }
 @media(max-width:1000px){
-section[aria-labelledby=headlines-title]{grid-template-columns:minmax(0,1fr);gap:10px}
+.section-boxes{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mirror-edition .news-block-top .lb-text{grid-column:1/11}
 .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .product-page,.about-hero{gap:32px}
 }
 @media(max-width:720px){
+.ticker{gap:0 10px;margin:12px -16px 14px}
+.ticker h2{font-size:13px;padding:14px 10px 14px 16px}
+.ticker li a{font-size:15px}
+.ticker button{padding-right:12px}
+.section-boxes{grid-template-columns:minmax(0,1fr);gap:22px;margin:32px 0}
+.section-boxes:not(.section-boxes-text) .box-headlines,.section-boxes-text li:not(:first-child){display:none}
+.section-boxes .news-card,.news-block-top .lb-side-story:has(.news-card-media){display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:12px;align-items:start}
+.section-boxes .news-card-media,.news-block-top .lb-side-story .news-card-media{grid-row:1/3}
+.section-boxes .news-card img,.news-block-top .lb-side-story img{margin:0}
+.mirror-edition .news-block-top .lb-side-story.lb-side-story{padding:0 0 14px}
+.mirror-edition .news-block-top .lb-side-story.lb-side-story h3{font-size:18px}
 .mirror-edition .site-header{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tools tools" "logo channel" "rooms rooms" "search search" "nav nav"}
 .mirror-edition .site-header .topline .social-links{display:none}
 .mirror-edition .site-header .topline>span:first-child{display:inline}
@@ -217,9 +251,6 @@ section[aria-labelledby=headlines-title]{grid-template-columns:minmax(0,1fr);gap
 .room-panel>.wrap{grid-template-columns:1fr 1fr;gap:20px;padding:20px 0 24px}
 .room-feature{grid-column:1/-1}
 .mirror-edition .site-header .subline.subline{margin-bottom:8px}
-section[aria-labelledby=headlines-title]{margin:16px 0}
-section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:72%;overflow-x:auto;gap:16px;scroll-snap-type:x proximity;padding-bottom:8px}
-.headline-row li{border:0!important;padding:0!important;scroll-snap-align:start}
 .mirror-edition .news-block-top .lead-block.lead-block.lead-block{display:block}
 .mirror-edition .news-block-top .lead-block{margin:0 -16px}
 .mirror-edition .news-block-top .lb-media img{aspect-ratio:4/3;border-radius:0}
@@ -227,12 +258,7 @@ section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-templat
 .mirror-edition .news-block-top .lead-block{display:flex!important;flex-direction:column}
 .mirror-edition .news-block-top .lb-media{order:-1;align-self:stretch}
 .mirror-edition .news-block-top .lead-block .lb-side{order:1;grid-template-columns:minmax(0,1fr);padding:24px 16px 0}
-.mirror-edition .feature-desks .lead-block.lead-block.lead-block,.mirror-edition .feature-desks .lead-block .lb-side,.video-card-large,.product-page,.about-hero{grid-template-columns:minmax(0,1fr)}
-.mirror-edition .feature-desks .lead-block.lead-block.lead-block{gap:16px}
-.feature-desks>.news-block{margin:40px 0}
-.feature-desks .lb-side-story{display:grid;grid-template-columns:120px minmax(0,1fr);gap:0 14px}
-.feature-desks .lb-side-story .news-card-media{grid-row:1/3}
-.mirror-edition .feature-desks .lb-side-story h3{font-size:18px}
+.video-card-large,.product-page,.about-hero{grid-template-columns:minmax(0,1fr)}
 .video-row{grid-template-columns:minmax(0,1fr)}
 .video-card-large{gap:18px}
 .shelf-row{grid-auto-columns:78%}
@@ -246,7 +272,6 @@ section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-templat
 }
 
 /* A closed menu takes no room (its panel is as wide as the page). */
-.mirror-edition .headline-row li{position:relative}
 .mirror-edition .site-header .masthead .brand-logo{margin-left:0;margin-right:auto;display:block}
 .room-menu:not([open]) .room-panel{display:none}
 .news-block-top .lb-text .kind{color:inherit}
@@ -402,3 +427,21 @@ section[aria-labelledby=headlines-title] .headline-row{display:grid;grid-templat
 .cart-said{margin:0;font-size:15px;color:var(--muted)}
 .total-in{display:block;font:400 15px/1.4 var(--sans);color:var(--muted)}
 .own-design{display:flex;gap:8px;margin-top:6px}.own-design img,.own-picture{background:#fff;border:1px solid var(--line);object-fit:contain}.design-link{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:2px solid var(--green);border-radius:4px;font-weight:700;text-decoration:none}
+/* The checkout's choices, codes, bills, and what is saved for later. */
+.cart-problem dt{color:var(--signal);font-weight:700}
+.cart-problem dd:empty{display:none}
+.code-box{display:flex;gap:10px;flex-wrap:wrap}
+.member-form .code-box input{flex:1 1 180px;width:auto;min-width:0;text-transform:uppercase}
+.member-form button[data-choose]{margin:0;background:transparent;color:var(--ink);border:2px solid var(--ink);font:700 16px/1.1 var(--sans);padding:12px 18px}
+.member-form button[data-choose]:hover{background:var(--ink);color:var(--paper)}
+.mirror-edition .member-form label.check{display:flex;gap:12px;align-items:flex-start;font-weight:400;line-height:1.45}
+.member-form label.check input{width:20px;height:20px;flex:none;margin:2px 0 0;accent-color:var(--red)}
+.plan-choice .muted{display:block}
+.bill-to[open]{display:grid;gap:10px}
+.mirror-edition .cart-size label{display:flex;align-items:center;gap:10px;margin:0;font-size:16px}
+.cart-size select{width:auto;font:400 16px/1.3 var(--sans);padding:8px 12px;margin:0;border:1px solid var(--muted);border-radius:var(--round);background:var(--paper);color:var(--ink)}
+.save-later{background:none;border:0;padding:12px 0;margin:0 0 0 14px;font:700 16px/1.2 var(--sans);color:var(--ink);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.saved-later{margin:0 0 60px;max-width:720px}
+.mirror-edition .cart-lines h3{font-size:20px;line-height:1.2;margin:0 0 4px}
+.gift-message{margin:8px 0 16px;padding:14px 18px;background:var(--paper);border-radius:var(--round);white-space:pre-line}
+

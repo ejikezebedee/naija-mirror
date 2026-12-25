@@ -79,15 +79,34 @@ Shop, then Stock. The number on the product stays the one that counts.
 - Rights: `shop.stock` (count, move, receive) and `shop.purchases` (suppliers and costs). Barcodes, warnings and preorders need
   `shop.manage`. Switches on the Shop page: holding, preorders, the email.
 
+## Basket, discounts, delivery and tax
+
+Shop, then Checkout and Discounts (`shop.settings`). Every sum comes from one place, `App\Services\Shop\Totals`.
+
+- **Basket:** a signed-in reader's basket is kept with the account (`customer_baskets`, 180 days after the last change) and is the
+  same on every device. Signing out leaves nothing in the browser. What can no longer be bought is told once; what is only sold
+  out for now moves to "Saved for later".
+- **Discounts:** percent, a fixed amount or free delivery; with a code or by themselves; for all or some products; with dates, a
+  smallest order, a number of uses, once for each email address. One discount for each order: the better one. Percent is rounded down.
+- A use counts when the payment page opens (30 minutes) and for good when paid. A payment page that is already open is honoured,
+  so somebody who opens two of them can pay both with a code meant for one use.
+- **Delivery:** more ways to deliver, free delivery from an amount (counted before the discount), gift wrapping with a message,
+  a smallest order (never for free things).
+- **Tax** is inside the price and only shown for countries with a rate the owner entered. The site knows no rates.
+- A free order keeps no bill details: its receipt goes to an address nobody checked.
+- Gift message and bill details are encrypted and deleted 13 months after payment.
+
 ## Prices and currencies
 
 - The site never converts a price or works one out. An empty box is not offered.
 - Paystack has no euro. A buyer who chooses euros pays the dollar price, or the naira price while dollars are off, and reads
   so before paying (`App\Support\Shop::chargeCurrency`).
+- A parcel to another country is priced and paid in dollars, also when naira was chosen. Naira is charged there only while
+  dollars are off or a dollar price is missing; the product page then still shows the dollar or euro delivery price and what is charged.
 
 ## How it works
 
-- The cart is in the session (`App\Support\Cart`): products, sizes, approved designs and quantities only. Prices are read again at checkout.
+- The cart is in the session, or with the account (`App\Support\Cart`): products, sizes, approved designs and quantities only. Prices are read again at checkout.
 - One order is one Paystack transaction (`nms-<order>`). It counts as paid only after our server asked Paystack and the
   amount and currency match. Payment, notice and `shop:reconcile` all end in `ShopCheckout::markPaid`, which counts once.
 - Stock goes down at payment, not in the cart, and is held while somebody pays (above).
@@ -101,7 +120,7 @@ Shop, then Stock. The number on the product stays the one that counts.
 Baymard's and Nielsen Norman Group's published shop research (read 2026-12-24): extra pictures behind small previews and by
 swiping; sizes as buttons with sold-out ones visible and the size guide beside them; delivery price and returns beside the
 buy button; the whole cost before the address is typed; plus and minus for quantities; no account; a clear "added" message.
-Low stock ("3 left") is only shown when it is true. Not built: reviews, discount codes, a choice of colours in one product.
+Low stock ("3 left") is only shown when it is true. Not built: reviews, a choice of colours in one product.
 
 Open, for the owner and a lawyer: consumers in the EU have a right to withdraw from an online purchase, with a "withdraw from
 contract" function on the site since 19 June 2026, and downloads need the buyer's agreement to lose that right.

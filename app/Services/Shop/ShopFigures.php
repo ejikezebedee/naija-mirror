@@ -4,6 +4,7 @@ namespace App\Services\Shop;
 
 use App\Models\Product;
 use App\Models\ShopOrder;
+use App\Support\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,8 @@ final class ShopFigures
 
         return $this->totals($from, $to) + [
             'delivery' => $this->money($this->paid($start, $end), 'delivery_minor'),
+            'off' => Shop::keepsMore() ? $this->money($this->settled($start, $end), 'discount_minor') : [],
+            'tax' => Shop::keepsMore() ? $this->money($this->paid($start, $end), 'tax_minor') : [],
             'free' => $this->settled($start, $end)->where('amount_minor', 0)->count(),
             'pieces' => (int) $this->items($start, $end)->sum('i.quantity'),
             'newBuyers' => $buyers - $returning, 'returningBuyers' => $returning,
@@ -133,7 +136,7 @@ final class ShopFigures
 
     /**
      * @param  Builder<ShopOrder>  $orders
-     * @param  'amount_minor'|'delivery_minor'  $column
+     * @param  'amount_minor'|'delivery_minor'|'discount_minor'|'tax_minor'  $column
      * @return array<string, int> by currency
      */
     private function money(Builder $orders, string $column): array

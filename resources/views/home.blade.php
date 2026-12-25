@@ -17,56 +17,14 @@
 @endif
 
 @if($lead)
-    {{-- Front page as blocks (owner's request of 2026-12-12): lead block, a row of four cards, a row of five headlines,
-         then one block per section with the open editorial sections among them (HomePage rule 6), the numbered list; the
-         newsletter band is in the layout. --}}
+    {{-- A short front page (owner's request of 2026-12-25): the running headlines, the lead with three stories, the
+         Nigeria & South East row, one small box for each section and the numbered list; the newsletter band is in the layout. --}}
     @php($side = $briefing->take(\App\Services\HomePage::TOP_SIDE))
-    @php($cards = $briefing->slice(\App\Services\HomePage::TOP_SIDE, \App\Services\HomePage::TOP_CARDS))
-    @php($headlines = $briefing->slice(\App\Services\HomePage::TOP_SIDE + \App\Services\HomePage::TOP_CARDS, \App\Services\HomePage::TOP_HEADLINES))
-    @if($headlines->isNotEmpty())
-        <section class="news-block" aria-labelledby="headlines-title" data-area="Home: Headlines">
-            <h2 class="brief-title" id="headlines-title">In brief</h2>
-            <ul class="headline-row">
-                @foreach($headlines as $item)
-                    <li><h3><a href="{{ $item->url() }}">{{ $item->title }}</a></h3>@include('partials.story-meta')</li>
-                @endforeach
-            </ul>
-        </section>
-    @endif
+    @php($cards = $briefing->slice(\App\Services\HomePage::TOP_SIDE))
+    @includeWhen($headlines->isNotEmpty(), 'partials.headline-ticker')
     <section class="news-block news-block-top" aria-label="Lead story" data-area="Home: Lead story">
         @include('partials.lead-block', ['lead' => $lead, 'side' => $side, 'level' => 2, 'eager' => true, 'sideId' => 'briefing-title', 'sideTitle' => 'Top stories', 'sideImages' => true, 'cover' => true, 'mediaSizes' => \App\Support\ImageSizes::HERO])
     </section>
-    @if(count($sections) + count($editorial) >= 2)
-        <nav class="edition-index" aria-label="On this front page" id="edition-index">
-            <details>
-                <summary>Jump to a section</summary>
-                <ul>
-                    @if($homeDesk->isNotEmpty())
-                        <li><a href="#home-desk-title">Nigeria &amp; South East</a></li>
-                    @endif
-                    @foreach($sections as $position => $desk)
-                        <li><a href="#block-{{ $desk['category']->slug }}">{{ $desk['category']->name }}</a></li>
-                        @foreach($editorial as $feature)
-                            @if($feature['after'] === $position)
-                                <li><a href="#editorial-{{ $feature['slug'] }}">{{ $feature['title'] }}</a></li>
-                            @endif
-                        @endforeach
-                    @endforeach
-                    @foreach($editorial as $feature)
-                        @if($feature['after'] === null)
-                            <li><a href="#editorial-{{ $feature['slug'] }}">{{ $feature['title'] }}</a></li>
-                        @endif
-                    @endforeach
-                    @if($trending->isNotEmpty() || $latest->isNotEmpty())
-                        <li><a href="#ranked-title">{{ $trending->isNotEmpty() ? 'Most read' : 'Latest' }}</a></li>
-                    @endif
-                    @if($more->isNotEmpty())
-                        <li><a href="#more-title">More from the Mirror</a></li>
-                    @endif
-                </ul>
-            </details>
-        </nav>
-    @endif
     {{-- Nigeria & South East (App\Services\HomePage, rule 3): editors' picks, then the newest home stories. --}}
     @if($homeDesk->isNotEmpty())
         <section class="news-block home-desk" aria-labelledby="home-desk-title" data-area="Home: Nigeria and South East">
@@ -89,29 +47,21 @@
     @include('partials.shop-shelf')
     @include('partials.member-panel')
 
-    {{-- The first two sections get the wide layout, the rest the compact columns. --}}
-    <div class="feature-desks">
-    @foreach($sections as $i => $block)
-        @php($blockArticles = $block['articles']->values())
-        <section class="news-block" aria-labelledby="block-{{ $block['category']->slug }}" data-area="Home: {{ $block['category']->name }}">
-            <div class="block-head">
-                <h2 class="block-label" id="block-{{ $block['category']->slug }}"><a href="{{ $block['category']->url() }}">{{ $block['category']->name }}</a></h2>
-                @if($block['category']->slug === 'politics')<a class="block-more" href="{{ route('politics.data') }}">Political database →</a>
-                @else<a class="block-more" href="{{ $block['category']->url() }}">More {{ $block['category']->name }} →</a>@endif
-            </div>
-            @include('partials.lead-block', ['lead' => $blockArticles->first(), 'side' => $blockArticles->slice(1, 3), 'level' => 3, 'eager' => false, 'sideImages' => $i < 2])
-            @if($blockArticles->count() > 4)
-                <div class="card-row">@foreach($blockArticles->slice(4) as $item)@include('partials.news-card')@endforeach</div>
-            @endif
-        </section>
-        @if($i === 1)</div><div class="desk-grid">@endif
-        @if($i === 1)@include('partials.placement', ['placement' => $midPlacement, 'slot' => 'home-mid'])@endif
-        {{-- Editorial sections (HomePage rule 6): after every second section block, the next open one with stories. --}}
-        @foreach($editorial as $block)@if($block['after'] === $i)@include('partials.editorial-block')@endif @endforeach
-    @endforeach
-    @foreach($editorial as $block)@if($block['after'] === null)@include('partials.editorial-block')@endif @endforeach
-
-    </div>
+    @if($sections !== [])
+        <div class="section-boxes">
+            @foreach($sections as $block)
+                @include('partials.section-box', ['id' => 'block-'.$block['category']->slug, 'title' => $block['category']->name, 'url' => $block['category']->url(), 'articles' => $block['articles']])
+            @endforeach
+        </div>
+    @endif
+    @include('partials.placement', ['placement' => $midPlacement, 'slot' => 'home-mid'])
+    @if($editorial !== [])
+        <div class="section-boxes section-boxes-text">
+            @foreach($editorial as $block)
+                @include('partials.section-box', ['id' => 'editorial-'.$block['slug'], 'title' => $block['title'], 'url' => $block['url'], 'articles' => $block['articles'], 'text' => true])
+            @endforeach
+        </div>
+    @endif
 
     {{-- "Most read" only from real human readership (article_views, bots subtracted, at least three stories);
          otherwise the newest stories not already shown above, numbered by time and labelled "Latest". --}}
@@ -124,20 +74,10 @@
             </div>
             <ol class="ranked-list" role="list">
                 @foreach($ranked as $item)
-                    <li><a href="{{ $item->url() }}">{{ $item->title }}</a></li>
+                    <li><a href="{{ $item->url() }}">{{ $item->title }}</a> @include('partials.story-labels')</li>
                 @endforeach
             </ol>
         </section>
-    @endif
-
-    @if($more->isNotEmpty())
-        <section class="news-block" aria-labelledby="more-title" data-area="Home: More from the Mirror">
-            <div class="block-head"><h2 class="block-label" id="more-title">More from the Mirror</h2></div>
-            <div class="card-row">@foreach($more as $item)@include('partials.news-card')@endforeach</div>
-        </section>
-    @endif
-    @if(count($sections) + count($editorial) >= 2)
-        <a class="edition-return" href="#edition-index">Back to section index ↑</a>
     @endif
 @else
     <section class="first-edition" aria-labelledby="first-edition-title">

@@ -104,6 +104,7 @@ Route::controller(\App\Http\Controllers\Public\CartController::class)->group(fun
     Route::get('/cart', 'show')->name('shop.cart');
     Route::post('/cart', 'add')->middleware('throttle:60,1')->name('shop.cart.add');
     Route::put('/cart', 'update')->middleware('throttle:60,1')->name('shop.cart.update');
+    Route::post('/cart/saved', 'saved')->middleware('throttle:60,1')->name('shop.cart.saved');
     Route::post('/cart/checkout', 'checkout')->middleware('throttle:15,1')->name('shop.checkout');
     Route::get('/shop/order/{order:uuid}', 'order')->whereUuid('order')->name('shop.order');
     Route::get('/shop/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('shop.pay');

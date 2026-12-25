@@ -1,0 +1,2 @@
+{{-- One price box for each currency. $name = the form field, $at = the same with dots, $prices = what is kept now. --}}
+@foreach(\App\Support\Money::WORLD as $code => $currency)<label>{{ $currency }} ({{ \App\Support\Money::CURRENCIES[$code] }})<input type="text" inputmode="decimal" name="{{ $name }}[{{ $code }}]" maxlength="20" autocomplete="off" value="{{ old($at.'.'.$code, isset($prices[$code]) ? number_format($prices[$code] / 100, 2, '.', '') : '') }}"></label>@endforeach

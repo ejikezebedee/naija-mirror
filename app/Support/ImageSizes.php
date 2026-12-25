@@ -20,7 +20,7 @@ final class ImageSizes
     public const DESK = '(min-width: 1001px) 300px, (min-width: 721px) 45vw, 112px';
 
     /** The image of the first story beside a lead. */
-    public const SIDE = '(min-width: 1001px) 320px, (min-width: 721px) 30vw, calc(100vw - 32px)';
+    public const SIDE = '(min-width: 1001px) 400px, (min-width: 721px) 30vw, 112px';
 
     /** The lead story's image in a lead block. */
     public const LEAD = '(min-width: 1001px) 500px, (min-width: 721px) 55vw, calc(100vw - 32px)';

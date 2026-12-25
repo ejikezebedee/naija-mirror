@@ -32,7 +32,7 @@
         <div class="metric"><span class="kicker">Sales per buyer</span><strong>{{ $all($perBuyer) }}</strong><small>Since the shop opened, after refunds are taken off</small></div>
     </div>
     @if($now['payFailed'])<p class="trend-down">{{ $now['payFailed'] }} {{ $now['payFailed'] === 1 ? 'order' : 'orders' }} could not open the payment page and {{ $now['payFailed'] === 1 ? 'was' : 'were' }} not paid.</p>@endif
-    <p class="muted">Sales include {{ $all($now['delivery']) }} for delivery. Each currency is counted on its own and never changed into another.@if($now['free']) Not in these figures: {{ $now['free'] }} free {{ $now['free'] === 1 ? 'download' : 'downloads' }}.@endif</p>
+    <p class="muted">Sales include {{ $all($now['delivery']) }} for delivery.@if($now['off']) {{ $all($now['off']) }} was taken off by discounts.@endif @if($now['tax']) They include {{ $all($now['tax']) }} of tax, by the rates you entered.@endif Each currency is counted on its own and never changed into another.@if($now['free']) Not in the sales: {{ $now['free'] }} free {{ $now['free'] === 1 ? 'order' : 'orders' }}.@endif</p>
     @php($peak = max(1, ...array_values($now['days'])))
     @php($slot = 700 / max(1, count($now['days'])))
     <figure class="day-chart">
@@ -49,7 +49,7 @@
 <section class="panel" aria-labelledby="fig-what">
     <h2 id="fig-what">What sold, and where to</h2>
     <div class="analytics-grid">
-        <div class="table-scroll"><table><caption>Best sellers, without delivery and before refunds</caption><thead><tr><th scope="col">Product</th><th scope="col">Pieces</th><th scope="col">Sales</th></tr></thead>
+        <div class="table-scroll"><table><caption>Best sellers, without delivery, before discounts and refunds</caption><thead><tr><th scope="col">Product</th><th scope="col">Pieces</th><th scope="col">Sales</th></tr></thead>
             <tbody>@forelse(array_slice($now['products'], 0, 20) as $p)<tr><td>{{ $p['name'] }}</td><td>{{ $p['pieces'] }}</td><td>{{ $all($p['sales']) }}</td></tr>@empty<tr><td colspan="3">Nothing sold on these days.</td></tr>@endforelse</tbody></table></div>
         <div class="table-scroll"><table><caption>Orders to deliver, by country</caption><thead><tr><th scope="col">Country</th><th scope="col">Orders</th></tr></thead>
             <tbody>@forelse($countries as $country => $orders)<tr><td>{{ $country }}</td><td>{{ $orders }}</td></tr>@empty<tr><td colspan="2">Nothing to deliver on these days, or longer than 13 months ago: we no longer keep those addresses.</td></tr>@endforelse</tbody></table></div>

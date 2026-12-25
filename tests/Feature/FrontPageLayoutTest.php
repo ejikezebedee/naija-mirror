@@ -12,8 +12,8 @@ use Tests\TestCase;
 
 /**
  * The front page as blocks and the two-row header (owner's request of 2026-12-12: "Take a look how news platform is
- * been structured please follow the method"): lead block, four cards, five headlines, section blocks only for
- * sections with stories, "Most read" only from real readers (else "Latest"), the second header row per section,
+ * been structured please follow the method"): lead block, section boxes only for
+ * sections with stories (small ones since 2026-12-25, when the owner asked for a shorter page), "Most read" only from real readers (else "Latest"), the second header row per section,
  * and section pages with the same lead block.
  */
 class FrontPageLayoutTest extends TestCase
@@ -60,17 +60,12 @@ class FrontPageLayoutTest extends TestCase
         foreach (range(1, 12) as $i) {
             $this->published($editor, $law, ['title' => "Law story $i", 'slug' => "law-$i", 'publish_at' => now()->subDays(3)->subMinutes($i)]);
         }
-        $this->published($editor, $politics, ['title' => 'Senate <script>alert(1)</script> vote', 'slug' => 'escaped', 'publish_at' => now()->subDays(2)]);
+        $this->published($editor, $politics, ['title' => 'Senate <script>alert(1)</script> vote', 'slug' => 'escaped', 'publish_at' => now()->subDays(1)->subSeconds(90)]);
 
         $html = $this->get('/')->assertOk()->getContent();
 
-        $this->assertStringContainsString('href="#block-politics"', $html);
-        $this->assertStringContainsString('href="#block-africa"', $html);
-        $this->assertStringNotContainsString('href="#block-business"', $html);
-        $this->assertStringContainsString('href="#ranked-title">Latest</a>', $html);
-        preg_match_all('/href="#((?:block-|editorial-)[^"]+|ranked-title|more-title|home-desk-title|edition-index)"/', $html, $targets);
-        foreach ($targets[1] as $target) {
-            $this->assertSame(1, substr_count($html, 'id="'.$target.'"'), $target);
+        foreach (['block-politics', 'block-africa', 'ranked-title', 'ticker-title'] as $id) {
+            $this->assertSame($id === 'ticker-title' ? 0 : 1, substr_count($html, 'id="'.$id.'"'), $id.' (two sections are too few for the running line)');
         }
 
         // Lead block: the newest story as lead (h2), three beside it: from three sections where it can (rule 4), here
@@ -82,54 +77,41 @@ class FrontPageLayoutTest extends TestCase
         foreach (['Africa story 2', 'Politics story 1', 'Law story 1'] as $title) {
             $this->assertStringContainsString('>'.$title.'<', $top);
         }
-        // Row of four cards, then five text headlines.
-        $cards = $this->block($html, '<section class="news-block" aria-labelledby="cards-title"[^>]*>');
-        $this->assertSame(4, substr_count($cards, 'class="news-card"'));
-        $this->assertStringContainsString('Africa story 5', $cards);
-        $this->assertStringContainsString('Africa summary 5', $cards);
-        $headlines = $this->block($html, '<section class="news-block" aria-labelledby="headlines-title"[^>]*>');
-        $this->assertSame(5, substr_count($headlines, '<li>'));
-        $this->assertStringNotContainsString('<img', $headlines);
         // Meta line: relative time in <time datetime>, then the section, linked.
-        $this->assertMatchesRegularExpression('~<time datetime="[^"]+" title="[^"]+">50 mins ago</time><span aria-hidden="true"> \| </span><span class="sr">, </span><a href="'.preg_quote($africa->url(), '~').'">Africa</a>~', $cards);
+        $this->assertMatchesRegularExpression('~<time datetime="[^"]+" title="[^"]+">20 mins ago</time><span aria-hidden="true"> \| </span><span class="sr">, </span><a href="'.preg_quote($africa->url(), '~').'">Africa</a>~', $top);
 
         // Section blocks only for sections with stories (the rest of Africa and Politics); a small uppercase label.
         $this->assertStringContainsString('<h2 class="block-label" id="block-politics"><a href="'.route('politics').'">Politics</a></h2>', $html);
         $this->assertStringContainsString('id="block-africa"', $html);
         $this->assertStringNotContainsString('id="block-business"', $html);
         $politicsBlock = $this->block($html, '<section class="news-block" aria-labelledby="block-politics"[^>]*>');
-        $this->assertStringContainsString('<h3 class="lead-title">', $politicsBlock);
-        $this->assertStringContainsString('class="card-row"', $politicsBlock, 'seven politics stories: lead, three beside, three cards');
+        $this->assertSame(1, substr_count($politicsBlock, 'class="news-card"'), 'one story with its picture');
+        $this->assertSame(2, substr_count($politicsBlock, '<li>'), 'and two headlines');
+        $this->assertStringContainsString('href="'.route('politics').'">More Politics', $politicsBlock);
 
         // No real readership yet: the numbered list is "Latest", never "Most read".
         $this->assertStringContainsString('<h2 class="block-label" id="ranked-title">Latest</h2>', $html);
         $this->assertStringNotContainsString('Most read', $html);
         $ranked = $this->block($html, '<section class="news-block ranked"[^>]*>');
-        $this->assertSame(10, substr_count($ranked, '<li>'));
-        // "Latest" never repeats a story shown above: here, the ten newest stories not already on the page.
-        $this->assertStringNotContainsString('Africa story', $ranked);
-        $this->assertStringNotContainsString('Politics story', $ranked);
-        foreach (range(2, 11) as $i) {
-            $this->assertStringContainsString('>Law story '.$i.'<', $ranked);
+        // "Latest" never repeats a story shown above: here, the five newest stories not already on the page.
+        $this->assertSame(5, substr_count($ranked, '<li>'));
+        foreach (range(9, 13) as $i) { // (6 to 8 stand in the Africa Unfiltered box)
+            $this->assertStringContainsString('>Africa story '.$i.'<', $ranked);
+            $this->assertSame(1, substr_count($html, 'href="'.route('article', "africa-$i").'"'), "africa-$i appears once");
         }
         // Law story 1 stands beside the lead, where every story has a cover since 2026-12-22: picture and headline both link.
         $this->assertSame(2, substr_count($html, 'href="'.route('article', 'law-1').'"'), 'law-1 stands in one place only');
-        foreach (range(2, 11) as $i) { // (12 is a card in "More from the Mirror": its picture and headline both link)
-            $this->assertSame(1, substr_count($html, 'href="'.route('article', "law-$i").'"'), "law-$i appears once");
-        }
 
         // Everything escaped; the newsletter band uses the existing sign-up route.
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringContainsString('Senate &lt;script&gt;alert(1)&lt;/script&gt; vote', $html);
         $this->assertMatchesRegularExpression('~<section class="wrap newsletter newsletter-band" id="newsletter"[^>]*>.*action="'.preg_quote(route('newsletter.subscribe'), '~').'"~s', $html);
-        // Images below the top block are lazy: the four cards, and the section block's lead and side images.
-        $this->assertSame(4, substr_count($cards, '<img'));
-        preg_match_all('~<img\b[^>]*>~', $cards.$politicsBlock, $images);
-        $this->assertGreaterThanOrEqual(6, count($images[0]));
+        // Images below the lead are lazy: the three beside it and the picture of each section box.
+        preg_match_all('~<img\b[^>]*>~', substr($top, strpos($top, 'lb-side')).$politicsBlock, $images);
+        $this->assertCount(4, $images[0]);
         foreach ($images[0] as $img) {
             $this->assertStringContainsString('loading="lazy"', $img);
         }
-        $this->assertMatchesRegularExpression('~<article class="lb-side-story">\s*<a [^>]*>\s*<img [^>]*loading="lazy"~', $politicsBlock);
     }
 
     public function test_most_read_appears_only_with_real_human_readers(): void

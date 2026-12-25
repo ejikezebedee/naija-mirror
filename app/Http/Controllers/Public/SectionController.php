@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Enums\ArticleKind;
 use App\Http\Controllers\Admin\ArticleController as AdminArticles;
 use App\Models\AdPlacement;
 use App\Models\Article;
@@ -31,7 +32,7 @@ class SectionController
     public function home(SchemaBuilder $schema): View
     {
         // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
-        $data = $this->cache->remember('home:v9', fn () => app(HomePage::class)->build());
+        $data = $this->cache->remember('home:v10', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
@@ -79,7 +80,10 @@ class SectionController
         }
         $ids = $category->children->pluck('id')->push($category->id)->all();
         // Igbo News: the page also lists stories from other sections that carry its topic, and has a sub-section filter.
-        $query = IgboSection::scope($this->articles(), $category, $ids);
+        // Opinion: also the opinion pieces filed under another section, as in its box on the front page (HomePage).
+        $query = $category->slug === 'opinion'
+            ? $this->articles()->where(fn (Builder $q) => $q->whereIn('category_id', $ids)->orWhere('kind', ArticleKind::Opinion->value))
+            : IgboSection::scope($this->articles(), $category, $ids);
         $extra = IgboSection::covers($category) ? ['subsectionFilter' => IgboSection::filter($category), 'emptyText' => 'No stories yet.'] : [];
 
         return $this->listing($request, $query, $category->name, $category, extra: $extra);

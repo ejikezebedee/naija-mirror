@@ -39,7 +39,7 @@
     yo:['Ìbẹ̀rẹ̀','Ìṣèlú','Nàìjíríà','Áfíríkà','Àgbáyé','Òwò','Ìmọ̀ ẹ̀rọ','Ìlera','Àṣà','Eré ìdárayá','Wọlé','Àkọọ́lẹ̀ mi','Ṣàwárí','Ṣàwárí','Tẹ́tí','Sí i','Gbogbo ẹ̀ka'],
     ha:['Farko','Siyasa','Najeriya','Afirka','Duniya','Kasuwanci','Fasaha','Lafiya','Al’adu','Wasanni','Shiga','Asusuna','Bincike','Bincika','Saurara','Ƙari','Dukkan sassa']
   };
-  const words = ['Home','Politics','Nigeria','Africa','World','Business','Technology','Health','Culture','Sport','Sign in','My account','Search','Search articles','Listen','More','All sections','Sign in or join free','Email address','Email me a code','Continue reading','Reader comments','Post comment','Skip to content','Newsletter','Jump to a section'];
+  const words = ['Home','Politics','Nigeria','Africa','World','Business','Technology','Health','Culture','Sport','Sign in','My account','Search','Search articles','Listen','More','All sections','Sign in or join free','Email address','Email me a code','Continue reading','Reader comments','Post comment','Skip to content','Newsletter','Headline news','Pause','Play'];
   // Exact translation memory. A changed source never reuses a previous translation.
   const reporting = new Map([
     ["Nigerian equities fall as NGX All-Share Index slips 0.25% to 225,958.05", {

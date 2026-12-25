@@ -4,7 +4,7 @@
 #mirror-languages [role=status]{color:var(--muted);overflow-wrap:anywhere}
 html:not([lang=en]) .mirror-edition :is(.nav-primary,.nav-secondary){overflow-x:auto;justify-content:flex-start;gap:14px}
 html:not([lang=en]) .mirror-edition :is(.tools,.topline){flex-wrap:wrap}
-html:not([lang=en]) .mirror-edition :is(.reader-link,.kicker,.block-label,.section-hero,.article-body,.lead-title,.news-card,.headline-row,.story-grid){overflow-wrap:anywhere;white-space:normal;min-width:0}
+html:not([lang=en]) .mirror-edition :is(.reader-link,.kicker,.block-label,.section-hero,.article-body,.lead-title,.news-card,.ticker h2,.story-grid){overflow-wrap:anywhere;white-space:normal;min-width:0}
 html[dir=rtl] .mirror-edition :is(.nav-primary,.nav-secondary,.tools,main,footer){text-align:start}
 html[dir=rtl] .site-header .nav-secondary{padding-right:0;padding-inline-end:285px}
 html[dir=rtl] .mirror-edition :is(input[type=email],input[inputmode=numeric]){direction:ltr}

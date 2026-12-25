@@ -410,39 +410,65 @@
   if (!lines || !window.fetch || !window.DOMParser) return;
   var pay = document.querySelector('[data-cart-pay]');
   var said = lines.querySelector('[data-cart-said]');
-  var wait, turn = 0;
+  var wait, busy = false, waiting = [];
   function names(root) {
     return Array.prototype.map.call(root.querySelectorAll('.cart-page .member-form [name]'), function (field) { return field.name + (field.type === 'radio' ? field.value : ''); }).join();
   }
-  function controls() { return Array.prototype.slice.call(lines.querySelectorAll('.cart-lines input, .cart-lines button')); }
-  lines.addEventListener('change', function () {
-    var mine = ++turn;
-    clearTimeout(wait);
+  function controls() { return Array.prototype.slice.call(lines.querySelectorAll('.cart-lines input, .cart-lines select, .cart-lines button')); }
+  // Both forms wait in one line: a new number and a new choice at the same moment are both sent, one after the other.
+  function send(data, tell) {
+    waiting = waiting.filter(function (one) { return one.tell !== tell; });
+    waiting.push({ data: data, tell: tell });
     if (pay) pay.disabled = true; // never an order with the old number
-    wait = setTimeout(function () {
-      fetch(lines.action, { method: 'POST', body: new FormData(lines), credentials: 'same-origin' }).then(function (r) {
-        if (!r.ok) throw new Error();
-        return r.text();
-      }).then(function (html) {
-        if (mine !== turn) return;
-        var page = new DOMParser().parseFromString(html, 'text/html');
-        var fresh = page.querySelector('.cart-lines');
-        if (!fresh || names(page) !== names(document)) throw new Error();
-        var at = controls().indexOf(document.activeElement);
-        lines.querySelector('.cart-lines').replaceWith(document.importNode(fresh, true));
-        arm(lines);
-        if (at >= 0 && controls()[at]) controls()[at].focus({ preventScroll: true });
-        var sums = page.querySelectorAll('[data-cart-sums]');
-        document.querySelectorAll('[data-cart-sums]').forEach(function (old, i) { old.replaceWith(document.importNode(sums[i], true)); });
-        var problem = page.querySelector('main [role=alert]');
-        said.textContent = problem ? problem.textContent.trim() : 'Your cart is updated.';
-        document.querySelector('[data-cart-count]').setAttribute('data-cart-count', page.querySelector('[data-cart-count]').getAttribute('data-cart-count'));
-        document.dispatchEvent(new Event('cart-count'));
-        if (pay) pay.disabled = false;
-      }).catch(function () { if (mine === turn) location.reload(); });
-    }, 400);
-  });
+    clearTimeout(wait);
+    wait = setTimeout(function () { wait = 0; next(); }, 400);
+  }
+  function next() {
+    if (busy || wait || !waiting.length) return;
+    var one = waiting.shift();
+    busy = true;
+    fetch(lines.action, { method: 'POST', body: one.data(), credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) throw new Error();
+      return r.text();
+    }).then(function (html) {
+      busy = false;
+      var page = new DOMParser().parseFromString(html, 'text/html');
+      var problem = page.querySelector('main [role=alert]') || page.querySelector('[data-changed]');
+      one.tell.textContent = problem ? problem.textContent.trim() : 'Your cart is updated.';
+      if (waiting.length) return next(); // drawn once, after the last one
+      var fresh = page.querySelector('.cart-lines');
+      if (!fresh || names(page) !== names(document)) throw new Error();
+      var at = controls().indexOf(document.activeElement);
+      lines.querySelector('.cart-lines').replaceWith(document.importNode(fresh, true));
+      arm(lines);
+      if (at >= 0 && controls()[at]) controls()[at].focus({ preventScroll: true });
+      var sums = page.querySelectorAll('[data-cart-sums]');
+      document.querySelectorAll('[data-cart-sums]').forEach(function (old, i) { old.replaceWith(document.importNode(sums[i], true)); });
+      document.querySelector('[data-cart-count]').setAttribute('data-cart-count', page.querySelector('[data-cart-count]').getAttribute('data-cart-count'));
+      document.dispatchEvent(new Event('cart-count'));
+      if (pay) pay.disabled = false;
+    }).catch(function () { location.reload(); });
+  }
   window.addEventListener('pageshow', function () { if (pay) pay.disabled = false; });
+  lines.addEventListener('change', function () { send(function () { return new FormData(lines); }, said); });
+  // How it is delivered, wrapping and a code change the sums too. Only these are sent, never the address.
+  var form = pay && pay.form;
+  var chosen = form && form.querySelector('[data-choices-said]');
+  if (!chosen) return;
+  function choose() {
+    send(function () {
+      var data = new FormData();
+      new FormData(form).forEach(function (value, name) {
+        if (/^(_token|choices|wrap|code|method\[)/.test(name)) data.append(name, value);
+      });
+      data.append('_method', 'PUT');
+      return data;
+    }, chosen);
+  }
+  form.addEventListener('change', function (event) { if (event.target.matches('[data-choice]')) choose(); });
+  form.querySelectorAll('[data-choose]').forEach(function (button) {
+    button.addEventListener('click', function (event) { event.preventDefault(); choose(); });
+  });
 })();
 
 /* How many things are in the cart, kept in this browser: the shop's pages are the same for everyone, so they cannot say it. */
@@ -463,4 +489,38 @@
   }
   show();
   window.addEventListener('pageshow', show);
+})();
+
+/* The running headlines on the front page. They stop under the pointer, while a link has the focus, and with the button. */
+(function () {
+  var line = document.querySelector('[data-ticker]');
+  if (!line || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var view = line.querySelector('.ticker-window');
+  var list = view.querySelector('ul');
+  var button = line.querySelector('[data-ticker-pause]');
+  var track = document.createElement('div');
+  track.className = 'ticker-track';
+  view.replaceChild(track, list);
+  // A second copy follows the first, so the line never has a gap. Readers of the page's text meet only the first.
+  var copy = list.cloneNode(true);
+  copy.setAttribute('aria-hidden', 'true');
+  copy.querySelectorAll('a').forEach(function (link) { link.tabIndex = -1; });
+  track.append(list, copy);
+  function pace() {
+    // Few or short headlines still fill the line, so it never runs empty.
+    list.style.minWidth = copy.style.minWidth = view.clientWidth + 'px';
+    track.style.animationDuration = Math.max(20, Math.round(list.offsetWidth / 55)) + 's';
+  }
+  pace();
+  window.addEventListener('load', pace);
+  window.addEventListener('resize', pace);
+  line.classList.add('is-running');
+  button.hidden = false;
+  button.addEventListener('click', function () {
+    line.classList.toggle('is-paused');
+  });
+  view.addEventListener('focusin', function (e) {
+    if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  view.addEventListener('focusout', function () { view.scrollLeft = 0; });
 })();

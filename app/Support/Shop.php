@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Product;
 use App\Models\Setting;
+use App\Models\ShopDiscount;
 use App\Services\Membership\PaymentGateway;
 
 /**
@@ -47,7 +48,8 @@ final class Shop
         if ($zone === null && $products->every(fn (Product $p) => $p->isFree())) {
             return $chosen;
         }
-        foreach ([$chosen, 'USD', 'NGN'] as $currency) {
+        // What goes abroad is paid in dollars; naira only while nothing else can be charged.
+        foreach ($zone === self::ABROAD && $chosen === 'NGN' ? ['USD', 'NGN'] : [$chosen, 'USD', 'NGN'] as $currency) {
             if (in_array($currency, self::takes(), true) && $products->every(fn (Product $p) => $p->priceIn($currency) !== null)
                 && ($zone === null || self::deliveryFee($zone, $currency) !== null)) {
                 return $currency;
@@ -89,12 +91,71 @@ final class Shop
         return $country === 'NG' ? self::HOME : self::ABROAD;
     }
 
+    /**
+     * The owner's other ways to deliver, besides the usual one, that have a price in all of these currencies.
+     *
+     * @param  list<string>  $currencies
+     * @return array<string, array{id: string, zone: string, name: string, days: ?string, prices: array<string, int>}> by id
+     */
+    public static function methods(string $zone, array $currencies): array
+    {
+        $methods = array_filter((array) Setting::get('shop.methods', []), fn (array $m) => $m['zone'] === $zone && $currencies !== [] && array_diff($currencies, array_keys($m['prices'])) === []);
+
+        return self::keepsMore() ? array_column($methods, null, 'id') : [];
+    }
+
+    /** How long the usual delivery takes, in the owner's words. */
+    public static function standardDays(string $zone): ?string
+    {
+        return Setting::get('shop.standard', [])[$zone] ?? null;
+    }
+
+    /** From this price of the products on, before any discount, the usual delivery is free. */
+    public static function freeFrom(string $zone, string $currency): ?int
+    {
+        return Setting::get('shop.free_from', [])[$zone][$currency] ?? null;
+    }
+
+    public static function smallest(string $currency): ?int
+    {
+        return Setting::get('shop.minimum', [])[$currency] ?? null;
+    }
+
+    /** Null when the owner does not wrap gifts, or set no price in this currency. */
+    public static function wrapPrice(string $currency): ?int
+    {
+        return ShopSwitch::Gifts->isOn() && self::keepsMore() ? Setting::get('shop.wrap', [])[$currency] ?? null : null;
+    }
+
+    /** @return array<string, int> tax rates the owner entered, by country, in hundredths of a percent */
+    public static function taxes(): array
+    {
+        return self::keepsMore() ? (array) Setting::get('shop.tax', []) : [];
+    }
+
+    public static function customs(): ?string
+    {
+        return Setting::get('shop.customs');
+    }
+
+    /** Whether an order can hold more than products and one delivery price (milestone 09). */
+    public static function keepsMore(): bool
+    {
+        return ShopDiscount::ready();
+    }
+
     /** @return array<string, string> code => name, only where the shop delivers */
     public static function countries(): array
     {
+        return array_filter(self::allCountries(), fn (string $code) => self::delivers(self::zone($code)), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @return array<string, string> code => name, Nigeria first */
+    public static function allCountries(): array
+    {
         $names = [];
         foreach (\ResourceBundle::create('en', 'ICUDATA-region')?->get('Countries') ?? [] as $code => $name) {
-            if (is_string($name) && preg_match('/^[A-Z]{2}$/', (string) $code) === 1 && ! in_array($code, self::NOT_COUNTRIES, true) && self::delivers(self::zone($code))) {
+            if (is_string($name) && preg_match('/^[A-Z]{2}$/', (string) $code) === 1 && ! in_array($code, self::NOT_COUNTRIES, true)) {
                 $names[$code] = $name;
             }
         }

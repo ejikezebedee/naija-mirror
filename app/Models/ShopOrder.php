@@ -32,6 +32,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property \Illuminate\Support\Carbon|null $sent_at
  * @property \Illuminate\Support\Carbon|null $refunded_at
  * @property \Illuminate\Support\Carbon $created_at
+ * @property int|null $discount_id
+ * @property string|null $discount_name
+ * @property int|null $discount_minor
+ * @property \Illuminate\Support\Carbon|null $discount_until
+ * @property string|null $delivery_method null for the usual one
+ * @property string|null $delivery_days
+ * @property int|null $wrap_minor
+ * @property string|null $gift_message
+ * @property array<string, string>|null $billing
+ * @property int|null $tax_minor inside the amount
+ * @property int|null $tax_rate in hundredths of a percent
+ * @property string|null $tax_country
  */
 class ShopOrder extends Model
 {
@@ -42,16 +54,18 @@ class ShopOrder extends Model
     public const REFUNDED = 'refunded';
 
     protected $fillable = ['uuid', 'fingerprint', 'status', 'currency', 'items_minor', 'delivery_minor', 'amount_minor', 'email_hash', 'email', 'needs_delivery', 'delivery',
-        'provider', 'provider_reference', 'checkout_url', 'oversold', 'paid_at', 'receipt_sent_at', 'sent_at', 'tracking', 'refunded_at'];
+        'provider', 'provider_reference', 'checkout_url', 'oversold', 'paid_at', 'receipt_sent_at', 'sent_at', 'tracking', 'refunded_at',
+        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country'];
 
     protected $attributes = ['status' => self::PENDING, 'delivery_minor' => 0, 'needs_delivery' => false, 'oversold' => false];
 
-    protected $hidden = ['fingerprint', 'email', 'email_hash', 'delivery', 'checkout_url'];
+    protected $hidden = ['fingerprint', 'email', 'email_hash', 'delivery', 'checkout_url', 'gift_message', 'billing'];
 
     protected function casts(): array
     {
         return ['email' => 'encrypted', 'delivery' => 'encrypted:array', 'items_minor' => 'integer', 'delivery_minor' => 'integer', 'amount_minor' => 'integer',
-            'needs_delivery' => 'boolean', 'oversold' => 'boolean', 'paid_at' => 'datetime', 'receipt_sent_at' => 'datetime', 'sent_at' => 'datetime', 'refunded_at' => 'datetime'];
+            'needs_delivery' => 'boolean', 'oversold' => 'boolean', 'paid_at' => 'datetime', 'receipt_sent_at' => 'datetime', 'sent_at' => 'datetime', 'refunded_at' => 'datetime',
+            'discount_id' => 'integer', 'discount_minor' => 'integer', 'discount_until' => 'datetime', 'wrap_minor' => 'integer', 'gift_message' => 'encrypted', 'billing' => 'encrypted:array', 'tax_minor' => 'integer', 'tax_rate' => 'integer'];
     }
 
     /** @return HasMany<ShopOrderItem, $this> */
@@ -94,7 +108,6 @@ class ShopOrder extends Model
         return Money::label($this->amount_minor, $this->currency);
     }
 
-    /** What the owner and the buyer call it. */
     /**
      * By the order number, or by the buyer's whole email address when the person asking may see buyers.
      *
@@ -111,6 +124,43 @@ class ShopOrder extends Model
         }
     }
 
+    /**
+     * What stands between the products and the total, for the order's page, its emails and the office.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public function extras(): array
+    {
+        $lines = [];
+        if ($this->discount_name !== null && $this->discount_minor > 0) {
+            $lines[] = [$this->discount_name, '−'.Money::label($this->discount_minor, $this->currency)];
+        }
+        if ($this->needs_delivery) {
+            $lines[] = ['Delivery'.($this->delivery_method === null ? '' : ', '.$this->delivery_method).($this->discount_name !== null && $this->discount_minor === 0 ? ' ('.$this->discount_name.')' : ''),
+                $this->delivery_minor === 0 ? 'Free' : Money::label($this->delivery_minor, $this->currency)];
+        }
+        if ($this->wrap_minor !== null) {
+            $lines[] = ['Gift wrapping', $this->wrap_minor === 0 ? 'Free' : Money::label($this->wrap_minor, $this->currency)];
+        }
+
+        return $lines;
+    }
+
+    /** The bill's address, one line each. */
+    public function billTo(): string
+    {
+        $b = $this->billing ?? [];
+
+        return collect([$b['company'] ?? '', $b['tax_number'] ?? '', $b['street'] ?? '', trim(($b['postcode'] ?? '').' '.($b['city'] ?? '')), $b['region'] ?? '', ($b['country'] ?? '') === '' ? '' : (string) \Locale::getDisplayRegion('-'.$b['country'], 'en')])->filter()->join("\n");
+    }
+
+    /** "Includes 7.5% tax: ₦837.21"; null when the owner entered no rate for the buyer's country. */
+    public function taxLabel(): ?string
+    {
+        return $this->tax_minor === null || $this->tax_minor === 0 ? null : 'Includes '.($this->tax_rate / 100).'% tax: '.Money::label($this->tax_minor, $this->currency);
+    }
+
+    /** What the owner and the buyer call it. */
     public function number(): string
     {
         return strtoupper(substr($this->uuid, 0, 8));

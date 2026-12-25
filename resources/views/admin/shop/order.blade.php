@@ -8,9 +8,11 @@
     <h2>What they bought</h2>
     <table><tbody>
         @foreach($order->items as $item)<tr><td>{{ $item->label() }}@if($item->sku)<br><span class="muted">{{ $item->sku }}</span>@endif @if($item->owed && $order->isPaid())<br><strong>{{ $item->owed }} more {{ $item->owed === 1 ? 'is' : 'are' }} needed.</strong> New stock is kept for this buyer. {{ $item->later_note }}@endif</td>@if($money)<td>{{ $item->total($order->currency) }}</td>@endif</tr>@endforeach
-        @if($money && $order->needs_delivery)<tr><td>Delivery</td><td>{{ \App\Support\Money::label($order->delivery_minor, $order->currency) }}</td></tr>@endif
+        @foreach($order->extras() as [$what, $cost])<tr><td>{{ $what }}</td>@if($money)<td>{{ $cost }}</td>@endif</tr>@endforeach
         @if($money)<tr><th scope="row">Total</th><td><strong>{{ $order->total() }}</strong>{{ $order->provider === 'practice' ? ' (practice, no money)' : '' }}</td></tr>@endif
     </tbody></table>
+    @if($money && $order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
+    @if($order->delivery_days && $order->toSend())<p>The buyer was told: {{ $order->delivery_days }}</p>@endif
 </div>
 @foreach($order->items as $item)@if($item->artwork_id !== null && $item->artwork)
 @php($made = $item->artwork->hasPrints())
@@ -36,6 +38,8 @@
     @if($order->delivery)
         <p class="preserve">{{ collect([$order->delivery['name'], $order->delivery['street'], trim($order->delivery['postcode'].' '.$order->delivery['city']), $order->delivery['region'], \Locale::getDisplayRegion('-'.$order->delivery['country'], 'en'), $order->delivery['phone']])->filter()->join("\n") }}</p>
     @elseif($order->needs_delivery)<p class="muted">The address was deleted 13 months after payment, as the privacy page says.</p>@endif
+    @if($order->gift_message)<h3>Message for the gift card</h3><p class="preserve">{{ $order->gift_message }}</p>@endif
+    @if($order->billing)<h3>Bill to</h3><p class="preserve">{{ $order->billTo() }}</p>@if($order->billing['tax_number'] ?? '')<p class="muted">The site did not check this tax number.</p>@endif @endif
     @if($order->isPaid())<form method="post" action="{{ route('admin.shop.order.resend', $order) }}">@csrf<button>Send the receipt again</button></form>@endif
 </div>
 @elseif($order->delivery && $money)
