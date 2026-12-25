@@ -524,6 +524,9 @@ html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{backg
 .mirror-edition .cart-lines h3{font-size:20px;line-height:1.2;margin:0 0 4px}
 .gift-message{margin:8px 0 16px;padding:14px 18px;background:var(--paper);border-radius:var(--round);white-space:pre-line}
 
+/* With the Storytellers the menu has one long name more: it takes a second line on a phone, and less room beside the search. */
+@media(max-width:720px){.rooms>ul:has(.room-tales){flex-wrap:wrap;justify-content:flex-start}.rooms>ul:has(.room-tales) .room-panel{margin-top:0}}
+@media(min-width:1181px) and (max-width:1340px){.rooms>ul:has(.room-tales){gap:0;font-size:16px}.rooms>ul:has(.room-tales)>li>a,.rooms>ul:has(.room-tales) .room-menu>summary{padding-inline:8px}}
 .collect-choice{border:0;padding:0;margin:8px 0!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.collect-choice legend{font-weight:700;padding:0;margin-bottom:8px}
 .mirror-edition .member-form .collect-choice button{background:var(--paper);color:inherit;border:2px solid var(--line);border-radius:var(--round);padding:14px;margin:0;font-weight:400;text-align:start;overflow-wrap:anywhere}.mirror-edition .member-form .collect-choice button[aria-pressed=true]{border-color:var(--signal);font-weight:700}
 /* Shop: reviews, questions and answers. */

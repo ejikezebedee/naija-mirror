@@ -47,6 +47,12 @@ return [
     // Contact form retention (also stated in the privacy notice; change both together).
     'enquiry_retention_days' => 365,
     'enquiry_spam_retention_days' => 30,
+    // Stories readers send for the Storytellers room (privacy notice): refused, never answered, and the sender's email address.
+    'storytellers_refused_days' => 30,
+    'storytellers_waiting_days' => 180,
+    'storytellers_email_days' => 90,
+    'storytellers_unpublished_days' => 180, // taken off the site, or its person hidden
+    'storytellers_empty_days' => 30, // a person the office made, without any story
     'newsletter_pending_retention_days' => 30,
     'feed_description' => 'News, analysis and commentary on Nigeria, Africa and the wider world from The Naija Mirror.',
 

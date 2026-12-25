@@ -66,6 +66,7 @@
                 </details>
             </li>
         @endif
+        @if(\App\Support\StoryRoom::open())<li class="room-tales"><a href="{{ route('storytellers') }}" @if(request()->routeIs('storytellers*')) class="is-here" @endif>Storytellers</a></li>@endif
         <li><a href="{{ route('about') }}" @if(request()->routeIs('about')) class="is-here" @endif>About</a></li>
     </ul>
 </nav>

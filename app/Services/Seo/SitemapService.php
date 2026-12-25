@@ -106,6 +106,16 @@ class SitemapService
                 }
             }
         }
+        // Personal stories: here only, never in the news sitemap or the article lists.
+        if (\App\Support\StoryRoom::open()) {
+            yield ['loc' => route('storytellers')];
+            foreach (\App\Models\Storyteller::visible()->lazyById(200) as $person) {
+                yield ['loc' => $person->url()];
+            }
+            foreach (\App\Models\StorytellerStory::visible()->reorder()->lazyById(200) as $story) {
+                yield ['loc' => $story->url(), 'lastmod' => $story->updated_at?->toAtomString()];
+            }
+        }
         foreach (Category::query()->with('parent')->orderBy('position')->get() as $category) {
             // A section's page lists its sub-sections' stories too (World: Asia, Americas), so they date its entry.
             $ids = $category->children()->pluck('id')->push($category->id)->all();

@@ -202,6 +202,7 @@ class ComplianceController
             ['Community reports (accountability)', 'Contact details removed after '.CommunityReport::CONTACT_RETENTION_DAYS.' days; unconfirmed reports deleted after '.CommunityReport::CLOSED_RETENTION_DAYS.' days', 'accountability:prune-reports (daily)'],
             ['Complaints', 'Complainant name and email removed '.Complaint::RETENTION_DAYS.' days after closure; the complaint record stays', 'complaints:prune (daily)'],
             ['Reader comments', 'Display name and text, kept with the article. No email or IP address is stored: only scrambled codes of them (for first-comment checks, limits and bans); the network-address code is removed after '.(int) config('comments.ip_retention_days').' days, expired bans are deleted', 'comments:prune (daily)'],
+            ['Stories readers sent (Storytellers)', 'Deleted '.(int) config('site.storytellers_refused_days').' days after we refuse them, '.(int) config('site.storytellers_waiting_days').' days after they arrive when nobody answers, '.(int) config('site.storytellers_unpublished_days').' days after they were taken off the site; the sender’s email address goes '.(int) config('site.storytellers_email_days').' days after the decision; a person without any story goes at once, or after '.(int) config('site.storytellers_empty_days').' days when the office made this person', 'storytellers:prune (daily)'],
             ['Backups', 'Nightly on the server, kept as described in the server runbook', 'server (cron)'],
         ]]);
     }

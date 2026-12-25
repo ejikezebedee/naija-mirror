@@ -41,6 +41,14 @@
                 <input type="hidden" name="features__shop" value="0">
                 <label class="check"><input type="checkbox" name="features__shop" value="1" @checked($v('features.shop') ?? true)> Shop is open (off = the shop's pages and links disappear)</label>
             </fieldset>
+            <fieldset class="panel" id="storytellers">
+                <legend>Storytellers</legend>
+                <input type="hidden" name="features__storytellers" value="0">
+                <label class="check"><input type="checkbox" name="features__storytellers" value="1" @checked($v('features.storytellers') ?? true)> The Storytellers room is open (off = its pages and links disappear; nothing is deleted)</label>
+                <p class="muted">Off does not take the pictures away. The pictures stay on the server, and whoever has the exact address of a picture can still open it. To take the pictures of one person away, hide that person in Storytellers.</p>
+                <input type="hidden" name="features__storytellers_form" value="0">
+                <label class="check"><input type="checkbox" name="features__storytellers_form" value="1" @checked($v('features.storytellers_form') ?? true)> Readers can send their own story (nothing appears before you approve it)</label>
+            </fieldset>
             <fieldset class="panel" id="about-page">
                 <legend>About page</legend>
                 <label>Headline<input name="about__headline" maxlength="120" value="{{ $v('about.headline') }}"></label>
