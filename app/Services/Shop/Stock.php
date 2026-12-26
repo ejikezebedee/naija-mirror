@@ -82,10 +82,11 @@ final class Stock
         $posted->each(fn (Product $p) => $p->knowOwed($owed[$p->id] ?? []));
     }
 
-    /** Lines of paid orders whose parcel has not left. Their pieces are out of the number, but still on the shelf. */
+    /** Lines of paid orders whose parcel has not left, or came back from the door. Their pieces are out of the number, but on the shelf. */
     public static function waitingRows(): \Illuminate\Database\Query\Builder
     {
-        return DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('o.status', ShopOrder::PAID)->where('o.needs_delivery', true)->whereNull('o.sent_at')->whereRaw('i.quantity > i.owed');
+        return DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('o.status', ShopOrder::PAID)->where('o.needs_delivery', true)->whereRaw('i.quantity > i.owed')
+            ->where(fn ($q) => $q->whereNull('o.sent_at')->when(Tables::ready('shipment_events'), fn ($q) => $q->orWhereExists(fn ($back) => $back->from('shipments as b')->whereColumn('b.order_id', 'o.id')->where('b.status', 'returned'))));
     }
 
     /**
@@ -100,11 +101,17 @@ final class Stock
         if (! Tables::ready('shipment_events')) {
             return self::bySize($rows, 'i.quantity - i.owed');
         }
+        // Those that went back into the stock, or were never needed, do not wait any more. A piece can do that twice, so in between the
+        // number may be below zero, which MariaDB refuses for whole numbers without a sign.
+        $here = 'CAST(i.quantity AS DECIMAL(12)) - i.owed - i.put_back'.(Tables::ready('shop_return_events') ? ' - i.kept_out' : '');
         // Of an order in several parcels, only the pieces that have not left are still here.
         $gone = DB::table('shipment_items as p')->join('shipments as s', 's.id', '=', 'p.shipment_id')->whereNotNull('s.sent_at')->groupBy('p.order_item_id')
-            ->selectRaw("p.order_item_id, SUM(CASE WHEN s.status = 'returned' THEN p.put_back ELSE p.quantity END) - SUM(p.taken) AS pieces");
+            ->selectRaw("p.order_item_id, SUM(CASE WHEN s.status = 'returned' THEN p.put_back ELSE p.quantity END) - SUM(p.taken) AS pieces, SUM(CASE WHEN s.status IN ('sent', 'undeliverable', 'delivered') THEN p.quantity ELSE 0 END) AS away");
+        $here .= ' - COALESCE(g.pieces, 0)';
+        // Once all of it had left, only what has to go again is for this buyer: an older parcel can come back after new pieces went.
+        $again = 'CAST(i.quantity AS DECIMAL(12))'.(Tables::ready('shop_return_events') ? ' - i.stopped' : '').' - COALESCE(g.away, 0)';
 
-        return array_filter(array_map(array_filter(...), self::bySize($rows->leftJoinSub($gone, 'g', 'g.order_item_id', '=', 'i.id'), 'i.quantity - i.owed - COALESCE(g.pieces, 0)')));
+        return array_filter(array_map(array_filter(...), self::bySize($rows->leftJoinSub($gone, 'g', 'g.order_item_id', '=', 'i.id'), "CASE WHEN o.sent_at IS NOT NULL AND $again < $here THEN $again ELSE $here END")));
     }
 
     public static function owedRows(): \Illuminate\Database\Query\Builder
@@ -173,6 +180,49 @@ final class Stock
             $this->record($product, 'correction');
             $product->setLeft($item->option, max(0, $left + $by));
             $this->record($product, $reason, $order, $user);
+        }
+    }
+
+    /**
+     * Pieces of an order that came back damaged. They are counted as damaged and never as something to sell. The order is locked already.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\ShopOrderItem>  $items
+     * @param  callable(\App\Models\ShopOrderItem): int  $many
+     */
+    public function damaged(ShopOrder $order, \Illuminate\Support\Collection $items, callable $many, ?User $user): void
+    {
+        $products = Product::query()->whereKey($items->pluck('product_id')->filter()->unique()->values()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        foreach ($items as $item) {
+            $product = $products->get($item->product_id);
+            if ($product === null || ! $product->hasOption($item->option) || ($by = $many($item)) < 1) {
+                continue;
+            }
+            $this->record($product, 'correction');
+            $left = $product->options ? $product->options[(string) $item->option] ?? null : $product->stock;
+            $this->write($product, (string) $item->option, 'returned_damaged', $left, $left, $order, $user, ['quantity' => $by]);
+            ProductVariant::query()->where('product_id', $product->id)->where('option', (string) $item->option)->increment('damaged', $by);
+        }
+    }
+
+    /**
+     * Damaged pieces somebody refused to take back: they are the buyer's again. The order is locked already.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\ShopOrderItem>  $items
+     * @param  callable(\App\Models\ShopOrderItem): int  $many
+     */
+    public function refusedBack(ShopOrder $order, \Illuminate\Support\Collection $items, callable $many, ?User $user): void
+    {
+        $products = Product::query()->whereKey($items->pluck('product_id')->filter()->unique()->values()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        foreach ($items as $item) {
+            $product = $products->get($item->product_id);
+            $size = $product === null ? null : ProductVariant::query()->where('product_id', $product->id)->where('option', (string) $item->option)->lockForUpdate()->first();
+            // Somebody may have thrown them away already.
+            if ($size === null || ($by = min($many($item), $size->damaged)) < 1) {
+                continue;
+            }
+            $left = $product->options ? $product->options[(string) $item->option] ?? null : $product->stock;
+            $this->write($product, (string) $item->option, 'refused_back', $left, $left, $order, $user, ['quantity' => $by]);
+            $size->decrement('damaged', $by);
         }
     }
 

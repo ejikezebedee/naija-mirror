@@ -31,6 +31,16 @@ class ProductQuestion extends Model
         return self::query()->where('product_id', $product?->id)->orderBy('id')->get();
     }
 
+    /** @return Collection<int, self> those for the whole shop first, then those of products on show */
+    public static function everywhere(): Collection
+    {
+        if (! ShopSwitch::Questions->isOn() || ! Tables::ready('product_questions')) {
+            return new Collection;
+        }
+
+        return self::query()->with('product')->where(fn ($q) => $q->whereNull('product_id')->orWhereIn('product_id', Product::query()->onSale()->select('id')))->orderByRaw('CASE WHEN product_id IS NULL THEN 0 ELSE 1 END')->orderBy('product_id')->orderBy('id')->get();
+    }
+
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {

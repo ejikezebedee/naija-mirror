@@ -108,6 +108,37 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
 
     // The shop: orders, delivery prices, and the products
     Route::match(['get', 'post'], '/search', Admin\SearchController::class)->middleware('throttle:60,1,office-search')->name('search');
+    // Buyers' returns
+    Route::get('/shop/returns', [Admin\ShopReturnController::class, 'index'])->name('shop.returns');
+    Route::get('/shop/returns/rules', [Admin\ShopReturnController::class, 'rules'])->name('shop.returns.rules');
+    Route::put('/shop/returns/rules', [Admin\ShopReturnController::class, 'saveRules']);
+    Route::get('/shop/returns/{return}', [Admin\ShopReturnController::class, 'show'])->whereNumber('return')->name('shop.returns.show');
+    Route::get('/shop/returns/{return}/label', [Admin\ShopReturnController::class, 'label'])->whereNumber('return')->name('shop.returns.label');
+    Route::get('/shop/returns/{return}/photo/{photo}', [Admin\ShopReturnController::class, 'photo'])->whereNumber('return')->whereUuid('photo')->name('shop.returns.photo');
+    Route::post('/shop/returns/{return}/{step}', [Admin\ShopReturnController::class, 'step'])->whereNumber('return')->whereIn('step', ['approve', 'refuse', 'received', 'inspect', 'money', 'replace', 'close'])->name('shop.returns.step');
+    // Messages of buyers
+    Route::get('/shop/tickets', [Admin\ShopTicketController::class, 'index'])->name('shop.tickets');
+    Route::get('/shop/tickets/{ticket}', [Admin\ShopTicketController::class, 'show'])->whereNumber('ticket')->name('shop.tickets.show');
+    Route::post('/shop/tickets/{ticket}', [Admin\ShopTicketController::class, 'write'])->whereNumber('ticket')->name('shop.tickets.write');
+    Route::put('/shop/tickets/{ticket}', [Admin\ShopTicketController::class, 'update'])->whereNumber('ticket')->name('shop.tickets.update');
+    Route::get('/shop/tickets/{ticket}/photo/{photo}', [Admin\ShopTicketController::class, 'photo'])->whereNumber('ticket')->whereUuid('photo')->name('shop.tickets.photo');
+    Route::get('/shop/orders/{order}/message', [Admin\ShopTicketController::class, 'create'])->whereNumber('order')->name('shop.tickets.new');
+    Route::post('/shop/orders/{order}/message', [Admin\ShopTicketController::class, 'store'])->whereNumber('order')->middleware('throttle:30,1')->name('shop.tickets.store');
+    Route::get('/shop/care', [Admin\ShopTicketController::class, 'care'])->name('shop.care');
+    Route::put('/shop/care', [Admin\ShopTicketController::class, 'saveCare']);
+    Route::post('/shop/ready', [Admin\ShopTicketController::class, 'saveReady'])->name('shop.ready.store');
+    Route::put('/shop/ready/{answer}', [Admin\ShopTicketController::class, 'saveReady'])->whereNumber('answer')->name('shop.ready.update');
+    Route::delete('/shop/ready/{answer}', [Admin\ShopTicketController::class, 'removeReady'])->whereNumber('answer')->name('shop.ready.destroy');
+    // One page about each buyer
+    Route::get('/shop/customers', [Admin\ShopCustomerController::class, 'index'])->name('shop.customers');
+    Route::post('/shop/customers', [Admin\ShopCustomerController::class, 'find'])->middleware('throttle:60,1,shop-customers')->name('shop.customers.find');
+    Route::prefix('/shop/customers/{customer}')->where(['customer' => '[0-9a-f]{64}'])->group(function () {
+        Route::get('/', [Admin\ShopCustomerController::class, 'show'])->name('shop.customers.show');
+        Route::post('/notes', [Admin\ShopCustomerController::class, 'note'])->name('shop.customers.note');
+        Route::delete('/notes/{note}', [Admin\ShopCustomerController::class, 'forgetNote'])->whereNumber('note')->name('shop.customers.note.destroy');
+        Route::post('/tags', [Admin\ShopCustomerController::class, 'tag'])->name('shop.customers.tag');
+        Route::delete('/tags', [Admin\ShopCustomerController::class, 'untag'])->name('shop.customers.untag');
+    });
     // Stock, counting, suppliers and purchases
     Route::get('/shop/stock', [Admin\StockController::class, 'index'])->name('shop.stock');
     Route::get('/shop/stock.csv', [Admin\StockController::class, 'csv'])->middleware('throttle:20,1,shop-stock')->name('shop.stock.csv');
@@ -184,6 +215,38 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/shop/purchases/{purchase}/receive', [Admin\PurchaseController::class, 'receive'])->whereNumber('purchase')->name('shop.purchases.receive');
     Route::post('/shop/purchases/{purchase}/close', [Admin\PurchaseController::class, 'close'])->whereNumber('purchase')->name('shop.purchases.close');
     Route::delete('/shop/purchases/{purchase}', [Admin\PurchaseController::class, 'destroy'])->whereNumber('purchase')->name('shop.purchases.destroy');
+    Route::controller(Admin\ShopBooksController::class)->prefix('/shop/books')->name('shop.books')->group(function () {
+        Route::get('', 'index');
+        Route::get('/figures.csv', 'csv')->middleware('throttle:20,1,shop-books')->name('.csv');
+        Route::get('/entries', 'entries')->name('.entries');
+        Route::get('/entries.csv', 'entriesCsv')->middleware('throttle:20,1,shop-books')->name('.entries.csv');
+        Route::post('/run', 'run')->middleware('throttle:10,1')->name('.run');
+        Route::post('/close', 'close')->middleware('throttle:10,1')->name('.close');
+        Route::get('/profit', 'profit')->name('.profit');
+        Route::put('/margins', 'margins')->name('.margins');
+        Route::get('/compare', 'compare')->name('.compare');
+        Route::post('/compare', 'compared')->middleware('throttle:20,1')->name('.compared');
+    });
+    Route::controller(Admin\ShopBookCostsController::class)->prefix('/shop/books')->name('shop.books.')->group(function () {
+        Route::get('/costs', 'index')->name('costs');
+        Route::post('/costs', 'store')->middleware('throttle:60,1')->name('costs.store');
+        Route::delete('/costs/{note}', 'withdraw')->whereNumber('note')->name('costs.withdraw');
+        Route::get('/missing', 'missing')->name('missing');
+        Route::post('/pieces/{item}', 'pieces')->whereNumber('item')->middleware('throttle:60,1')->name('pieces');
+        Route::post('/missing/lost/{movement}', 'lost')->whereNumber('movement')->middleware('throttle:60,1')->name('missing.lost');
+        Route::post('/missing/delivery/{purchase}', 'delivery')->whereNumber('purchase')->middleware('throttle:60,1')->name('missing.delivery');
+        Route::post('/missing/dispute/{attempt}', 'dispute')->whereNumber('attempt')->middleware('throttle:60,1')->name('missing.dispute');
+    });
+    Route::controller(Admin\ShopDocumentController::class)->prefix('/shop')->name('shop.')->group(function () {
+        Route::get('/papers', 'index')->name('papers');
+        Route::get('/papers/{document}', 'show')->whereNumber('document')->name('papers.show');
+        Route::get('/papers/{document}/pdf', 'pdf')->whereNumber('document')->middleware('throttle:60,1')->name('papers.pdf');
+        Route::post('/papers/{document}/send', 'send')->whereNumber('document')->middleware('throttle:10,1')->name('papers.send');
+        Route::post('/orders/{order}/invoice', 'invoice')->whereNumber('order')->middleware('throttle:10,1')->name('order.invoice');
+        Route::get('/seller', 'seller')->name('seller');
+        Route::put('/seller', 'saveSeller')->name('seller.save');
+        Route::put('/seller/keep', 'keep')->name('seller.keep');
+    });
     Route::get('/shop/figures', [Admin\ShopFiguresController::class, 'index'])->name('shop.figures');
     Route::get('/shop/figures.csv', [Admin\ShopFiguresController::class, 'csv'])->middleware('throttle:20,1,shop-figures')->name('shop.figures.csv');
     Route::get('/shop/orders', [Admin\ShopOrderController::class, 'index'])->name('shop.orders');

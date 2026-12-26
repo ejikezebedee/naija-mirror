@@ -31,6 +31,10 @@ Keep this link to yourself: whoever has it can open your order.
 @if($order->needs_delivery)
 {{ $order->pickup ? 'We email you again when you can collect it.' : 'We email you again when your parcel is on its way.' }}
 @endif
+@if(\App\Services\Shop\Returns\Returns::isOpen() || \App\Services\Shop\Returns\Returns::canWithdraw())
+
+Do you want to give something back? The page of your order shows how.
+@endif
 
 Order: {{ $order->number() }}
 Questions? {{ route('contact') }}

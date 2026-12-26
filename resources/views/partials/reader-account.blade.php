@@ -38,13 +38,13 @@
     <input id="my-name" name="display_name" required maxlength="{{ config('comments.name_max') }}" autocomplete="nickname" value="{{ old('display_name', session('reader_name')) }}">
     <button type="submit">Save name</button>
 </form>
-<p><a href="{{ route('reader.data') }}" download>Download a copy of my data</a> <span class="muted">Your profile, addresses, orders, membership and public comments.</span></p>
+<p><a href="{{ route('reader.data') }}" download>Download a copy of my data</a> <span class="muted">Your profile, addresses, orders{{ \App\Services\Shop\Finance\Documents::ready() ? ' with their receipts and invoices' : '' }}, membership and public comments.</span></p>
 <form method="post" action="{{ route('reader.everywhere') }}">@csrf<button class="plain">Sign out on all my other devices</button></form>
 <details @if($errors->account->has('sure')) open @endif>
     <summary>Delete my account</summary>
     <form method="post" action="{{ route('reader.delete') }}">
         @csrf @method('DELETE')
-        <p>This deletes your name and your saved addresses, and signs you out everywhere. We keep records of payments, because accounting rules ask for it. Your comments stay. To have those removed too, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>.</p>
+        <p>This deletes your name and your saved addresses, and signs you out everywhere. We keep records of payments, because accounting rules ask for it.@if(\App\Services\Shop\Returns\Returns::ready()) It also deletes what you wrote and the photos you sent us about returns. Which order they were for stays with the payment.@endif @if(\App\Services\Shop\Care\Tickets::ready())Your messages to the shop are deleted too.@endif Your comments stay. To have those removed too, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>.</p>
         <label class="check"><input type="checkbox" name="sure" value="1" required> Yes, delete my account</label>
         <button type="submit">Delete my account</button>
     </form>

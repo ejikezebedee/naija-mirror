@@ -6,3 +6,4 @@
 table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:start;padding:8px 6px;border-bottom:1px solid #999;vertical-align:top}.tick{width:70px}.tick::after{content:"";display:block;width:18px;height:18px;border:1.5px solid #111}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}.piece{border-top:1px solid #999;padding:10px 0;break-inside:avoid}.piece ul{margin:0;padding-inline-start:20px}.sign{margin-top:60px;border-top:1px solid #111;padding-top:4px;max-width:320px}
 @media print{body{padding:0;background:none}.screen,.screen-only{display:none}.paper{max-width:none;padding:0}.label{max-width:100mm;padding:6mm}}
+.sums{overflow-x:auto}.sums:focus-visible{outline:3px solid #0b4a8f}.money th:nth-child(n+2),.money td:nth-child(n+2){text-align:end;white-space:nowrap;overflow-wrap:normal}.money tr{break-inside:avoid}@media(max-width:480px){body{padding:8px}.paper{padding:14px}}

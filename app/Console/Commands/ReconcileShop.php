@@ -5,8 +5,12 @@ namespace App\Console\Commands;
 use App\Models\ShopOrder;
 use App\Models\StockHold;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\Care\CustomerFile;
+use App\Services\Shop\Care\CareFiles;
+use App\Services\Shop\Care\Tickets;
 use App\Services\Shop\Payments\Attempts;
 use App\Services\Shop\Payments\Refunds;
+use App\Services\Shop\Returns\Returns;
 use App\Services\Shop\ProductFiles;
 use App\Services\Shop\ShopCheckout;
 use App\Services\Shop\Stock;
@@ -52,9 +56,15 @@ class ReconcileShop extends Command
         if (Attempts::ready()) {
             $failed += $shop->lookForExtra($all ? 14 : 2) + app(Refunds::class)->reconcile();
         }
+        rescue(fn () => app(Returns::class)->finish());
+        rescue(fn () => app(Tickets::class)->escalate());
         rescue(fn () => $shop->closeUnopened());
         if ($all) {
             $shop->prune();
+            app(Returns::class)->prune();
+            app(Tickets::class)->prune();
+            app(CareFiles::class)->sweep();
+            CustomerFile::prune();
             $files->prune();
             $stock->check();
             if (Tables::ready('designs')) {

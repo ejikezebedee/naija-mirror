@@ -8,6 +8,7 @@
 <div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop') }}">Shop</a></div><h1>{{ $product->exists ? $product->name : 'Add a product' }}</h1></div>@if($product->exists && $product->published)<a href="{{ $product->url() }}">See it in the shop</a>@endif</div>
 @if($product->archived_at)<div class="notice">Archived on {{ $product->archived_at->format('j F Y') }}. Bring it back before you change it.<form method="post" action="{{ route('admin.shop.restore', $product) }}">@csrf<button>Bring it back</button></form></div>@endif
 @if($product->exists && ! $product->archived_at && ($missing = $product->missing()) !== [])<div class="notice">Not on sale yet. Needs {{ implode(', ', $missing) }}.</div>@endif
+@if($product->exists && ! $product->archived_at && auth()->user()->canAccess('shop.books') && ($warnings = app(\App\Services\Shop\Finance\Margins::class)->warnings($product)) !== [])<div class="notice">@include('admin.shop.books-warnings', ['link' => false])<a href="{{ route('admin.shop.books.profit') }}">See the numbers</a></div>@endif
 <form class="panel" method="post" enctype="multipart/form-data" data-once action="{{ $product->exists ? route('admin.shop.update', $product) : route('admin.shop.store') }}">
     @csrf @if($product->exists)@method('PUT')@endif
     <label>Name<input name="name" required maxlength="160" value="{{ old('name', $product->name) }}"></label>

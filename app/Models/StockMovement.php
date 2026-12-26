@@ -27,7 +27,7 @@ class StockMovement extends Model
 {
     public const REASONS = ['opening' => 'First number', 'sale' => 'Sold', 'owner' => 'You changed it', 'removed' => 'Size taken away', 'correction' => 'Corrected at the nightly check',
         'owed' => 'Sent to a buyer who waited', 'resent' => 'Sent to a buyer again', 'refund' => 'Put back after a refund', 'received' => 'Arrived from the supplier', 'arrived_damaged' => 'Arrived damaged', 'counted' => 'Counted',
-        'found' => 'Found more', 'lost' => 'Missing', 'used' => 'Given away or used', 'damaged' => 'Damaged', 'returned' => 'Came back, good', 'returned_damaged' => 'Came back damaged', 'scrapped' => 'Damaged ones thrown away', 'moved' => 'Moved to another place'];
+        'found' => 'Found more', 'lost' => 'Missing', 'used' => 'Given away or used', 'damaged' => 'Damaged', 'returned' => 'Came back, good', 'returned_damaged' => 'Came back damaged', 'spoilt' => 'Put back too early: not here, or cannot be sold', 'refused_back' => 'Refused, so it goes back to the buyer', 'scrapped' => 'Damaged ones thrown away', 'moved' => 'Moved to another place'];
 
     public const UPDATED_AT = null;
 

@@ -3,6 +3,10 @@
 @section('content')
 @php([$who, $money] = [auth()->user()->canAccess('shop.customers'), auth()->user()->canAccess('shop.money')])
 <div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop.orders') }}">Orders</a></div><h1>Order {{ $order->number() }}</h1><p>{{ $order->statusLabel() }}. {{ $order->paid_at ? 'Paid '.$order->paid_at->format('j F Y, H:i').'.' : '' }}</p></div>@if($who && $money)<a href="{{ route('shop.order', $order->uuid) }}">See the buyer’s page</a>@endif</div>
+@if(\App\Services\Shop\Returns\Returns::ready())
+@if($replaced = $order->replaces())<div class="notice">New pieces for return <a href="{{ route('admin.shop.returns.show', $replaced) }}">{{ $replaced->number }}</a>. The buyer pays nothing.</div>@endif
+@foreach($order->returns()->get() as $r)<div class="notice"><a href="{{ route('admin.shop.returns.show', $r) }}">{{ $r->kind === 'withdrawal' ? 'Withdrawal' : 'Return' }} {{ $r->number }}</a>: {{ mb_strtolower(\App\Models\ShopReturn::STATUSES[$r->status] ?? $r->status) }}.</div>@endforeach
+@endif
 @if($order->oversold && $order->isPaid())<div class="notice">You sold more than you had left. Get more for this buyer, or refund them.</div>@endif
 @if($order->points_short && $order->isPaid())<div class="notice">The buyer had used these points for another order when this payment came in, so {{ $order->points_used }} points took {{ \App\Support\Money::label($order->points_minor, $order->currency) }} off that they did not have. Decide yourself: send it, ask the buyer, or refund.</div>@endif
 <div class="panel table-scroll">
@@ -35,6 +39,7 @@
 </div>
 @endif @endforeach
 @include('admin.shop.order-supply')
+@include('admin.shop.order-money')
 @if($who)
 <div class="panel">
     <h2>The buyer</h2>
@@ -46,6 +51,7 @@
     @elseif($order->needs_delivery)<p class="muted">The address was deleted 13 months after payment, as the privacy page says.</p>@endif
     @if($order->gift_message)<h3>Message for the gift card</h3><p class="preserve">{{ $order->gift_message }}</p>@endif
     @if($order->billing)<h3>Bill to</h3><p class="preserve">{{ $order->billTo() }}</p>@if($order->billing['tax_number'] ?? '')<p class="muted">The site did not check this tax number.</p>@endif @endif
+    @if(\App\Services\Shop\Care\Tickets::ready() && Gate::check('shop.care') && Gate::check('shop.customers'))<p><a href="{{ route('admin.shop.tickets.new', $order) }}">Write to the buyer</a></p>@if(\App\Services\Shop\Care\CustomerFile::isOn())<p><a href="{{ route('admin.shop.customers.show', $order->email_hash) }}">Everything about this buyer</a></p>@endif @foreach(\App\Models\ShopTicket::query()->where('order_id', $order->id)->orderBy('id')->get() as $t)<p><a href="{{ route('admin.shop.tickets.show', $t) }}">Message {{ $t->number }}</a>: {{ mb_strtolower(\App\Models\ShopTicket::STATUSES[$t->status] ?? $t->status) }}</p>@endforeach @endif
     @if($order->isPaid())<form method="post" action="{{ route('admin.shop.order.resend', $order) }}">@csrf<button>Send the receipt again</button></form>@endif
 </div>
 @elseif($order->delivery && $money)

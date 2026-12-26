@@ -151,6 +151,7 @@
         <a href="{{ route('corrections') }}">Corrections</a>
         <a href="{{ route('contact') }}">Contact</a>
         <a href="{{ route('privacy') }}">Privacy</a>
+        @if(\App\Services\Shop\Returns\Returns::inFooter())<a href="{{ route('shop.withdraw') }}">Withdraw from an order</a>@endif
         <a href="{{ route('politics.data') }}">Political database</a>
         <a href="{{ route('feed') }}">RSS</a>
         <a href="{{ route('cookies') }}">Cookie settings</a>

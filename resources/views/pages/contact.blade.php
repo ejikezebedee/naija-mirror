@@ -55,6 +55,9 @@
             <label for="contact-subject">Subject
                 <input id="contact-subject" name="subject" required minlength="3" maxlength="160" value="{{ old('subject') }}" @error('subject', 'contact') aria-invalid="true" @enderror>
             </label>
+            @if(isset($categories['order']))<label for="contact-order">Order number <span class="muted">(optional, only for an order in our shop; it is on your receipt)</span>
+                <input id="contact-order" name="order" maxlength="20" autocomplete="off" value="{{ old('order') }}">
+            </label>@endif
             <label for="contact-article">Article address <span class="muted">(optional, for corrections and replies)</span>
                 <input id="contact-article" type="url" name="article_url" maxlength="500" inputmode="url" placeholder="https://thenaijamirror.com/news/…" value="{{ old('article_url') }}" @error('article_url', 'contact') aria-invalid="true" @enderror>
             </label>
@@ -62,7 +65,7 @@
                 <textarea id="contact-message" name="message" rows="8" required minlength="10" maxlength="5000" @error('message', 'contact') aria-invalid="true" @enderror>{{ old('message') }}</textarea>
             </label>
             <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-            <p class="muted">We use what you send only to deal with your message. It goes to our newsroom inbox, not to a mailing list, and we never need your password or sign-in codes. You do not have to agree to marketing. See the <a href="{{ route('privacy') }}">privacy notice</a> for how long we keep it.</p>
+            <p class="muted">We use what you send only to deal with your message. It goes to our newsroom inbox{{ isset($categories['order']) ? ', or to the people of our shop if it is about an order' : '' }}, not to a mailing list, and we never need your password or sign-in codes. You do not have to agree to marketing. See the <a href="{{ route('privacy') }}">privacy notice</a> for how long we keep it.</p>
             <button class="primary">Send message</button>
         </form>
     </section>

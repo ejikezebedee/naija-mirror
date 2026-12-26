@@ -7,8 +7,10 @@ use App\Models\PaymentAttempt;
 use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopRefund;
+use App\Models\ShopReturn;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Shop\Returns\Claims;
 use App\Services\Shop\Rewards;
 use App\Services\Shop\ShopCheckout;
 use App\Support\Money;
@@ -158,6 +160,7 @@ final class Refunds
             }
             $locked->update(['state' => ShopRefund::DECLINED, 'decided_by' => $by->id]);
             $order->note('refund_declined', $by);
+            Claims::refundEnded($locked, false);
 
             return true;
         }, 3);
@@ -172,16 +175,17 @@ final class Refunds
      *
      * @param  PaymentAttempt|null  $payment  which of its payments; null for an order that has none written down
      * @param  int|null  $amount  null for everything that is left
+     * @param  string|null  $key  the uuid it gets, so whoever wrote it down finds it again (App\Services\Shop\Returns\Returns)
      * @return bool false when the order is not paid, so nothing was written
      */
-    public function byHand(ShopOrder $order, ?PaymentAttempt $payment, ?int $amount, User $by, bool $putBack): bool
+    public function byHand(ShopOrder $order, ?PaymentAttempt $payment, ?int $amount, User $by, bool $putBack, ?string $key = null): bool
     {
         if ($payment === null) {
             return $amount === null || $amount === $order->amount_minor ? $this->shop->markRefunded($order, $by, $putBack)
                 : throw new DomainException('For this order only the whole amount can be written down. Leave the amount empty.');
         }
         $extra = $payment->state === PaymentAttempt::EXTRA;
-        $whole = DB::transaction(function () use ($order, $payment, $extra, $amount, $by, $putBack): ?bool {
+        $whole = DB::transaction(function () use ($order, $payment, $extra, $amount, $by, $putBack, $key): ?bool {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if (! $extra && ! $locked->isPaid()) {
                 return null;
@@ -194,7 +198,7 @@ final class Refunds
             if (! $payment->hasMoney() || $amount < 1 || $amount > $left) {
                 throw new DomainException('That is more than can still be given back.');
             }
-            ShopRefund::query()->create(['uuid' => (string) Str::uuid(), 'order_id' => $order->id, 'attempt_id' => $payment->id, 'amount_minor' => $amount, 'currency' => $payment->currency, 'state' => ShopRefund::DONE,
+            ShopRefund::query()->create(['uuid' => $key ?? (string) Str::uuid(), 'order_id' => $order->id, 'attempt_id' => $payment->id, 'amount_minor' => $amount, 'currency' => $payment->currency, 'state' => ShopRefund::DONE,
                 'extra' => $extra, 'by_hand' => true, 'put_back' => $putBack && ! $extra, 'asked_by' => $by->id, 'decided_by' => $by->id, 'done_at' => now()]);
             PaymentAttempt::query()->whereKey($payment->id)->where('problem', 'refunded_there')->update(['problem' => null]);
             if ($extra || $amount < $left) {
@@ -222,7 +226,7 @@ final class Refunds
      */
     public function closeByHand(ShopRefund $refund, bool $went, ?int $amount, User $by): void
     {
-        DB::transaction(function () use ($refund, $went, $amount): void {
+        DB::transaction(function () use ($refund, $went, $amount, $by): void {
             ShopOrder::query()->whereKey($refund->order_id)->lockForUpdate()->firstOrFail();
             $locked = ShopRefund::query()->whereKey($refund->id)->lockForUpdate()->firstOrFail();
             if (! $locked->isStuck()) {
@@ -233,6 +237,7 @@ final class Refunds
                     throw new DomainException('That is more than can still be given back.');
                 }
                 $locked->update(['amount_minor' => $amount]);
+                ShopReturn::refundWas($locked, $amount, $by);
             }
         }, 3);
         $refund->refresh();
@@ -383,6 +388,9 @@ final class Refunds
                 return false;
             }
             $locked->update($values);
+            if (in_array($values['state'], [ShopRefund::DONE, ShopRefund::FAILED], true)) {
+                Claims::refundEnded($locked, $values['state'] === ShopRefund::DONE);
+            }
 
             return true;
         }, 3);

@@ -63,6 +63,22 @@ enum ShopSwitch: string
 
     case Feed = 'feed';
 
+    case Returns = 'returns';
+
+    case Withdrawals = 'withdrawals';
+
+    case Tickets = 'tickets';
+
+    case Customers = 'customers';
+
+    case Help = 'help';
+
+    case Books = 'books';
+
+    case Margins = 'margins';
+
+    case Documents = 'documents';
+
     public function label(): string
     {
         return match ($this) {
@@ -91,7 +107,15 @@ enum ShopSwitch: string
             self::Invites => 'Customers can invite friends',
             self::Partners => 'Partners with a commission',
             self::Reminders => 'Reminder of a cart somebody left',
+            self::Returns => 'Buyers can ask to send something back',
+            self::Withdrawals => 'A page to withdraw from an order',
+            self::Tickets => 'Messages of buyers, with a number and an answer',
+            self::Customers => 'One page about each buyer, for your staff',
+            self::Help => 'Help page of the shop',
             self::Feed => 'Product list for Google Shopping',
+            self::Books => 'Books: what came in, what it cost, and what is left',
+            self::Margins => 'Warn me about products that earn too little',
+            self::Documents => 'Receipts and invoices for buyers',
         };
     }
 
@@ -123,7 +147,15 @@ enum ShopSwitch: string
             self::Invites => 'Starts only when you chose what a friend or the one who invites gets, on the Points page.',
             self::Partners => 'Starts only when you wrote the commission, on the Partners page. The site counts it; you approve it and pay it yourself.',
             self::Reminders => 'Off until you turn it on. Customers can then ask for it in their account. Only they get one email, a day after they left something in the cart, never two in a week, and stop it with one click.',
+            self::Returns => 'Buyers ask on the page of their order. Nothing is promised: you say yes or no to each one. Off: nobody can ask there, and you can still finish those you have.',
+            self::Withdrawals => 'A page where a buyer says that they withdraw from an order, with a confirmation by email. Laws of many countries ask shops for one, so ask your lawyer before you turn it off.',
+            self::Tickets => 'Buyers write from their order or the contact form, and you answer in the office. The site reads no mailbox. Off: the contact form is as it was, and you can still finish those you have.',
+            self::Customers => 'Orders, returns, messages, reviews, points, notes and tags together, only for colleagues who answer buyers. Off: these pages are closed. Notes stay until their time is over.',
+            self::Help => 'Your questions and answers in one place, with how to give something back and how to write to you.',
             self::Feed => 'A list at /shop/feed.xml that Google can read. It does nothing until you open a Google Merchant Center account and give it this address. Only T-shirts with a real photo and a price are in it.',
+            self::Books => 'The site writes down every sale, refund and cost once, in its own currency. Buyers see nothing of it. Off: nothing new is written, and what is there stays. Turn it on again and the site catches up.',
+            self::Margins => 'On the product’s page and in the books, when a product loses money or earns less than the lowest margin you typed. The site never changes or suggests a price.',
+            self::Documents => 'Buyers can open, print and download a paper for each order. It is called an invoice only when you have typed your details. Off: no new papers are made, and those that exist stay.',
         };
     }
 

@@ -89,6 +89,36 @@ Route::controller(\App\Http\Controllers\Public\StorytellersController::class)->g
 Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
 Route::get('/partners', [\App\Http\Controllers\Public\ShopPartnerController::class, 'page'])->name('shop.partners');
 Route::get('/shop/feed.xml', [\App\Http\Controllers\Public\ShopController::class, 'feed'])->name('shop.feed');
+// Buyers give something back, withdraw from an order, or ask something (App\Services\Shop\Returns, App\Services\Shop\Care)
+Route::controller(\App\Http\Controllers\Public\ShopReturnController::class)->group(function () {
+    Route::get('/shop/help', 'help')->name('shop.help');
+    Route::get('/shop/withdraw', 'form')->name('shop.withdraw');
+    Route::post('/shop/withdraw', 'check')->middleware('throttle:15,10,shop-withdraw')->name('shop.withdraw.check');
+    Route::post('/shop/withdraw/confirm', 'confirm')->middleware('throttle:15,10,shop-withdraw')->name('shop.withdraw.confirm');
+    Route::prefix('/shop/order/{order:uuid}')->whereUuid(['order', 'return', 'photo'])->group(function () {
+        Route::get('/withdraw', 'withdrawal')->name('shop.order.withdraw');
+        Route::post('/withdraw', 'withdraw')->middleware('throttle:15,10,shop-returns');
+        Route::get('/return', 'create')->name('shop.return');
+        Route::post('/return', 'store')->middleware('throttle:15,10,shop-returns');
+        Route::get('/return/{return}', 'show')->name('shop.return.show');
+        Route::post('/return/{return}/cancel', 'cancel')->middleware('throttle:15,1')->name('shop.return.cancel');
+        Route::post('/return/{return}/withdraw', 'withdrawInstead')->middleware('throttle:15,1')->name('shop.return.withdraw');
+        Route::post('/return/{return}/object', 'object')->middleware('throttle:15,1')->name('shop.return.object');
+        Route::post('/return/{return}/track', 'track')->middleware('throttle:15,1')->name('shop.return.track');
+        Route::get('/return/{return}/label', 'label')->name('shop.return.label');
+        Route::get('/return/{return}/photo/{photo}', 'photo')->middleware('throttle:120,1')->name('shop.return.photo');
+    });
+});
+Route::controller(\App\Http\Controllers\Public\ShopTicketController::class)->group(function () {
+    Route::get('/shop/order/{order:uuid}/question', 'create')->whereUuid('order')->name('shop.order.question');
+    Route::post('/shop/order/{order:uuid}/question', 'store')->whereUuid('order')->middleware('throttle:15,10,shop-tickets');
+    Route::prefix('/shop/ticket/{ticket}')->whereUuid(['ticket', 'photo'])->group(function () {
+        Route::get('/', 'show')->name('shop.ticket');
+        Route::post('/', 'write')->middleware('throttle:15,10,shop-tickets');
+        Route::post('/solved', 'solved')->middleware('throttle:15,1')->name('shop.ticket.solved');
+        Route::get('/photo/{photo}', 'photo')->middleware('throttle:120,1')->name('shop.ticket.photo');
+    });
+});
 Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware([\App\Http\Middleware\RememberProduct::class, 'page-cache'])->name('shop.product');
 // An email about a cart somebody left, only for customers who asked for it
 Route::controller(\App\Http\Controllers\Public\BasketReminderController::class)->group(function () {
@@ -142,6 +172,8 @@ Route::controller(\App\Http\Controllers\Public\CartController::class)->group(fun
     Route::get('/shop/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('shop.pay');
     Route::get('/shop/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:30,1')->name('shop.paid');
     Route::get('/shop/order/{order:uuid}/design/{item:id}/{side}', 'design')->whereUuid('order')->whereNumber('item')->where('side', '[a-z_]{1,20}')->withoutScopedBindings()->middleware('throttle:120,1')->name('shop.order.design');
+    Route::get('/shop/order/{order:uuid}/paper/{document:uuid}', 'paper')->whereUuid(['order', 'document'])->withoutScopedBindings()->middleware('throttle:60,1')->name('shop.order.paper');
+    Route::get('/shop/order/{order:uuid}/paper/{document:uuid}/pdf', 'paperPdf')->whereUuid(['order', 'document'])->withoutScopedBindings()->middleware('throttle:30,1')->name('shop.order.paper.pdf');
     Route::get('/shop/download/{order:uuid}/{item:id}', 'download')->whereUuid('order')->whereNumber('item')->withoutScopedBindings()->middleware('throttle:60,1')->name('shop.download');
     // The pretend checkout: answers only where practice payments may run (local and testing).
     Route::get('/shop/practice/{order:uuid}', 'practice')->whereUuid('order')->middleware('signed')->name('shop.practice');

@@ -102,6 +102,8 @@ enum Role: string
         'shop.send' => ['owner', 'administrator', 'store_manager', 'warehouse_manager'],
         // Asking for a refund, sending it up to the owner's limit, and writing one down that was made at the payment company.
         'shop.refund' => ['owner', 'administrator', 'store_manager', 'finance_manager'],
+        // Buyers' returns and questions: accept, refuse, answer. What they wrote needs shop.customers too, and money shop.refund.
+        'shop.care' => ['owner', 'administrator', 'store_manager', 'customer_support'],
         // Agreeing to somebody else's refund above the limit (App\Services\Shop\Payments\Refunds::whyNot).
         'shop.refund-approve' => ['owner', 'administrator'],
         // Setting that limit, and agreeing to every refund while there is none. Never given to one person.
@@ -114,6 +116,11 @@ enum Role: string
         'shop.supply_approve' => ['owner', 'administrator', 'store_manager'],
         // Production jobs, the files for the printer and the quality checks.
         'shop.production' => ['owner', 'administrator', 'store_manager', 'production_manager'],
+        // The shop's books: costs, profit, and what is owed. Then: typing costs, running the books and closing a month.
+        'shop.books' => ['owner', 'administrator', 'finance_manager', 'auditor'],
+        'shop.books-write' => ['owner', 'administrator', 'finance_manager'],
+        // Receipts and invoices. They name the buyer, so this shows who bought to the people who do the accounts.
+        'shop.papers' => ['owner', 'administrator', 'store_manager', 'finance_manager', 'customer_support'],
         // Suppliers' bank details.
         'shop.bank' => ['owner', 'finance_manager'],
         // A supplier's own page: what was sent to them, without buyers' email addresses and payments.
@@ -168,6 +175,7 @@ enum Role: string
         'shop.send' => 'Mark parcels as sent',
         'shop.refund' => 'Ask for refunds and write them down',
         'shop.refund-approve' => 'Agree to refunds above the limit',
+        'shop.care' => 'Answer returns and questions of buyers',
         'shop.stock' => 'Change the stock',
         'shop.purchases' => 'See suppliers, purchases and costs',
         'shop.supply_approve' => 'Approve and send supplier orders',
@@ -175,7 +183,7 @@ enum Role: string
     ];
 
     /** Rights that need shop.orders as well. */
-    public const ABOUT_ORDERS = ['shop.customers', 'shop.money', 'shop.send', 'shop.refund', 'shop.refund-approve'];
+    public const ABOUT_ORDERS = ['shop.customers', 'shop.money', 'shop.send', 'shop.refund', 'shop.refund-approve', 'shop.care'];
 
     /**
      * Abilities a role holds only for stories in the sections of its desks (Master plan: "Scoped").

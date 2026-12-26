@@ -16,14 +16,19 @@ use App\Models\Product;
 use App\Models\PaymentAttempt;
 use App\Models\ProductReview;
 use App\Models\Shipment;
+use App\Models\ShopDocument;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Models\ShopPartner;
 use App\Models\ShopRefund;
 use App\Models\ShopWish;
+use App\Services\Shop\Care\CustomerFile;
+use App\Services\Shop\Care\Tickets;
 use App\Services\Shop\Customers;
+use App\Services\Shop\Finance\Documents;
 use App\Services\Shop\Loyalty;
 use App\Services\Shop\Payments\Attempts;
+use App\Services\Shop\Returns\Returns;
 use App\Services\Shop\Shipping\Parcels;
 use App\Services\Studio\Studio;
 use App\Support\Cart;
@@ -134,9 +139,13 @@ final class CustomerController
                 // All that the privacy page says we keep about each try. The reference stays out: it holds the order's secret address.
                 'tries_to_pay' => Attempts::ready() ? $o->attempts->map(fn (PaymentAttempt $a) => ['on' => $when($a->paid_at ?? $a->created_at), 'result' => PaymentAttempt::STATES[$a->state] ?? $a->state, 'amount_in_smallest_unit' => $a->amount_minor, 'currency' => $a->currency, 'number_at_the_payment_company' => $a->provider_id, 'way' => $a->channel, 'fee_in_smallest_unit' => $a->fee_minor, 'questioned_by_your_bank' => $a->dispute !== null])->all() : [],
                 'given_back' => Attempts::ready() ? $o->refunds->where('state', ShopRefund::DONE)->map(fn (ShopRefund $r) => ['on' => $when($r->done_at), 'amount_in_smallest_unit' => $r->amount_minor])->values()->all() : [],
+                'papers' => ! Documents::ready() ? [] : ShopDocument::query()->where('order_id', $o->id)->orderBy('id')->get()->map(fn (ShopDocument $d) => ['kind' => $d->label(), 'number' => $d->number, 'made' => $d->issued_on->toDateString(), 'content' => ($c = $d->read()) === null ? null : array_diff_key($c, ['uuid' => 1])])->all(),
                 'discount' => $o->discount_name, 'gift_message' => $o->gift_message, 'billing' => $o->billing,
                 'items' => $o->items->map(fn (ShopOrderItem $i) => ['name' => $i->name, 'size' => $i->option, 'quantity' => $i->quantity, 'price_in_smallest_unit' => $i->unit_minor])->all(),
             ])->all(),
+            'returns' => Returns::exported($reader),
+            'messages_to_the_shop' => Tickets::exported($reader),
+            'what_our_staff_noted' => CustomerFile::exported($reader),
             'wish_list' => ! Tables::ready('shop_wishes') ? [] : ShopWish::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopWish $w) => ['name' => $w->product?->name, 'added' => $when($w->created_at)])->all(),
             'reviews' => ! Tables::ready('product_reviews') ? [] : ProductReview::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ProductReview $r) => ['product' => $r->product?->name, 'name' => $r->name, 'stars' => $r->stars, 'text' => $r->text, 'status' => $r->status, 'written' => $when($r->created_at)])->all(),
             'cart_reminder' => ($reminder = BasketReminder::of($reader)) === null ? null : ['email' => $reminder->email, 'you_agreed_to' => $reminder->consent, 'on' => $when($reminder->consented_at), 'last_sent' => $when($reminder->reminded_at)],
@@ -180,6 +189,9 @@ final class CustomerController
                 }
             }
         });
+        app(Returns::class)->forgetBuyer($reader);
+        app(Tickets::class)->forgetBuyer($reader);
+        CustomerFile::forget($reader);
         if (Tables::ready('designs')) {
             $studio->forget($reader);
         }

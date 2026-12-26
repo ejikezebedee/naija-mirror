@@ -267,7 +267,7 @@
  */
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|storytellers\/tell-us-your-story|shop\/(?:order|pay|paid|practice|download|reminder|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|storytellers\/tell-us-your-story|shop\/(?:order|pay|paid|practice|download|reminder|withdraw|ticket|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
   var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register);
