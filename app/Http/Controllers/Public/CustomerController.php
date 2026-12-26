@@ -14,6 +14,8 @@ use App\Models\MembershipOrder;
 use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\PaymentAttempt;
+use App\Models\ProductRecall;
+use App\Models\ProductRecallNotice;
 use App\Models\ProductReview;
 use App\Models\Shipment;
 use App\Models\ShopDocument;
@@ -25,6 +27,8 @@ use App\Models\ShopWish;
 use App\Services\Shop\Care\CustomerFile;
 use App\Services\Shop\Care\Tickets;
 use App\Services\Shop\Customers;
+use App\Services\Shop\Files\FileRights;
+use App\Services\Shop\Devices;
 use App\Services\Shop\Finance\Documents;
 use App\Services\Shop\Loyalty;
 use App\Services\Shop\Payments\Attempts;
@@ -58,12 +62,28 @@ final class CustomerController
 
     public function addAddress(Request $request): RedirectResponse
     {
-        $data = $request->validateWithBag('account', Customers::rules(), ['country.in' => 'Choose a country from the list.'], Customers::NAMES);
+        $data = $request->validateWithBag('account', Customers::rules($request->input('country')), ['country.in' => 'Choose a country from the list.'], Customers::NAMES);
         if (! $this->customers->keep($this->reader($request), Customers::clean($data), $request->boolean('default'))) {
             throw ValidationException::withMessages(['street' => 'You can keep '.CustomerAddress::MOST.' addresses. Delete one first.'])->errorBag('account')->redirectTo(route('reader'));
         }
 
         return $this->back('The address was saved.');
+    }
+
+    public function changeAddress(Request $request, int $address): RedirectResponse
+    {
+        $kept = $this->address($request, $address);
+        $data = $request->validateWithBag('account', Customers::rules($request->input('country')), ['country.in' => 'Choose a country from the list.'], Customers::NAMES);
+        $this->customers->change($kept, Customers::clean($data));
+
+        return $this->back('The address was changed. Orders you already made keep the old one.');
+    }
+
+    public function endDevice(Request $request, int $device): RedirectResponse
+    {
+        abort_unless(Devices::end($this->reader($request), $device), 404);
+
+        return $this->back('You are signed out there.');
     }
 
     public function useAddress(Request $request, int $address): RedirectResponse
@@ -115,6 +135,7 @@ final class CustomerController
         $reader = $this->reader($request);
         DB::table('reader_profiles')->where('email_hash', $reader)->increment('epoch');
         $request->session()->put('reader_epoch', (int) DB::table('reader_profiles')->where('email_hash', $reader)->value('epoch'));
+        Devices::stopOthers($request->session(), $reader);
         $request->session()->regenerate(true);
 
         return $this->back('You are signed out on every other phone and computer.');
@@ -130,6 +151,7 @@ final class CustomerController
         $data = [
             'made' => now()->toAtomString(),
             'profile' => ['display_name' => $profile->display_name ?? null, 'since' => $profile->created_at ?? null],
+            'signed_in_on' => Devices::all($request->session(), $reader)->map(fn (object $d) => ['name' => $d->name, 'last_used' => substr($d->seen_on, 0, 10)])->all(),
             'addresses' => $this->customers->addresses($reader)->map(fn (CustomerAddress $a) => $a->address)->all(),
             'basket' => $this->basket($basket->lines ?? []),
             'saved_for_later' => $this->basket($basket->saved ?? []),
@@ -140,12 +162,15 @@ final class CustomerController
                 'tries_to_pay' => Attempts::ready() ? $o->attempts->map(fn (PaymentAttempt $a) => ['on' => $when($a->paid_at ?? $a->created_at), 'result' => PaymentAttempt::STATES[$a->state] ?? $a->state, 'amount_in_smallest_unit' => $a->amount_minor, 'currency' => $a->currency, 'number_at_the_payment_company' => $a->provider_id, 'way' => $a->channel, 'fee_in_smallest_unit' => $a->fee_minor, 'questioned_by_your_bank' => $a->dispute !== null])->all() : [],
                 'given_back' => Attempts::ready() ? $o->refunds->where('state', ShopRefund::DONE)->map(fn (ShopRefund $r) => ['on' => $when($r->done_at), 'amount_in_smallest_unit' => $r->amount_minor])->values()->all() : [],
                 'papers' => ! Documents::ready() ? [] : ShopDocument::query()->where('order_id', $o->id)->orderBy('id')->get()->map(fn (ShopDocument $d) => ['kind' => $d->label(), 'number' => $d->number, 'made' => $d->issued_on->toDateString(), 'content' => ($c = $d->read()) === null ? null : array_diff_key($c, ['uuid' => 1])])->all(),
-                'discount' => $o->discount_name, 'gift_message' => $o->gift_message, 'billing' => $o->billing,
-                'items' => $o->items->map(fn (ShopOrderItem $i) => ['name' => $i->name, 'size' => $i->option, 'quantity' => $i->quantity, 'price_in_smallest_unit' => $i->unit_minor])->all(),
+                'discount' => $o->discount_name, 'gift_message' => $o->gift_message, 'billing' => $o->billing, 'language' => $o->language,
+                'you_agreed_to_get_the_download_at_once' => $o->download_wish === null ? null : ['words' => $o->download_wish, 'on' => $when($o->download_wish_at)],
+                'recalls_we_told_you_about' => ! ProductRecall::ready() ? [] : ProductRecallNotice::query()->with('recall')->where('order_id', $o->id)->whereNotNull('sent_at')->orderBy('id')->get()->map(fn (ProductRecallNotice $n) => ['product' => $n->recall->product_name, 'kind' => $n->recall->kind, 'on' => $when($n->sent_at)])->all(),
+                'items' => $o->items->map(fn (ShopOrderItem $i) => ['name' => $i->name, 'size' => $i->option, 'quantity' => $i->quantity, 'price_in_smallest_unit' => $i->unit_minor, 'file' => FileRights::exported($i)])->all(),
             ])->all(),
             'returns' => Returns::exported($reader),
             'messages_to_the_shop' => Tickets::exported($reader),
             'what_our_staff_noted' => CustomerFile::exported($reader),
+            'company' => \App\Services\Shop\Wholesale\Companies::exported($reader),
             'wish_list' => ! Tables::ready('shop_wishes') ? [] : ShopWish::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopWish $w) => ['name' => $w->product?->name, 'added' => $when($w->created_at)])->all(),
             'reviews' => ! Tables::ready('product_reviews') ? [] : ProductReview::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ProductReview $r) => ['product' => $r->product?->name, 'name' => $r->name, 'stars' => $r->stars, 'text' => $r->text, 'status' => $r->status, 'written' => $when($r->created_at)])->all(),
             'cart_reminder' => ($reminder = BasketReminder::of($reader)) === null ? null : ['email' => $reminder->email, 'you_agreed_to' => $reminder->consent, 'on' => $when($reminder->consented_at), 'last_sent' => $when($reminder->reminded_at)],
@@ -189,9 +214,12 @@ final class CustomerController
                 }
             }
         });
+        Devices::forget($reader);
         app(Returns::class)->forgetBuyer($reader);
         app(Tickets::class)->forgetBuyer($reader);
         CustomerFile::forget($reader);
+        \App\Services\Shop\Rules\Rules::forget($reader);
+        \App\Services\Shop\Wholesale\Companies::forgetBuyer($reader);
         if (Tables::ready('designs')) {
             $studio->forget($reader);
         }
@@ -200,7 +228,7 @@ final class CustomerController
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('home');
+        return redirect()->route('home')->withoutCookie(\App\Http\Middleware\KeepCart::COOKIE);
     }
 
     /**

@@ -156,7 +156,7 @@ final class Loyalty
         }
         $every = self::open() ? (self::rules()['every'][$order->currency] ?? null) : null;
         $since = self::rules()['since'];
-        if ($every !== null && ($since === null || $order->paid_at?->lt($since) !== true)) {
+        if ($every !== null && ! Wholesale\Companies::isOrder($order->id) && ($since === null || $order->paid_at?->lt($since) !== true)) {
             $points = intdiv(max(0, $order->items_minor - (int) $order->discount_minor - (int) $order->points_minor), $every);
             if ($points > 0) {
                 self::write($order->email_hash, 'earned', $points, $order->id);

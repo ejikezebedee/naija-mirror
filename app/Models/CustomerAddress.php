@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AddressFormat;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -30,6 +31,6 @@ class CustomerAddress extends Model
     {
         $a = $this->address;
 
-        return array_values(array_filter([$a['name'], $a['street'], trim($a['postcode'].' '.$a['city']), $a['region'], (string) \Locale::getDisplayRegion('-'.$a['country'], 'en'), $a['phone']], fn (string $line) => $line !== ''));
+        return array_values(array_filter([$a['name'], ...AddressFormat::lines($a), $a['phone']], fn (string $line) => $line !== ''));
     }
 }

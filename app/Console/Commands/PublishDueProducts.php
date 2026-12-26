@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Product;
 use App\Models\ProductChange;
+use App\Models\ProductRecall;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use Illuminate\Console\Command;
@@ -26,8 +27,8 @@ class PublishDueProducts extends Command
             DB::transaction(function () use ($due, $id, $audit, $cache): void {
                 // The owner may have changed the time meanwhile, so the product is read again under a lock.
                 $before = $due()->whereKey($id)->lockForUpdate()->first();
-                if ($before === null) {
-                    return;
+                if ($before === null || $before->waitsFor() !== [] || ProductRecall::unsafe($before) !== []) {
+                    return; // it appears once the pictures the owner wants first are there
                 }
                 $after = clone $before;
                 $after->update(['published' => true, 'publish_at' => null]);

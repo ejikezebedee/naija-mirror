@@ -38,7 +38,7 @@ final class ShopFront
 
     /**
      * @param  Collection<int, Product>  $products  everything on show, in the shop's own order
-     * @return array{banner: array{title: string, text: string|null, url: string|null}|null, featured: Collection<int, Product>, arrivals: Collection<int, Product>, best: Collection<int, Product>}
+     * @return array{banner: array{title: string, text: string|null, url: string|null}|null, featured: Collection<int, Product>, arrivals: Collection<int, Product>, best: Collection<int, Product>, week: Collection<int, Product>}
      */
     public function rows(Collection $products): array
     {
@@ -49,11 +49,16 @@ final class ShopFront
         $sold = $enough && ShopSwitch::Bestsellers->isOn() ? $this->figures->mostSold(now()->subDays(self::DAYS)) : [];
         $best = collect($sold)->map(fn (int $id) => $rest->firstWhere('id', $id))->filter()->take(self::ROW)->values();
 
+        $best = $best->count() === self::ROW ? $best : $products->take(0);
+        // Only what does not stand above already, so a small shop is not told the same twice.
+        $week = $enough && ShopSwitch::Discover->isOn() ? collect($this->figures->mostSold(now()->subDays(7)))->map(fn (int $id) => $rest->whereNotIn('id', $best->pluck('id'))->firstWhere('id', $id))->filter()->take(self::ROW)->values() : collect();
+
         return [
             'banner' => $this->banner($chosen['banner'], $products),
             'featured' => $products->whereIn('id', $chosen['featured'])->values(),
             'arrivals' => $enough && ShopSwitch::Arrivals->isOn() ? $rest->sortByDesc('id')->take(self::ROW)->values() : $products->take(0),
-            'best' => $best->count() === self::ROW ? $best : $products->take(0),
+            'best' => $best,
+            'week' => $week->count() === self::ROW ? $week : $products->take(0),
         ];
     }
 

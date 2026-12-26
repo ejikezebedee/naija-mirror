@@ -41,6 +41,8 @@ Route::controller(\App\Http\Controllers\Public\CustomerController::class)->prefi
     Route::put('/name', 'rename')->name('reader.name');
     Route::post('/addresses', 'addAddress')->name('reader.addresses');
     Route::put('/addresses/{address}/default', 'useAddress')->whereNumber('address')->name('reader.address.default');
+    Route::put('/addresses/{address}', 'changeAddress')->whereNumber('address')->name('reader.address.change');
+    Route::delete('/devices/{device}', 'endDevice')->whereNumber('device')->name('reader.device.end');
     Route::delete('/addresses/{address}', 'forgetAddress')->whereNumber('address')->name('reader.address.delete');
     Route::post('/orders/{order:uuid}/again', 'again')->whereUuid('order')->name('reader.again');
     Route::post('/everywhere', 'everywhere')->name('reader.everywhere');
@@ -89,6 +91,8 @@ Route::controller(\App\Http\Controllers\Public\StorytellersController::class)->g
 Route::get('/shop', [\App\Http\Controllers\Public\ShopController::class, 'index'])->middleware('page-cache')->name('shop');
 Route::get('/partners', [\App\Http\Controllers\Public\ShopPartnerController::class, 'page'])->name('shop.partners');
 Route::get('/shop/feed.xml', [\App\Http\Controllers\Public\ShopController::class, 'feed'])->name('shop.feed');
+Route::get('/shop/recalls', [\App\Http\Controllers\Public\ShopController::class, 'recalls'])->middleware('page-cache')->name('shop.recalls');
+Route::get('/shop/feed/{channel}/{token}', \App\Http\Controllers\Public\ShopChannelController::class)->where(['channel' => '[a-z]{1,20}', 'token' => '[A-Za-z0-9]{40,64}'])->middleware('throttle:60,1')->name('shop.channel');
 // Buyers give something back, withdraw from an order, or ask something (App\Services\Shop\Returns, App\Services\Shop\Care)
 Route::controller(\App\Http\Controllers\Public\ShopReturnController::class)->group(function () {
     Route::get('/shop/help', 'help')->name('shop.help');
@@ -119,7 +123,11 @@ Route::controller(\App\Http\Controllers\Public\ShopTicketController::class)->gro
         Route::get('/photo/{photo}', 'photo')->middleware('throttle:120,1')->name('shop.ticket.photo');
     });
 });
+Route::get('/shop/compare', [\App\Http\Controllers\Public\ShopController::class, 'compare'])->middleware('throttle:60,1')->name('shop.compare');
+Route::get('/shop/seen', [\App\Http\Controllers\Public\ShopController::class, 'seen'])->middleware('throttle:120,1')->name('shop.seen');
+Route::get('/shop/suggest', [\App\Http\Controllers\Public\ShopController::class, 'suggest'])->middleware('throttle:240,1')->name('shop.suggest');
 Route::get('/shop/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,180}')->middleware([\App\Http\Middleware\RememberProduct::class, 'page-cache'])->name('shop.product');
+Route::get('/shop/{slug}/quick', [\App\Http\Controllers\Public\ShopController::class, 'quick'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.quick');
 // An email about a cart somebody left, only for customers who asked for it
 Route::controller(\App\Http\Controllers\Public\BasketReminderController::class)->group(function () {
     Route::post('/reader/cart-reminder', 'agree')->middleware('throttle:reader-account')->name('reader.reminder');
@@ -127,6 +135,27 @@ Route::controller(\App\Http\Controllers\Public\BasketReminderController::class)-
     Route::get('/shop/reminder/{uuid}', 'page')->whereUuid('uuid')->middleware('signed')->name('shop.reminder.stop');
     Route::post('/shop/reminder/{uuid}', 'off')->whereUuid('uuid')->middleware('signed')->name('shop.reminder.off')
         ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]); // RFC 8058 one-click, like the newsletter; the signature authorises it
+});
+// Files somebody bought: a link for another device, news of a version, and what everyone may see before (App\Services\Shop\Files)
+Route::controller(\App\Http\Controllers\Public\ShopFileController::class)->group(function () {
+    Route::get('/shop/file/{right:uuid}', 'file')->whereUuid('right')->middleware(['signed', 'throttle:60,1'])->name('shop.file');
+    Route::get('/shop/preview/{slug}', 'preview')->where('slug', '[a-z0-9-]{1,180}')->middleware('throttle:120,1')->name('shop.preview');
+    Route::post('/shop/order/{order:uuid}/files/{item:id}/link', 'link')->whereUuid('order')->whereNumber('item')->withoutScopedBindings()->middleware('throttle:15,1')->name('shop.order.file.link');
+    Route::post('/shop/order/{order:uuid}/files/{item:id}/news', 'news')->whereUuid('order')->whereNumber('item')->withoutScopedBindings()->middleware('throttle:15,1')->name('shop.order.file.news');
+});
+// Companies that buy many pieces (App\Services\Shop\Wholesale)
+Route::controller(\App\Http\Controllers\Public\ShopWholesaleController::class)->prefix('/wholesale')->middleware('throttle:60,1')->group(function () {
+    Route::get('/', 'index')->name('shop.wholesale');
+    Route::post('/', 'ask')->middleware('throttle:reader-account')->name('shop.wholesale.ask');
+    Route::get('/order', 'start')->name('shop.wholesale.start');
+    Route::post('/order', 'order')->name('shop.wholesale.order');
+    Route::post('/quotes', 'quote')->name('shop.wholesale.quotes');
+    Route::get('/quotes/{uuid}', 'offer')->whereUuid('uuid')->name('shop.wholesale.quote');
+    Route::post('/quotes/{uuid}', 'accept')->whereUuid('uuid')->name('shop.wholesale.quote.accept');
+    Route::get('/statement', 'statement')->name('shop.wholesale.statement');
+    Route::post('/people', 'invite')->middleware('throttle:reader-account')->name('shop.wholesale.people');
+    Route::put('/people/{person}', 'allow')->whereNumber('person')->name('shop.wholesale.person');
+    Route::delete('/people/{person}', 'leave')->whereNumber('person')->name('shop.wholesale.person.leave');
 });
 // Links that bring buyers: customers who invite friends, and partners with a commission
 Route::controller(\App\Http\Controllers\Public\ShopPartnerController::class)->middleware('throttle:reader-account')->group(function () {
@@ -142,10 +171,11 @@ Route::controller(\App\Http\Controllers\Public\ShopCareController::class)->middl
     Route::delete('/shop/{slug}/review', 'unreview')->where('slug', '[a-z0-9-]{1,180}')->name('shop.unreview');
     Route::post('/shop/looked/forget', 'forgetLooked')->name('shop.looked.forget');
 });
+Route::get('/shop/page/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'content'])->where('slug', '[a-z0-9-]{1,140}')->middleware('page-cache')->name('shop.page');
 Route::get('/shop/collection/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'collection'])->where('slug', '[a-z0-9-]{1,180}')->middleware('page-cache')->name('shop.collection');
 Route::get('/shop/listen/{slug}', [\App\Http\Controllers\Public\ShopController::class, 'listen'])->where('slug', '[a-z0-9-]{1,180}')->middleware('throttle:120,1')->name('shop.listen');
 // A customer's own design of a T-shirt (App\Services\Studio)
-Route::controller(\App\Http\Controllers\Public\StudioController::class)->group(function () {
+Route::controller(\App\Http\Controllers\Public\StudioController::class)->middleware(\App\Http\Middleware\KeepCart::class)->group(function () {
     Route::get('/shop/{slug}/design', 'show')->where('slug', '[a-z0-9-]{1,180}')->name('shop.design');
     Route::prefix('studio')->name('studio.')->group(function () {
         Route::post('/files', 'upload')->middleware('throttle:20,1')->name('files.store');
@@ -162,8 +192,9 @@ Route::controller(\App\Http\Controllers\Public\StudioController::class)->group(f
         Route::post('/designs/{design}/approve', 'approve')->whereUuid('design')->middleware('throttle:15,1')->name('designs.approve');
     });
 });
-Route::controller(\App\Http\Controllers\Public\CartController::class)->group(function () {
+Route::controller(\App\Http\Controllers\Public\CartController::class)->middleware(\App\Http\Middleware\KeepCart::class)->group(function () {
     Route::get('/cart', 'show')->name('shop.cart');
+    Route::get('/cart/drawer', 'drawer')->name('shop.cart.drawer');
     Route::post('/cart', 'add')->middleware('throttle:60,1')->name('shop.cart.add');
     Route::put('/cart', 'update')->middleware('throttle:60,1')->name('shop.cart.update');
     Route::post('/cart/saved', 'saved')->middleware('throttle:60,1')->name('shop.cart.saved');

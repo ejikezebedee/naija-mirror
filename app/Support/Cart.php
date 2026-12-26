@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\CustomerBasket;
+use App\Models\Design;
 use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\ShopOrder;
@@ -22,6 +23,9 @@ final class Cart
     public const MAX_QUANTITY = 20;
 
     public const MAX_SAVED = 50;
+
+    /** Saved products that fit into the visitor's cookie beside a full cart. */
+    private const PACKED = 20;
 
     private const KEY = 'shop.cart';
 
@@ -43,6 +47,9 @@ final class Cart
 
     /** The order whose pieces are held for this visitor while they pay. */
     private const HELD = 'shop.held_order';
+
+    /** The held order when its pieces are out of the cart already, so what is added after it stays. */
+    private const TAKEN = 'shop.taken_order';
 
     /** Orders of this visit whose payment page was opened. */
     private const OPENED = 'shop.opened_orders';
@@ -175,6 +182,7 @@ final class Cart
         }
         $this->keep(array_filter($lines, fn (array $line) => $line['quantity'] > 0));
         $this->session->forget(self::CHOICES);
+        $this->session->put(self::TAKEN, $order->id);
     }
 
     /** @return array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, place?: array{country: string, region: string}, collect?: ?string} */
@@ -277,6 +285,74 @@ final class Cart
         $this->follow();
         $this->session->forget([self::KEY, self::DESIGNS, self::CHOICES]);
         $this->remember();
+    }
+
+    /**
+     * Takes everything of the shop out of a session whose customer is no longer signed in, whichever way that ended: the next
+     * person at this computer is somebody else. What belongs to the account stays with the account.
+     */
+    public static function leave(Session $session): void
+    {
+        $session->forget([self::KEY, self::DESIGNS, self::SAVED, self::CHOICES, self::ACCOUNT, self::VISITOR, self::HELD, self::TAKEN, self::OPENED]);
+        (new LookedAt($session))->forget();
+    }
+
+    /** What the visitor's browser keeps, so their cart outlives the session (App\Http\Middleware\KeepCart); null for nothing. */
+    public function pack(): ?string
+    {
+        // First of all: a cart of an account that is signed out must never get into the browser.
+        $this->follow();
+        if ($this->account() !== null) {
+            return null;
+        }
+        $lines = array_values((array) $this->session->get(self::KEY, []) + (array) $this->session->get(self::DESIGNS, []));
+        $saved = array_values((array) $this->session->get(self::SAVED, []));
+        $visitor = $this->session->get(self::VISITOR);
+        if ($lines === [] && $saved === [] && (! is_string($visitor) || ! Product::studioIsOpen() || ! Design::query()->where('owner', Studio::visitorOwner($visitor))->exists())) {
+            return null;
+        }
+
+        return (string) json_encode(['lines' => array_map(fn (array $l) => [$l['product'], $l['option'], $l['quantity'], $l['artwork'] ?? null], $lines),
+            // A browser keeps 4 kB for a cookie. The newest saved ones are at the end.
+            'saved' => array_map(fn (array $l) => [$l['product'], $l['option']], array_slice($saved, -self::PACKED)),
+            'visitor' => $visitor, 'order' => $held = $this->session->get(self::HELD), 'taken' => $held !== null && $held === $this->session->get(self::TAKEN)]);
+    }
+
+    /** Puts back what the browser kept, once, into a session that knows nothing yet. What was paid for meanwhile stays out. */
+    public function unpack(string $kept): void
+    {
+        $kept = json_decode($kept, true);
+        if (! is_array($kept) || $this->session->has(self::VISITOR) || $this->session->has(self::SAVED)) {
+            return;
+        }
+        $text = fn (mixed $value): ?string => is_string($value) || is_int($value) ? (string) $value : null;
+        $lines = $saved = [];
+        foreach (array_slice((array) ($kept['lines'] ?? []), 0, self::MAX_LINES) as $line) {
+            if (is_array($line) && is_int($line[0] ?? null) && is_int($line[2] ?? null) && $line[2] > 0) {
+                [$option, $artwork] = [$text($line[1] ?? null), $text($line[3] ?? null)];
+                $lines[self::key($line[0], $option, $artwork)] = ['product' => $line[0], 'option' => $option, 'quantity' => $line[2]] + ($artwork === null ? [] : ['artwork' => $artwork]);
+            }
+        }
+        foreach (array_slice((array) ($kept['saved'] ?? []), 0, self::MAX_SAVED) as $line) {
+            if (is_array($line) && is_int($line[0] ?? null)) {
+                $option = $text($line[1] ?? null);
+                $saved[self::key($line[0], $option)] = ['product' => $line[0], 'option' => $option];
+            }
+        }
+        $this->fill($lines, $saved);
+        if (is_string($kept['visitor'] ?? null)) {
+            $this->session->put(self::VISITOR, $kept['visitor']);
+        }
+        $order = is_int($kept['order'] ?? null) && Tables::ready('shop_orders') ? ShopOrder::query()->find($kept['order']) : null;
+        $taken = ($kept['taken'] ?? false) === true;
+        if ($order?->status === ShopOrder::PENDING) {
+            $this->hold($order);
+            if ($taken) {
+                $this->session->put(self::TAKEN, $order->id);
+            }
+        } elseif ($order !== null && ! $taken) {
+            $this->ordered($order);
+        }
     }
 
     /** The account whose cart this is, or null while carts live in the session only. */

@@ -17,6 +17,7 @@
     <p><strong>{{ $return->reasonLabel() }}.</strong> Would like: {{ mb_strtolower(\App\Models\ShopReturn::WISHES[$return->wish] ?? $return->wish) }}.</p>
     @if($return->withdrew_at?->gt($return->created_at->copy()->addMinute()))<p>They asked for something else first and withdrew on {{ $return->withdrew_at->format('j F Y, H:i') }}.</p>@endif
     <p>{{ match(true) { $return->isFault() => 'The buyer says something is wrong with it. Your number of days does not count here.', $return->days === null => 'You have not written for how many days people can send things back, so nobody can say whether this is in time.', $return->in_time === null => 'Nobody wrote down when it arrived, so look yourself whether it is within your '.$return->days.' days.', $return->in_time => 'It is within your '.$return->days.' days.', default => 'It came after your '.$return->days.' days. You decide.' } }}</p>
+    @if($sorts->contains('file') && $return->order->download_wish)<p>The buyer agreed on {{ $return->order->download_wish_at?->format('j F Y, H:i') }} UTC to get the download at once: <q lang="{{ \App\Support\DownloadWish::language($return->order->download_wish) }}">{{ $return->order->download_wish }}</q></p>@endif
     @if($sorts->contains('own') && ! $return->isFault() && $rules['own'] === null)<p class="muted">You have written nothing about products with a buyer’s own design on the page “Rules for returns”.</p>@endif
 </div>
 @if($who)

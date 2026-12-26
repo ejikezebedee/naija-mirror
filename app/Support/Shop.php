@@ -20,6 +20,8 @@ final class Shop
 
     private const NOT_COUNTRIES = ['AC', 'CP', 'CQ', 'DG', 'EA', 'EU', 'EZ', 'IC', 'QO', 'TA', 'UN', 'XA', 'XB', 'ZZ'];
 
+    public const CLOSED = 'shop.closed_countries';
+
     public static function enabled(): bool
     {
         return Rooms::shopEnabled() && Tables::ready('shop_orders');
@@ -220,11 +222,18 @@ final class Shop
         return ShopDiscount::ready();
     }
 
+    /** @return list<string> countries where the owner does not sell, whatever delivery costs there */
+    public static function closed(): array
+    {
+        return array_values(array_filter((array) Setting::get(self::CLOSED, []), is_string(...)));
+    }
+
     /** @return array<string, string> code => name, only where the shop delivers */
     public static function countries(): array
     {
         // Asked once for each zone and not for each country: every question reads the settings again.
         $zones = Zones::all();
+        $closed = self::closed();
         $of = [];
         foreach ($zones as $key => $zone) {
             foreach ($zone['states'] === [] ? $zone['countries'] : ['states'] as $place) {
@@ -233,7 +242,7 @@ final class Shop
         }
         $open = array_filter(array_combine($all = [self::HOME, self::ABROAD, ...array_keys($zones)], array_map(self::delivers(...), $all)));
 
-        return array_filter(self::allCountries(), fn (string $code) => array_intersect(array_merge($of[$code] ?? [$code === 'NG' ? self::HOME : self::ABROAD], $code === 'NG' ? $of['states'] ?? [] : []), array_keys($open)) !== [], ARRAY_FILTER_USE_KEY);
+        return array_filter(self::allCountries(), fn (string $code) => array_intersect(array_merge($of[$code] ?? [$code === 'NG' ? self::HOME : self::ABROAD], $code === 'NG' ? $of['states'] ?? [] : []), array_keys($open)) !== [] && ! in_array($code, $closed, true), ARRAY_FILTER_USE_KEY);
     }
 
     /** @return array<string, string> code => name, Nigeria first */

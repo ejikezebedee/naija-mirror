@@ -1,0 +1,96 @@
+/* The pages of the shop (partials/shop-head.blade.php). Colours and shapes are those of network.css, which comes after this
+   file, so a rule that must win there starts with .mirror-edition. */
+.product{position:relative;display:flex;flex-direction:column}
+.product-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:12px}
+.product-quick form{margin:0}
+.mirror-edition .product-quick :is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:8px 16px;border:2px solid var(--ink);border-radius:var(--round);background:transparent;color:var(--ink);font:700 16px/1.2 var(--sans);text-decoration:none;cursor:pointer}
+.mirror-edition .product-quick button{background:var(--ink);color:var(--paper)}
+.mirror-edition .product-quick a:hover{background:var(--ink);color:var(--paper)}
+.mirror-edition .product-quick button:hover{background:var(--red);border-color:var(--red);color:#fff}
+[aria-busy=true]{opacity:.6;cursor:progress}
+.shop-problem{color:var(--signal);font-weight:700;margin:10px 0 0;flex-basis:100%}
+
+/* The quick look and the cart that slides in. */
+.shop-dialog{border:0;padding:0;background:var(--paper);color:var(--ink);max-height:none;max-width:none;overscroll-behavior:contain}
+.shop-dialog::backdrop{background:rgba(0,0,0,.55)}
+.shop-dialog h2:focus{outline:0}
+.mirror-edition .shop-close{position:absolute;top:12px;inset-inline-end:12px;min-height:44px;margin:0;padding:8px 16px;border:1px solid var(--muted);border-radius:var(--round);background:var(--paper);color:var(--ink);font:700 16px/1 var(--sans);cursor:pointer}
+.shop-wait{padding:80px 24px;text-align:center;color:var(--muted)}
+.shop-look{width:min(920px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;border-radius:var(--round);overflow:auto}
+.quick-page{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:32px;padding:28px}
+.quick-picture img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:var(--soft);border-radius:var(--round)}
+.mirror-edition .quick-page h2{font-size:clamp(26px,3vw,36px);line-height:1.08;margin:0 90px 12px 0}
+[dir=rtl] .mirror-edition .quick-page h2{margin:0 0 12px 90px}
+.quick-page .save-later{margin-inline-start:14px}
+.quick-more{text-decoration:underline;text-underline-offset:4px;display:inline-block;padding:10px 0;font-weight:700}
+.shop-drawer{position:fixed;inset:0;inset-inline-start:auto;width:min(440px,100vw);height:100dvh;margin:0;overflow:auto}
+.drawer-page{padding:22px 20px 32px}
+.mirror-edition .drawer-page h2{font-size:28px;line-height:1.1;margin:0 100px 16px 0}
+.drawer-page .cart-lines li{grid-template-columns:72px minmax(0,1fr);gap:14px;padding:14px 0}
+.mirror-edition .drawer-page .cart-lines h3{font-size:17px}
+.mirror-edition .drawer-page .cart-lines button{min-height:36px;margin:0;padding:4px 0;border:0;background:none;color:var(--ink);font:400 15px/1.2 var(--sans);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.drawer-added{font-weight:700;padding:12px 14px;background:var(--soft);border-radius:var(--round)}
+.drawer-sum{display:flex;justify-content:space-between;gap:16px;align-items:baseline;font-size:18px;margin:0 0 6px}
+.drawer-page .buy-button{display:block;text-align:center}
+.shop-dialog .product-price [hidden]{display:none}
+@media(max-width:720px){
+.quick-page{grid-template-columns:minmax(0,1fr);gap:18px;padding:16px}
+.quick-picture{max-width:240px}
+.mirror-edition .quick-page h2{margin:0 0 10px}
+.mirror-edition .product-quick :is(a,button){width:100%;padding:8px 10px;font-size:15px}
+.product-quick form{flex:1 1 100%}
+.product-quick a{flex:1 1 100%}
+}
+@media(prefers-reduced-motion:no-preference){
+.shop-drawer[open]{animation:shop-in .18s ease-out}
+@keyframes shop-in{from{opacity:.4;transform:translateX(24px)}}
+[dir=rtl] .shop-drawer[open]{animation-name:shop-in-rtl}
+@keyframes shop-in-rtl{from{opacity:.4;transform:translateX(-24px)}}
+}
+
+/* The search: suggestions under the field. */
+.shop-find-words{position:relative}
+.shop-suggest{position:absolute;z-index:20;top:calc(100% + 6px);inset-inline:0;background:var(--paper);color:var(--ink);border:1px solid var(--muted);border-radius:var(--round);box-shadow:0 14px 34px rgba(0,0,0,.18);max-height:min(460px,60vh);overflow:auto;padding:6px}
+.shop-suggest[hidden]{display:none}
+.shop-suggest ul{list-style:none;margin:0;padding:0}
+.shop-suggest li a{display:flex;gap:12px;align-items:center;min-height:44px;padding:6px 10px;border-radius:var(--round);color:var(--ink);text-decoration:none;font-weight:700}
+.shop-suggest li[aria-selected=true] a,.shop-suggest li a:hover{background:var(--soft)}
+.shop-suggest :is(img,.product-blank){width:48px;height:48px;object-fit:cover;border-radius:6px;background:var(--soft);flex:none}
+.shop-suggest small{display:block;font-weight:400;font-size:15px;margin:2px 0 0}
+.shop-suggest small [hidden]{display:none}
+.shop-suggest .suggest-words a{font-weight:400}
+.shop-suggest>div>p,.suggest-tools:not(:empty){margin:0;padding:10px}
+.suggest-tools:empty{display:none}
+.suggest-tools{display:flex;flex-wrap:wrap;gap:4px 18px}
+.mirror-edition .suggest-tools button{min-height:36px;margin:0;padding:4px 0;border:0;background:none;color:var(--ink);font:400 15px/1.2 var(--sans);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+
+/* Offers and stars. */
+.product-stars{margin:6px 0 0;font-size:15px}
+.product-stars>span:first-child{color:var(--red)}
+.product .product-offer{margin:8px 0 0;font-weight:700;font-size:15px}
+.product-buy .product-offer{padding:12px 14px;background:var(--soft);border-radius:var(--round)}
+.shop-offers{background:var(--soft);border-radius:var(--round);padding:20px;margin:0 0 28px;max-width:860px}
+.mirror-edition .shop-offers h2{font-size:24px;margin:0 0 10px}
+.shop-offers ul{list-style:none;margin:0 0 8px;padding:0}
+.shop-offers li{padding:6px 0}
+.shop-offers p{margin:0}
+.shop-offers a{text-decoration:underline;text-underline-offset:4px}
+
+/* Products side by side. */
+.compare-add{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:0 0 26px;max-width:620px}
+.mirror-edition .compare-add label{flex:1 0 100%;margin:0}
+.mirror-edition .compare-add select{flex:1 1 200px;min-width:0;margin:0}
+.compare-scroll{position:relative;overflow-x:auto;margin:0 0 40px}
+.compare{border-collapse:collapse;min-width:100%}
+.compare :is(th,td){padding:12px 14px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top;min-width:150px;max-width:280px}
+.mirror-edition .compare :is(th,td){font-family:var(--sans);font-size:16px;letter-spacing:0;text-transform:none}
+.compare .product-price{margin:0}
+.compare tr>:first-child{min-width:104px;font-weight:400;color:var(--muted);padding-inline-start:0}
+.compare thead :is(th,td){vertical-align:bottom}
+.compare thead img,.compare thead .product-blank{display:block;width:100%;max-width:160px;height:auto;aspect-ratio:1;object-fit:cover;background:var(--soft);border-radius:var(--round);margin:0 0 10px}
+.compare thead a{display:block;font-weight:700}
+.compare .compare-out{font-weight:400;font-size:15px;text-decoration:underline;text-underline-offset:4px;padding:8px 0}
+.shop-said{margin:0 0 40px;max-width:860px}
+.shop-said a{text-decoration:underline;text-underline-offset:4px}
+.product-share{margin:18px 0 0}
+.product .product-edition{margin:0 0 6px;font-size:14px;font-weight:700;color:var(--accent)}

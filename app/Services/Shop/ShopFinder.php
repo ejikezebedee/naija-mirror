@@ -5,8 +5,11 @@ namespace App\Services\Shop;
 use App\Enums\ProductType;
 use App\Models\Product;
 use App\Models\ProductCollection;
+use App\Models\ProductReview;
 use App\Models\ProductVariant;
+use App\Models\ShopDiscount;
 use App\Support\Money;
+use App\Support\Shop;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -19,10 +22,6 @@ use Illuminate\Support\Str;
 final class ShopFinder
 {
     public const SORTS = ['new' => 'Newest first', 'price' => 'Lowest price first', 'price-down' => 'Highest price first', 'name' => 'Name, A to Z'];
-
-    /** Other words people use for the kinds the shop sells. */
-    private const SAME = ['tee' => 'shirt', 'tees' => 'shirt', 'top' => 'shirt', 'tops' => 'shirt', 'clothes' => 'shirt', 'clothing' => 'shirt',
-        'music' => 'song', 'track' => 'song', 'tracks' => 'song', 'audio' => 'song', 'download' => 'digital', 'downloads' => 'digital', 'file' => 'digital'];
 
     private const MOST_WORDS = 8;
 
@@ -38,6 +37,14 @@ final class ShopFinder
     /** @var Collection<int, Product> */
     public readonly Collection $found;
 
+    /** @var array<int, array{average: float, count: int}> stars of the shown products, by id */
+    public readonly array $stars;
+
+    /** @var array<int, list<ShopDiscount>> running offers of the shown products, by id */
+    public readonly array $offers;
+
+    private bool $guess = false;
+
     /**
      * @param  Collection<int, Product>  $products  everything on show, in the shop's own order
      * @param  array<mixed>  $query
@@ -45,6 +52,8 @@ final class ShopFinder
      */
     public function __construct(private readonly Collection $products, array $query, array $currencies)
     {
+        $this->stars = ProductReview::averages();
+        $this->offers = Offers::of($products);
         $this->choices = $this->offered($currencies);
         $this->asked = $this->understood($query);
         $this->found = $this->sorted($this->filtered($this->searched()))->values();
@@ -56,6 +65,12 @@ final class ShopFinder
         return $this->asked !== [];
     }
 
+    /** Whether a word was found only as a slip of the finger. */
+    public function isGuess(): bool
+    {
+        return $this->guess;
+    }
+
     /** Whether choosing something here could shorten the list. */
     public function offers(string $filter): bool
     {
@@ -63,6 +78,9 @@ final class ShopFinder
             'collection' => $p->collection_id,
             'size' => $p->options,
             'colour' => $p->colour,
+            'offer' => isset($this->offers[$p->id]),
+            // These two are only there when they can leave something out.
+            'stars', 'to' => false,
             default => $p->specs[$filter] ?? null,
         };
 
@@ -84,10 +102,31 @@ final class ShopFinder
             'collection' => Product::hasCatalogue() ? ProductCollection::query()->whereKey($this->products->pluck('collection_id')->filter()->unique()->all())->orderBy('name')->pluck('name', 'slug')->all() : [],
             'size' => array_combine($sizes->all(), $sizes->all()),
             'colour' => $by(fn (Product $p) => $p->colour),
+            'brand' => $by(fn (Product $p) => $p->specs['brand'] ?? null),
+            'for' => $by(fn (Product $p) => $p->specs['for'] ?? null),
             'material' => $by(fn (Product $p) => $p->specs['material'] ?? null),
+            'stars' => $this->stars === [] ? [] : ['4' => '4 stars or more', '3' => '3 stars or more'],
+            'offer' => $this->offers === [] ? [] : ['1' => 'Only what is on offer'],
+            'to' => $this->far(),
             'in' => array_map(fn (string $c) => Money::CURRENCIES[$c], array_combine($currencies, $currencies)),
             'sort' => self::SORTS,
         ];
+    }
+
+    /**
+     * Every country, when there are some the shop sends nothing to: only what is downloaded can be bought there.
+     *
+     * @return array<string, string>
+     */
+    private function far(): array
+    {
+        $posted = $this->products->filter(fn (Product $p) => $p->isPosted())->count();
+        if ($posted === 0 || ! Shop::enabled()) {
+            return [];
+        }
+        $all = Shop::allCountries();
+
+        return count(Shop::countries()) < count($all) ? $all : [];
     }
 
     /**
@@ -156,8 +195,11 @@ final class ShopFinder
     {
         $word = $this->plain($typed);
         $one = strlen($word) >= 4 && str_ends_with($word, 's') ? substr($word, 0, -1) : $word;
-        $same = self::SAME[$word] ?? null;
-        $hits = $this->hits($index, fn (string $have) => str_starts_with($have, $word) || $have === $one || ($same !== null && str_starts_with($have, $same)));
+        $hits = $this->hits($index, fn (string $have) => str_starts_with($have, $word) || $have === $one);
+        $same = array_map(fn (string $means) => $this->hits($index, fn (string $have) => str_starts_with($have, $means)), SearchWords::meaning($word));
+        foreach ($same === [] ? [] : array_intersect_key(...$same) as $key => $points) {
+            $hits[$key] = max($points, $hits[$key] ?? 0);
+        }
         if ($hits !== []) {
             return $hits;
         }
@@ -171,6 +213,7 @@ final class ShopFinder
             return [];
         }
         $slips = strlen($word) >= 8 ? 2 : 1;
+        $this->guess = true;
 
         return $this->hits($index, fn (string $have) => abs(strlen($have) - strlen($word)) <= $slips && levenshtein($have, $word) <= $slips);
     }
@@ -203,7 +246,7 @@ final class ShopFinder
         $places = [
             [9, [$product->name, $product->sku, $product->barcode, ...$codes]],
             [5, [$collection, $product->colour, ...($product->tags ?? [])]],
-            [4, [$product->type->label(), $product->specs['material'] ?? null]],
+            [4, [$product->type->label(), $product->specs['material'] ?? null, $product->specs['brand'] ?? null, $product->specs['for'] ?? null]],
             [1, [$product->summary, mb_substr((string) $product->description, 0, self::TEXT_READ), $product->details]],
         ];
         $have = [];
@@ -222,10 +265,9 @@ final class ShopFinder
         return $have;
     }
 
-    /** Small letters and numbers only, without accents: "Èkó" and "eko" are the same word. */
     private function plain(string $word): string
     {
-        return substr((string) preg_replace('/[^a-z0-9]+/', '', strtolower(Str::ascii($word))), 0, 60);
+        return SearchWords::plain($word);
     }
 
     /**
@@ -234,17 +276,23 @@ final class ShopFinder
      */
     private function filtered(Collection $products): Collection
     {
-        $a = $this->asked + array_fill_keys(['type', 'collection', 'size', 'colour', 'material', 'in', 'min', 'max', 'available'], null);
+        $a = $this->asked + array_fill_keys(['type', 'collection', 'size', 'colour', 'brand', 'for', 'material', 'stars', 'offer', 'to', 'in', 'min', 'max', 'available'], null);
+        $there = $a['to'] === null || isset(Shop::countries()[$a['to']]);
         $collection = $a['collection'] === null ? null : ProductCollection::query()->where('slug', $a['collection'])->value('id');
 
-        return $products->filter(function (Product $p) use ($a, $collection): bool {
+        return $products->filter(function (Product $p) use ($a, $collection, $there): bool {
             $price = $a['in'] === null ? null : $p->priceIn($a['in']);
 
             return ($a['type'] === null || $p->type->value === $a['type'])
                 && ($a['collection'] === null || $p->collection_id === $collection)
                 && ($a['size'] === null || ($p->hasOption($a['size']) && ($p->leftOf($a['size']) !== 0 || $p->comesLater($a['size']))))
                 && ($a['colour'] === null || Str::slug((string) $p->colour) === $a['colour'])
+                && ($a['brand'] === null || Str::slug($p->specs['brand'] ?? '') === $a['brand'])
+                && ($a['for'] === null || Str::slug($p->specs['for'] ?? '') === $a['for'])
                 && ($a['material'] === null || Str::slug($p->specs['material'] ?? '') === $a['material'])
+                && ($a['stars'] === null || ($this->stars[$p->id]['average'] ?? 0) >= (int) $a['stars'])
+                && ($a['offer'] === null || isset($this->offers[$p->id]))
+                && ($there || ! $p->isPosted())
                 && ($a['min'] === null || ($price !== null && $price >= Money::minor($a['min'])))
                 && ($a['max'] === null || ($price !== null && $price <= Money::minor($a['max'])))
                 && ($a['available'] === null || in_array($p->state(), [Product::ON_SITE, Product::ELSEWHERE], true));

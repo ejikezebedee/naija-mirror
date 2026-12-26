@@ -141,6 +141,9 @@ final class PieceCosts
                 }
             }
         }
+        // A line whose size the office changed took its pieces on that day, not when it was paid.
+        $swapped = DB::table('stock_movements')->where('reason', 'swapped')->whereNotNull('order_id')->whereColumn('after', '<', 'before')->groupBy('order_id', 'product_id', 'option')
+            ->selectRaw('order_id, product_id, option, MAX(created_at) AS at')->get()->mapWithKeys(fn (object $m) => [$m->order_id.'|'.$m->product_id.'|'.$m->option => (string) $m->at]);
         $items = [];
         foreach ($lines as $id => $i) {
             $all = (int) $i->quantity;
@@ -154,7 +157,7 @@ final class PieceCosts
             $open = max(0, $all - $never - (int) ($made[$id] ?? 0));
             $base = min($open, $sold[$id] ?? $rest - $never);
             $this->open[(int) $id] = $open - $base;
-            $items[(int) $id] = ['id' => (int) $id, 'key' => $i->product_id.'|'.$i->option, 'group' => $i->order_id.'|'.$i->product_id.'|'.$i->option, 'paid' => (string) $i->paid_at, 'base' => $base, 'later' => $i->later_note !== null && ! isset($sold[$id])];
+            $items[(int) $id] = ['id' => (int) $id, 'key' => $i->product_id.'|'.$i->option, 'group' => $i->order_id.'|'.$i->product_id.'|'.$i->option, 'paid' => isset($sold[$id]) ? (string) $i->paid_at : ($swapped[$i->order_id.'|'.$i->product_id.'|'.$i->option] ?? (string) $i->paid_at), 'base' => $base, 'later' => $i->later_note !== null && ! isset($sold[$id])];
         }
 
         return [$items, $sent];

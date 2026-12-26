@@ -20,7 +20,7 @@ use LogicException;
  * pay for products that are left. Products never cost less than nothing.
  *
  * @phpstan-type Lines Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>
- * @phpstan-type Choices array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string}
+ * @phpstan-type Choices array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string, company?: bool}
  */
 final class Totals
 {
@@ -58,7 +58,9 @@ final class Totals
         [$counted, $problem, $hint] = [[], null, null];
         // The cart knows only the usual two zones; anything else says nothing about the country.
         $place = $country !== null ? ($country === 'NG' ? ShopDiscount::HOME : ShopDiscount::ABROAD) : [Shop::HOME => ShopDiscount::HOME, Shop::ABROAD => ShopDiscount::ABROAD][$zone ?? ''] ?? null;
-        if (ShopDiscount::ready() && ShopSwitch::Discounts->isOn()) {
+        // A company pays the owner's price for it: no discount or points of the shop on top, and its own smallest order.
+        $company = $choices['company'] ?? false;
+        if (! $company && ShopDiscount::ready() && ShopSwitch::Discounts->isOn()) {
             foreach ($this->automatic ??= ShopDiscount::query()->whereNull('code')->on()->orderBy('id')->get() as $discount) {
                 $try = $this->saves($discount, $lines, $items, $currency, $zone, $place, $usual ? $delivery : 0, $buyer, $except);
                 if (is_int($try) && $try > 0 && $discount->first_order && $buyer === null) {
@@ -87,10 +89,10 @@ final class Totals
         $counted = $this->best($counted, $items);
         $isDelivery = collect($counted)->contains(fn (array $one) => $one[0]->kind === 'delivery');
         $off = array_sum(array_map(fn (array $one) => $one[0]->kind === 'delivery' ? 0 : $one[1], $counted));
-        $worth = $points > 0 ? (int) Loyalty::worth($currency) : 0;
+        $worth = $points > 0 && ! $company ? (int) Loyalty::worth($currency) : 0;
         $points = $worth === 0 ? 0 : min($points, intdiv($items - $off, $worth));
         $points = $points < Loyalty::least() ? 0 : $points;
-        $smallest = Shop::smallest($currency);
+        $smallest = $company ? null : Shop::smallest($currency);
 
         return new Quote($currency, $items, $counted[0][0] ?? null, $off, $isDelivery ? 0 : $delivery, $method['name'] ?? null,
             $zone === null ? null : ($first === null ? $method['days'] ?? Shop::standardDays($zone) : $method['days']), $zone !== null && ($choices['wrap'] ?? false) ? Shop::wrapPrice($currency) : null,

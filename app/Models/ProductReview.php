@@ -70,6 +70,13 @@ class ProductReview extends Model
         return $count === 0 ? null : ['count' => $count, 'average' => round((float) $approved()->avg('stars'), 1), 'latest' => $approved()->latest('id')->limit(self::SHOWN)->get()];
     }
 
+    /** @return array<int, array{average: float, count: int}> of all approved ones, by product id */
+    public static function averages(): array
+    {
+        return ! self::open() ? [] : self::query()->where('status', self::APPROVED)->groupBy('product_id')->selectRaw('product_id, AVG(stars) as average, COUNT(*) as many')->toBase()->get()
+            ->mapWithKeys(fn (object $r) => [(int) $r->product_id => ['average' => round((float) $r->average, 1), 'count' => (int) $r->many]])->all();
+    }
+
     /** The paid order that lets this customer write about the product. */
     public static function proof(Product $product, string $reader): ?ShopOrder
     {

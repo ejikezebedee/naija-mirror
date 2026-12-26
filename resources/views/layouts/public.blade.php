@@ -39,6 +39,7 @@
     </div>
 </div>
 @endif
+@includeWhen(request()->is('shop', 'shop/*', 'cart') || request()->attributes->has(\App\Services\Shop\Contents::TRYING), 'partials.shop-bar')
 <header class="wrap site-header" id="site-header">
     {{-- Phones only, and only with JavaScript: the rest of the header opens with Menu (site.js); without it all of it is shown.
          It stands first, so that Tab and a screen reader go from Menu forward into what it opened. --}}
@@ -99,7 +100,7 @@
     @unless(config('site.indexable'))
         <div class="notice">Development edition · Search indexing disabled</div>
     @endunless
-    <div id="mirror-languages" data-codes="{{ implode(' ', config('languages.available')) }}" lang="en" translate="no" dir="ltr" hidden>
+    <div id="mirror-languages" @if(request()->is('shop', 'shop/*', 'cart', 'reader')) data-phrases="de" data-version="{{ $assetVersion }}" @endif data-codes="{{ implode(' ', config('languages.available')) }}" lang="en" translate="no" dir="ltr" hidden>
         <label for="edition-language">Language</label>
         <select id="edition-language" aria-label="Language"><option value="auto">Auto</option></select>
         <span role="status"></span>
@@ -152,6 +153,7 @@
         <a href="{{ route('contact') }}">Contact</a>
         <a href="{{ route('privacy') }}">Privacy</a>
         @if(\App\Services\Shop\Returns\Returns::inFooter())<a href="{{ route('shop.withdraw') }}">Withdraw from an order</a>@endif
+        @if(\App\Models\ProductRecall::inFooter())<a href="{{ route('shop.recalls') }}">Product recalls</a>@endif
         <a href="{{ route('politics.data') }}">Political database</a>
         <a href="{{ route('feed') }}">RSS</a>
         <a href="{{ route('cookies') }}">Cookie settings</a>

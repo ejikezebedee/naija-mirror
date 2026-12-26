@@ -311,6 +311,8 @@ Schedule::command('shop:marketing')->dailyAt('04:05')->withoutOverlapping();
 Schedule::command('shop:books')->hourlyAt(50)->withoutOverlapping();
 Schedule::command('shop:books --all')->dailyAt('04:25')->withoutOverlapping();
 Schedule::command('shop:papers')->hourlyAt(55)->withoutOverlapping();
+Schedule::command('shop:rules')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('shop:files')->hourlyAt(35)->withoutOverlapping();
 Schedule::command('shop:remind')->hourlyAt(40)->withoutOverlapping();
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');

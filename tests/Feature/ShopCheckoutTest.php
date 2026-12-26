@@ -79,7 +79,7 @@ class ShopCheckoutTest extends TestCase
 
     private function checkout(array $with = []): TestResponse
     {
-        return $this->post('/cart/checkout', $with + ['currency' => 'NGN', 'email' => 'Ada@example.com']);
+        return $this->post('/cart/checkout', $with + ['currency' => 'NGN', 'email' => 'Ada@example.com', 'downloads' => \App\Support\DownloadWish::mark('en')]);
     }
 
     private function address(array $with = []): array
@@ -189,7 +189,7 @@ class ShopCheckoutTest extends TestCase
 
         $this->flushSession(); // unpaid: the cart is still full
         $this->add($shirt, ['option' => 'L']);
-        $this->checkout($this->address(['country' => 'DE']));
+        $this->checkout($this->address(['country' => 'DE', 'postcode' => '10115']));
         $this->assertSame(850000 + 2500000, $this->order()->amount_minor);
     }
 

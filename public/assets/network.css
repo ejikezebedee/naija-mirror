@@ -281,6 +281,8 @@ html{overflow-x:clip}
 .mirror-edition .site-header #mirror-languages label{margin:0;font-weight:400}
 .mirror-edition .site-header #mirror-languages select{min-height:28px;padding:2px 6px}
 .mirror-edition .site-header #mirror-languages button{min-height:28px}
+/* A translated page also shows its warning and the way back to the original: too long for that line, so it gets its own. */
+html:not(:lang(en)) .mirror-edition .site-header #mirror-languages:not([hidden]){grid-area:auto/1/auto/-1;justify-self:stretch;flex-wrap:wrap;white-space:normal;padding:8px 0}
 }
 @media(max-width:374px){
 .rooms>ul{margin:0 -5px}
@@ -329,6 +331,8 @@ html{overflow-x:clip}
 .plan-choice strong{display:block}
 .currency-choice{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .price-choice:has([value=USD]:checked) [data-price-in]:not([data-price-in=USD]),.price-choice:has([value=EUR]:checked) [data-price-in]:not([data-price-in=EUR]),.price-choice:has([value=NGN]:checked) [data-price-in]:not([data-price-in=NGN]){display:none}
+/* Lists on the same page without a choice of their own follow it: the cart's saved and looked-at products. */
+main:has(.currency-choice [value=USD]:checked) .price-choice:not(:has(.currency-choice)) [data-price-in]:not([data-price-in=USD]),main:has(.currency-choice [value=EUR]:checked) .price-choice:not(:has(.currency-choice)) [data-price-in]:not([data-price-in=EUR]),main:has(.currency-choice [value=NGN]:checked) .price-choice:not(:has(.currency-choice)) [data-price-in]:not([data-price-in=NGN]){display:none}
 .product-also{flex-basis:100%;color:var(--muted);font-size:15px;font-weight:400;line-height:1.4}
 .gift-total{font:700 22px/1.3 var(--display)}
 .member-single{max-width:640px;margin:48px auto 64px}
@@ -541,3 +545,14 @@ html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{backg
 .member-form .preserve,.member-form dd.long{overflow-wrap:anywhere;min-width:0}
 .talk{list-style:none;margin:8px 0!important;padding:0;display:grid;gap:14px}.talk li{padding:14px 16px;border:1px solid var(--line);border-radius:var(--round);background:var(--paper);min-width:0}.talk .ours{border-inline-start:4px solid var(--signal)}.talk p{margin:0 0 6px}
 .help-search{margin:20px 0;display:grid;gap:8px;max-width:560px}.help-search span{display:flex;gap:10px;flex-wrap:wrap}.help-search input{flex:1 1 180px;min-width:0;font:400 17px/1.4 var(--sans);padding:11px;border:1px solid var(--muted);border-radius:var(--round);background:var(--paper);color:var(--ink)}.help-search button{background:var(--red);color:#fff;border:0;border-radius:var(--round);padding:11px 20px;font:700 17px/1.1 var(--sans);cursor:pointer}.shop-help-link a{text-decoration:underline;text-underline-offset:4px;display:inline-block;padding:8px 0}
+
+/* Companies: pieces by size, and lists of orders, offers and people */
+.piece-boxes{border:1px solid var(--line);border-radius:var(--round);padding:14px;margin:8px 0!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}.piece-boxes legend{font-weight:700;padding:0 6px}
+.piece-boxes ul{grid-column:1/-1;margin:0;padding:0;list-style:none}.piece-boxes small{font-weight:400;color:var(--muted)}
+.wholesale-list{list-style:none;padding:0}.wholesale-list li{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.wholesale-list form{display:block}
+.shop-notice{background:var(--forest);color:#fff;font-size:16px}.shop-notice p{margin-block:0;padding-block:10px;text-align:center}.shop-notice a{color:#fff;text-decoration:underline;text-underline-offset:4px;display:inline-block;padding:4px 0}.shop-notice-draft{background:#5a3d00}
+.shop-block{margin-block:0 32px}.shop-block.shop-text{max-width:760px}.shop-block-picture img{width:100%;height:auto;border-radius:var(--round)}.shop-block-picture figcaption{margin-top:8px;color:var(--muted)}.shop-block.shop-questions{margin-block:0 12px}
+.size-scroll{overflow-x:auto}.size-scroll:focus-visible{outline:3px solid var(--focus)}.size-guide caption{text-align:left;font-weight:700;padding:6px 0}
+.price-before{flex-basis:100%;display:block;font-size:16px;font-weight:400;line-height:1.45;color:var(--ink)}
+.product-label .fibre{display:block}.product-label ul{margin:0;padding-left:18px}.product-label .product-warnings{border:2px solid var(--ink);padding:12px;margin:8px 0}.product-label .product-warnings p{margin:0 0 8px}
+.recall{border:3px solid var(--red);padding:18px 20px;margin:0 0 28px}.recall h2{margin-top:0}.recall h3{margin:18px 0 6px}.recall img{max-width:100%;height:auto}.recall-notice{border-left:5px solid var(--red)}

@@ -92,6 +92,8 @@ enum Role: string
         'newsletter.send' => [...self::EDITORS, 'marketing_manager'],
         // The shop: adding, changing, hiding and deleting products.
         'shop.manage' => ['owner', 'administrator', 'commercial_manager', 'store_manager', 'product_manager'],
+        // Recalls and safety warnings: publishing one, and emailing everybody who bought the product.
+        'shop.recalls' => ['owner', 'administrator', 'store_manager'],
         // The shop's orders: what was ordered and whether it was sent. Without the rights below, no buyer and no money.
         'shop.orders' => ['owner', 'administrator', 'store_manager', 'warehouse_manager', 'production_manager', 'customer_support', 'finance_manager', 'auditor'],
         // Buyers' names, addresses, phone numbers and email addresses.

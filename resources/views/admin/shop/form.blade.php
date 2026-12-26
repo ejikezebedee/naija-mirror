@@ -5,7 +5,7 @@
 @php($guide = collect($product->size_guide ?? [])->map(fn ($cm, $size) => $size.': '.$cm[0].' x '.$cm[1])->join("\n"))
 @php($pictures = $product->exists ? $product->gallery() : collect())
 @php($sizes = collect($product->options ?? [])->map(fn ($left, $size) => $left === null ? $size : $size.': '.$left)->join("\n"))
-<div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop') }}">Shop</a></div><h1>{{ $product->exists ? $product->name : 'Add a product' }}</h1></div>@if($product->exists && $product->published)<a href="{{ $product->url() }}">See it in the shop</a>@endif</div>
+<div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop') }}">Shop</a></div><h1>{{ $product->exists ? $product->name : 'Add a product' }}</h1></div>@if($product->exists && $product->published)<a href="{{ $product->url() }}">See it in the shop</a>@elseif($product->exists)<a href="{{ route('admin.shop.preview', $product) }}">See it as buyers will</a>@endif</div>
 @if($product->archived_at)<div class="notice">Archived on {{ $product->archived_at->format('j F Y') }}. Bring it back before you change it.<form method="post" action="{{ route('admin.shop.restore', $product) }}">@csrf<button>Bring it back</button></form></div>@endif
 @if($product->exists && ! $product->archived_at && ($missing = $product->missing()) !== [])<div class="notice">Not on sale yet. Needs {{ implode(', ', $missing) }}.</div>@endif
 @if($product->exists && ! $product->archived_at && auth()->user()->canAccess('shop.books') && ($warnings = app(\App\Services\Shop\Finance\Margins::class)->warnings($product)) !== [])<div class="notice">@include('admin.shop.books-warnings', ['link' => false])<a href="{{ route('admin.shop.books.profit') }}">See the numbers</a></div>@endif
@@ -43,7 +43,7 @@
     <label>Barcode number (optional, only if the product has one)<input name="barcode" inputmode="numeric" maxlength="20" value="{{ old('barcode', $product->barcode) }}"></label>
     <label>Tags, with commas between them (optional)<input name="tags" maxlength="500" value="{{ old('tags', implode(', ', $product->tags ?? [])) }}"></label>
     <details @if($product->specs || $errors->has('specs.*')) open @endif><summary>Product details</summary>
-        <p class="muted">Write only what your printer or supplier confirmed. Buyers see just the lines you fill in.</p>
+        <p class="muted">Write only what your printer or supplier confirmed. Buyers see just the lines you fill in. “Brand” and “For whom” also become filters in the shop. Fill in “Limited edition” only if you really make no more than you write there, for example “50 pieces”.</p>
         @foreach(\App\Models\Product::SPECS as $key => $label)<label>{{ $label }}<input name="specs[{{ $key }}]" maxlength="300" value="{{ old('specs.'.$key, $product->specs[$key] ?? '') }}"></label>@endforeach
     </details>
     @endif
@@ -68,6 +68,20 @@
     <label>T-shirts: size guide, one size on each line: width across the chest x length, in centimetres (optional; the page adds inches)<textarea name="size_guide" rows="4" maxlength="2000" placeholder="M: 52 x 72&#10;L: 55 x 74">{{ old('size_guide', $guide) }}</textarea></label>
     <label>Sell it on another site instead (optional link; then buyers pay there, not here)<input type="url" name="buy_url" maxlength="2048" placeholder="https://" value="{{ old('buy_url', $product->buy_url) }}"></label>
     <label>Order in the shop (lower numbers first)<input type="number" name="position" min="0" max="9999" value="{{ old('position', $product->position ?? 0) }}"></label>
+    @if(\App\Services\Shop\Catalogue::ready())
+    <input type="hidden" name="plan" value="1">
+    @if(($choices ?? null) !== null && $choices->isNotEmpty())
+    @php($with = array_map('intval', (array) old('related', old('plan') ? [] : $product->related ?? [])))
+    <details @if($with || $errors->has('related')) open @endif><summary>Goes well with (up to {{ \App\Services\Shop\Catalogue::MOST_RELATED }}; the page shows the first 4)</summary>
+        <fieldset class="checks"><legend>These stand under the product, before the ones the site picks</legend>
+            @foreach($choices->sortBy(fn ($name, $id) => ($place = array_search($id, $with, true)) === false ? 99 : $place) as $id => $name)<label class="check"><input type="checkbox" name="related[]" value="{{ $id }}" @checked(in_array($id, $with, true))> {{ $name }}</label>@endforeach
+        </fieldset></details>
+    @endif
+    @php($wants = (array) old('wants', old('plan') ? [] : $product->wants ?? []))
+    <fieldset class="checks"><legend>Keep it hidden until these pictures are there (optional)</legend>
+        @foreach(\App\Models\Product::VIEWS as $view => $label)<label class="check"><input type="checkbox" name="wants[]" value="{{ $view }}" @checked(in_array($view, $wants, true))> {{ $label }}</label>@endforeach
+    </fieldset>
+    @endif
     <input type="hidden" name="published" value="0">
     @if($catalogue && $product->exists)<input type="hidden" name="published_was" value="{{ old('published_was', $product->published ? '1' : '0') }}"><input type="hidden" name="publish_at_was" value="{{ old('publish_at_was', $product->publish_at?->format('Y-m-d\TH:i')) }}">@endif
     <label class="check"><input type="checkbox" name="published" value="1" @checked(old('published', $product->published))> Show it in the shop</label>
@@ -85,7 +99,9 @@
     </tbody></table>
 </div>
 @if(\App\Services\Shop\Stock::hasBook() && $product->isPosted())<div class="panel"><p>Damaged ones, counting, barcodes, preorders and when to warn you:</p><a class="button" href="{{ route('admin.shop.stock.product', $product) }}">Stock of this product</a></div>@endif
+@if(\App\Services\Shop\Files\Versions::ready() && $product->exists && ! $product->isPosted())<div class="panel"><p>New versions, how often buyers can download it, a licence and a preview:</p><a class="button" href="{{ route('admin.shop.files', $product) }}">File and versions</a></div>@endif
 @if(\App\Services\Shop\Shipping\Parcels::ready() && $product->isPosted())<div class="panel"><p>Weight, size and what customs ask in other countries:</p><a class="button" href="{{ route('admin.shop.parcel.product', $product) }}">Parcel and customs</a></div>@endif
+@if(\App\Models\ProductLabel::ready() && $product->isPosted())<div class="panel"><p>Size table, fibres, washing, who made it, safety, reduced prices, and where you send it:</p><a class="button" href="{{ route('admin.shop.label', $product) }}">Labels and safety</a></div>@endif
 <details class="panel table-scroll"><summary>Stock history</summary>
     <table><thead><tr><th scope="col">When</th><th scope="col">Size</th><th scope="col">What happened</th><th scope="col">Left</th></tr></thead><tbody>
         @forelse($movements as $m)<tr><td>{{ $m->created_at->format('j M Y, H:i') }}</td><td>{{ $m->option ?? 'One size' }}</td><td>{{ $m->label() }}</td><td>{{ $m->numbers() }}</td></tr>@empty<tr><td colspan="4">Nothing yet.</td></tr>@endforelse
