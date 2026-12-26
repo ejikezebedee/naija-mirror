@@ -13,7 +13,9 @@ test('automatic language, plain text, persistent override and original', async (
   });
   await page.goto('/reader');
   await expect(page.locator('.reader-panel h1')).toHaveText('Kostenlos anmelden oder registrieren');
-  await expect(page.locator('.reader-panel p').first()).toContainText('<i>Test</i>');
+  // Our own German words where we have them, a machine's for the rest. What a machine sends is text, never HTML.
+  await expect(page.locator('.reader-panel p').first()).toHaveText('The Naija Mirror · Leser');
+  await expect(page.locator('.reader-panel p').filter({hasText:'DE Read every story'})).toContainText('<i>Test</i>');
   await expect(page.locator('.reader-panel i')).toHaveCount(0);
   // The warning and the way back stay in sight, also while the menu of a phone is closed.
   await expect(page.locator('#mirror-languages [role=status]')).toBeVisible();
