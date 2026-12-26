@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Comments\CommentGuard;
 use App\Services\Shop\History;
+use App\Services\Shop\Returns\Returns;
 use App\Services\Shop\Rewards;
 use App\Services\Shop\Stock;
 use App\Support\Money;
@@ -45,7 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $tax_minor inside the amount
  * @property int|null $tax_rate in hundredths of a percent
  * @property string|null $tax_country
- * @property string|null $shipping_state how far its parcels are: part, sent, delivered or problem
+ * @property string|null $shipping_state how far its parcels are: part, sent, delivered or problem; stopped when nothing of it will be sent
  * @property array{name: string, address: string, hours: string|null}|null $pickup where the buyer collects it
  * @property int|null $points_used the buyer's points that paid a part
  * @property int|null $points_minor what they were worth
@@ -114,6 +115,18 @@ class ShopOrder extends Model
         return $this->hasMany(Shipment::class, 'order_id')->orderBy('number');
     }
 
+    /** @return HasMany<ShopReturn, $this> ask Returns::ready() first */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(ShopReturn::class, 'order_id')->orderBy('id');
+    }
+
+    /** The return this free order sends new pieces for. */
+    public function replaces(): ?ShopReturn
+    {
+        return $this->amount_minor === 0 && Returns::ready() ? ShopReturn::query()->with('order')->where('new_order_id', $this->id)->first() : null;
+    }
+
     public function note(string $event, ?User $user = null): void
     {
         if (Stock::ready()) {
@@ -165,19 +178,28 @@ class ShopOrder extends Model
      */
     public function extras(): array
     {
+        return array_map(fn (array $line) => [$line[0], $line[1] === 0 ? 'Free' : Money::signed($line[1], $this->currency)], $this->between());
+    }
+
+    /**
+     * The same in minor units; what is taken off is below 0.
+     *
+     * @return list<array{0: string, 1: int}>
+     */
+    public function between(): array
+    {
         $lines = [];
         if ($this->discount_name !== null && $this->discount_minor > 0) {
-            $lines[] = [$this->discount_name, '−'.Money::label($this->discount_minor, $this->currency)];
+            $lines[] = [$this->discount_name, -$this->discount_minor];
         }
         if ($this->points_used > 0) {
-            $lines[] = [number_format($this->points_used).' of your points', '−'.Money::label($this->points_minor, $this->currency)];
+            $lines[] = [number_format($this->points_used).' of your points', -(int) $this->points_minor];
         }
         if ($this->needs_delivery) {
-            $lines[] = [($this->pickup !== null ? $this->delivery_method : 'Delivery'.($this->delivery_method === null ? '' : ', '.$this->delivery_method)).($this->discount_name !== null && $this->discount_minor === 0 ? ' ('.$this->discount_name.')' : ''),
-                $this->delivery_minor === 0 ? 'Free' : Money::label($this->delivery_minor, $this->currency)];
+            $lines[] = [($this->pickup !== null ? (string) $this->delivery_method : 'Delivery'.($this->delivery_method === null ? '' : ', '.$this->delivery_method)).($this->discount_name !== null && $this->discount_minor === 0 ? ' ('.$this->discount_name.')' : ''), $this->delivery_minor];
         }
         if ($this->wrap_minor !== null) {
-            $lines[] = ['Gift wrapping', $this->wrap_minor === 0 ? 'Free' : Money::label($this->wrap_minor, $this->currency)];
+            $lines[] = ['Gift wrapping', $this->wrap_minor];
         }
 
         return $lines;
@@ -209,6 +231,7 @@ class ShopOrder extends Model
             $this->status === self::REFUNDED => 'Refunded',
             ! $this->isPaid() => 'Not paid',
             $this->shipping_state === 'problem' => $this->pickup === null ? 'Problem with a parcel' : 'Not collected',
+            $this->shipping_state === 'stopped' => 'Not sent',
             $this->shipping_state === 'part' => $this->pickup === null ? 'Partly sent' : 'Partly ready to collect',
             $this->toSend() => $this->pickup === null ? 'To send' : 'To get ready',
             $this->needs_delivery && $this->pickup !== null => $this->shipping_state === 'delivered' ? 'Collected' : 'Ready to collect',

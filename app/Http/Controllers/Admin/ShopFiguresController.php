@@ -23,7 +23,7 @@ class ShopFiguresController
     public function index(Request $request): View
     {
         $this->allow();
-        [$from, $to, $period] = $this->period($request);
+        [$from, $to, $period] = self::period($request);
         $length = (int) $from->diffInDays($to) + 1;
 
         return view('admin.shop.figures', ['from' => $from, 'to' => $to, 'period' => $period, 'length' => $length,
@@ -33,7 +33,7 @@ class ShopFiguresController
     public function csv(Request $request, AuditLogger $audit): StreamedResponse
     {
         $this->allow();
-        [$from, $to] = $this->period($request);
+        [$from, $to] = self::period($request);
         $now = $this->figures->between($from, $to);
         $audit->record('shop.figures_exported', null, ['from' => $from->toDateString(), 'to' => $to->toDateString()]);
         $rows = [['What', 'Currency', 'Amount'], ['From', '', $from->toDateString()], ['To', '', $to->toDateString()]];
@@ -69,7 +69,7 @@ class ShopFiguresController
     }
 
     /** @return array{Carbon, Carbon, string} */
-    private function period(Request $request): array
+    public static function period(Request $request): array
     {
         $data = $request->validate(['period' => ['nullable', 'in:'.implode(',', array_keys(self::PERIODS))],
             'from' => ['nullable', 'required_with:to', 'date_format:Y-m-d', 'after:2020-01-01'], 'to' => ['nullable', 'required_with:from', 'date_format:Y-m-d', 'after_or_equal:from']]);

@@ -145,7 +145,7 @@ final class Totals
     /** The tax inside an amount, for a rate in hundredths of a percent. */
     public static function taxIn(int $amount, int $rate): int
     {
-        return (int) round($amount * $rate / (10000 + $rate));
+        return \App\Support\Share::part($amount, $rate, 10000 + $rate);
     }
 
     /** The discount of a code: the owner's own code, or the one he chose for people who come with a partner's or a friend's code. */

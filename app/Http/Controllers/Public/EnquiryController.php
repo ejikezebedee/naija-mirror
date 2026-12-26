@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Mail\NewEnquiryAlert;
 use App\Models\Enquiry;
 use App\Models\Setting;
+use App\Services\Shop\Care\Tickets;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -23,6 +24,11 @@ class EnquiryController
         // Honeypot: a field people never see. Bots that fill it get the normal answer and nothing is stored.
         if (filled($request->input('website'))) {
             return redirect()->route('contact')->with('enquiry_sent', 'NM-RECEIVED');
+        }
+
+        // About an order: the shop's own people answer it (App\Services\Shop\Care\Tickets). Everything else is as it was.
+        if ($request->input('category') === 'order' && Tickets::isOpen()) {
+            return app(ShopTicketController::class)->fromContact($request);
         }
 
         $data = $request->validateWithBag('contact', [

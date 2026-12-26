@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Correction;
 use App\Models\Enquiry;
 use App\Models\Setting;
+use App\Services\Shop\Care\Tickets;
 use App\Services\Newsroom\StaffPageText;
 use App\Models\User;
 use App\Services\Content\ContentRenderer;
@@ -78,10 +79,11 @@ class PageController
     public function contact(Request $request): View
     {
         $category = $request->query('category');
+        $categories = Enquiry::CATEGORIES + (Tickets::isOpen() ? ['order' => 'An order in our shop'] : []);
 
         return view('pages.contact', [
-            'categories' => Enquiry::CATEGORIES,
-            'category' => is_string($category) && array_key_exists($category, Enquiry::CATEGORIES) ? $category : null,
+            'categories' => $categories,
+            'category' => is_string($category) && array_key_exists($category, $categories) ? $category : null,
             'contacts' => [
                 'Editor-in-chief' => Setting::get('contact.editor_in_chief'),
                 'Editorial enquiries' => Setting::get('contact.editorial_email'),

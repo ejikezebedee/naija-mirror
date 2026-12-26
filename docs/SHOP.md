@@ -111,6 +111,75 @@ Shop, then Supplier orders or Production. Purchases are for your own stock; a su
 - Rights: `shop.purchases` (suppliers, costs), `shop.supply_approve` (approve and send), `shop.production` (jobs and the files for
   the printer), `shop.bank` (bank details, owner and finance manager), `shop.supplier` (a person at a supplier).
 
+## Returns, messages of buyers, and one page for each buyer
+
+**Returns.** The buyer opens the link in the receipt and chooses "Send something back": which pieces, why, what they would like
+(money, another size, the same again), words and up to four photos. "Withdraw from an order" is a second way, on its own page and in
+the footer; it asks for no reason and is confirmed by email at once. An open request for something else becomes a withdrawal then. Every return has a number (`R-...`).
+
+The office works through **Returns**: accept (sent back, or keep it), or refuse with a reason the buyer reads and can object to once;
+arrived; looked at (back for sale, damaged, missing: written into the stock book once); then money, new pieces, or closed. The page
+works out the refund in whole cents: the pieces, less their part of the discount and points, less what went back already. Delivery is
+added only when the office says so. Money goes through the refunds part; while that is switched off, give it back in Paystack first and
+then write it down. New pieces are a free order linked to the return and are sent like any other.
+
+Only pieces that are with the buyer come back. The rest is not sent any more. After every step no more is kept for a buyer than still has to be
+sent: a piece that came back and lies aside is given up first, then one that is not there yet, then a good one, which goes into the stock.
+Pieces of one size look the same, so it is written down once which piece belongs to which return: when a parcel gets lost or comes back
+from the door. "Put the pieces into the stock" on that parcel then says whether others can buy them, and a return with nothing left to come
+back can be decided at once. If we say no after looking at the pieces, they count as the buyer's again: send them back. When
+the buyer objects, somebody looks at them again. A lost parcel that arrives after all is marked as delivered: what was accepted for it
+without paying is then decided again, and what was paid stays paid. A parcel whose pieces came back in a return cannot be marked as lost.
+While a refund for the same pieces is not finished, no second one can start. Money that went back before always counts, and only once. That
+is also true for a refund that seemed to have failed and turns out to have gone after all. If the payment company gave back another amount than
+was asked for, the return shows the real one; when it was less, the return is open again until somebody decides about the rest. Somebody who
+closes it then leaves it with the money that went; a piece that was paid in full is not sent again. A return cannot be closed or get new pieces while
+an earlier refund of it is not finished. A lost parcel that turns up after the return was paid, or while its refund waits, is written down:
+when that refund does not go, or the return is open again for another reason, those pieces count as the buyer's and are not paid.
+
+"Put the pieces back into the stock" on a refund of the whole order leaves out pieces a buyer still has to send for a return: they are
+counted when somebody looks at them. Pieces that came back from the door and lie here for the same buyer are named when the shelf is counted. Pieces that were put back that way and arrive later are taken out of the stock again when they turn
+out to be damaged or worn, get lost, or come back from the door without "can be sold"; if such a piece was sold to somebody else meanwhile, the stock says 0 and one is short. The newest tick
+counts: a piece that came back from the door without "can be sold" is for sale again when the refund says so. Pieces with the
+buyer's own design are never put on sale, whatever somebody ticks. A parcel marked "arrived damaged" counts as not with the buyer, so
+its pieces cannot be asked back; write them down by hand if they do come.
+`tests/Feature/ShopReturnsAnyOrderTest.php` plays the steps of one or two buyers in any order with usual pieces, own designs, pieces that are not there yet, packed parcels, new pieces and whole refunds, and counts every piece after every step and all the money at the end; `SHOP_RUNS=2000` plays more.
+Known limits: free new pieces that were not sent yet still go when the whole first order is paid back afterwards, so stop them by hand. Somebody
+who types an amount for one piece can give back as much as all the pieces and the delivery cost; the page shows what is right. New pieces after a
+part of the money are allowed, and that money stays with the buyer.
+Four rare ones, so look at the return before you send something again: a refund that seemed to have failed and turns out to have gone after the
+return was closed and its parcel came back leaves the piece on the list of things to send; so does a withdrawal that got a little less than the
+full price and whose parcel then comes back; after several refunds the pages of the return name the last amount only (the order shows all); and
+a lost piece that turned up after its money went counts as the buyer's when they withdraw later, so type the amount for it by hand.
+Another known limit: a buyer can make 20 requests a day for one order. A withdrawal after that is not taken, although the page thanks for it.
+A withdrawal after an answer, or after a part of the money, waits for a decision again. A return whose refund got a no is in the
+list of open ones again. With the buyer's own design on it, nothing goes back for sale.
+
+Nothing is refused by itself. On **Rules for returns** the owner types the days, who pays for sending back, the address and words for
+own designs and files. An empty line promises nothing, and the page says what is missing. A fault is never late.
+
+**Messages.** The contact form ("An order in our shop"), the order's page and a return make a message with a number (`T-...`). Buyers
+write back through the link in the email or in their account; no mailbox is read, so an answer to the email itself is not seen.
+Notes for colleagues are never sent. On **Times and ready answers** the owner types after how many hours a waiting message is
+reported (empty = never) and writes ready answers. "Solved" asks the buyer one question: Was this solved?
+
+**Buyers** puts orders, returns, refunds, messages, reviews, points, consents, notes and tags of one email address together.
+
+**Help** (`/shop/help`) shows the questions and answers of the shop, with a search, the rules for returns and how to write.
+
+Deleted 13 months after the end: words, photos and parcel numbers of returns, messages, notes and tags. An account deletion takes
+them at once.
+
+The books and the papers read refunds, not returns: a return whose money went back gets one credit note, also when a colleague wrote
+the refund down by hand (`tests/Feature/ShopReturnPapersTest.php`).
+
+Not built, and what each would need:
+- **Live chat:** people who answer at fixed hours, a chat company or an own server that stays connected, and a new privacy text.
+- **WhatsApp:** a WhatsApp Business account of the owner, approved message texts, and buyers' consent, because Meta gets their
+  number and words.
+- **Store credit:** a decision of the owner and a lawyer (is it money owed, does it end, how it is taxed), then a book of its own for
+  each currency like the points have, and a line at the checkout. Nobody may be given credit instead of money they have a right to.
+
 ## Basket, discounts, delivery and tax
 
 Shop, then Checkout and Discounts (`shop.settings`). Every sum comes from one place, `App\Services\Shop\Totals`.
@@ -127,6 +196,88 @@ Shop, then Checkout and Discounts (`shop.settings`). Every sum comes from one pl
 - **Tax** is inside the price and only shown for countries with a rate the owner entered. The site knows no rates.
 - A free order keeps no bill details: its receipt goes to an address nobody checked.
 - Gift message and bill details are encrypted and deleted 13 months after payment.
+
+## The books, receipts and invoices
+
+**Books** (Shop, "Books") shows what came in, what it cost and what is left, for days you choose. Each currency stands alone. A cost
+nobody wrote down is "Not known", never 0. When sales are in one currency and their costs in another, the site does not say what is left.
+
+*How it is kept.* Every event is one booking with two equal sides in one currency (`shop_bookings`, `shop_book_lines`; amounts are
+whole numbers in the smallest unit). A booking is never changed or deleted: a mistake is taken back by its opposite. Each event has a
+name, such as `sale:12`, that exists once. `php artisan shop:books` runs every hour, `shop:books --all` once a day; both are safe to
+repeat, and so is the button "Bring the books up to date". Paying never waits for the books.
+
+| Booked by itself | From |
+|---|---|
+| Sale, tax inside it, discount, points used, delivery, gift wrapping | the paid order |
+| Fee, second payment, refund | the payments of the order |
+| Cost of the pieces | purchases (the oldest pieces that were there first), supplier orders, finished jobs of the workshop |
+| Arrived purchases, damaged and lost pieces | the stock book, also a number you lower on the page of a product |
+| Carrier | the parcel, when its cost was typed |
+| Commission | partners |
+
+*Which purchase a piece came from* is worked out from all that happened, day by day, each time the books run. So it does not matter
+what was typed or booked first. Pieces a supplier makes for an order do not come from the shelf. Pieces that were not there at the
+payment get their cost on the day they leave. Pieces sent a second time cost a second time, unless the first ones came back. A number
+you raise again on the product page takes back the last loss. A "correction" the site makes at night is not booked: nobody knows what
+it was.
+
+You type the rest under "Type a cost": advertising, packaging, a carrier, what the payment company paid to your bank, purchases you
+paid, tax you paid, money a bank took back (a dispute).
+
+*What is missing* lists what the site cannot know: the cost of pieces without a purchase, of lost or damaged ones, the delivery of a
+purchase when nobody typed it, fees, carriers, and how a bank's question about a payment ended. While something is missing, the profit
+is "Not known". What you type there counts until a purchase, a supplier or the workshop says the real cost; then yours is taken back by
+itself.
+
+*Closing a month* is for good, and closes every month before it. What comes later for that time is booked in the next open month, with
+its real day beside it. The closed month then says "Not complete" for good, and what was booked later and how much. Practice orders are
+never booked.
+
+**Profit and the lowest margin.** You type the lowest margin; the site warns on the product, on "Books" and on "Profit". It never
+suggests a price. The delivery of a purchase is not shared out over its products.
+
+**The table for your adviser** ("All entries", CSV, UTF-8, comma, amounts like 1250.50, a text that begins like a formula is made
+harmless): Booking, Day in the books, Day it happened, What, About, Order, Takes back booking, Currency, Account, Account in words,
+Debit, Credit, Pieces. One line for each account of a booking. It holds no name or address of a buyer.
+
+**Comparing with Paystack or the bank.** The site asks Paystack about every payment each day. "Compare" also reads a table of yours:
+CSV with the headings `Kind,Day,Reference,Currency,Amount,Fee`; the kind is `payment`, `refund` or `payout`, the day `2026-12-24`, the
+amount `8500.00`; a comma or semicolon between them; at most 2 MB and 5,000 lines. A payout may be 4 days apart. The table is not kept.
+We have no proven sample of Paystack's own file, so it is not claimed to work as it is.
+
+**Receipts and invoices.** `php artisan shop:papers` (every hour) and the order's page make each paper once. Until your details are
+complete ("Your details for invoices"), a buyer gets a "Payment confirmation" that says "This is not an invoice", without a number.
+Then every sale paid from that moment gets an invoice; an older one gets it when you press the button on its order. If you take a detail
+out, sales paid while all was there keep their right: they get their invoice when all is there again. An invoice needs the buyer's name
+and address. An order for a file has none, and the site deletes them 13 months after the payment: no invoice then, and "What is missing"
+says why. Money that goes back makes a credit note, or a cancellation when all of it goes back before anything was sent. A credit note
+repeats the two sides of its invoice; when the invoice cannot be read, none is made and "What is missing" says so. Numbers: `INV-2026-00001`, `CN-…`, `CAN-…`,
+one row for each kind and year, given under a lock in the same step as the paper, so none is missing. They are separate from the
+invoices for advertising (`NM-…`). The content is frozen and encrypted. The link of the order opens a paper for 13 months after
+payment; after that the buyer signs in. A payment or refund confirmation is emptied by itself 13 months after the payment, together with
+the address of the order: only day and amount stay. No confirmation is made for an older order. Invoices, credit notes and
+cancellations stay until the time you set. A paper that cannot be read is shown as such and breaks no page. The PDF is written by our own small writer (`app/Support/Pdf`) with the one bold font the site
+has. A name in letters this font lacks (Arabic, Chinese) has no PDF; the page can be printed or saved as a PDF from the browser.
+No paper is made for a free or practice order, for a second payment that went back, or for money a bank took back.
+
+**What only you and a tax adviser can decide**
+- Your name, address, tax number, and the exact words for a sale without tax. Whether the day of delivery, the words for a business
+  buyer in another country, or an amount in another currency must be on the paper: the site adds none of these.
+- What an invoice for a file needs. The checkout does not ask for a name and address when somebody buys only a file, so the site makes
+  no invoice for it. Ask your adviser: must such a sale have an invoice, and which details of the buyer must be on it? If an address is
+  needed, the checkout has to ask for it.
+- How long invoices, credit notes and cancellations must be kept. Empty means: they are never deleted.
+- Whether a credit note and a cancellation may be named and numbered like this in your country.
+
+**Not built, and what it would need**
+- *XRechnung and ZUGFeRD* (electronic invoices in Germany and the EU): whether they apply to you (adviser), your full details, a tax
+  category for every sale, for XRechnung the buyer's routing number, for ZUGFeRD a PDF/A-3 file with an XML file inside; and the
+  official validator, run on real examples. Our PDF is not PDF/A. Nothing here conforms to EN 16931, and nothing says so.
+- *DATEV*: your adviser's number, your client number, the chart of accounts, the account number for each of our accounts, tax keys, the
+  start of the business year, and a test import by the adviser. Until then the CSV above.
+- *Papers in other languages*: the legal words need a translator who knows them. All papers are in English.
+- *Own layouts*: only your details and a text at the end can be changed.
 
 ## Prices and currencies
 

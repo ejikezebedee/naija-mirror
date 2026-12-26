@@ -9,6 +9,7 @@ use App\Models\ShipmentItem;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Models\User;
+use App\Services\Shop\Returns\Claims;
 use App\Services\Shop\Stock;
 use App\Support\ShopSwitch;
 use App\Support\Tables;
@@ -28,6 +29,9 @@ final class Parcels
 {
     /** Pieces in these states left and need no other parcel. */
     private const AWAY = [Shipment::SENT, Shipment::UNDELIVERABLE, Shipment::DELIVERED];
+
+    /** They left, but the buyer does not have them. */
+    private const NOT_THERE = [Shipment::RETURNED, Shipment::LOST, Shipment::DAMAGED];
 
     public function __construct(private readonly Stock $stock) {}
 
@@ -152,16 +156,34 @@ final class Parcels
     {
         $done = DB::transaction(function () use ($shipment, $status, $reason, $putBack, $typed, $user): ?Shipment {
             $order = $this->lock($shipment->order_id);
+            Claims::lock($order);
             [$lines, $parcels] = $this->contents($order);
             $parcel = $parcels->firstWhere('id', $shipment->id);
             if ($parcel === null || ! in_array($status, Shipment::NEXT[$parcel->status], true) || ($status === Shipment::SENT && ! $order->isPaid())) {
                 return null;
             }
             if (in_array($status, Shipment::HOLDS, true) && ! in_array($parcel->status, Shipment::HOLDS, true)) {
-                // It turned up after all, but its pieces may be in another parcel by now.
-                $left = self::free($lines, $parcels, Shipment::HOLDS);
-                if ($parcel->items->contains(fn (ShipmentItem $item) => $item->quantity > ($left[$item->order_item_id] ?? 0))) {
-                    return null;
+                // It turned up after all, but its pieces may be in another parcel by now. Those a return stopped are not.
+                $held = $parcels->whereIn('status', Shipment::HOLDS);
+                $short = [];
+                foreach ($parcel->items as $item) {
+                    $line = $lines->firstOrFail('id', $item->order_item_id);
+                    $room = $line->quantity - self::sum($held, $line->id, 'quantity');
+                    if ($item->quantity > $room) {
+                        return null;
+                    }
+                    $short[$line->id] = max(0, $item->quantity - ($room - ($line->stopped ?? 0)));
+                }
+                if (array_filter($short) !== []) {
+                    $lines->whereIn('id', array_keys(array_filter($short)))->each(fn (ShopOrderItem $line) => $line->update(['stopped' => $line->stopped - $short[$line->id]]));
+                    Claims::found($order, array_filter($short), $user);
+                }
+            }
+            $left = in_array($parcel->status, self::AWAY, true) && in_array($status, self::NOT_THERE, true);
+            if ($left) {
+                $away = $parcels->whereIn('status', self::AWAY);
+                if ($parcel->items->contains(fn (ShipmentItem $item) => $item->quantity > self::sum($away, $item->order_item_id, 'quantity') - ($lines->firstOrFail('id', $item->order_item_id)->came_back ?? 0))) {
+                    throw ValidationException::withMessages(['status' => 'Pieces of this parcel came back in a return already, so it arrived. Write down what is wrong with them on the return.']);
                 }
             }
             if ($status === Shipment::SENT) {
@@ -171,17 +193,36 @@ final class Parcels
 
                 return $parcel;
             }
+            $early = $left ? $parcel->items->mapWithKeys(fn (ShipmentItem $item) => [$item->order_item_id => min($item->quantity, self::early($lines->firstOrFail('id', $item->order_item_id), $parcels))])->all() : [];
             $parcel->update(['status' => $status] + ($status === Shipment::DELIVERED ? ['delivered_at' => now()] : []));
             if ($status === Shipment::RETURNED && $putBack && Stock::hasBook()) {
                 // Never more than is still out: a refund may have put these pieces back before the parcel was here.
-                $back = $parcel->items->mapWithKeys(fn (ShipmentItem $item) => [$item->order_item_id => min($item->quantity, self::out($lines->firstOrFail('id', $item->order_item_id), $parcels))])->all();
+                $back = $parcel->items->mapWithKeys(fn (ShipmentItem $item) => [$item->order_item_id => min($item->quantity - ($early[$item->order_item_id] ?? 0), self::sellable($lines->firstOrFail('id', $item->order_item_id), $parcels))])->all();
                 $this->stock->change($order, $lines->whereIn('id', array_keys($back)), 'returned', fn (ShopOrderItem $line) => $back[$line->id], $user);
                 $parcel->items->each(fn (ShipmentItem $item) => $item->update(['put_back' => $back[$item->order_item_id]]));
+            } elseif (array_filter($early) !== [] && Stock::hasBook()) {
+                // A refund said they are here and can be sold. They are not.
+                $wrong = $lines->whereIn('id', array_keys(array_filter($early)));
+                $wrong->each(fn (ShopOrderItem $line) => $line->update(['put_back' => $line->put_back - $early[$line->id]]));
+                $this->stock->change($order, $wrong, 'spoilt', fn (ShopOrderItem $line) => -$early[$line->id], $user);
+            }
+            if ($status === Shipment::RETURNED && ! $order->isPaid() && Tables::ready('shop_return_events')) {
+                // The money is back, so these are not sent again: what cannot be sold is out of the stock for good.
+                foreach ($parcel->items as $item) {
+                    $line = $lines->firstOrFail('id', $item->order_item_id);
+                    $rest = $item->quantity - $item->put_back - ($putBack ? $early[$line->id] ?? 0 : 0);
+                    $line->update(['kept_out' => $line->kept_out + max(0, min($rest, self::out($line, $parcels)))]);
+                }
             }
             $this->write($parcel, $status, $reason, $user);
             // A lost parcel that turns up can be the last one the order waited for.
             $done = $order->sent_at === null && $order->isPaid() && array_filter(self::free($lines, $parcels, self::AWAY)) === [];
             $order->update(['shipping_state' => self::state($lines, $parcels)] + ($done ? ['sent_at' => now()] : []));
+            if ($left && ($gone = Claims::gone($order, $parcel)) !== []) {
+                $this->stop($order, $gone, $user);
+            }
+            [$lines, $parcels] = $this->contents($order);
+            $this->balance($order, $lines, $parcels, $user);
 
             return $parcel;
         }, 3);
@@ -211,28 +252,158 @@ final class Parcels
 
     /**
      * For a refund: the pieces of each line that are still out, written down as put back. Call it with the order locked,
-     * and put them into the stock.
+     * and put them into the stock. Not those a return still waits for: somebody looks at them when they are here.
      *
      * @return array<int, int> by order line
      */
     public function takeBack(ShopOrder $order): array
     {
+        Claims::lock($order);
         [$lines, $parcels] = $this->contents($order);
+        $coming = Claims::coming($order);
 
-        return $lines->mapWithKeys(function (ShopOrderItem $line) use ($parcels): array {
-            $out = self::out($line, $parcels);
+        return $lines->mapWithKeys(function (ShopOrderItem $line) use ($parcels, $coming): array {
+            $out = max(0, self::sellable($line, $parcels) - ($coming[$line->id] ?? 0));
             $line->update(['put_back' => $line->put_back + $out]);
 
             return [$line->id => $out];
         })->all();
     }
 
-    /** With the buyer's address, 13 months after they paid, their tracking numbers go too. */
+    /**
+     * For a return: pieces that are not with the buyer will not be sent any more. Call it with the order locked.
+     *
+     * @param  array<int, int>  $pieces  by order line
+     * @return array<int, int>|null how many were stopped, by order line; null when some of them are packed, so somebody has to unpack them first
+     */
+    public function stop(ShopOrder $order, array $pieces, ?User $user): ?array
+    {
+        [$lines, $parcels] = $this->contents($order);
+        $free = self::free($lines, $parcels, Shipment::HOLDS);
+        $packed = $parcels->where('status', Shipment::PACKING);
+        $stop = [];
+        foreach ($lines->whereIn('id', array_keys($pieces)) as $line) {
+            $stop[$line->id] = min($pieces[$line->id], $free[$line->id]);
+            if ($stop[$line->id] < $pieces[$line->id] && self::sum($packed, $line->id, 'quantity') > 0) {
+                return null;
+            }
+        }
+        foreach ($lines->whereIn('id', array_keys(array_filter($stop))) as $line) {
+            $line->update(['stopped' => $line->stopped + $stop[$line->id]]);
+        }
+        $this->balance($order, $lines, $parcels, $user);
+        if ($order->shipping_state === 'problem' && $order->sent_at !== null && $parcels->whereIn('status', self::AWAY)->isNotEmpty()) {
+            $order->update(['shipping_state' => self::state($lines, $parcels)]);
+        }
+        if ($stop !== [] && $order->sent_at === null && array_filter(self::free($lines, $parcels, self::AWAY)) === []) {
+            // Nothing is left to send. When something left before, the order is as far as its parcels are.
+            $order->update(['sent_at' => now(), 'shipping_state' => $parcels->whereNotNull('sent_at')->isEmpty() ? 'stopped' : self::state($lines, $parcels)]);
+        }
+
+        return $stop;
+    }
+
+    /**
+     * Never more is kept for a buyer than still has to be sent. What is too much is given up in this order: pieces that came back
+     * and lie aside, those that are not there yet, and only then good ones, which go into the stock. So a buyer who still
+     * waits for a piece gets the good one, and one that may be spoilt is never put on sale. Something made to the buyer's own design
+     * is not either: nobody else can buy it.
+     *
+     * @param  Collection<int, ShopOrderItem>  $lines
+     * @param  Collection<int, Shipment>  $parcels
+     */
+    private function balance(ShopOrder $order, Collection $lines, Collection $parcels, ?User $user): void
+    {
+        $back = [];
+        foreach ($lines->filter(fn (ShopOrderItem $line) => $line->stopped > 0) as $line) {
+            $away = self::sum($parcels->whereIn('status', self::AWAY), $line->id, 'quantity');
+            $here = max(0, self::deducted($line, $parcels) - $line->kept_out - $away - self::sum($parcels->whereIn('status', [Shipment::LOST, Shipment::DAMAGED]), $line->id, 'quantity'));
+            $extra = $here + (int) $line->owed - max(0, $line->quantity - $line->stopped - $away);
+            if ($extra <= 0) {
+                continue;
+            }
+            $door = $parcels->where('status', Shipment::RETURNED);
+            $aside = min($extra, $here, max(0, self::sum($door, $line->id, 'quantity') - self::sum($door, $line->id, 'put_back') - $line->kept_out));
+            $owed = min($extra - $aside, (int) $line->owed);
+            $good = min($extra - $aside - $owed, $here - $aside);
+            $own = $line->artwork_id !== null;
+            $back[$line->id] = $own ? 0 : $good;
+            $line->update(['owed' => $line->owed - $owed, 'put_back' => $line->put_back + $owed + $back[$line->id], 'kept_out' => $line->kept_out + $aside + ($own ? $good : 0)]);
+        }
+        if (Stock::hasBook() && array_filter($back) !== []) {
+            $this->stock->change($order, $lines->whereIn('id', array_keys($back)), 'returned', fn (ShopOrderItem $line) => $back[$line->id], $user);
+        }
+    }
+
+    /**
+     * For a return: pieces the buyer sent back are here. A refund may have put them into the stock before, when nobody had seen them:
+     * that is taken back first, so nothing is there twice and no damaged piece is for sale. One with the buyer's own design never is.
+     * Call it with the order locked.
+     *
+     * @param  array<int, array{here: int, back: int, bad: int}>  $pieces  by order line: how many are here, and of those how many can be sold and how many are damaged
+     * @return array<int, int> how many of each line arrived
+     */
+    public function comeBack(ShopOrder $order, array $pieces, ?User $user): array
+    {
+        [$lines, $parcels] = $this->contents($order);
+        $lines = $lines->whereIn('id', array_keys($pieces));
+        $here = $good = $bad = [];
+        foreach ($lines as $line) {
+            $id = $line->id;
+            $here[$id] = min($pieces[$id]['here'], max(0, self::sum($parcels->whereIn('status', self::AWAY), $id, 'quantity') - $line->came_back));
+            $early = min($here[$id], self::early($line, $parcels));
+            $bad[$id] = min($pieces[$id]['bad'], $here[$id]);
+            $good[$id] = ($line->artwork_id !== null ? 0 : min($pieces[$id]['back'], $here[$id] - $bad[$id])) - $early;
+            $line->update(['came_back' => $line->came_back + $here[$id], 'put_back' => $line->put_back - $early]);
+        }
+        if (Stock::hasBook()) {
+            $this->stock->change($order, $lines, 'returned', fn (ShopOrderItem $line) => max(0, $good[$line->id]), $user);
+            $this->stock->change($order, $lines, 'spoilt', fn (ShopOrderItem $line) => min(0, $good[$line->id]), $user);
+            $this->stock->damaged($order, $lines, fn (ShopOrderItem $line) => $bad[$line->id], $user);
+        }
+
+        return $here;
+    }
+
+    /**
+     * We said no after we looked at them, so they go back to the buyer. Call it with the order locked.
+     *
+     * @param  array<int, array{here: int, bad: int}>  $pieces  by order line: how many were here, and how many of them are counted as damaged
+     */
+    public function giveAgain(ShopOrder $order, array $pieces, ?User $user): void
+    {
+        $lines = $order->items()->whereIn('id', array_keys($pieces))->orderBy('product_id')->orderBy('id')->lockForUpdate()->get();
+        foreach ($lines as $line) {
+            $line->update(['came_back' => max(0, $line->came_back - $pieces[$line->id]['here'])]);
+        }
+        if (Stock::hasBook()) {
+            $this->stock->refusedBack($order, $lines, fn (ShopOrderItem $line) => $pieces[$line->id]['bad'], $user);
+        }
+    }
+
+    /**
+     * How many pieces of each line are with the buyer or on their way. Not those that came back, were lost or damaged on the way, or
+     * that the buyer sent back.
+     *
+     * @return array<int, int> by order line
+     */
+    public static function held(ShopOrder $order): array
+    {
+        $parcels = $order->shipments()->with('items')->get();
+        $lines = self::posted($order->items()->with('product')->get());
+        if ($parcels->isEmpty()) {
+            return $lines->mapWithKeys(fn (ShopOrderItem $line) => [$line->id => $order->sent_at !== null && $order->shipping_state !== 'stopped' ? max(0, $line->quantity - ($line->came_back ?? 0)) : 0])->all();
+        }
+
+        return $lines->mapWithKeys(fn (ShopOrderItem $line) => [$line->id => max(0, self::sum($parcels->whereIn('status', self::AWAY), $line->id, 'quantity') - ($line->came_back ?? 0))])->all();
+    }
+
+    /** With the buyer's address, 13 months after they paid, their tracking numbers go too; for new pieces of a return that is earlier. */
     public function prune(): void
     {
         if (self::ready()) {
             Shipment::query()->where(fn ($q) => $q->whereNotNull('tracking')->orWhereNotNull('tracking_url'))
-                ->whereIn('order_id', ShopOrder::query()->select('id')->where('paid_at', '<', now()->subMonthsNoOverflow(13)))->update(['tracking' => null, 'tracking_url' => null]);
+                ->whereIn('order_id', ShopOrder::query()->select('id')->where('paid_at', '<', now()->subMonthsNoOverflow(13))->orWhere(fn ($gone) => $gone->where('needs_delivery', true)->whereNull('delivery')))->update(['tracking' => null, 'tracking_url' => null]);
         }
     }
 
@@ -254,7 +425,7 @@ final class Parcels
         $parcels = $order->shipments()->lockForUpdate()->get();
         $items = ShipmentItem::query()->whereIn('shipment_id', $parcels->modelKeys())->orderBy('id')->lockForUpdate()->get()->groupBy('shipment_id');
         $parcels->each(fn (Shipment $parcel) => $parcel->setRelation('items', $items->get($parcel->id, new \Illuminate\Database\Eloquent\Collection)));
-        if ($parcels->isEmpty() && $order->sent_at !== null && $lines->isNotEmpty()) {
+        if ($parcels->isEmpty() && $order->sent_at !== null && $order->shipping_state !== 'stopped' && $lines->isNotEmpty()) {
             $parcel = $this->add($order, $parcels, $lines->pluck('quantity', 'id')->all(), ['tracking' => $order->tracking]);
             $parcel->update(['status' => Shipment::SENT, 'sent_at' => $order->sent_at]);
             $parcel->events()->create(['status' => Shipment::SENT, 'created_at' => $order->sent_at]);
@@ -302,7 +473,7 @@ final class Parcels
         foreach ($parcel->items as $item) {
             $line = $lines->firstOrFail('id', $item->order_item_id);
             $away = self::sum($parcels->whereNotNull('sent_at')->where('status', '!=', Shipment::RETURNED), $line->id, 'quantity');
-            $more = max(0, $away - self::deducted($line, $parcels));
+            $more = max(0, $away - self::deducted($line, $parcels) + ($line->kept_out ?? 0));
             $owed[$line->id] = min($more, $line->owed ?? 0);
             $again[$line->id] = $more - $owed[$line->id];
         }
@@ -355,7 +526,7 @@ final class Parcels
     {
         $held = $parcels->whereIn('status', $states);
 
-        return $lines->mapWithKeys(fn (ShopOrderItem $line) => [$line->id => max(0, $line->quantity - self::sum($held, $line->id, 'quantity'))])->all();
+        return $lines->mapWithKeys(fn (ShopOrderItem $line) => [$line->id => max(0, $line->quantity - ($line->stopped ?? 0) - self::sum($held, $line->id, 'quantity'))])->all();
     }
 
     /**
@@ -369,13 +540,34 @@ final class Parcels
     }
 
     /**
-     * Those of them that can come back: not the ones that are lost or damaged.
+     * Those of them that can come back: not the ones that are lost, damaged or kept out, and not the ones a buyer sent back already.
      *
      * @param  Collection<int, Shipment>  $parcels
      */
     private static function out(ShopOrderItem $line, Collection $parcels): int
     {
-        return max(0, self::deducted($line, $parcels) - self::sum($parcels->whereIn('status', [Shipment::LOST, Shipment::DAMAGED]), $line->id, 'quantity'));
+        return max(0, self::deducted($line, $parcels) - ($line->came_back ?? 0) - ($line->kept_out ?? 0) - self::sum($parcels->whereIn('status', [Shipment::LOST, Shipment::DAMAGED]), $line->id, 'quantity'));
+    }
+
+    /**
+     * Those a refund put into the stock although the buyer still has them, or they are on their way: more are with the buyer than the
+     * stock counts as gone.
+     *
+     * @param  Collection<int, Shipment>  $parcels
+     */
+    private static function early(ShopOrderItem $line, Collection $parcels): int
+    {
+        return min($line->put_back ?? 0, max(0, self::sum($parcels->whereIn('status', self::AWAY), $line->id, 'quantity') - ($line->came_back ?? 0) - self::out($line, $parcels)));
+    }
+
+    /**
+     * Nobody else can buy something made to the buyer's own design.
+     *
+     * @param  Collection<int, Shipment>  $parcels
+     */
+    private static function sellable(ShopOrderItem $line, Collection $parcels): int
+    {
+        return $line->artwork_id !== null ? 0 : self::out($line, $parcels);
     }
 
     /** @param  Collection<int, Shipment>  $parcels */

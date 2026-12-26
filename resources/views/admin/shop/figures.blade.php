@@ -67,7 +67,8 @@
 </section>
 <section class="panel" aria-labelledby="fig-not">
     <h2 id="fig-not">Not counted yet</h2>
-    <p>Profit, tax, Paystack’s fees, what printing and posting cost you, and advertising. The site does not know these amounts yet, so it shows no number for them.</p>
+    @if(\App\Services\Shop\Finance\Books::isOn())<p>This page counts sales only. Profit, fees and what everything cost you are in the books.@can('shop.books') <a href="{{ route('admin.shop.books') }}">Open the books</a>@endcan</p>
+    @else<p>Profit, tax, Paystack’s fees, what printing and posting cost you, and advertising. The site does not know these amounts yet, so it shows no number for them.</p>@endif
 </section>
 </div>
 @endsection

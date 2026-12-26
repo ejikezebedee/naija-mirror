@@ -21,6 +21,8 @@ use App\Services\Membership\PaystackGateway;
 use App\Services\Shop\Payments\Attempts;
 use App\Services\Shop\Payments\Companies;
 use App\Services\Shop\Shipping\Load;
+use App\Services\Shop\Returns\Claims;
+use App\Services\Shop\Returns\Returns;
 use App\Services\Shop\Shipping\Parcels;
 use App\Services\Shop\Shipping\Zones;
 use App\Services\Shop\Suppliers\Supply;
@@ -615,7 +617,8 @@ final class ShopCheckout
         rescue(fn () => $this->makePrintFiles($items));
         $this->sendReceipt($order);
         $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
-        if (is_string($to)) {
+        // The office made a replacement itself.
+        if (is_string($to) && $order->replaces() === null) {
             $this->mail($to, new ShopOrderAlert($order));
         }
     }
@@ -696,11 +699,16 @@ final class ShopCheckout
     /** The owner gave the money back at Paystack. Only a paid order can be refunded, and only once. */
     public function markRefunded(ShopOrder $order, ?User $user, bool $putBack = false): bool
     {
-        $items = $putBack && Stock::hasBook() ? $order->items()->orderBy('product_id')->orderBy('id')->get() : collect();
-        $done = DB::transaction(function () use ($order, $user, $items): bool {
+        $done = DB::transaction(function () use ($order, $user, $putBack): bool {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if (! $locked->isPaid()) {
                 return false;
+            }
+            $items = $putBack && Stock::hasBook() ? $locked->items()->orderBy('product_id')->orderBy('id')->lockForUpdate()->get() : collect();
+            if ($items->isNotEmpty()) {
+                // Orders, returns, products: the points of the order are read as soon as its status changes, see Stock::record().
+                Claims::lock($locked);
+                Product::query()->whereKey($items->pluck('product_id')->filter()->unique()->all())->orderBy('id')->lockForUpdate()->get();
             }
             $locked->update(['status' => ShopOrder::REFUNDED, 'refunded_at' => now()]);
             $locked->note('refunded', $user);
@@ -776,6 +784,7 @@ final class ShopCheckout
             }
         }
         ShopOrder::query()->whereNotNull('delivery')->where('paid_at', '<', now()->subMonthsNoOverflow(13))->update(['delivery' => null, 'tracking' => null]);
+        Returns::pruneAddresses();
         $this->parcels->prune();
         Supply::prune();
         if (Shop::keepsMore()) {

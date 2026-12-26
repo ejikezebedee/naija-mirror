@@ -6,7 +6,10 @@ use App\Models\CustomerAddress;
 use App\Models\OrderArtwork;
 use App\Models\Product;
 use App\Models\ShopDiscount;
+use App\Http\Controllers\Admin\ShopDocumentController;
+use App\Models\ShopDocument;
 use App\Models\ShopOrder;
+use App\Services\Shop\Finance\Documents;
 use App\Models\ShopOrderItem;
 use App\Models\ShopPartner;
 use App\Services\Comments\CommentGuard;
@@ -374,7 +377,33 @@ final class CartController
 
     public function order(ShopOrder $order): Response
     {
-        return $this->page('shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.product', 'items.artwork'] : ['items.product']), 'payUrl' => $this->shop->payUrl($order)]);
+        return $this->page('shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.product', 'items.artwork'] : ['items.product']), 'payUrl' => $this->shop->payUrl($order), 'papers' => rescue(fn () => app(Documents::class)->of($order), collect())]);
+    }
+
+    /** A receipt or invoice, to read or print. */
+    public function paper(Request $request, ShopOrder $order, ShopDocument $document): Response
+    {
+        $this->mayOpen($request, $order, $document);
+
+        return ShopDocumentController::page($document, route('shop.order', $order->uuid), route('shop.order.paper.pdf', [$order->uuid, $document->uuid]));
+    }
+
+    public function paperPdf(Request $request, ShopOrder $order, ShopDocument $document): Response|RedirectResponse
+    {
+        $this->mayOpen($request, $order, $document);
+
+        return ShopDocumentController::file($document, route('shop.order.paper', [$order->uuid, $document->uuid]));
+    }
+
+    /** The order's link opens its papers as long as the order keeps its address. After that only the buyer, signed in. */
+    private function mayOpen(Request $request, ShopOrder $order, ShopDocument $paper): void
+    {
+        abort_unless($paper->order_id === $order->id, 404);
+        if ($order->paid_at === null || $order->paid_at->lt(now()->subMonthsNoOverflow(Documents::BY_LINK))) {
+            $reader = $request->session()->get('reader_hash');
+            abort_if(! is_string($reader), redirect()->route('reader'));
+            abort_unless(hash_equals($order->email_hash, $reader), 404);
+        }
     }
 
     /** The customer's own design in this order, as they approved it. */

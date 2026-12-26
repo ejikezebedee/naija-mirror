@@ -43,4 +43,5 @@
     <p class="room-empty">The shop opens with its first product.</p>
 @endif
 @include('partials.shop-questions')
+@if(\App\Support\ShopSwitch::Help->isOn())<p class="shop-help-link"><a href="{{ route('shop.help') }}">Help with orders, delivery and returns</a></p>@endif
 @endsection

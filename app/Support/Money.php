@@ -55,6 +55,20 @@ final class Money
         return $plain;
     }
 
+    /** The same in minor units, read digit by digit: "12.5" is 1250. For amounts that typed() made plain and the form has checked. */
+    public static function whole(string $plain): int
+    {
+        [$units, $rest] = explode('.', $plain, 2) + [1 => ''];
+
+        return (int) $units * 100 + (int) str_pad(substr($rest, 0, 2), 2, '0');
+    }
+
+    /** "$5" or "−$5". */
+    public static function signed(int $minor, string $currency): string
+    {
+        return ($minor < 0 ? '−' : '').self::label(abs($minor), $currency);
+    }
+
     public static function minor(string|float|int $amount): int
     {
         return (int) round((float) $amount * 100);

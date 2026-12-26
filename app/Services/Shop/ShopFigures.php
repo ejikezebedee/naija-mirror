@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ShopOrder;
 use App\Models\ShopRefund;
 use App\Services\Shop\Payments\Attempts;
+use App\Services\Shop\Returns\Returns;
 use App\Support\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -58,7 +59,8 @@ final class ShopFigures
             'delivery' => $this->money($this->paid($start, $end), 'delivery_minor'),
             'off' => Shop::keepsMore() ? $this->money($this->settled($start, $end), 'discount_minor') : [],
             'tax' => Shop::keepsMore() ? $this->money($this->paid($start, $end), 'tax_minor') : [],
-            'free' => $this->settled($start, $end)->where('amount_minor', 0)->count(),
+            // Not the new pieces for a return: nobody ordered those.
+            'free' => $this->settled($start, $end)->where('amount_minor', 0)->when(Returns::ready(), fn ($q) => $q->whereNotIn('id', DB::table('shop_returns')->whereNotNull('new_order_id')->select('new_order_id')))->count(),
             'pieces' => (int) $this->items($start, $end)->sum('i.quantity'),
             'newBuyers' => $buyers - $returning, 'returningBuyers' => $returning,
             'products' => $this->products($start, $end),

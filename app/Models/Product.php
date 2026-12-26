@@ -97,7 +97,8 @@ class Product extends Model
     public static function freeSlug(string $name): string
     {
         $slug = $base = Str::limit(Str::slug($name) ?: 'product', 150, '');
-        for ($n = 2; self::query()->where('slug', $slug)->exists(); $n++) {
+        // These two are pages of the shop itself.
+        for ($n = 2; in_array($slug, ['help', 'withdraw'], true) || self::query()->where('slug', $slug)->exists(); $n++) {
             $slug = $base.'-'.$n;
         }
 
