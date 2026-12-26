@@ -235,10 +235,10 @@ class ShopDocumentsTest extends TestCase
         $this->seller();
         $order = $this->sold(['M' => 1], ['paid_at' => now()->addMinute()]);
         $this->made($order);
-        $this->travelTo('2040-01-01 10:00');
+        $this->travelTo('2036-01-01 10:00'); // MariaDB before 11.5 knows no moment after January 2038
         $this->artisan('shop:papers')->assertSuccessful();
         $this->assertNotNull(ShopDocument::query()->sole()->content);
-        $this->signIn($this->staff(Role::Owner))->put(route('admin.shop.seller.keep'), ['years' => '13'])->assertSessionHasNoErrors();
+        $this->signIn($this->staff(Role::Owner))->put(route('admin.shop.seller.keep'), ['years' => '9'])->assertSessionHasNoErrors();
         $this->artisan('shop:papers')->assertSuccessful();
         $paper = ShopDocument::query()->sole();
         $this->assertNull($paper->content);
