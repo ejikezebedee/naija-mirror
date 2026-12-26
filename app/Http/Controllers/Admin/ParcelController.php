@@ -9,6 +9,7 @@ use App\Models\ShopOrder;
 use App\Services\AuditLogger;
 use App\Services\Shop\Shipping\Load;
 use App\Services\Shop\Shipping\Parcels;
+use App\Support\AddressFormat;
 use App\Support\Money;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -81,7 +82,7 @@ final class ParcelController
     {
         $to = $order->delivery;
 
-        return $to === null ? null : collect([$to['name'], $to['street'] ?? '', trim(($to['postcode'] ?? '').' '.($to['city'] ?? '')), $to['region'] ?? '', $order->pickup === null ? \Locale::getDisplayRegion('-'.$to['country'], 'en') : ''])->filter()->join("\n");
+        return $to === null ? null : collect([$to['name'], ...AddressFormat::lines($to, $order->pickup === null)])->filter()->join("\n");
     }
 
     /** @return array{carrier_name: string|null, tracking: string|null, weight_grams?: int|null, cost_minor?: int|null, cost_currency?: string|null} */

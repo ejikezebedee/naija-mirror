@@ -10,6 +10,7 @@ use App\Models\ShopRefund;
 use App\Models\ShopReturn;
 use App\Models\ShopTicket;
 use App\Services\Shop\Loyalty;
+use App\Services\Shop\OrderDesk;
 use App\Services\Shop\Payments\Attempts;
 use App\Services\Shop\Returns\Returns;
 use App\Support\ShopSwitch;
@@ -124,11 +125,16 @@ final class CustomerFile
         $notes += Tickets::ready() ? DB::table('shop_ticket_messages')->where('kind', 'note')->whereIn('ticket_id', ShopTicket::query()->where('email_hash', $emailHash)->select('id'))->count() : 0;
         $tags = self::ready() ? self::tags($emailHash) : [];
 
+        $desk = OrderDesk::kept($emailHash);
+        $notes += $desk['notes'];
+        $tags = array_values(array_unique([...$tags, ...$desk['tags']]));
+
         return $notes === 0 && $tags === [] ? null : ['notes' => $notes, 'tags' => $tags, 'how_to_ask' => 'Ask for the notes with the privacy request form: '.route('contact', ['category' => 'privacy'])];
     }
 
     public static function forget(string $emailHash): void
     {
+        OrderDesk::forget($emailHash);
         if (self::ready()) {
             foreach (['shop_customer_notes', 'shop_customer_tags'] as $table) {
                 DB::table($table)->where('email_hash', $emailHash)->delete();
@@ -139,6 +145,7 @@ final class CustomerFile
     /** Notes and tags go 13 months after they were written. */
     public static function prune(): void
     {
+        OrderDesk::prune();
         if (self::ready()) {
             foreach (['shop_customer_notes', 'shop_customer_tags'] as $table) {
                 DB::table($table)->where('created_at', '<', now()->subMonthsNoOverflow(13))->delete();

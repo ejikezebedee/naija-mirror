@@ -36,7 +36,9 @@
     Object.keys(attributes || {}).forEach(function (k) { el.setAttribute(k, attributes[k]); });
     return el;
   }
-  function tell(text, wrong) { if (status.textContent !== text) status.textContent = text; status.classList.toggle('is-wrong', !!wrong); }
+  /* What was said is remembered here: on the page it may stand in another language. The same goes for the buttons below. */
+  var told = null;
+  function tell(text, wrong) { if (told !== text) { told = text; status.textContent = text; } status.classList.toggle('is-wrong', !!wrong); }
   /* For screen readers only: what was chosen or moved. */
   function say(text) { find('[data-say]').textContent = text; }
   function where(o) { return name(o) + ': ' + Math.round(o.x) + ' mm from the left, ' + Math.round(o.y) + ' mm from the top'; }
@@ -143,7 +145,7 @@
   /* ---- The panel beside it ---- */
   function name(o) { return o.type === 'text' ? '“' + o.text + '”' : o.type === 'image' ? 'Picture' : {rect: 'Box', ellipse: 'Circle', line: 'Line'}[o.shape]; }
   function button(text, act, label) {
-    var b = tag('button', {type: 'button'}, text);
+    var b = tag('button', {type: 'button', 'data-label': text}, text);
     if (label) b.setAttribute('aria-label', label);
     b.addEventListener('click', act);
     return b;
@@ -215,7 +217,7 @@
       props.appendChild(row([['Left', 0, -1], ['Middle', 0, 0], ['Right', 0, 1], ['Top', 1, -1], ['Centre', 1, 0], ['Bottom', 1, 1]].map(function (w) {
         return button(w[0], function () { align(free, w[1], w[2]); }, 'Move to the ' + w[0].toLowerCase() + (w[2] ? '' : w[1] ? ' from top to bottom' : ' from left to right'));
       })));
-      props.appendChild(row([button('Copy it', twice), button('Forward', function () { layer(1); }), button('Back', function () { layer(-1); }), button('Delete', remove)]));
+      props.appendChild(row([button('Copy it', twice), button('Forward', function () { layer(1); }), button('Backward', function () { layer(-1); }), button('Delete', remove)]));
     }
     props.appendChild(row([button(all.every(function (p) { return p.locked; }) ? 'Unlock' : 'Lock', function () {
       var lock = !all.every(function (p) { return p.locked; });
@@ -253,16 +255,16 @@
   function printed() { return sides.filter(function (s) { return (content.sides[s] || []).length; }); }
   function price() {
     var n = printed().length;
-    return Object.keys(set.prices).map(function (c) { var v = (set.prices[c] + n * set.extra[c]) / 100; return (set.signs[c] || c) + v.toLocaleString('en', {minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2}); }).join(' or ');
+    return Object.keys(set.prices).map(function (c) { var v = (set.prices[c] + n * set.extra[c]) / 100; return (set.signs[c] || c) + v.toLocaleString('en', {minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2}); }).join(' / ');
   }
   /* The lists are made anew, so the button that was just pressed gets the keyboard back. */
   function show() {
     var was = document.activeElement, li = was && was.closest('[data-of]'), inside = was && props.contains(was);
-    var at = li ? Array.from(li.children).indexOf(was) : inside ? Array.from(props.querySelectorAll('button')).indexOf(was) : -1, label = was && was.textContent;
+    var at = li ? Array.from(li.children).indexOf(was) : inside ? Array.from(props.querySelectorAll('button')).indexOf(was) : -1, label = was && was.getAttribute('data-label');
     draw(); panel(); lists(); warn(problems, find('[data-problems]'));
     if (!li && !inside || document.contains(was)) return;
     var all = Array.from(props.querySelectorAll('button')), of = li && find('[data-of="' + li.getAttribute('data-of') + '"]');
-    (of ? of.children[at] : inside && at >= 0 && (all.filter(function (b) { return b.textContent === label || {Lock: 'Unlock', Unlock: 'Lock'}[label] === b.textContent; })[0] || all[Math.min(at, all.length - 1)]) || stage).focus({preventScroll: true});
+    (of ? of.children[at] : inside && at >= 0 && (all.filter(function (b) { var its = b.getAttribute('data-label'); return its === label || {Lock: 'Unlock', Unlock: 'Lock'}[label] === its; })[0] || all[Math.min(at, all.length - 1)]) || stage).focus({preventScroll: true});
   }
 
   /* ---- Changes, with undo ---- */
@@ -459,7 +461,7 @@
       find('[data-name]').value = d.name;
       if (!printed().includes(side) && printed().length) side = printed()[0];
       show();
-      if (d.closed.length) tell(d.closed.join(' and ') + ' can no longer be printed, so this design no longer has it.', true); else tell('Saved.');
+      if (d.closed.length) tell(d.closed.join(', ') + ' can no longer be printed, so this design no longer has it.', true); else tell('Saved.');
     });
   }
   function designs() {
@@ -471,7 +473,7 @@
         if (d.id === id) b.setAttribute('aria-pressed', 'true');
         li.appendChild(b);
         li.appendChild(button('Delete', function (e) {
-          if (e.target.textContent === 'Delete') { e.target.textContent = 'Sure?'; e.target.setAttribute('aria-label', 'Sure? Press again to delete ' + d.name); say('Press again to delete ' + d.name); return; }
+          if (!e.target.hasAttribute('data-sure')) { e.target.setAttribute('data-sure', ''); e.target.textContent = 'Sure?'; e.target.setAttribute('aria-label', 'Sure? Press again to delete ' + d.name); say('Press again to delete ' + d.name); return; }
           ask('DELETE', '/designs/' + d.id).then(function () { if (d.id === id) fresh(); find('[data-do=new]').focus(); designs(); say(d.name + ' is deleted'); }, function (x) { tell(x.message, true); });
         }, 'Delete ' + d.name));
         list.appendChild(li);
@@ -480,7 +482,7 @@
   }
   function fresh() {
     clearTimeout(timer); era++;
-    find('[data-do=new]').textContent = 'Start a new one';
+    find('[data-do=new]').textContent = 'Start a new one'; find('[data-do=new]').removeAttribute('data-sure');
     id = null; revision = 0; content = {sides: {}}; last = JSON.stringify(content); past = []; future = []; chosen = []; problems = []; dirty = false; stuck = false;
     find('[data-name]').value = 'My design'; find('[data-versions]').replaceChildren();
     history.replaceState(null, '', location.pathname); show(); tell('Nothing to save yet.');
@@ -521,7 +523,8 @@
     full: function () { if (document.fullscreenElement) document.exitFullscreen(); else if (root.requestFullscreen) root.requestFullscreen().catch(function () {}); },
     'new': function (b) {
       wait(save()).then(fresh, function (e) {
-        if (b.textContent !== 'Start a new one') return fresh();
+        if (b.hasAttribute('data-sure')) return fresh();
+        b.setAttribute('data-sure', '');
         b.textContent = 'Throw this design away';
         tell(e.message + ' This design is not saved. Press “Throw this design away” if you do not need it.', true);
         b.focus();

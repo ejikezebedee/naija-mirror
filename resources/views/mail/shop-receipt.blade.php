@@ -28,6 +28,11 @@ Bill to:
 {{ route('shop.order', $order->uuid) }}
 
 Keep this link to yourself: whoever has it can open your order.
+@if($order->download_wish)
+
+You agreed to this on {{ $order->download_wish_at?->format('j F Y') }} at {{ $order->download_wish_at?->format('H:i') }} UTC. We confirm it with this email:
+{!! $order->download_wish !!}
+@endif
 @if($order->needs_delivery)
 {{ $order->pickup ? 'We email you again when you can collect it.' : 'We email you again when your parcel is on its way.' }}
 @endif

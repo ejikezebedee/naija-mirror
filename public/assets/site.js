@@ -267,7 +267,7 @@
  */
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|storytellers\/tell-us-your-story|shop\/(?:order|pay|paid|practice|download|reminder|withdraw|ticket|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|wholesale|storytellers\/tell-us-your-story|shop\/(?:order|pay|paid|practice|download|file|reminder|withdraw|ticket|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
   var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register);
@@ -432,6 +432,7 @@
     });
   }
   arm(document);
+  document.addEventListener('nm-inserted', function (event) { arm(event.target); });
   var lines = document.querySelector('form[data-cart-lines]');
   if (!lines || !window.fetch || !window.DOMParser) return;
   var pay = document.querySelector('[data-cart-pay]');
@@ -468,6 +469,7 @@
       var at = controls().indexOf(document.activeElement);
       lines.querySelector('.cart-lines').replaceWith(document.importNode(fresh, true));
       arm(lines);
+      document.dispatchEvent(new CustomEvent('nm-translate', { detail: [lines] }));
       if (at >= 0 && controls()[at]) controls()[at].focus({ preventScroll: true });
       var on = document.activeElement;
       on = on && on.closest('[data-cart-sums]') && on.name ? '[data-cart-sums] [name="' + on.name + '"][value="' + on.value + '"]' : null;
@@ -520,6 +522,12 @@
   }
   show();
   window.addEventListener('pageshow', show);
+  document.addEventListener('nm-cart-count', show);
+  // Signing out: the next person at this computer sees neither the number nor the searches.
+  document.addEventListener('submit', function (event) {
+    if (!/\/reader\/logout$/.test(event.target.action)) return;
+    try { localStorage.removeItem('nm-cart-count'); localStorage.removeItem('nm-shop-searches'); } catch (e) { /* nothing was kept */ }
+  });
 })();
 
 /* The running headlines on the front page. They stop under the pointer, while a link has the focus, and with the button. */
@@ -555,3 +563,21 @@
   });
   view.addEventListener('focusout', function () { view.scrollLeft = 0; });
 })();
+
+// An address: what the chosen country needs, and how a postcode looks there (App\Support\AddressFormat).
+document.querySelectorAll('select[data-address]').forEach(function (country) {
+  var rules = JSON.parse(country.dataset.address);
+  var boxes = country.form.elements;
+  function fit() {
+    ['postcode', 'region'].forEach(function (name) {
+      if (!boxes[name]) return;
+      var needed = rules[name].indexOf(country.value) !== -1;
+      boxes[name].required = needed;
+      var free = country.form.querySelector('label[for="' + boxes[name].id + '"] [data-optional]');
+      if (free) free.hidden = needed;
+    });
+    if (boxes.postcode) boxes.postcode.placeholder = rules.examples[country.value] || '';
+  }
+  country.addEventListener('change', fit);
+  fit();
+});

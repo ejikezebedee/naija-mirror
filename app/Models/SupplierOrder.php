@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AddressFormat;
 use App\Support\Money;
 use App\Support\ShopSwitch;
 use App\Services\Shop\Rewards;
@@ -167,7 +168,7 @@ class SupplierOrder extends Model
     {
         $to = $this->order->delivery ?? [];
 
-        return collect([$to['name'] ?? '', $to['street'] ?? '', trim(($to['postcode'] ?? '').' '.($to['city'] ?? '')), $to['region'] ?? '', ($to['country'] ?? '') === '' ? '' : (string) \Locale::getDisplayRegion('-'.$to['country'], 'en'), $to['phone'] ?? ''])->filter()->join("\n");
+        return collect([$to['name'] ?? '', ...AddressFormat::lines($to), $to['phone'] ?? ''])->filter()->join("\n");
     }
 
     public function money(?int $minor): string

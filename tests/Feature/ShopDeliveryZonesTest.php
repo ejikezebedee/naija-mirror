@@ -98,7 +98,7 @@ class ShopDeliveryZonesTest extends TestCase
         $order = $this->order(['country' => 'GH']);
         $this->assertSame([400000, 'Example post', 'In the words of the owner'], [$order->delivery_minor, $order->delivery_method, $order->delivery_days]);
         $this->assertSame(200000, $this->order()->delivery_minor);
-        $this->assertSame(900000, $this->order(['country' => 'DE'])->delivery_minor);
+        $this->assertSame(900000, $this->order(['country' => 'DE', 'postcode' => '10115'])->delivery_minor);
     }
 
     public function test_the_price_follows_the_weight_and_a_parcel_too_heavy_or_unknown_is_not_offered(): void

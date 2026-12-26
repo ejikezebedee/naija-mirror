@@ -371,7 +371,7 @@ class CheckoutTotalsTest extends TestCase
         $order = $this->order();
         $this->assertSame([1200000, 83721, 750, 'NG'], [$order->amount_minor, $order->tax_minor, $order->tax_rate, $order->tax_country]);
         $this->get('/shop/order/'.$order->uuid)->assertSee('Includes 7.5% tax')->assertSee('₦837.21');
-        $order = $this->order(['country' => 'DE']);
+        $order = $this->order(['country' => 'DE', 'postcode' => '10115']);
         $this->assertSame([1900000, 303361], [$order->amount_minor, $order->tax_minor]);
         $this->assertNull($this->order(['country' => 'GH'])->tax_minor);
     }
@@ -384,8 +384,8 @@ class CheckoutTotalsTest extends TestCase
         $this->get('/cart')->assertDontSee('name="country"', false);
         Setting::put('shop.tax', ['DE' => 1900]);
         $this->get('/cart')->assertSee('name="country"', false)->assertDontSee('name="street"', false);
-        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => 'ada@example.com'])->assertSessionHasErrors('country');
-        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => 'ada@example.com', 'country' => 'DE'])->assertSessionHasNoErrors();
+        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => 'ada@example.com', 'downloads' => \App\Support\DownloadWish::mark('en')])->assertSessionHasErrors('country');
+        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => 'ada@example.com', 'country' => 'DE', 'downloads' => \App\Support\DownloadWish::mark('en')])->assertSessionHasNoErrors();
         $this->assertSame(19000, ShopOrder::query()->sole()->tax_minor);
     }
 

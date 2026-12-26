@@ -8,6 +8,7 @@ use App\Models\ShopOrder;
 use App\Models\ShopRefund;
 use App\Models\User;
 use App\Services\Shop\Payments\Attempts;
+use App\Support\AddressFormat;
 use App\Support\ShopSwitch;
 use App\Support\Tables;
 use DomainException;
@@ -304,7 +305,7 @@ final class Documents
     private static function buyer(ShopOrder $order): array
     {
         $to = $order->delivery ?? [];
-        $address = $order->billing !== null ? explode("\n", $order->billTo()) : [$to['street'] ?? '', trim(($to['postcode'] ?? '').' '.($to['city'] ?? '')), $to['region'] ?? '', ($to['country'] ?? '') === '' ? '' : (string) \Locale::getDisplayRegion('-'.$to['country'], 'en')];
+        $address = $order->billing !== null ? explode("\n", $order->billTo()) : AddressFormat::lines($to);
 
         return array_values(array_filter([$to['name'] ?? '', ...$address], fn (string $line) => trim($line) !== ''));
     }

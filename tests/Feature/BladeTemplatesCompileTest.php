@@ -31,4 +31,19 @@ class BladeTemplatesCompileTest extends TestCase
 
         $this->assertSame([], $broken, "Templates that do not compile:\n".implode("\n", $broken));
     }
+
+    /** "visits@else" is valid PHP all the same: the word "@else" stands on the page, and both halves of the choice show (home page, 2026-12-26). */
+    public function test_no_template_shows_a_directive_to_the_reader(): void
+    {
+        $shown = [];
+        foreach (Finder::create()->files()->in(resource_path('views'))->name('*.blade.php') as $file) {
+            foreach (token_get_all(Blade::compileString($file->getContents())) as $token) {
+                if (is_array($token) && $token[0] === T_INLINE_HTML && preg_match('/\w@(if|else|elseif|endif|foreach|endforeach|forelse|empty|endempty|endforelse|isset|endisset|unless|endunless|switch|case|break|default|endswitch|include|php)\b/', $token[1], $found)) {
+                    $shown[] = $file->getRelativePathname().': '.$found[0];
+                }
+            }
+        }
+
+        $this->assertSame([], $shown);
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Models\CustomerAddress;
 use App\Models\OrderArtwork;
 use App\Models\Product;
+use App\Models\ProductRecall;
 use App\Models\ShopDiscount;
 use App\Http\Controllers\Admin\ShopDocumentController;
 use App\Models\ShopDocument;
@@ -25,6 +26,7 @@ use App\Services\Shop\ShopCheckout;
 use App\Services\Shop\Totals;
 use App\Services\Studio\Studio;
 use App\Support\Cart;
+use App\Support\DownloadWish;
 use App\Support\Members;
 use App\Support\Shop;
 use App\Support\ShopSwitch;
@@ -153,7 +155,24 @@ final class CartController
             $product = $product->withDesign(count($artwork->sides()));
         }
 
-        return $this->put($cart, $product, $data['option'] ?? null, $artwork, (int) ($data['quantity'] ?? 1));
+        $done = $this->put($cart, $product, $data['option'] ?? null, $artwork, (int) ($data['quantity'] ?? 1));
+
+        return $request->boolean('drawer') && ShopSwitch::Quick->isOn() ? redirect()->route('shop.cart.drawer') : $done;
+    }
+
+    /** The cart that slides in on the shop's pages. It only shows; a change goes through update() like on the cart page. */
+    public function drawer(Request $request): Response|RedirectResponse
+    {
+        abort_unless(Shop::enabled() && ShopSwitch::Quick->isOn(), 404);
+        if (! $request->ajax()) {
+            return redirect()->route('shop.cart');
+        }
+        $cart = new Cart($request->session());
+        $lines = $cart->lines();
+        $currencies = Shop::currencies($lines->pluck('product'));
+        $sums = array_map(fn (string $code): int => (int) $lines->sum(fn (array $line) => $line['quantity'] * (int) $line['product']->priceIn($code)), array_combine($currencies, $currencies));
+
+        return $this->page('shop.drawer', ['lines' => $lines, 'currencies' => $currencies, 'sums' => $sums, 'changed' => $cart->hasChanged()]);
     }
 
     /** Takes something back from "Saved for later", or forgets it. */
@@ -313,9 +332,10 @@ final class CartController
             'gift_message' => ['nullable', 'string', 'max:300'],
             'billing' => ['nullable', 'array:company,tax_number,street,city,region,postcode,country'], 'billing.company' => $line, 'billing.tax_number' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9 .\/-]+$/'],
             'billing.street' => [$address, ...$line], 'billing.city' => [$address, ...$line], 'billing.region' => $line, 'billing.postcode' => $line, 'billing.country' => [$address, 'nullable', Rule::in(array_keys(Shop::allCountries()))],
-        ] + ($posts ? ($point === null ? Customers::rules() : array_intersect_key(Customers::rules(), ['name' => 1, 'phone' => 1])) : (Shop::taxes() !== [] ? ['country' => ['required', 'string', Rule::in(array_keys(Shop::allCountries()))]] : [])) + self::choiceRules(),
+        ] + ($posts ? ($point === null ? Customers::rules($request->input('country')) : array_intersect_key(Customers::rules(), ['name' => 1, 'phone' => 1])) : (Shop::taxes() !== [] ? ['country' => ['required', 'string', Rule::in(array_keys(Shop::allCountries()))]] : [])) + self::choiceRules(),
             ['country.in' => 'We do not deliver to this country.', 'billing.*.required_with' => 'Fill in the :attribute of the bill, or leave its whole address empty.', 'billing.tax_number.regex' => 'A tax number has only letters and numbers.'],
             Customers::NAMES + ['email' => 'email address', 'billing.street' => 'street', 'billing.city' => 'city', 'billing.country' => 'country', 'gift_message' => 'message']);
+        $wish = DownloadWish::asks($products) ? DownloadWish::said($request->input('downloads')) ?? throw ValidationException::withMessages(['downloads' => 'Tick that you want your download right after you pay. Without that we cannot sell it to you here.']) : null;
         $delivery = $posts ? Customers::clean($point === null ? $data : ['name' => $data['name'], 'phone' => $data['phone'], 'country' => $point['country']]) : null;
         if ($point === null && $delivery !== null && $delivery['country'] === 'NG' && Zones::hasStates() && States::code($delivery['region']) === null) {
             throw ValidationException::withMessages(['region' => 'Write your state, for example Enugu. The delivery price depends on it.']);
@@ -353,7 +373,7 @@ final class CartController
         }
         $order = $this->shop->order($lines, $data['currency'], $data['email'], $delivery, $cart->visitor(), $cart->heldOrder(), ['choices' => $choices,
             'gift_message' => $gifts ? ($data['gift_message'] ?? null) : null, 'billing' => $billing ?: null, 'country' => $data['country'] ?? null,
-            'account' => $account, 'partner' => $request->session()->get(ShopPartner::SESSION)]);
+            'account' => $account, 'partner' => $request->session()->get(ShopPartner::SESSION), 'language' => is_string($said = $request->input('language')) ? $said : null] + ($wish === null ? [] : ['wish' => $wish]));
         if ($request->boolean('news') && RateLimiter::attempt('shop-news:'.hash('sha256', (string) $request->ip()), 5, fn () => true, 3600)) {
             // The order is made already; the newsletter must not stop it.
             rescue(fn () => $this->newsletter->ask($data['email']));
@@ -377,7 +397,7 @@ final class CartController
 
     public function order(ShopOrder $order): Response
     {
-        return $this->page('shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.product', 'items.artwork'] : ['items.product']), 'payUrl' => $this->shop->payUrl($order), 'papers' => rescue(fn () => app(Documents::class)->of($order), collect())]);
+        return $this->page('shop.order', ['recalls' => rescue(fn () => ProductRecall::ofOrder($order), []), 'order' => $order->load(Tables::ready('designs') ? ['items.product', 'items.artwork'] : ['items.product']), 'payUrl' => $this->shop->payUrl($order), 'papers' => rescue(fn () => app(Documents::class)->of($order), collect())]);
     }
 
     /** A receipt or invoice, to read or print. */
@@ -478,12 +498,9 @@ final class CartController
     }
 
     /** The buyer's file: only from a paid order, never from a public address. */
-    public function download(ShopOrder $order, ShopOrderItem $item): BinaryFileResponse
+    public function download(Request $request, ShopOrder $order, ShopOrderItem $item): BinaryFileResponse|RedirectResponse
     {
-        $product = $item->order_id === $order->id && $order->isPaid() ? $item->product : null;
-        abort_if($product?->file_path === null || ! Storage::disk('local')->exists($product->file_path), 404);
-
-        return response()->download(Storage::disk('local')->path($product->file_path), $product->file_name, ['Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex', 'X-Content-Type-Options' => 'nosniff']);
+        return ShopFileController::send($request, $order, $item) ?? redirect()->route('shop.order', $order->uuid);
     }
 
     /** The pretend checkout: local and testing only. */

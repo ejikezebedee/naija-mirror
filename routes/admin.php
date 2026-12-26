@@ -247,10 +247,28 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
         Route::put('/seller', 'saveSeller')->name('seller.save');
         Route::put('/seller/keep', 'keep')->name('seller.keep');
     });
+    Route::get('/shop/today', Admin\ShopTodayController::class)->name('shop.today');
     Route::get('/shop/figures', [Admin\ShopFiguresController::class, 'index'])->name('shop.figures');
     Route::get('/shop/figures.csv', [Admin\ShopFiguresController::class, 'csv'])->middleware('throttle:20,1,shop-figures')->name('shop.figures.csv');
     Route::get('/shop/orders', [Admin\ShopOrderController::class, 'index'])->name('shop.orders');
     Route::post('/shop/orders/find', [Admin\ShopOrderController::class, 'index'])->name('shop.orders.find');
+    // Working on orders: notes, tags, holds, corrections, and small steps for several of them
+    Route::controller(Admin\ShopOrderDeskController::class)->prefix('/shop')->name('shop.')->group(function () {
+        Route::get('/orders.csv', 'csv')->middleware('throttle:20,1,shop-orders-csv')->name('orders.csv');
+        Route::get('/orders/pick', 'pick')->name('orders.pick');
+        Route::post('/orders/together', 'together')->middleware('throttle:30,1,shop-orders-together')->name('orders.together');
+        Route::prefix('/orders/{order}')->whereNumber('order')->group(function () {
+            Route::post('/notes', 'note')->name('order.note');
+            Route::delete('/notes/{note}', 'forgetNote')->whereNumber('note')->name('order.note.forget');
+            Route::post('/tags', 'tag')->name('order.tag');
+            Route::delete('/tags', 'untag')->name('order.untag');
+            Route::post('/colleague', 'assign')->name('order.assign');
+            Route::post('/hold', 'hold')->name('order.hold');
+            Route::post('/release', 'release')->name('order.release');
+            Route::put('/address', 'address')->name('order.address');
+            Route::put('/items/{item}/size', 'size')->whereNumber('item')->withoutScopedBindings()->name('order.size');
+        });
+    });
     Route::get('/shop/orders/{order}', [Admin\ShopOrderController::class, 'show'])->whereNumber('order')->name('shop.order');
     Route::get('/shop/orders/{order}/design/{item}/{side}/{type}', [Admin\ShopOrderController::class, 'design'])->whereNumber('order')->whereNumber('item')->where('side', '[a-z_]{1,20}')->whereIn('type', ['picture', 'png', 'svg', 'pdf'])->withoutScopedBindings()->name('shop.order.design');
     Route::post('/shop/orders/{order}/prints', [Admin\ShopOrderController::class, 'prints'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.prints');
@@ -282,6 +300,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/shop/questions', [Admin\ShopCareController::class, 'ask'])->name('shop.questions.store');
     Route::put('/shop/questions/{question}', [Admin\ShopCareController::class, 'change'])->whereNumber('question')->name('shop.questions.update');
     Route::delete('/shop/questions/{question}', [Admin\ShopCareController::class, 'remove'])->whereNumber('question')->name('shop.questions.destroy');
+    Route::get('/shop/search', [Admin\ShopSearchController::class, 'show'])->name('shop.search');
+    Route::put('/shop/search', [Admin\ShopSearchController::class, 'update'])->name('shop.search.update');
+    Route::put('/shop/search/first', [Admin\ShopSearchController::class, 'first'])->name('shop.search.first');
     Route::get('/shop/checkout', [Admin\CheckoutSettingsController::class, 'edit'])->name('shop.checkout');
     Route::put('/shop/checkout', [Admin\CheckoutSettingsController::class, 'update'])->name('shop.checkout.update');
     // Delivery zones, collecting, carriers, parcels and their papers
@@ -292,6 +313,73 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/shop/delivery/{zone}', [Admin\DeliveryController::class, 'zone'])->where('zone', '[a-z0-9]{4,12}')->name('shop.delivery.zone');
     Route::put('/shop/delivery/{zone}', [Admin\DeliveryController::class, 'store'])->where('zone', '[a-z0-9]{4,12}')->name('shop.delivery.zone.update');
     Route::delete('/shop/delivery/{zone}', [Admin\DeliveryController::class, 'destroy'])->where('zone', '[a-z0-9]{4,12}')->name('shop.delivery.zone.destroy');
+    Route::get('/shop/{product}/label', [Admin\ProductLabelController::class, 'edit'])->whereNumber('product')->name('shop.label');
+    Route::put('/shop/{product}/label', [Admin\ProductLabelController::class, 'update'])->whereNumber('product')->name('shop.label.update');
+    Route::get('/shop/size-tables', [Admin\SizeChartController::class, 'index'])->name('shop.sizes');
+    Route::post('/shop/size-tables', [Admin\SizeChartController::class, 'store'])->name('shop.sizes.store');
+    Route::put('/shop/size-tables/{chart}', [Admin\SizeChartController::class, 'update'])->whereNumber('chart')->name('shop.sizes.update');
+    Route::delete('/shop/size-tables/{chart}', [Admin\SizeChartController::class, 'destroy'])->whereNumber('chart')->name('shop.sizes.destroy');
+    Route::get('/shop/countries', [Admin\ShopCountryController::class, 'index'])->name('shop.countries');
+    Route::put('/shop/countries', [Admin\ShopCountryController::class, 'update'])->name('shop.countries.update');
+    Route::post('/shop/countries/{market}', [Admin\ShopCountryController::class, 'market'])->whereAlpha('market')->name('shop.countries.market');
+    Route::put('/shop/countries/{market}', [Admin\ShopCountryController::class, 'facts'])->whereAlpha('market')->name('shop.countries.facts');
+    Route::get('/shop/recalls', [Admin\ShopRecallController::class, 'index'])->name('shop.recalls');
+    Route::post('/shop/recalls', [Admin\ShopRecallController::class, 'store'])->name('shop.recalls.store');
+    Route::get('/shop/recalls/{recall}', [Admin\ShopRecallController::class, 'show'])->whereNumber('recall')->name('shop.recalls.show');
+    Route::put('/shop/recalls/{recall}', [Admin\ShopRecallController::class, 'update'])->whereNumber('recall')->name('shop.recalls.update');
+    Route::delete('/shop/recalls/{recall}', [Admin\ShopRecallController::class, 'destroy'])->whereNumber('recall')->name('shop.recalls.destroy');
+    Route::post('/shop/recalls/{recall}/publish', [Admin\ShopRecallController::class, 'publish'])->whereNumber('recall')->name('shop.recalls.publish');
+    Route::post('/shop/recalls/{recall}/tell', [Admin\ShopRecallController::class, 'tell'])->whereNumber('recall')->middleware('throttle:10,1')->name('shop.recalls.tell');
+    Route::post('/shop/recalls/{recall}/end', [Admin\ShopRecallController::class, 'end'])->whereNumber('recall')->name('shop.recalls.end');
+    Route::get('/shop/makers', [Admin\ShopMakerController::class, 'index'])->name('shop.makers');
+    Route::post('/shop/makers', [Admin\ShopMakerController::class, 'store'])->name('shop.makers.store');
+    Route::put('/shop/makers/{maker}', [Admin\ShopMakerController::class, 'update'])->whereNumber('maker')->name('shop.makers.update');
+    Route::delete('/shop/makers/{maker}', [Admin\ShopMakerController::class, 'destroy'])->whereNumber('maker')->name('shop.makers.destroy');
+    // Files with the products for other sites (App\Services\Shop\Channels)
+    Route::controller(Admin\ShopChannelController::class)->prefix('/shop/channels')->group(function () {
+        Route::get('/', 'index')->name('shop.channels');
+        Route::get('/{channel}', 'show')->where('channel', '[a-z]{1,20}')->name('shop.channel');
+        Route::put('/{channel}', 'update')->where('channel', '[a-z]{1,20}')->name('shop.channel.update');
+        Route::post('/{channel}/address', 'address')->where('channel', '[a-z]{1,20}')->name('shop.channel.address');
+        Route::get('/{channel}/file', 'file')->where('channel', '[a-z]{1,20}')->name('shop.channel.file');
+        Route::put('/{channel}/products/{product}', 'product')->where('channel', '[a-z]{1,20}')->whereNumber('product')->name('shop.channel.product');
+    });
+    // Companies that buy many pieces, their price lists and offers (App\Services\Shop\Wholesale)
+    Route::controller(Admin\ShopWholesaleController::class)->prefix('/shop/wholesale')->group(function () {
+        Route::get('/', 'index')->name('shop.wholesale');
+        Route::put('/', 'words')->name('shop.wholesale.words');
+        Route::get('/companies/{company}', 'company')->whereNumber('company')->name('shop.company');
+        Route::put('/companies/{company}', 'decide')->whereNumber('company')->name('shop.company.decide');
+        Route::post('/lists', 'store')->name('shop.price-list.store');
+        Route::get('/lists/{list}', 'list')->whereNumber('list')->name('shop.price-list');
+        Route::put('/lists/{list}', 'update')->whereNumber('list')->name('shop.price-list.update');
+        Route::post('/lists/{list}', 'price')->whereNumber('list')->name('shop.price-list.price');
+        Route::delete('/lists/{list}', 'destroy')->whereNumber('list')->name('shop.price-list.destroy');
+        Route::delete('/lists/{list}/{line}', 'drop')->whereNumber(['list', 'line'])->name('shop.price-list.drop');
+        Route::get('/quotes/{quote}', 'quote')->whereNumber('quote')->name('shop.quote');
+        Route::put('/quotes/{quote}', 'offer')->whereNumber('quote')->name('shop.quote.offer');
+    });
+    // The owner's rules, and the regular work of the shop (App\Services\Shop\Rules)
+    Route::controller(Admin\ShopRuleController::class)->group(function () {
+        Route::get('/shop/rules', 'index')->name('shop.rules');
+        Route::post('/shop/rules', 'store')->middleware('throttle:30,1')->name('shop.rules.store');
+        Route::post('/shop/rules/runs/{run}/again', 'again')->whereNumber('run')->middleware('throttle:30,1')->name('shop.rules.again');
+        Route::get('/shop/rules/{rule}', 'show')->whereNumber('rule')->name('shop.rules.show');
+        Route::put('/shop/rules/{rule}', 'update')->whereNumber('rule')->name('shop.rules.update');
+        Route::put('/shop/rules/{rule}/switch', 'turn')->whereNumber('rule')->name('shop.rules.turn');
+        Route::delete('/shop/rules/{rule}', 'destroy')->whereNumber('rule')->name('shop.rules.destroy');
+        Route::get('/shop/regular-work', 'work')->name('shop.work');
+        Route::post('/shop/regular-work', 'start')->middleware('throttle:10,1')->name('shop.work.start');
+    });
+    // The file of a product, its versions and rules, and what one buyer may download
+    Route::controller(Admin\ProductFileController::class)->group(function () {
+        Route::get('/shop/{product}/files', 'edit')->whereNumber('product')->name('shop.files');
+        Route::put('/shop/{product}/files', 'update')->whereNumber('product')->name('shop.files.update');
+        Route::post('/shop/{product}/files', 'add')->whereNumber('product')->middleware('throttle:30,1')->name('shop.files.add');
+        Route::put('/shop/{product}/files/{version}', 'useAgain')->whereNumber(['product', 'version'])->name('shop.files.use');
+        Route::delete('/shop/{product}/files/{version}', 'destroy')->whereNumber(['product', 'version'])->name('shop.files.destroy');
+        Route::put('/shop/orders/{order}/files/{item}', 'right')->whereNumber(['order', 'item'])->name('shop.order.file');
+    });
     Route::get('/shop/{product}/parcel', [Admin\ProductParcelController::class, 'edit'])->whereNumber('product')->name('shop.parcel.product');
     Route::put('/shop/{product}/parcel', [Admin\ProductParcelController::class, 'update'])->whereNumber('product')->name('shop.parcel.product.update');
     Route::post('/shop/orders/{order}/parcels', [Admin\ParcelController::class, 'store'])->whereNumber('order')->name('shop.parcel.store');
@@ -309,6 +397,21 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/shop', [Admin\ProductController::class, 'index'])->name('shop');
     Route::get('/shop/products.csv', [Admin\ProductController::class, 'csv'])->middleware('throttle:20,1,shop-products')->name('shop.products.csv');
     Route::post('/shop/products/import', [Admin\ProductController::class, 'import'])->middleware('throttle:10,1,shop-import')->name('shop.products.import');
+    Route::controller(Admin\ShopContentController::class)->prefix('/shop/content')->where(['spot' => 'bar|front|collection-[0-9]{1,18}|page-[a-z0-9-]{1,140}'])->group(function () {
+        Route::get('/', 'index')->name('shop.content');
+        Route::post('/pages', 'pages')->middleware('throttle:30,1,shop-content')->name('shop.content.pages');
+        Route::get('/{spot}', 'edit')->name('shop.content.edit');
+        Route::put('/{spot}', 'save')->middleware('throttle:60,1,shop-content')->name('shop.content.save');
+        Route::get('/{spot}/preview', 'preview')->name('shop.content.preview');
+        Route::post('/{spot}/publish', 'publish')->middleware('throttle:30,1,shop-content')->name('shop.content.publish');
+        Route::post('/{spot}/again/{version}', 'again')->whereNumber('version')->middleware('throttle:30,1,shop-content')->name('shop.content.again');
+        Route::post('/{spot}/down', 'down')->name('shop.content.down');
+        Route::delete('/{spot}/draft', 'drop')->name('shop.content.drop');
+    });
+    Route::controller(Admin\ShopCatalogueController::class)->prefix('/shop')->name('shop.')->group(function () {
+        Route::get('/products/gaps', 'gaps')->name('gaps');
+        Route::get('/{product}/preview', 'preview')->whereNumber('product')->name('preview');
+    });
     Route::post('/shop/products/together', [Admin\ProductController::class, 'together'])->middleware('throttle:30,1,shop-together')->name('shop.products.together');
     Route::post('/shop/collections', [Admin\ProductCollectionController::class, 'store'])->name('shop.collections.store');
     Route::put('/shop/collections/{collection}', [Admin\ProductCollectionController::class, 'update'])->whereNumber('collection')->name('shop.collections.update');

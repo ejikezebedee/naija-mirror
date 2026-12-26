@@ -6,7 +6,7 @@ use Illuminate\Mail\Mailable;
 
 final class ReaderCode extends Mailable
 {
-    public function __construct(public readonly string $code) {}
+    public function __construct(public readonly string $code, public readonly string $device) {}
 
     public function build(): self
     {

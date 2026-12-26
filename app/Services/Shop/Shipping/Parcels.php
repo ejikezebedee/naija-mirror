@@ -9,6 +9,7 @@ use App\Models\ShipmentItem;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Models\User;
+use App\Services\Shop\OrderDesk;
 use App\Services\Shop\Returns\Claims;
 use App\Services\Shop\Stock;
 use App\Support\ShopSwitch;
@@ -81,6 +82,7 @@ final class Parcels
             if (! $locked->isPaid() || ! $locked->needs_delivery) {
                 return null;
             }
+            OrderDesk::mustBeFree($locked);
             [$lines, $parcels] = $this->contents($locked);
             $left = self::free($lines, $parcels, Shipment::HOLDS);
             if ($pieces === [] || collect($pieces)->contains(fn (int $many, int $line) => $many > ($left[$line] ?? 0))) {
@@ -127,6 +129,7 @@ final class Parcels
 
                 return true;
             }
+            OrderDesk::mustBeFree($locked);
             if (array_filter(self::free($lines, $parcels, self::AWAY)) === []) {
                 return null; // every piece is on its way or with the buyer
             }
@@ -187,6 +190,7 @@ final class Parcels
                 }
             }
             if ($status === Shipment::SENT) {
+                OrderDesk::mustBeFree($order);
                 $typed += ['carrier_name' => $parcel->carrier_name, 'tracking' => $parcel->tracking];
                 $parcel->update($this->booked($typed) + $typed);
                 $this->leave($order, $lines, $parcels, $parcel, $user);

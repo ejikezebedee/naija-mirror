@@ -8,6 +8,8 @@ use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Services\AuditLogger;
+use App\Services\Shop\OrderDesk;
+use App\Services\Shop\OrderList;
 use App\Services\Shop\Payments\Attempts;
 use App\Services\Shop\Payments\Refunds;
 use App\Services\Shop\Shipping\Parcels;
@@ -20,6 +22,7 @@ use App\Support\ShopSwitch;
 use App\Support\Tables;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
@@ -33,19 +36,23 @@ class ShopOrderController
     public function index(Request $request): View
     {
         Gate::authorize('shop.orders');
-        $toSend = $request->query('show') === 'to-send';
-        $find = is_string($find = $request->input('find')) ? trim($find) : '';
+        $list = new OrderList($request, is_string($find = $request->input('find')) ? trim($find) : '');
+        $desk = OrderDesk::isOn();
+        $orders = $list->orders(Gate::allows('shop.customers'))->with('items')->paginate(50)->appends($list->query());
 
         return view('admin.shop.orders', [
-            'orders' => ShopOrder::query()->with('items')->where('status', '!=', ShopOrder::PENDING)
-                ->when($toSend, fn ($q) => $q->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at'))
-                ->when($request->query('show') === 'problems' && Parcels::ready(), fn ($q) => $q->where('status', ShopOrder::PAID)->where('shipping_state', 'problem'))
-                ->when($find !== '', fn ($q) => $q->found($find, Gate::allows('shop.customers')))
-                ->latest('paid_at')->latest('id')->paginate(50)->withQueryString(),
-            'toSend' => $toSend,
-            'find' => $find,
-            'waiting' => ShopOrder::query()->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at')->count(),
-            'problems' => Parcels::isOn() ? ShopOrder::query()->where('status', ShopOrder::PAID)->where('shipping_state', 'problem')->count() : 0,
+            'orders' => $orders,
+            'desk' => $desk,
+            'list' => $list,
+            'toSend' => $list->chosen['show'] === 'to-send',
+            'find' => $list->find,
+            'waiting' => OrderList::count('to-send'),
+            'problems' => Parcels::isOn() ? OrderList::count('problems') : 0,
+            'held' => $desk ? OrderList::count('held') : 0,
+            'tags' => $desk ? OrderDesk::tags(array_values($orders->getCollection()->map(fn (ShopOrder $o) => (int) $o->id)->all())) : collect(),
+            'allTags' => $desk ? DB::table('shop_order_tags')->distinct()->orderBy('tag')->pluck('tag') : collect(),
+            'people' => $desk ? OrderDesk::people() : collect(),
+            'products' => OrderList::products(),
             'month' => collect(app(ShopFigures::class)->sales(now('UTC')->startOfMonth(), now('UTC'))),
         ]);
     }
@@ -54,7 +61,7 @@ class ShopOrderController
     {
         Gate::authorize('shop.orders');
 
-        return view('admin.shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.artwork', 'items.product'] : ['items']), 'events' => Stock::ready() ? $order->events()->get() : collect()]);
+        return view('admin.shop.order', ['order' => $order->load(Tables::ready('designs') ? ['items.artwork', 'items.product'] : ['items']), 'events' => Stock::ready() ? $order->events()->with('user:id,name')->get() : collect()]);
     }
 
     /** An own design in an order: its picture, or a file for the printer. */

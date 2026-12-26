@@ -65,6 +65,7 @@ class ReconcileShop extends Command
             app(Tickets::class)->prune();
             app(CareFiles::class)->sweep();
             CustomerFile::prune();
+            \App\Services\Shop\Wholesale\Companies::prune();
             $files->prune();
             $stock->check();
             if (Tables::ready('designs')) {

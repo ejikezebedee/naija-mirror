@@ -105,6 +105,9 @@ class SitemapService
                     yield ['loc' => $collection->url()];
                 }
             }
+            foreach (app(\App\Services\Shop\Contents::class)->pages() as $page) {
+                yield ['loc' => route('shop.page', $page['slug']), 'lastmod' => $page['at']];
+            }
         }
         // Personal stories: here only, never in the news sitemap or the article lists.
         if (\App\Support\StoryRoom::open()) {
