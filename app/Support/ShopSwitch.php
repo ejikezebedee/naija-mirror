@@ -79,6 +79,34 @@ enum ShopSwitch: string
 
     case Documents = 'documents';
 
+    case Recalls = 'recalls';
+
+    case DownloadWish = 'download_wish';
+
+    case Quick = 'quick';
+
+    case Suggest = 'suggest';
+
+    case Offers = 'offers';
+
+    case Discover = 'discover';
+
+    case Files = 'files';
+
+    case Rules = 'rules';
+
+    case Wholesale = 'wholesale';
+
+    case Channels = 'channels';
+
+    case OrderDesk = 'order_desk';
+
+    case Today = 'today';
+
+    case Catalogue = 'catalogue';
+
+    case Content = 'content';
+
     public function label(): string
     {
         return match ($this) {
@@ -91,7 +119,7 @@ enum ShopSwitch: string
             self::LowAlerts => 'Email me when something runs low',
             self::Discounts => 'Discounts and codes',
             self::Gifts => 'Gift wrapping and gift messages',
-            self::Baskets => 'Keep a customer’s cart in their account',
+            self::Baskets => 'Keep carts for later',
             self::Retries => 'Let a buyer try again after a declined payment',
             self::Refunds => 'Give money back from an order’s page',
             self::Supply => 'Supplier orders and production',
@@ -116,6 +144,20 @@ enum ShopSwitch: string
             self::Books => 'Books: what came in, what it cost, and what is left',
             self::Margins => 'Warn me about products that earn too little',
             self::Documents => 'Receipts and invoices for buyers',
+            self::Recalls => 'Public page for recalls and safety warnings',
+            self::DownloadWish => 'Ask buyers to agree before they get a download at once',
+            self::Quick => 'Quick look, and a cart that slides in',
+            self::Suggest => 'Suggestions while somebody searches the shop',
+            self::Offers => 'Tell buyers about discounts that count by themselves',
+            self::Discover => 'Help buyers find more products',
+            self::Files => 'Your limits for songs and files',
+            self::Rules => 'Your rules: when this happens, do that',
+            self::Wholesale => 'Companies that buy many pieces',
+            self::Channels => 'Files with your products for other sites',
+            self::OrderDesk => 'Notes, tags, holds and corrections of orders',
+            self::Today => 'The page “Today”: what waits for you',
+            self::Catalogue => 'What is missing in your products, and what goes together',
+            self::Content => 'Texts, banners and pages you write for the shop',
         };
     }
 
@@ -131,7 +173,7 @@ enum ShopSwitch: string
             self::LowAlerts => 'One email to the address for new orders when a size falls to your number. The list on the stock page is always there.',
             self::Discounts => 'Only the ones you made. Off: none of them counts, and nobody is asked for a code.',
             self::Gifts => 'Only when you entered a price for it, on the Checkout page.',
-            self::Baskets => 'Signed-in customers find their cart on every device. Off: a cart lives two hours in one browser.',
+            self::Baskets => 'Signed-in customers find their cart on every device. Others find it again in the same browser for 30 days. Off: a cart lives two hours in one browser.',
             self::Retries => 'Only after Paystack says the payment failed. Off: one payment page for each order; after a declined payment the buyer orders again.',
             self::Refunds => 'Leave this off until it has been tried with a Paystack test account: it is not proven yet that Paystack refuses the same refund twice, and that it can find one for us when its answer got lost. Until then, give money back in your Paystack account and write it down on the order. When it is on, money goes only when somebody with the right presses the button.',
             self::Supply => 'Buyers see nothing of it. Nothing goes to a supplier unless a person approves it and sends it. Off: these pages are closed for you and for suppliers, and everything is kept.',
@@ -156,6 +198,20 @@ enum ShopSwitch: string
             self::Books => 'The site writes down every sale, refund and cost once, in its own currency. Buyers see nothing of it. Off: nothing new is written, and what is there stays. Turn it on again and the site catches up.',
             self::Margins => 'On the product’s page and in the books, when a product loses money or earns less than the lowest margin you typed. The site never changes or suggests a price.',
             self::Documents => 'Buyers can open, print and download a paper for each order. It is called an invoice only when you have typed your details. Off: no new papers are made, and those that exist stay.',
+            self::Recalls => 'Shows only what you published. Off: nobody can read a recall here, also not one that the law asks you to show.',
+            self::DownloadWish => 'One box in the cart, only when a file that costs money is in it. The order keeps the exact words and the receipt confirms them. Off: nobody is asked, and buyers may keep a right to withdraw from a file they already have. Ask your lawyer before you turn it off.',
+            self::Quick => 'Buyers can choose a size and add something without leaving the list. Off: every product opens on its own page, and the cart is a page.',
+            self::Suggest => 'Products appear while a buyer types. The site also counts what is asked, never by whom, for your Search page. Off: the search waits for the button, and nothing is counted.',
+            self::Offers => 'In the shop and on the product’s page, with every condition you set. One with a code is never shown. Off: buyers see a discount only in their cart.',
+            self::Discover => '“Popular this week” and “Often bought together”, from real orders and only once there are enough. The newest reviews, good or bad. A page to compare products side by side.',
+            self::Files => 'How often and how long buyers can download, what they may do with it, the preview, and emails about new versions. Only what you typed on the product’s “File and versions” page. Off: everybody who paid can download as often as they like. A refund always closes the file.',
+            self::Rules => 'Only the ones you made and turned on, on the Rules page. They tell you and your staff; they never write to buyers and never touch money or prices. Off: none of them does anything.',
+            self::Wholesale => 'Starts only when you wrote the words for companies, on the Companies page. They ask, you say yes, and they pay the prices you typed for them. Off: these pages are closed for companies. What they ordered stays.',
+            self::Channels => 'For Facebook, TikTok, Pinterest and others, on the Other channels page. Every file there is off until you turn it on, and the site sends nothing by itself. Off: nobody can read any of them.',
+            self::OrderDesk => 'For your staff only. Off: the orders are a plain list again, a hold stops nothing, and nobody writes notes. What was written stays until its time is over.',
+            self::Today => 'Counted each time from your orders, stock and messages. Every colleague sees only what they work on.',
+            self::Catalogue => 'A list of empty boxes for you, and on a product’s page the other products you chose. Off: the site chooses them, and your choice is kept.',
+            self::Content => 'The bar at the top, blocks on the front and on collections, and pages of your own. Off: buyers see none of it, and everything is kept.',
         };
     }
 

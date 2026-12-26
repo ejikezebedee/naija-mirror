@@ -24,12 +24,22 @@
             <h2>Membership</h2>
             <p>This email address has no membership now. <a href="{{ route('membership') }}">Become a member</a></p>
         @endif
+        @section('account-parts')
+        @include('partials.reader-news')
         @include('partials.reader-orders')
+        @include('partials.reader-returns')
         @include('partials.reader-tickets')
+        @include('partials.reader-company')
         @includeWhen(\App\Services\Shop\Customers::ready() && \App\Support\Shop::enabled(), 'partials.reader-rewards')
         @includeWhen(\App\Models\ShopWish::open() && \App\Support\Shop::enabled(), 'partials.reader-wishes')
+        @include('partials.reader-designs')
         @includeWhen(\App\Services\Shop\Customers::ready(), 'partials.reader-reminder')
         @includeWhen(\App\Services\Shop\Customers::ready(), 'partials.reader-account')
+        @stop
+        @php(preg_match_all('~<h2 id="([a-z-]+)">([^<]+)</h2>~', $parts = $__env->yieldContent('account-parts'), $found, PREG_SET_ORDER))
+        {{-- Only when the page is long: straight to a part of it. --}}
+        @if(count($found) > 3)<nav class="account-nav" aria-label="My account"><ul>@foreach($found as [, $id, $title])<li><a href="#{{ $id }}">{!! $title !!}</a></li>@endforeach</ul></nav>@endif
+        {!! $parts !!}
         <p><a href="{{ route('home') }}">Read the front page →</a></p>
         <form action="{{ route('reader.logout') }}" method="post">@csrf
             <button type="submit">Sign out</button>

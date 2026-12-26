@@ -102,6 +102,11 @@ class OfflinePageTest extends TestCase
         // Not "standalone": that hides the browser's back button and page menu (share), which readers of news need.
         $this->assertSame('minimal-ui', $manifest['display']);
         $this->assertSame(['/', '/', '/'], [$manifest['id'], $manifest['scope'], $manifest['start_url']]);
+        // Holding the installed icon opens these pages. Each must really be there.
+        $this->assertSame(['/latest', '/shop', '/reader'], array_column($manifest['shortcuts'], 'url'));
+        foreach ($manifest['shortcuts'] as $shortcut) {
+            $this->assertNotNull(Route::getRoutes()->match(\Illuminate\Http\Request::create($shortcut['url']))->getName());
+        }
         foreach ($manifest['icons'] as $icon) {
             [$width, $height] = (array) getimagesize(public_path($icon['src']));
             $this->assertSame($icon['sizes'], $width.'x'.$height);

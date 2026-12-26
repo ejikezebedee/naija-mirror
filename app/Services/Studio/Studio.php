@@ -48,7 +48,7 @@ final class Studio
     /** Whose designs these are: the signed-in reader's, else this visit's. Signing in takes the visit's designs along. */
     public static function owner(Session $session): string
     {
-        $visitor = 'v'.hash('sha256', (new Cart($session))->visitor());
+        $visitor = self::visitorOwner((new Cart($session))->visitor());
         $reader = $session->get('reader_hash');
         if (! is_string($reader)) {
             return $visitor;
@@ -58,6 +58,12 @@ final class Studio
         }
 
         return 'r'.$reader;
+    }
+
+    /** @param  string  $marker  Cart::visitor() */
+    public static function visitorOwner(string $marker): string
+    {
+        return 'v'.hash('sha256', $marker);
     }
 
     /** What this customer approved; null when it is somebody else's or gone. */

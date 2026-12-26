@@ -3,10 +3,11 @@
 @section('title', ($order->isPaid() ? 'Thank you' : 'Your order').' | '.config('app.name'))
 @section('robots', 'noindex,nofollow')
 @section('content')
-<section class="member-form member-single" aria-labelledby="order-title" data-cart-count="{{ (new \App\Support\Cart(session()->driver()))->size() }}" data-cart-minutes="{{ (int) config('session.lifetime') }}">
+<section class="member-form member-single" aria-labelledby="order-title" data-cart-count="{{ (new \App\Support\Cart(session()->driver()))->size() }}" data-cart-minutes="{{ \App\Http\Middleware\KeepCart::minutes(request()) }}">
     <h1 id="order-title">{{ $order->isPaid() ? 'Thank you' : ($refunded ? 'This order was refunded' : 'Check your order') }}</h1>
     @if($order->isPaid())<p>{{ $order->receipt_sent_at ? 'We emailed your receipt with a link to this page.' : 'Keep the address of this page: it opens your order again.' }}</p>
     @elseif(session('payment'))<p role="status" class="notice">{{ session('payment') }}</p>@endif
+    @include('partials.product-recall')
     @if(session('address'))<p role="status" class="notice">{{ session('address') }}</p>@endif
     @if($replaced = $order->replaces())<p>These are the new pieces for your return {{ $replaced->number }}. You pay nothing.</p>@endif
     <dl class="order-lines">
@@ -16,6 +17,7 @@
     </dl>
     @include('shop.refunds')
     @if($order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
+    @if($order->download_wish)<p class="muted"><span>You agreed to this on {{ $order->download_wish_at?->format('j F Y') }} at {{ $order->download_wish_at?->format('H:i') }} UTC:</span> <q lang="{{ \App\Support\DownloadWish::language($order->download_wish) }}" translate="no">{{ $order->download_wish }}</q></p>@endif
     @if($order->delivery_days && ! $order->sent_at && ! $refunded)<p>Delivery time: {{ $order->delivery_days }}</p>@endif
     @if($order->pickup)<p class="preserve">You collect it at {{ $order->pickup['name'] }}:
 {{ $order->pickup['address'] }}@if($order->pickup['hours'])
@@ -33,10 +35,7 @@
         @endforeach</ul>
     @endif
     @if($order->isPaid())
-        @php($files = $order->items->filter(fn ($item) => $item->product?->file_path !== null))
-        @foreach($files as $item)
-            <p class="member-actions"><a class="member-join" href="{{ route('shop.download', [$order->uuid, $item->id]) }}" download>Download {{ $item->name }}</a><span class="muted">{{ strtoupper(pathinfo((string) $item->product->file_name, PATHINFO_EXTENSION)) }}, {{ max(0.1, round($item->product->file_size / 1048576, 1)) }} MB</span></p>
-        @endforeach
+        @include('partials.order-files')
         @if($order->needs_delivery && \App\Services\Shop\Shipping\Parcels::ready() && ($order->pickup || $order->shipping_state))
             @include('partials.order-parcels')
         @elseif($order->needs_delivery)<p>{{ $order->sent_at ? 'Your parcel was sent on '.$order->sent_at->format('j F Y').'.' : 'We email you when your parcel is on its way.' }}@if($order->tracking) Tracking: <strong>{{ $order->tracking }}</strong>@endif</p>@endif

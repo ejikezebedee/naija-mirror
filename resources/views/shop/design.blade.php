@@ -11,7 +11,7 @@
 <h1 class="studio-title">Design your own {{ $product->name }}</h1>
 <noscript><p class="notice">The studio needs JavaScript. Turn it on in your browser and load this page again.</p></noscript>
 @if($errors->any())<div role="alert" class="notice"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-<div class="studio" data-studio="{{ json_encode($config) }}" hidden>
+<div class="studio" data-phrases-live="studio" data-studio="{{ json_encode($config) }}" hidden>
     <div class="studio-bar">
         <div class="studio-sides" role="group" aria-label="Side of the T-shirt" data-sides></div>
         <div class="studio-tools" role="group" aria-label="Steps and view">

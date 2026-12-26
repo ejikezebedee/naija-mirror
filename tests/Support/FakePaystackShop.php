@@ -110,7 +110,7 @@ trait FakePaystackShop
     protected function buys(?Product $product = null, string $email = 'ada@example.com'): ShopOrder
     {
         $this->post('/cart', ['product' => ($product ?? Product::query()->first() ?? $this->song())->id])->assertSessionHasNoErrors();
-        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => $email])->assertSessionHasNoErrors();
+        $this->post('/cart/checkout', ['currency' => 'NGN', 'email' => $email, 'downloads' => \App\Support\DownloadWish::mark('en')])->assertSessionHasNoErrors();
 
         return ShopOrder::query()->latest('id')->firstOrFail();
     }

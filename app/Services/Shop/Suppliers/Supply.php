@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
+use App\Models\SupplierOrderLine;
 use App\Models\SupplyEvent;
 use App\Models\User;
 use App\Services\Shop\Stock;
@@ -25,6 +26,17 @@ final class Supply
     public static function isOn(): bool
     {
         return ShopSwitch::Supply->isOn() && self::ready();
+    }
+
+    /**
+     * Pieces of an order that are not on our shelf, because a supplier makes them, has them, or sends them to the buyer.
+     *
+     * @return array<int, int> by order line
+     */
+    public static function away(ShopOrder $order): array
+    {
+        return self::ready() ? SupplierOrderLine::query()->whereNotNull('item_id')->whereHas('supplierOrder', fn ($q) => $q->where('order_id', $order->id)->whereNotIn('status', SupplierOrder::ENDED)
+            ->whereNot(fn ($q) => $q->where('ship_to', 'shop')->where('status', 'arrived')))->get()->groupBy('item_id')->map(fn ($lines) => (int) $lines->sum('quantity'))->all() : [];
     }
 
     /** The supplier a signed-in person works for; null for everybody else. */

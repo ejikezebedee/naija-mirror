@@ -165,7 +165,7 @@ class ShopPromotionsTest extends TestCase
         $this->discount(['code' => 'ABROAD', 'zone' => 'abroad']);
         $this->add($this->shirt());
         $this->checkout(['code' => 'ABROAD'])->assertSessionHasErrors(['code' => 'The code ABROAD is only for orders to other countries.']);
-        $this->assertSame(100000, $this->order(['code' => 'ABROAD', 'country' => 'DE'])->discount_minor);
+        $this->assertSame(100000, $this->order(['code' => 'ABROAD', 'country' => 'DE', 'postcode' => '10115'])->discount_minor);
     }
 
     public function test_discounts_count_together_only_when_the_owner_allows_it_for_both(): void

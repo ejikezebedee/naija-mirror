@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Shop\OrderDesk;
 use App\Services\Studio\DesignContent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -202,6 +203,7 @@ class ProductionJob extends Model
     {
         return match (true) {
             $this->order !== null && ! $this->order->isPaid() => 'This order was refunded. Do not make it.',
+            $this->order !== null && OrderDesk::holds($this->order) => 'This order is on hold. Do not make it yet.',
             $this->artwork_id === null => null,
             $this->artwork === null || ! $this->artwork->isIntact() => 'Do not print this. It is not what the customer approved.',
             ! $this->artwork->hasPrints() => 'The files for the printer are not ready. Look at the order’s page.',

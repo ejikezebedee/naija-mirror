@@ -6,6 +6,9 @@
     <ul>
         <li><strong>Information:</strong> Your email address, what you bought, what you paid and when. If we send you a parcel, also your name, address and phone number. We store your email address, name, address and phone number encrypted. If you write a gift message or details for the bill, we store them encrypted too.@if(\App\Support\Shop::taxes() !== []) Where tax depends on your country, we keep the country with the payment record.@endif</li>
         <li><strong>Payment:</strong> You pay on the page of <a href="https://paystack.com/">Paystack</a>, our payment company. We send Paystack your email address, the amount and an order number. You give your card details to Paystack. We never see or store them.</li>
+        @if(\App\Services\Shop\SearchWords::counts())
+        <li><strong>If you search in the shop:</strong> We count which words are searched for each day, but not who searched. We delete these counts after {{ \App\Services\Shop\SearchWords::KEPT }} days. Other visitors never see what you typed.</li>
+        @endif
         @if(\App\Services\Shop\Payments\Attempts::ready())
         <li><strong>Each time you try to pay:</strong> We keep the day, the amount, whether it worked, Paystack’s number for it, its fee and the way you paid, such as card or bank transfer.@if(\App\Services\Shop\Payments\Refunds::on()) If we give you money back, we tell Paystack which payment, how much and your order number. We keep the amount, the day, our reason and which of our staff did it.@endif If your bank questions a payment, we keep that it did.</li>
         @endif
@@ -18,10 +21,23 @@
         @if(\App\Services\Shop\Returns\Returns::isOpen() || \App\Services\Shop\Returns\Returns::canWithdraw() || $has('shop_returns'))
         <li><strong>If you send something back or withdraw from an order:</strong> We keep what it is about, your reason, how it ended and, if you give them to us, your words, photos and parcel number. We store your words encrypted and take the place and time out of your photos. Only our staff who deal with your order can see them. We delete your words, photos and parcel number 13 months after it is finished, or with your account. The rest stays with the payment record.</li>
         @endif
+        @if(\App\Support\ShopSwitch::DownloadWish->isOn() || \App\Support\DownloadWish::kept())
+        <li><strong>If you pay for a download:</strong> We keep with your order the words with which you agreed to get it at once, and when. This stays with the payment record.</li>
+        @endif
+        @if(\App\Services\Shop\Files\Versions::ready())
+        <li><strong>If you download something you bought:</strong> We keep which version you downloaded and when you downloaded it, so that we can keep count when a download has a limit. We do not keep from which device. If you ask for it, we email you when there is a new version. We keep this as long as your order.</li>
+        @endif
+        @if(\App\Services\Shop\Wholesale\Companies::isOpen() || $has('shop_companies'))
+        <li><strong>If you buy for a company:</strong> We keep your company’s name, numbers and address, your name, email address and phone number, what you write to us, the prices we agree on, the offers you ask for and the orders. We store the numbers, address, names, email addresses, phone number and your words encrypted. We use all of this only to answer you and for these orders. The people of your company see its orders and offers and each other’s names. The person who looks after your company’s page also sees their email addresses. Somebody in your company can add you with your name and email address. You can leave the company on its page. We delete all of it 13 months after we said no, closed your company’s account or got a request we never answered. If you delete your account, we delete your name, email address, phone number and words. The company stays as long as somebody else belongs to it.</li>
+        @endif
+        <li><strong>If you order in German:</strong> We keep with your order that you read the shop in German, so that our emails about it are in German too.</li>
+        @if((\App\Models\ProductRecall::ready() && \App\Support\ShopSwitch::Recalls->isOn()) || $has('product_recall_notices'))
+        <li><strong>If a product you bought is recalled:</strong> We use the email address of your order to tell you about the danger and what to do. You get this email also if you do not want our newsletter. We keep with your order that we told you, and when.</li>
+        @endif
         @if(\App\Services\Shop\Care\Tickets::isOpen() || $has('shop_tickets'))
         <li><strong>If you write to us about an order:</strong> We keep your messages and photos, our answers, your email address and, if you give it, your name, all stored encrypted except the photos, which only our staff who answer you and you can open. We note when we answered and whether you say it was solved. We delete all of it 13 months after the last message, or with your account.</li>
         @endif
-        @if(\App\Services\Shop\Care\CustomerFile::isOn() || $has('shop_customer_notes') || $has('shop_customer_tags'))
+        @if(\App\Services\Shop\Care\CustomerFile::isOn() || $has('shop_customer_notes') || $has('shop_customer_tags') || \App\Services\Shop\OrderDesk::isOn() || $has('shop_order_notes') || $has('shop_order_tags'))
         <li><strong>Notes of our staff:</strong> Our staff who answer you see your orders, returns, messages, reviews, points and what you agreed to in one place. They can add short notes and tags to help you better. We store the notes encrypted, show them to nobody else, and delete notes and tags after 13 months, or with your account. You can ask for them with the privacy request form.</li>
         @endif
         @if(\App\Models\Product::studioIsOpen())
@@ -46,5 +62,5 @@
         <li><strong>If you are our partner:</strong> We keep your name, email address and what you wrote to us, how often your link was opened, and what you earned and were paid. We store your email address and your text encrypted. If you delete your account, we keep only the payment records.</li>
         @endif
     </ul>
-    <p>Your cart and what you save for later are kept in your session.@if(\App\Support\ShopSwitch::Baskets->isOn()) If you are signed in, they are kept with your account, so you find them on every device. We delete them {{ \App\Models\CustomerBasket::KEPT }} days after your last change, or with your account.@endif @if(\App\Support\ShopSwitch::Looked->isOn()) Which products you looked at is kept only in your session, to show them to you again.@endif The currency you choose is kept in your browser. Buying does not add you to a newsletter. If you tick its box at the checkout, we send you an email to confirm it first. To see, correct or delete your information, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>. We may have to keep the payment record.</p>
+    <p>Your cart and what you save for later are kept in your session.@if(\App\Support\ShopSwitch::Baskets->isOn()) If you are not signed in, your browser also remembers them for {{ \App\Http\Middleware\KeepCart::DAYS }} days, so you find them when you come back. If you are signed in, they are kept with your account, so you find them on every device. We delete them {{ \App\Models\CustomerBasket::KEPT }} days after your last change, or with your account.@endif @if(\App\Support\ShopSwitch::Looked->isOn()) Which products you looked at is kept only in your session, to show them to you again.@endif The currency you choose is kept in your browser. Buying does not add you to a newsletter. If you tick its box at the checkout, we send you an email to confirm it first. To see, correct or delete your information, use the <a href="{{ route('contact', ['category' => 'privacy']) }}">privacy request form</a>. We may have to keep the payment record.</p>
 </section>

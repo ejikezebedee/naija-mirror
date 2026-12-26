@@ -27,11 +27,11 @@ class ShopImportTest extends TestCase
 
     public function test_new_products_arrive_hidden_and_with_nothing_in_stock(): void
     {
-        $this->import("Name,Code,Kind,Colour,Collection,Price EUR,Sizes,Summary,Left\nGreen Wave,tnm-003,T-shirts,Emerald Green,Signature,34.99,\"S, M\",A line,99\n")->assertSessionHasNoErrors();
+        $this->import("Name,Code,Kind,Colour,Collection,Price EUR,Sizes,Summary,Left\nExample shirt,ex-001,T-shirts,Blue,Example set,12.50,\"S, M\",A line,99\n")->assertSessionHasNoErrors();
         $product = Product::query()->sole();
-        $this->assertSame(['Green Wave', 'TNM-003', 'clothing', 'Emerald Green', 3499, 'EUR', ['S' => 0, 'M' => 0], 'A line', false, true],
+        $this->assertSame(['Example shirt', 'EX-001', 'clothing', 'Blue', 1250, 'EUR', ['S' => 0, 'M' => 0], 'A line', false, true],
             [$product->name, $product->sku, $product->type->value, $product->colour, $product->price_minor, $product->currency, $product->options, $product->summary, $product->published, $product->design_preview]);
-        $this->assertSame('Signature', $product->collection->name);
+        $this->assertSame('Example set', $product->collection->name);
     }
 
     public function test_a_known_code_is_changed_only_where_the_table_says_something(): void

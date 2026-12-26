@@ -92,7 +92,10 @@ final class MembershipController
         // Someone who mistypes their address would pay every month and could never sign in or stop, and nobody may change
         // another member's plan by paying with that address. A private copy sends no email, so it does not ask.
         if (! $order->isGift() && $request->session()->get('reader_hash') !== $order->email_hash && ! app()->environment('local')) {
-            $other = $request->session()->pull('reader_hash') !== null;
+            $other = $request->session()->has('reader_hash');
+            if ($other) {
+                Customers::signOut($request->session());
+            }
             $request->session()->put('reader_order', $order->uuid);
 
             return redirect()->route('reader', ['change' => 1])->withErrors($other ? ['address' => 'You were signed in with another address. Use the one you gave for this membership.'] : [], 'reader');

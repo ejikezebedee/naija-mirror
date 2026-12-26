@@ -209,4 +209,21 @@ class ShopBooksTest extends TestCase
         $this->artisan('shop:books --all')->assertSuccessful();
         $this->assertDatabaseCount('shop_bookings', 0);
     }
+
+    public function test_a_corrected_size_that_came_later_costs_what_it_cost(): void
+    {
+        $this->bought(5, 500, [], 'M');
+        $this->travel(1)->days();
+        $order = $this->sold(['M' => 1]);
+        $this->travel(9)->days();
+        $this->bought(5, 700, [], 'L');
+        $this->travel(1)->days();
+        app(\App\Services\Shop\OrderDesk::class)->swapSize($order, $order->items()->sole()->id, 'L', null);
+        $this->book();
+        $parts = fn () => \Illuminate\Support\Facades\DB::table('shop_cost_parts')->selectRaw('unit_minor, SUM(quantity) AS n')->groupBy('unit_minor')->having('n', '!=', 0)->pluck('n', 'unit_minor')->map(fn (mixed $n) => (int) $n)->all();
+        $this->assertSame([700 => 1], $parts());
+        app(\App\Services\Shop\OrderDesk::class)->swapSize($order, $order->items()->sole()->id, 'M', null);
+        $this->book();
+        $this->assertSame([500 => 1], $parts());
+    }
 }

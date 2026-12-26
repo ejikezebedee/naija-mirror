@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Mail\ReaderCode;
 use App\Services\Comments\CommentGuard;
 use App\Services\Shop\Customers;
+use App\Services\Shop\Devices;
 use App\Support\ArticleSlug;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,7 +56,7 @@ final class ReaderController
             return $retry();
         }
         try {
-            Mail::to($input['address'])->send(new ReaderCode($code));
+            Mail::to($input['address'])->send(new ReaderCode($code, Devices::name($request->userAgent())));
         } catch (\Throwable) {
             Cache::forget($key);
 
@@ -111,10 +112,9 @@ final class ReaderController
 
     public function logout(Request $request): RedirectResponse
     {
-        $request->session()->forget(['reader_hash', 'reader_name', 'reader_epoch', 'reader_challenge', 'reader_order']);
-        $request->session()->regenerate(true);
+        Customers::signOut($request->session());
 
-        return redirect()->route('home');
+        return redirect()->route('home')->withoutCookie(\App\Http\Middleware\KeepCart::COOKIE);
     }
 
     private function digest(string $id, string $code): string

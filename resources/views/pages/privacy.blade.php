@@ -22,7 +22,7 @@
     </section>
     <section class="article-body">
         <h2>Reader sign-in</h2>
-        <p>Reading is free without an account. If you choose to sign in, we use your email address to send a single-use code that expires after ten minutes. A session cookie keeps you signed in on this browser.</p>
+        <p>Reading is free without an account. If you choose to sign in, we use your email address to send a single-use code that expires after ten minutes. A session cookie keeps you signed in on this browser.@if(\App\Services\Shop\Devices::ready()) So that you can see where you are signed in, and end it there, we keep the kind of browser and system, such as “Chrome on Android”, and the day it was last used. We delete this when you sign out, when the sign-in ends, or with your account.@endif</p>
         <p>Your reader profile stores a one-way identifier derived from your email, the date you joined and the last display name you submitted with a comment. Approved comments and their display names are public. Signing in does not subscribe you to a newsletter.</p>
         @if(\App\Services\Shop\Customers::ready())
         <p>You can change your name in your account. You can also keep up to five addresses there, so you do not type them again when you buy. We store them encrypted until you delete them.</p>

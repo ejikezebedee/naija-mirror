@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Comments\CommentGuard;
 use App\Services\ContentCache;
 use App\Services\Membership\PaystackGateway;
+use App\Services\Shop\Files\FileRights;
 use App\Services\Shop\Payments\Attempts;
 use App\Services\Shop\Payments\Companies;
 use App\Services\Shop\Shipping\Load;
@@ -26,6 +27,7 @@ use App\Services\Shop\Returns\Returns;
 use App\Services\Shop\Shipping\Parcels;
 use App\Services\Shop\Shipping\Zones;
 use App\Services\Shop\Suppliers\Supply;
+use App\Support\Phrases;
 use App\Support\Shop;
 use App\Support\ShopSwitch;
 use Illuminate\Support\Collection;
@@ -34,6 +36,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -71,7 +74,7 @@ final class ShopCheckout
      * @param  string  $visitor  Cart::visitor(). The same visitor sending the same cart again gets the same order;
      *                           nobody else ever does, because an order's page gives its downloads.
      * @param  int|null  $before  the same visitor's earlier order, whose pieces are held for them
-     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string, account?: ?string, partner?: ?string}  $more
+     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string, company?: bool}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string, account?: ?string, partner?: ?string, language?: ?string, wish?: string, number?: ?string, offer?: int}  $more  a company's own number and its offer only tell two orders apart
      */
     public function order(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor, ?int $before = null, array $more = []): ShopOrder
     {
@@ -81,7 +84,7 @@ final class ShopCheckout
     /**
      * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>  $lines
      * @param  array<string, string>|null  $delivery
-     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string, account?: ?string, partner?: ?string}  $more
+     * @param  array{choices?: array{method?: array<string, string>, wrap?: bool, code?: ?string, points?: bool, link?: ?string, place?: array{country: string, region: string}, collect?: ?string, company?: bool}, gift_message?: ?string, billing?: ?array<string, string>, country?: ?string, account?: ?string, partner?: ?string, language?: ?string, wish?: string, number?: ?string, offer?: int}  $more
      */
     private function place(Collection $lines, string $chosen, string $email, ?array $delivery, string $visitor, ?int $before, array $more): ShopOrder
     {
@@ -92,6 +95,9 @@ final class ShopCheckout
             throw ValidationException::withMessages(['collect' => 'You cannot collect it there any more. Choose again.']);
         }
         $zone = $delivery === null ? null : ($point === null ? Shop::zone($delivery['country'], $delivery['region'] ?? null) : $more['choices']['collect']);
+        if ($delivery !== null && ($no = $products->first(fn (Product $p) => $p->isPosted() && $p->said()?->goesTo($delivery['country']) === false)) !== null) {
+            throw ValidationException::withMessages(['country' => 'We do not send '.$no->name.' to this country. Take it out of your cart, or choose another address.']);
+        }
         $currency = Shop::chargeCurrency($chosen, $products, $zone, Load::grams($lines));
         if ($currency === null || $lines->isEmpty()) {
             throw new LogicException('This cart cannot be paid.');
@@ -127,10 +133,13 @@ final class ShopCheckout
         $quote = $this->totals->of($lines, $currency, $zone, $more['choices'] ?? [], $buyer, array_filter([$before]), $can, $delivery['country'] ?? null, $more['account'] ?? null, $own);
         $extra = Shop::keepsMore() ? $this->extra($quote, $delivery['country'] ?? $more['country'] ?? null, $more) + Promises::columns($quote, $more, $buyer) : [];
         $extra += $delivery === null || $point === null ? [] : ['pickup' => ['name' => $point['name'], 'address' => $point['address'], 'hours' => $point['hours']]];
+        // Written only for a language our emails know, so nothing else asks the table about it.
+        $extra += in_array($more['language'] ?? null, Phrases::MAIL, true) && Schema::hasColumn('shop_orders', 'language') ? ['language' => $more['language']] : [];
+        $extra += isset($more['wish']) ? ['download_wish' => $more['wish'], 'download_wish_at' => now()] : [];
         $quote->check();
         if ($same !== null && $same->provider !== self::FREE) {
             // The same cart can cost something else by now, when a discount or a delivery price changed.
-            $costs = ['delivery_minor' => $quote->delivery, 'amount_minor' => $quote->total()] + array_diff_key($extra, ['gift_message' => 1, 'billing' => 1]);
+            $costs = ['delivery_minor' => $quote->delivery, 'amount_minor' => $quote->total()] + array_diff_key($extra, ['gift_message' => 1, 'billing' => 1, 'language' => 1, 'download_wish' => 1, 'download_wish_at' => 1]);
             if ($same->only(array_keys($costs)) == $costs && $same->canBePaid() && ! $this->attempts->isOver($same) && ! ($same->checkout_url === null && $same->events()->where('event', 'pay_failed')->exists())) {
                 // Not one whose payment page failed to open: Paystack may know its number already and refuse it for ever.
                 return $same;
@@ -165,6 +174,7 @@ final class ShopCheckout
                 $order->items()->create($code + ['product_id' => $line['product']->id, 'name' => $line['product']->name.(isset($line['artwork']) ? self::OWN : ''), 'option' => $line['option'],
                     'quantity' => $line['quantity'], 'unit_minor' => (int) $line['product']->priceIn($currency)]);
             }
+            app(FileRights::class)->promise($order);
             Promises::write($order, $quote);
             if ($quote->total() === 0 && $quote->points > 0) {
                 Loyalty::hold($order);

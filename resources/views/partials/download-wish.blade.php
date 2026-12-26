@@ -1,0 +1,3 @@
+{{-- The buyer's agreement for paid downloads. public/assets/language.js shows the German words together with their own mark, so the mark that is sent always stands for the words on the screen. --}}
+<label class="check"><input type="checkbox" name="downloads" value="{{ \App\Support\DownloadWish::mark('en') }}" required data-agree @error('downloads') aria-invalid="true" @enderror>
+    <span>@foreach(\App\Support\DownloadWish::WORDS as $code => $words)<span lang="{{ $code }}" translate="no" data-agree-in="{{ $code }}" data-mark="{{ \App\Support\DownloadWish::mark($code) }}" @if($code !== 'en') hidden @endif>{{ $words }}</span>@endforeach</span></label>

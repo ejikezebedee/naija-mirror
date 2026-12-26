@@ -99,10 +99,24 @@ final class ShopFigures
             ->whereNotNull('i.product_id')->groupBy('i.product_id')->orderByRaw('SUM(i.quantity) DESC')->orderBy('i.product_id')->pluck('i.product_id')->map(fn (mixed $id) => (int) $id)->values()->all();
     }
 
+    /**
+     * Products in the same paid orders as this one, most buyers first.
+     *
+     * @return list<int> only those at least $least people bought: one buyer's taste is no advice
+     */
+    public function boughtWith(int $product, int $least = 3): array
+    {
+        return DB::table('shop_order_items as i')->joinSub($this->real()->where('status', ShopOrder::PAID)->where('amount_minor', '>', 0)->select('id', 'email_hash'), 'o', 'o.id', '=', 'i.order_id')
+            ->join('shop_order_items as mine', fn ($on) => $on->on('mine.order_id', '=', 'i.order_id')->where('mine.product_id', $product))
+            ->whereNotNull('i.product_id')->where('i.product_id', '!=', $product)->groupBy('i.product_id')->havingRaw('COUNT(DISTINCT o.email_hash) >= '.$least)
+            ->orderByRaw('COUNT(DISTINCT o.email_hash) DESC')->orderBy('i.product_id')->pluck('i.product_id')->map(fn (mixed $id) => (int) $id)->values()->all();
+    }
+
     /** What waits for somebody now, whatever days were chosen. @return array<string, mixed> */
     public function todo(): array
     {
         $waiting = fn () => $this->real()->where('status', ShopOrder::PAID)->where('needs_delivery', true)->whereNull('sent_at');
+        $free = fn () => $waiting()->when(OrderDesk::isOn(), fn ($q) => $q->whereNull('held_at'));
         $low = [];
         foreach (Product::query()->where('published', true)->orderBy('name')->get() as $product) {
             foreach ($product->buy_url ? [] : ($product->options ?: ['' => $product->stock]) as $size => $left) {
@@ -114,8 +128,8 @@ final class ShopFigures
         }
 
         return [
-            'toSend' => $waiting()->count(),
-            'late' => $waiting()->where('paid_at', '<', now()->subDays(self::LATE_DAYS))->count(),
+            'toSend' => $free()->count(),
+            'late' => $free()->where('paid_at', '<', now()->subDays(self::LATE_DAYS))->count(),
             'oversold' => $waiting()->where('oversold', true)->count(),
             // Orders never paid are deleted after 30 days, so this is about the last month.
             'unfinished' => $this->real()->where('status', ShopOrder::PENDING)->where('created_at', '<', now()->subDay())->count(),

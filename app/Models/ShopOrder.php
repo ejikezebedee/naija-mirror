@@ -7,6 +7,7 @@ use App\Services\Shop\History;
 use App\Services\Shop\Returns\Returns;
 use App\Services\Shop\Rewards;
 use App\Services\Shop\Stock;
+use App\Support\AddressFormat;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -40,6 +41,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property \Illuminate\Support\Carbon|null $discount_until
  * @property string|null $delivery_method null for the usual one
  * @property string|null $delivery_days
+ * @property string|null $download_wish the exact words with which the buyer agreed to get a paid download at once
+ * @property \Illuminate\Support\Carbon|null $download_wish_at
+ * @property string|null $language how the buyer read the shop, when our emails can say it too
  * @property int|null $wrap_minor
  * @property string|null $gift_message
  * @property array<string, string>|null $billing
@@ -50,6 +54,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array{name: string, address: string, hours: string|null}|null $pickup where the buyer collects it
  * @property int|null $points_used the buyer's points that paid a part
  * @property int|null $points_minor what they were worth
+ * @property \Illuminate\Support\Carbon|null $held_at nothing of it is packed or sent until the hold ends (App\Services\Shop\OrderDesk)
+ * @property string|null $held_reason
+ * @property int|null $assigned_to the colleague who looks after it
  * @property int|null $partner_id who brought the buyer (App\Models\ShopPartner)
  */
 class ShopOrder extends Model
@@ -62,7 +69,7 @@ class ShopOrder extends Model
 
     protected $fillable = ['uuid', 'fingerprint', 'status', 'currency', 'items_minor', 'delivery_minor', 'amount_minor', 'email_hash', 'email', 'needs_delivery', 'delivery',
         'provider', 'provider_reference', 'checkout_url', 'oversold', 'paid_at', 'receipt_sent_at', 'sent_at', 'tracking', 'refunded_at',
-        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country', 'shipping_state', 'pickup', 'points_used', 'points_minor', 'points_short', 'pay_closed_at', 'partner_id'];
+        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country', 'shipping_state', 'pickup', 'points_used', 'points_minor', 'points_short', 'pay_closed_at', 'partner_id', 'held_at', 'held_reason', 'assigned_to', 'language', 'download_wish', 'download_wish_at'];
 
     protected $attributes = ['status' => self::PENDING, 'delivery_minor' => 0, 'needs_delivery' => false, 'oversold' => false];
 
@@ -82,7 +89,7 @@ class ShopOrder extends Model
         return ['email' => 'encrypted', 'delivery' => 'encrypted:array', 'items_minor' => 'integer', 'delivery_minor' => 'integer', 'amount_minor' => 'integer',
             'needs_delivery' => 'boolean', 'oversold' => 'boolean', 'paid_at' => 'datetime', 'receipt_sent_at' => 'datetime', 'sent_at' => 'datetime', 'refunded_at' => 'datetime',
             'discount_id' => 'integer', 'discount_minor' => 'integer', 'discount_until' => 'datetime', 'wrap_minor' => 'integer', 'gift_message' => 'encrypted', 'billing' => 'encrypted:array', 'tax_minor' => 'integer', 'tax_rate' => 'integer', 'pickup' => 'array',
-            'points_used' => 'integer', 'points_minor' => 'integer', 'points_short' => 'boolean', 'pay_closed_at' => 'datetime', 'partner_id' => 'integer'];
+            'points_used' => 'integer', 'points_minor' => 'integer', 'points_short' => 'boolean', 'pay_closed_at' => 'datetime', 'partner_id' => 'integer', 'held_at' => 'datetime', 'assigned_to' => 'integer', 'download_wish_at' => 'datetime'];
     }
 
     /** @return HasMany<ShopOrderItem, $this> */
@@ -210,7 +217,7 @@ class ShopOrder extends Model
     {
         $b = $this->billing ?? [];
 
-        return collect([$b['company'] ?? '', $b['tax_number'] ?? '', $b['street'] ?? '', trim(($b['postcode'] ?? '').' '.($b['city'] ?? '')), $b['region'] ?? '', ($b['country'] ?? '') === '' ? '' : (string) \Locale::getDisplayRegion('-'.$b['country'], 'en')])->filter()->join("\n");
+        return collect([$b['company'] ?? '', $b['tax_number'] ?? '', ...AddressFormat::lines($b)])->filter()->join("\n");
     }
 
     /** "Includes 7.5% tax: ₦837.21"; null when the owner entered no rate for the buyer's country. */

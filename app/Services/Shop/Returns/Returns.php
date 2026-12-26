@@ -501,7 +501,7 @@ final class Returns
             }
             $products = Product::query()->whereKey($items->pluck('line.product_id')->filter()->unique()->values()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $new = ShopOrder::query()->create(['uuid' => ShopReturn::newUuid(), 'currency' => $order->currency, 'items_minor' => 0, 'delivery_minor' => 0, 'amount_minor' => 0, 'email' => $order->email, 'email_hash' => $order->email_hash,
-                'needs_delivery' => true, 'delivery' => $order->delivery, 'provider' => ShopCheckout::FREE] + ($order->pickup === null ? [] : ['pickup' => $order->pickup, 'delivery_method' => $order->delivery_method]));
+                'needs_delivery' => true, 'delivery' => $order->delivery, 'provider' => ShopCheckout::FREE] + ($order->pickup === null ? [] : ['pickup' => $order->pickup, 'delivery_method' => $order->delivery_method]) + ($order->language === null ? [] : ['language' => $order->language]));
             $taken = [];
             foreach ($items as $item) {
                 $product = $products->get($item->line->product_id);

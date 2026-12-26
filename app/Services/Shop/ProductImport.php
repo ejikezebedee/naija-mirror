@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductChange;
 use App\Models\ProductCollection;
 use App\Models\User;
+use App\Support\Barcode;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,40 +25,87 @@ final class ProductImport
     private const MAX_PRICE = 10_000_000_000;
 
     /** Heading => the longest text it takes. Prices ("Price USD") and "Sizes" are read apart. */
-    private const COLUMNS = ['name' => 160, 'code' => 40, 'kind' => 40, 'colour' => 60, 'collection' => 120, 'summary' => 200, 'description' => 5000];
+    private const COLUMNS = ['name' => 160, 'code' => 40, 'kind' => 40, 'colour' => 60, 'collection' => 120, 'summary' => 200, 'description' => 5000, 'tags' => 500];
 
     public function __construct(private readonly Stock $stock) {}
 
-    /** @return array{added: int, changed: int} */
-    public function run(string $text, User $user): array
+    /**
+     * @param  string|null  $seen  what look() showed before; when the table would do something else by now, nothing is done
+     * @return array{added: int, changed: int}|null null when it is not what was seen
+     */
+    public function run(string $text, User $user, ?string $seen = null): ?array
     {
         $rows = $this->rows($text);
-
-        return DB::transaction(function () use ($rows, $user): array {
-            $done = ['added' => 0, 'changed' => 0];
-            $errors = $seen = [];
-            foreach ($rows as $line => $row) {
-                $code = $row['code'] ?? '';
-                $problem = $code !== '' && isset($seen[$code]) ? 'this code is in the table twice' : $this->line($row, $user, $done);
-                $seen[$code] = true;
-                if ($problem !== null) {
-                    $errors[] = "Line {$line}".($code === '' ? '' : " ({$code})").": {$problem}.";
+        try {
+            return DB::transaction(function () use ($rows, $user, $seen): array {
+                $done = $this->write($rows, $user);
+                if ($seen !== null && ! hash_equals($this->mark($done['lines']), $seen)) {
+                    throw new NotWhatWasSeen;
                 }
-            }
-            if ($errors !== []) {
-                throw ValidationException::withMessages(['table' => ['Nothing was changed.', ...array_slice($errors, 0, 20)]]);
-            }
 
-            return $done;
-        }, 3); // a payment may hold the same products for a moment
+                return ['added' => $done['added'], 'changed' => $done['changed']];
+            }, 3); // a payment may hold the same products for a moment
+        } catch (NotWhatWasSeen) {
+            return null;
+        }
+    }
+
+    /**
+     * What the table would do. It is really done, and then taken back, so this never says something else than run() does.
+     *
+     * @return array{added: int, changed: int, same: int, lines: list<array{line: int, code: string, name: string, new: bool, changes: list<string>}>, seen: string}
+     */
+    public function look(string $text, User $user): array
+    {
+        $rows = $this->rows($text);
+        $done = ['added' => 0, 'changed' => 0, 'lines' => []];
+        try {
+            DB::transaction(function () use ($rows, $user, &$done): never {
+                $done = $this->write($rows, $user);
+                throw new NotWhatWasSeen;
+            }, 3); // a payment may hold the same products for a moment
+        } catch (NotWhatWasSeen) {
+            // Taken back.
+        }
+
+        return $done + ['same' => count($rows) - count($done['lines']), 'seen' => $this->mark($done['lines'])];
+    }
+
+    /** @param  list<array{line: int, code: string, name: string, new: bool, changes: list<string>}>  $lines */
+    private function mark(array $lines): string
+    {
+        return hash('sha256', (string) json_encode($lines));
+    }
+
+    /**
+     * @param  array<int, array<string, string>>  $rows
+     * @return array{added: int, changed: int, lines: list<array{line: int, code: string, name: string, new: bool, changes: list<string>}>}
+     */
+    private function write(array $rows, User $user): array
+    {
+        $done = ['added' => 0, 'changed' => 0, 'lines' => []];
+        $errors = $seen = [];
+        foreach ($rows as $line => $row) {
+            $code = $row['code'] ?? '';
+            $problem = $code !== '' && isset($seen[$code]) ? 'this code is in the table twice' : $this->line($line, $row, $user, $done);
+            $seen[$code] = true;
+            if ($problem !== null) {
+                $errors[] = "Line {$line}".($code === '' ? '' : " ({$code})").": {$problem}.";
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['table' => ['Nothing was changed.', ...array_slice($errors, 0, 20)]]);
+        }
+
+        return $done;
     }
 
     /**
      * @param  array<string, string>  $row
-     * @param  array{added: int, changed: int}  $done
+     * @param  array{added: int, changed: int, lines: list<array{line: int, code: string, name: string, new: bool, changes: list<string>}>}  $done
      * @return string|null what is wrong with the line
      */
-    private function line(array $row, User $user, array &$done): ?string
+    private function line(int $line, array $row, User $user, array &$done): ?string
     {
         $code = $row['code'] ?? '';
         if ($code !== '' && preg_match('/^[A-Z0-9]+(-[A-Z0-9]+)*$/D', $code) !== 1) {
@@ -67,6 +115,15 @@ final class ProductImport
             if (mb_strlen($row[$column] ?? '') > $longest) {
                 return "the {$column} is longer than {$longest} letters";
             }
+        }
+        foreach (Product::SPECS as $label) {
+            if (mb_strlen($row[mb_strtolower($label)] ?? '') > 300) {
+                return 'the text under “'.$label.'” is longer than 300 letters';
+            }
+        }
+        $barcode = Barcode::typed($row['barcode'] ?? '');
+        if ($barcode !== null && ! Barcode::isRight($barcode)) {
+            return 'the barcode is not clear. Excel often shortens long numbers: leave it empty here and write it on the product’s page';
         }
         $prices = [];
         foreach (array_keys(Money::WORLD) as $currency) {
@@ -123,7 +180,17 @@ final class ProductImport
             return 'a price of 0 means free, so it cannot stand beside a real price';
         }
         $prices = array_replace(array_intersect_key(array_fill_keys(array_keys(Money::WORLD), 0), $prices), $prices);
-        $values = array_filter(['name' => $row['name'] ?? null, 'type' => $kind, 'colour' => $row['colour'] ?? null, 'summary' => $row['summary'] ?? null, 'description' => $row['description'] ?? null], fn ($value) => $value !== null);
+        $values = array_filter(['name' => $row['name'] ?? null, 'type' => $kind, 'colour' => $row['colour'] ?? null, 'summary' => $row['summary'] ?? null, 'description' => $row['description'] ?? null, 'barcode' => $barcode], fn ($value) => $value !== null);
+        // A text that only had a space at its end stays as it is.
+        $values = array_filter($values, fn (mixed $value, string $field) => ! is_string($value) || $value !== trim(str_replace("\r\n", "\n", (string) $before?->getRawOriginal($field))), ARRAY_FILTER_USE_BOTH);
+        if (isset($row['tags']) && ($tags = Product::tagsFrom($row['tags'])) !== ($product->tags ?? [])) {
+            $values['tags'] = $tags ?: null;
+        }
+        $specs = array_filter(array_map(fn (string $label) => $row[mb_strtolower($label)] ?? null, Product::SPECS), fn (?string $text) => $text !== null);
+        if (array_diff_assoc($specs, $product->specs ?? []) !== []) {
+            $specs += $product->specs ?? [];
+            $values['specs'] = array_replace(array_intersect_key(Product::SPECS, $specs), $specs);
+        }
         if ($prices !== [] && $prices !== $product->prices()) {
             $values += ['price_minor' => reset($prices), 'currency' => array_key_first($prices), 'other_prices' => array_slice($prices, 1) ?: null];
         }
@@ -133,6 +200,7 @@ final class ProductImport
                 return 'more than one collection has this name. Give them different names first';
             }
             $values['collection_id'] = $collection->id;
+            $into = $collection->name.($collection->wasRecentlyCreated ? ' (a new collection)' : '');
         }
         $product->fill($values);
         if ($before !== null && ! $product->isDirty()) {
@@ -152,8 +220,36 @@ final class ProductImport
             ProductChange::remember($before, $product, $user);
             $done['changed']++;
         }
+        $done['lines'][] = ['line' => $line, 'code' => $code, 'name' => $product->name, 'new' => $before === null, 'changes' => $this->tell($before, $product, $into ?? '')];
 
         return null;
+    }
+
+    /** @return list<string> what the line does, in words */
+    private function tell(?Product $before, Product $product, string $into): array
+    {
+        $fields = ProductChange::between($before ?? new Product, $product);
+        $lines = (new ProductChange(['fields' => array_diff_key($fields, array_flip(['collection_id', 'tags', 'specs', 'description', 'design_preview', 'published', ...($before === null ? ['position', 'type', ...($product->price_minor === null ? ['price_minor'] : [])] : [])]))]))->lines();
+        if ($before === null) {
+            $lines[] = 'Kind: '.$product->type->label();
+        }
+        if (isset($fields['collection_id'])) {
+            $lines[] = 'Collection: '.$into;
+        }
+        if (isset($fields['tags'])) {
+            $lines[] = 'Tags: '.implode(', ', $product->tags ?? []);
+        }
+        foreach (array_diff_assoc($product->specs ?? [], $before->specs ?? []) as $key => $text) {
+            $lines[] = Product::SPECS[$key].': '.$text;
+        }
+        if (isset($fields['description'])) {
+            $lines[] = 'Text: “'.Str::limit((string) $product->description, 120).'”';
+        }
+        if ($before === null && $product->options) {
+            $lines[] = 'Sizes: '.implode(', ', array_keys($product->options)).' (0 left)';
+        }
+
+        return $lines;
     }
 
     /** @return ProductCollection|null null when several have this name and none is the product's own */

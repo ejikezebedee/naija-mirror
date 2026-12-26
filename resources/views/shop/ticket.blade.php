@@ -1,10 +1,10 @@
 @extends('layouts.public')
-@section('title', 'Message '.$ticket->number.' | '.config('app.name'))
+@section('title', 'Your message '.$ticket->number.' | '.config('app.name'))
 @section('robots', 'noindex,nofollow')
 @section('content')
 <section class="member-form member-single returns" aria-labelledby="ticket-title">
     <h1 id="ticket-title">{{ $ticket->subject }}</h1>
-    <p>Message {{ $ticket->number }}. <strong>{{ $ticket->said() }}.</strong> @if($ticket->order) It is about <a href="{{ route('shop.order', $ticket->order->uuid) }}">order {{ $ticket->order->number() }}</a>.@endif</p>
+    <p>Your message {{ $ticket->number }}. <strong>{{ $ticket->said() }}.</strong> @if($ticket->order) It is about <a href="{{ route('shop.order', $ticket->order->uuid) }}">Order {{ $ticket->order->number() }}</a>.@endif</p>
     @include('shop.return-errors')
     @if($ticket->asksWhetherSolved())
     <form method="post" action="{{ route('shop.ticket.solved', $ticket->uuid) }}">@csrf

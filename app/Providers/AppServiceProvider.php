@@ -38,6 +38,10 @@ class AppServiceProvider extends ServiceProvider
             \Illuminate\Support\Facades\Log::channel(config('logging.security_channel'))->critical('security.config.trusted_proxies_placeholder');
         }
 
+        // When the regular work of the shop last ran. Only its own commands (App\Services\Shop\Rules\Tasks).
+        \Illuminate\Support\Facades\Event::listen(fn (\Illuminate\Console\Events\CommandStarting $e) => \App\Services\Shop\Rules\Tasks::started($e->command));
+        \Illuminate\Support\Facades\Event::listen(fn (\Illuminate\Console\Events\CommandFinished $e) => \App\Services\Shop\Rules\Tasks::finished($e->command, $e->exitCode));
+
         View::share('assetVersion', (string) config('site.asset_version'));
 
         View::composer('layouts.public', function ($view) {

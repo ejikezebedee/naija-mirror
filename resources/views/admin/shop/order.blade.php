@@ -7,6 +7,9 @@
 @if($replaced = $order->replaces())<div class="notice">New pieces for return <a href="{{ route('admin.shop.returns.show', $replaced) }}">{{ $replaced->number }}</a>. The buyer pays nothing.</div>@endif
 @foreach($order->returns()->get() as $r)<div class="notice"><a href="{{ route('admin.shop.returns.show', $r) }}">{{ $r->kind === 'withdrawal' ? 'Withdrawal' : 'Return' }} {{ $r->number }}</a>: {{ mb_strtolower(\App\Models\ShopReturn::STATUSES[$r->status] ?? $r->status) }}.</div>@endforeach
 @endif
+@php([$desk, $onHold] = [\App\Services\Shop\OrderDesk::isOn(), \App\Services\Shop\OrderDesk::holds($order)])
+@if($onHold)<div class="notice"><strong>On hold</strong> since {{ $order->held_at->format('j F Y') }}: {{ \App\Services\Shop\OrderDesk::REASONS[$order->held_reason] ?? 'Another reason' }}. Nothing of it can be packed, sent or ordered from a supplier. @can('shop.send')<form method="post" action="{{ route('admin.shop.order.release', $order) }}">@csrf<button>End the hold</button></form>@endcan</div>@endif
+@if(\App\Models\ProductRecall::ready())@foreach(\App\Models\ProductRecall::ofOrder($order) as $unsafe)<div class="notice"><strong>A safety notice is about something in this order:</strong> {{ $unsafe->product_name }}{{ $unsafe->sizes === null ? '' : ', '.implode(', ', $unsafe->sizes) }}.@can('shop.recalls') <a href="{{ route('admin.shop.recalls.show', $unsafe) }}">Read it</a>@endcan</div>@endforeach @endif
 @if($order->oversold && $order->isPaid())<div class="notice">You sold more than you had left. Get more for this buyer, or refund them.</div>@endif
 @if($order->points_short && $order->isPaid())<div class="notice">The buyer had used these points for another order when this payment came in, so {{ $order->points_used }} points took {{ \App\Support\Money::label($order->points_minor, $order->currency) }} off that they did not have. Decide yourself: send it, ask the buyer, or refund.</div>@endif
 <div class="panel table-scroll">
@@ -17,6 +20,7 @@
         @if($money)<tr><th scope="row">Total</th><td><strong>{{ $order->total() }}</strong>{{ $order->provider === 'practice' ? ' (practice, no money)' : '' }}</td></tr>@endif
     </tbody></table>
     @if($money && $order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
+    @if($order->download_wish)<p>The buyer agreed on {{ $order->download_wish_at?->format('j F Y, H:i') }} UTC to get the download at once: <q lang="{{ \App\Support\DownloadWish::language($order->download_wish) }}">{{ $order->download_wish }}</q></p>@endif
     @if($order->delivery_days && $order->toSend())<p>The buyer was told: {{ $order->delivery_days }}</p>@endif
     @if($order->pickup)<p class="preserve"><strong>The buyer collects it at {{ $order->pickup['name'] }}</strong>
 {{ $order->pickup['address'] }}</p>@endif
@@ -38,6 +42,8 @@
     <p class="muted">Approved by the customer on {{ $item->artwork->approved_at->format('j F Y, H:i') }}. Nothing changes it now. The PNG has no background.</p>
 </div>
 @endif @endforeach
+@includeWhen($desk, 'admin.shop.order-desk')
+@include('admin.shop.order-files')
 @include('admin.shop.order-supply')
 @include('admin.shop.order-money')
 @if($who)
@@ -47,7 +53,7 @@
     @if($order->delivery && $order->pickup)
         <p class="preserve">{{ collect([$order->delivery['name'], $order->delivery['phone']])->filter()->join("\n") }}</p>
     @elseif($order->delivery)
-        <p class="preserve">{{ collect([$order->delivery['name'], $order->delivery['street'], trim($order->delivery['postcode'].' '.$order->delivery['city']), $order->delivery['region'], \Locale::getDisplayRegion('-'.$order->delivery['country'], 'en'), $order->delivery['phone']])->filter()->join("\n") }}</p>
+        <p class="preserve">{{ collect([$order->delivery['name'], ...\App\Support\AddressFormat::lines($order->delivery), $order->delivery['phone']])->filter()->join("\n") }}</p>
     @elseif($order->needs_delivery)<p class="muted">The address was deleted 13 months after payment, as the privacy page says.</p>@endif
     @if($order->gift_message)<h3>Message for the gift card</h3><p class="preserve">{{ $order->gift_message }}</p>@endif
     @if($order->billing)<h3>Bill to</h3><p class="preserve">{{ $order->billTo() }}</p>@if($order->billing['tax_number'] ?? '')<p class="muted">The site did not check this tax number.</p>@endif @endif
@@ -59,7 +65,7 @@
 @endif
 @if(\App\Services\Shop\Shipping\Parcels::isOn() && $order->needs_delivery)
 @include('admin.shop.parcels')
-@elseif($order->isPaid() && $order->needs_delivery && auth()->user()->canAccess('shop.send'))
+@elseif($order->isPaid() && $order->needs_delivery && (! $onHold || $order->sent_at) && auth()->user()->canAccess('shop.send'))
 <form class="panel" method="post" action="{{ route('admin.shop.order.sent', $order) }}" data-once>
     @csrf
     <h2>{{ $order->sent_at ? 'Sent '.$order->sent_at->format('j F Y') : 'Send the parcel' }}</h2>
@@ -70,7 +76,7 @@
 @if($events->isNotEmpty())
 <div class="panel table-scroll">
     <h2>History</h2>
-    <table><tbody>@foreach($events as $e)<tr><td>{{ $e->created_at->format('j M Y, H:i') }}</td><td>{{ $e->label() }}</td></tr>@endforeach</tbody></table>
+    <table><tbody>@foreach($events as $e)<tr><td>{{ $e->created_at->format('j M Y, H:i') }}</td><td>{{ $e->label() }}@if($e->user) <span class="muted">by {{ $e->user->name }}</span>@endif</td></tr>@endforeach</tbody></table>
 </div>
 @endif
 @include('admin.shop.refunds')

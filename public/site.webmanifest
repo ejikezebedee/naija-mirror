@@ -9,6 +9,11 @@
   "display": "minimal-ui",
   "background_color": "#faf8f2",
   "theme_color": "#172b24",
+  "shortcuts": [
+    { "name": "Latest news", "url": "/latest" },
+    { "name": "Shop", "url": "/shop" },
+    { "name": "My account and orders", "short_name": "My account", "url": "/reader" }
+  ],
   "icons": [
     { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" }

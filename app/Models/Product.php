@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\ProductType;
+use App\Services\Shop\Files\Versions;
+use App\Services\Shop\Legal\PriceMemory;
 use App\Services\Shop\Shipping\Load;
 use App\Services\Shop\Shipping\Zones;
 use App\Services\Shop\Stock;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -48,6 +51,8 @@ use Illuminate\Support\Str;
  * @property array{areas: array<string, array{w: int|float, h: int|float, safe: int|float}>, min_dpi: int|float, min_text: int|float, min_line: int|float, shirt?: string, extra?: array<string, int>}|null $studio what the printer can print, from the owner; without it customers cannot design this
  * @property int|null $low_at tell the owner when so many or fewer are left
  * @property array{kind: string, note: string, most: int}|null $later sold when none is left, with the owner's own words about when it comes
+ * @property list<int>|null $related products the owner chose to go with it, in this order
+ * @property list<string>|null $wants sides (VIEWS) that must have a picture before it is shown
  * @property string|null $sample_path a short part of a song everyone may hear
  */
 class Product extends Model
@@ -55,6 +60,9 @@ class Product extends Model
     public const CURRENCIES = Money::CURRENCIES;
 
     /** What a buyer can do: buy it here, buy it on another site, or neither. */
+    /** Stands for “no limit” where pieces are counted. The cart has its own limit for one buyer. */
+    public const PLENTY = 1_000_000;
+
     public const ON_SITE = 'site';
 
     public const ELSEWHERE = 'elsewhere';
@@ -67,7 +75,7 @@ class Product extends Model
     public const VIEWS = ['front' => 'Front', 'back' => 'Back', 'side' => 'Side', 'worn' => 'Worn', 'detail' => 'Close-up'];
 
     /** Facts about the thing itself, in the order buyers read them. None is ever filled in by the site. */
-    public const SPECS = ['material' => 'Material', 'fabric_weight' => 'Fabric weight', 'weight' => 'Weight', 'care' => 'Washing and care', 'safety' => 'Safety', 'maker' => 'Made by', 'origin' => 'Made in', 'production' => 'Time to make it', 'returns' => 'Returns'];
+    public const SPECS = ['brand' => 'Brand', 'for' => 'For whom', 'edition' => 'Limited edition', 'material' => 'Material', 'fabric_weight' => 'Fabric weight', 'weight' => 'Weight', 'care' => 'Washing and care', 'safety' => 'Safety', 'maker' => 'Made by', 'origin' => 'Made in', 'production' => 'Time to make it', 'returns' => 'Returns'];
 
     /** What a buyer reads beside a size that comes later. */
     public const LATER = ['preorder' => 'Preorder', 'backorder' => 'Sent later'];
@@ -78,13 +86,23 @@ class Product extends Model
     /** Not a column: see withDesign(). */
     private int $printedSides = 0;
 
-    protected $fillable = ['low_at', 'later', 'studio', 'barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
+    protected $fillable = ['related', 'wants', 'low_at', 'later', 'studio', 'barcode', 'collection_id', 'summary', 'colour', 'tags', 'specs', 'design_preview', 'publish_at', 'archived_at', 'name', 'slug', 'sku', 'type', 'description', 'price_minor', 'currency', 'other_prices', 'media_id', 'buy_url', 'published', 'position', 'options', 'stock', 'file_path', 'file_name', 'file_size', 'pictures', 'size_guide', 'details', 'sample_path'];
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $product): void {
+            Versions::follow($product);
+            if ($product->wasRecentlyCreated || $product->wasChanged(['price_minor', 'currency', 'other_prices', 'published', 'archived_at'])) {
+                PriceMemory::note($product);
+            }
+        });
+    }
 
     protected function casts(): array
     {
         return ['type' => ProductType::class, 'price_minor' => 'integer', 'other_prices' => 'array', 'published' => 'boolean', 'position' => 'integer',
             'options' => 'array', 'stock' => 'integer', 'file_size' => 'integer', 'pictures' => 'array', 'size_guide' => 'array',
-            'low_at' => 'integer', 'later' => 'array', 'studio' => 'array', 'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
+            'related' => 'array', 'wants' => 'array', 'low_at' => 'integer', 'later' => 'array', 'studio' => 'array', 'tags' => 'array', 'specs' => 'array', 'design_preview' => 'boolean', 'publish_at' => 'datetime', 'archived_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Media, $this> */
@@ -97,8 +115,8 @@ class Product extends Model
     public static function freeSlug(string $name): string
     {
         $slug = $base = Str::limit(Str::slug($name) ?: 'product', 150, '');
-        // These two are pages of the shop itself.
-        for ($n = 2; in_array($slug, ['help', 'withdraw'], true) || self::query()->where('slug', $slug)->exists(); $n++) {
+        // These are pages of the shop itself.
+        for ($n = 2; in_array($slug, ['help', 'withdraw', 'suggest', 'compare', 'seen', 'recalls'], true) || self::query()->where('slug', $slug)->exists(); $n++) {
             $slug = $base.'-'.$n;
         }
 
@@ -123,6 +141,18 @@ class Product extends Model
         return $this->hasMany(ProductChange::class)->orderByDesc('id');
     }
 
+    /** @return HasOne<ProductLabel, $this> ask ProductLabel::ready() first */
+    public function label(): HasOne
+    {
+        return $this->hasOne(ProductLabel::class);
+    }
+
+    /** What the owner says beside it; null when nothing, or while a release is under way. */
+    public function said(): ?ProductLabel
+    {
+        return ProductLabel::ready() ? $this->label : null;
+    }
+
     /** @return HasMany<ProductVariant, $this> */
     public function variants(): HasMany
     {
@@ -144,6 +174,20 @@ class Product extends Model
         return collect(self::VIEWS)->map(fn (string $label, string $view) => $media->get($ids[$view] ?? 0))->filter(fn (?Media $m) => $m?->isPublic() === true);
     }
 
+    /** @return list<string> the pictures the owner wants first and buyers could not see yet, in words */
+    public function waitsFor(): array
+    {
+        $wants = $this->wants ?? [];
+
+        return $wants === [] ? [] : array_values(array_map(mb_strtolower(...), array_diff_key(array_intersect_key(self::VIEWS, array_flip($wants)), $this->gallery()->all())));
+    }
+
+    /** @return list<string> "Sport, sport, Green" is two tags */
+    public static function tagsFrom(string $text): array
+    {
+        return collect(explode(',', $text))->map(fn (string $tag) => mb_substr(trim($tag), 0, 40))->filter(fn (string $tag) => $tag !== '')->unique(fn (string $tag) => mb_strtolower($tag))->take(12)->values()->all();
+    }
+
     /** Its pictures show a design of a T-shirt, not a photo. */
     public function isDesign(): bool
     {
@@ -163,6 +207,7 @@ class Product extends Model
             // While the products are read, so a fault of the shop stays inside Rooms::products() and never reaches the news.
             if ($found instanceof \Illuminate\Database\Eloquent\Collection) {
                 Stock::knowOwed($found->whereInstanceOf(self::class));
+                ProductLabel::know($found->whereInstanceOf(self::class));
             }
         });
     }
@@ -387,7 +432,7 @@ class Product extends Model
     {
         $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
         if ($left === null) {
-            return ['now' => Cart::MAX_QUANTITY, 'later' => 0];
+            return ['now' => self::PLENTY, 'later' => 0];
         }
         if (! Stock::hasBook()) {
             return ['now' => $left, 'later' => 0];

@@ -29,6 +29,7 @@
   bar.hidden = false;
   let revision = 0;
   let task;
+  let shown = null; // the language on the page now, when it is not English
   const changes = [];
   const skip = '#mirror-languages,script,style,noscript,svg,code,pre,textarea,select:not([name]),[contenteditable],[translate=no],.hp,.brand-logo,.reader-panel strong,.comment-author,.byline,[data-theme-toggle],.user-name';
   const glossary = {
@@ -72,6 +73,42 @@
     pt:'A tradução automática pode conter erros. Consulte o original.',
     ar:'قد تحتوي الترجمة الآلية على أخطاء. راجع النص الأصلي.'
   };
+  // Our own words for the fixed sentences of the shop (public/assets/phrases). A sentence may have gaps: "Order {1}.",
+  // "{1#} of {2#}" for numbers only.
+  let phrases = null;
+  async function learn(lang, signal) {
+    phrases = null;
+    if (!(bar.dataset.phrases || '').split(' ').includes(lang)) return;
+    try {
+      const read = async name=>{
+        const response = await fetch('/assets/phrases/'+name+'.json?v='+bar.dataset.version,{signal});
+        return response.ok ? response.json() : null;
+      };
+      const list = await read(lang);
+      if (!list) return;
+      // Short words like "Back" mean something else in the design studio, so that part has a list of its own.
+      const part = document.querySelector('[data-phrases-live]')?.dataset.phrasesLive;
+      if (part) Object.assign(list,await read(part+'-'+lang));
+      const gaps = Object.keys(list).filter(k=>k.includes('{')).sort((a,b)=>b.length-a.length).map(k=>({
+        names:k.match(/\{\d#?\}/g), value:list[k],
+        rule:new RegExp('^'+k.split(/(\{\d#?\})/).map(s=>/^\{\d#\}$/.test(s)?'(\\d+)':/^\{\d\}$/.test(s)?'(.+?)':s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('')+'$','u')
+      }));
+      phrases = {list,gaps};
+    } catch (error) { if (signal.aborted) throw error; }
+  }
+  function phrase(text) {
+    if (!phrases) return;
+    if (Object.hasOwn(phrases.list,text)) return phrases.list[text];
+    for (const {names,value,rule} of phrases.gaps) {
+      const said = text.match(rule);
+      if (said) return value.replace(/\{\d#?\}/g,gap=>{ const part = said[names.indexOf(gap)+1]; return phrase(part) ?? part; });
+    }
+  }
+  function country(el, lang) {
+    const code = el.dataset.country || (el.tagName === 'OPTION' && /country$/.test(el.closest('select')?.autocomplete || '') ? el.value : '');
+    if (!code) return;
+    try { return new Intl.DisplayNames([languageTag(lang)],{type:'region',fallback:'none'}).of(code); } catch {}
+  }
   function split(text) {
     const parts = [];
     while (text.length > 420) {
@@ -84,7 +121,7 @@
     if (text) parts.push(text);
     return parts;
   }
-  function collect(lang) {
+  function collect(lang, within = document.body) {
     const pending = new Map();
     let retained = false;
     function entry(node, attr) {
@@ -94,7 +131,7 @@
       const text = raw.trim();
       if (!/[a-z]{2}/i.test(text) || /^(https?:|www\.|[\w.+-]+@|The Naija Mirror$)/i.test(text)) return;
       if (el.tagName === 'OPTION' && !el.hasAttribute('value')) return;
-      const fixed = reporting.get(text)?.[lang];
+      const fixed = reporting.get(text)?.[lang] || (attr ? undefined : country(el,lang)) || phrase(text.replace(/\s+/g,' '));
       if (!fixed && (reporting.has(text) || financial.test(text))) {
         retained = true;
         return;
@@ -122,14 +159,72 @@
         }
       });
     }
-    const walker = document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(within,NodeFilter.SHOW_TEXT);
     while(walker.nextNode()) entry(walker.currentNode);
-    const title = document.querySelector('title');
+    const title = within === document.body && document.querySelector('title');
     if (title?.firstChild) entry(title.firstChild);
-    document.querySelectorAll('[placeholder],[aria-label],[alt],[title]').forEach(el=>{
+    within.querySelectorAll('[placeholder],[aria-label],[alt],[title]').forEach(el=>{
       for (const attr of ['placeholder','aria-label','alt','title']) entry(el,attr);
     });
     return {pending,retained};
+  }
+
+  // Parts of a page that a script fills later. Only our own words are used there, never a machine.
+  let watcher = null;
+  function watch() {
+    watcher?.disconnect();
+    watcher = null;
+    const parts = document.querySelectorAll('[data-phrases-live]');
+    if (!phrases || !parts.length) return;
+    const written = new WeakMap();
+    function text(node) {
+      const raw = node.data, el = node.parentElement;
+      if (!el || !raw.trim() || written.get(node) === raw || el.closest(skip)) return;
+      const value = phrase(raw.trim().replace(/\s+/g,' '));
+      if (!value || value === raw.trim()) return;
+      const next = raw.replace(raw.trim(),()=>value);
+      written.set(node,next);
+      node.data = next;
+      changes.push(()=>{ if (node.data === next) node.data = raw; });
+    }
+    function label(el) {
+      const raw = el.getAttribute('aria-label');
+      if (!raw || written.get(el) === raw || el.closest(skip)) return;
+      const value = phrase(raw);
+      if (!value || value === raw) return;
+      written.set(el,value);
+      el.setAttribute('aria-label',value);
+      changes.push(()=>{ if (el.getAttribute('aria-label') === value) el.setAttribute('aria-label',raw); });
+    }
+    function all(node) {
+      if (node.nodeType === Node.TEXT_NODE) return text(node);
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      label(node);
+      node.querySelectorAll('[aria-label]').forEach(label);
+      const walker = document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+      while(walker.nextNode()) text(walker.currentNode);
+    }
+    watcher = new MutationObserver(list=>{
+      for (const {type,target,addedNodes} of list) {
+        if (type === 'childList') addedNodes.forEach(all);
+        else if (type === 'characterData') text(target);
+        else label(target);
+      }
+    });
+    parts.forEach(part=>watcher.observe(part,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label']}));
+  }
+
+  // Words somebody agrees to are never translated here: the shop wrote them in some languages. The box sends the mark of the words
+  // that stand beside it, and a tick for other words does not count.
+  function agree(lang) {
+    document.querySelectorAll('input[data-agree]').forEach(box=>{
+      const all = [...box.closest('label').querySelectorAll('[data-agree-in]')];
+      const own = all.find(words=>words.dataset.agreeIn===lang) || all.find(words=>words.dataset.agreeIn==='en');
+      all.forEach(words=>{ words.hidden = words!==own; });
+      if (box.value===own.dataset.mark) return;
+      box.value=own.dataset.mark;
+      box.checked=false;
+    });
   }
 
   async function run() {
@@ -137,7 +232,9 @@
     task?.abort();
     task = new AbortController();
     const signal = task.signal;
+    watcher?.disconnect();
     while(changes.length) changes.pop()();
+    shown=null;
     const root = document.documentElement;
     root.lang='en';
     root.dir='ltr';
@@ -156,14 +253,30 @@
       }
       if(gen!==revision || !codes.includes(lang)) return;
       select.options[0].textContent=select.value==='auto' ? 'Auto · '+display(lang) : 'Auto';
+      // The checkout tells the shop, so its emails come in the same language.
+      document.querySelectorAll('input[data-language]').forEach(input=>{ input.value=lang; });
+      agree(lang);
       if(lang==='en') return;
       root.lang=languageTag(lang);
       root.dir=['ar','fa','he','ps','sd','ur','yi'].includes(lang)?'rtl':'ltr';
       original.hidden=false;
+      await learn(lang,signal);
+      if(gen!==revision) return;
+      shown=lang;
       const {pending,retained}=collect(lang);
+      watch();
       let partial=retained;
       const label=display(lang)+' · '+(caution[lang] || 'Machine translation can be wrong. Check the original.');
       status.textContent=label+' …';
+      partial = await fill(pending,lang,gen,signal) || partial;
+      if(gen===revision) status.textContent=label+(partial ? ' '+({de:'Einige Passagen bleiben auf Englisch.',fr:'Certains passages restent en anglais.'}[lang] || 'Some passages remain in English.') : '');
+    } catch {
+      if(gen===revision) status.textContent='Translation incomplete · English available';
+    }
+  }
+  // Asks for what is missing, a piece at a time, and says whether something had to stay in English.
+  async function fill(pending, lang, gen, signal) {
+      let partial=false;
       let idle=0;
       while(pending.size && gen===revision) {
         const batch=[];
@@ -184,7 +297,7 @@
           body:JSON.stringify({lang,texts:batch})});
         if(!res.ok) throw Error();
         const {translations}=await res.json();
-        if(gen!==revision) return;
+        if(gen!==revision) return partial;
         let done=0;
         batch.forEach((text,i)=>{
           const value=translations[i];
@@ -200,11 +313,16 @@
         if(idle>45) throw Error();
         if(done<batch.length) await new Promise(resolve=>setTimeout(resolve,Math.min(2400,600+idle*250)));
       }
-      if(gen===revision) status.textContent=label+(partial ? ' '+({de:'Einige Passagen bleiben auf Englisch.',fr:'Certains passages restent en anglais.'}[lang] || 'Some passages remain in English.') : '');
-    } catch {
-      if(gen===revision) status.textContent='Translation incomplete · English available';
-    }
+      return partial;
   }
+  // Parts of the shop that came after the page opened (site.js, shop.js): the cart, a quick look, suggestions.
+  document.addEventListener('nm-translate', async event => {
+    if (!shown) return;
+    const [lang, gen] = [shown, revision];
+    for (const part of event.detail) {
+      try { await fill(collect(lang,part).pending,lang,gen,task.signal); } catch { /* it stays in English */ }
+    }
+  });
   function choose(code) {
     select.value=code;
     try { if(code==='auto') localStorage.removeItem(key); else localStorage.setItem(key,code); } catch {}

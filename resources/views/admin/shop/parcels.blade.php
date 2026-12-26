@@ -45,7 +45,7 @@
     @endforeach
 </section>
 @endif
-@if($sends && $left !== [])
+@if($sends && $left !== [] && ! \App\Services\Shop\OrderDesk::holds($order))
 <form class="panel" method="post" action="{{ route('admin.shop.parcel.store', $order) }}" data-once>@csrf <input type="hidden" name="form" value="{{ old('form', (string) \Illuminate\Support\Str::uuid()) }}">
     <h2>{{ $collect ? 'Get the order ready' : ($parcels->isEmpty() ? 'Send the parcel' : 'Send another parcel') }}</h2>
     @error('pieces')<p class="error">{{ $message }}</p>@enderror

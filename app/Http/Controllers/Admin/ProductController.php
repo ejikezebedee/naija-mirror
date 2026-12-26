@@ -6,6 +6,7 @@ use App\Enums\ProductType;
 use App\Models\Media;
 use App\Models\Product;
 use App\Models\ProductChange;
+use App\Models\ProductRecall;
 use App\Models\ProductCollection;
 use App\Models\ShopOrderItem;
 use App\Models\User;
@@ -14,6 +15,9 @@ use App\Services\ContentCache;
 use App\Services\Media\ChunkedUpload;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
+use App\Services\Shop\Catalogue;
+use App\Services\Shop\Files\Versions;
+use App\Services\Shop\Legal\PriceMemory;
 use App\Services\Shop\ProductFiles;
 use App\Services\Shop\ProductImport;
 use App\Services\Shop\Stock;
@@ -36,7 +40,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** The shop's products: one page to add, change, show, hide and delete them. */
 class ProductController
 {
-    public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache, private readonly ProductFiles $files, private readonly Stock $stock) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly ContentCache $cache, private readonly ProductFiles $files, private readonly Stock $stock, private readonly Versions $versions) {}
 
     public function index(): View
     {
@@ -55,7 +59,7 @@ class ProductController
     {
         Gate::authorize('shop.manage');
 
-        return view('admin.shop.form', ['product' => new Product(['currency' => 'USD', 'published' => true, 'design_preview' => true]), 'collections' => $this->collections()]);
+        return view('admin.shop.form', ['product' => new Product(['currency' => 'USD', 'published' => true, 'design_preview' => true]), 'collections' => $this->collections(), 'choices' => $this->choices(null)]);
     }
 
     public function store(Request $request, MediaIngestor $ingestor): RedirectResponse
@@ -69,7 +73,7 @@ class ProductController
     {
         Gate::authorize('shop.manage');
 
-        return view('admin.shop.form', ['product' => $product->load('media'), 'collections' => $this->collections(), 'changes' => Product::hasCatalogue() ? $product->history()->with('user')->limit(30)->get() : null] + (Stock::ready() ? [
+        return view('admin.shop.form', ['product' => $product->load('media'), 'collections' => $this->collections(), 'choices' => $this->choices($product), 'changes' => Product::hasCatalogue() ? $product->history()->with('user')->limit(30)->get() : null] + (Stock::ready() ? [
             'variants' => $product->variants()->where('active', true)->get(),
             'movements' => $product->movements()->limit(30)->get(),
         ] : []));
@@ -119,65 +123,120 @@ class ProductController
     public function csv(): StreamedResponse
     {
         Gate::authorize('shop.manage');
-        $rows = [['Name', 'Code', 'Kind', 'Colour', 'Collection', ...array_map(fn (string $code) => 'Price '.$code, array_keys(Money::WORLD)), 'Left', 'Shown', 'Address']];
+        $rows = [['Name', 'Code', 'Kind', 'Colour', 'Collection', ...array_map(fn (string $code) => 'Price '.$code, array_keys(Money::WORLD)), 'Left', 'Shown', 'Address', 'Summary', 'Description', 'Tags', ...array_values(Product::SPECS)]];
         $names = Product::hasCatalogue() ? ProductCollection::query()->pluck('name', 'id') : collect();
         foreach (Product::query()->orderBy('position')->orderByDesc('id')->get() as $p) {
             $prices = $p->prices();
             $rows[] = [$p->name, $p->sku, $p->type->label(), $p->colour, $names[$p->collection_id] ?? null, ...array_map(fn (string $code) => isset($prices[$code]) ? Csv::money($prices[$code]) : null, array_keys(Money::WORLD)),
-                $p->options ? collect($p->options)->map(fn ($left, $size) => $size.': '.($left ?? 'no limit'))->join(', ') : ($p->stock ?? 'no limit'), $p->archived_at ? 'archived' : ($p->published ? 'yes' : 'no'), $p->url()];
+                $p->options ? collect($p->options)->map(fn ($left, $size) => $size.': '.($left ?? 'no limit'))->join(', ') : ($p->stock ?? 'no limit'), $p->archived_at ? 'archived' : ($p->published ? 'yes' : 'no'), $p->url(),
+                $p->summary, $p->description, implode(', ', $p->tags ?? []), ...array_map(fn (string $key) => $p->specs[$key] ?? null, array_keys(Product::SPECS))];
         }
         $this->audit->record('shop.products_exported');
 
         return Csv::download('products-'.now()->toDateString().'.csv', $rows);
     }
 
-    /** Adds and changes products from a table like the one above. */
-    public function import(Request $request, ProductImport $import): RedirectResponse
+    /** Adds and changes products from a table like the one above. First it is only looked at ("look"), then the same table comes back with what was seen. */
+    public function import(Request $request, ProductImport $import): RedirectResponse|View
     {
         Gate::authorize('shop.manage');
         abort_unless(Product::hasCatalogue() && Stock::ready(), 404);
-        $request->validate(['table' => ['required', 'file', 'max:1024', 'extensions:csv,txt']], ['table.extensions' => 'Save the table as CSV first. In Excel: Save as, then “CSV UTF-8”.']);
-        $done = $import->run((string) $request->file('table')->get(), $request->user());
+        try {
+            if ($request->has('text')) {
+                $request->validate(['text' => ['required', 'string', 'max:1500000'], 'seen' => ['required', 'string', 'max:64']]);
+                $text = base64_decode((string) $request->input('text'), true);
+                if ($text === false) {
+                    throw ValidationException::withMessages(['table' => 'Choose the table again.']);
+                }
+                $done = $import->run($text, $request->user(), (string) $request->input('seen'));
+                if ($done === null) {
+                    return $this->look($import, $text, $request->user(), true);
+                }
+            } else {
+                $request->validate(['table' => ['required', 'file', 'max:1024', 'extensions:csv,txt']], ['table.extensions' => 'Save the table as CSV first. In Excel: Save as, then “CSV UTF-8”.']);
+                $text = (string) $request->file('table')->get();
+                if ($request->boolean('look')) {
+                    return $this->look($import, $text, $request->user(), false);
+                }
+                $done = $import->run($text, $request->user());
+            }
+        } catch (ValidationException $e) {
+            throw $e->redirectTo(route('admin.shop')); // the page before may be this one, which only answers a form
+        }
         $this->audit->record('shop.products_imported', null, $done);
         $this->cache->bump();
 
         return redirect()->route('admin.shop')->with('message', "{$done['added']} added (hidden until you show them), {$done['changed']} changed.");
     }
 
+    private function look(ProductImport $import, string $text, User $user, bool $again): View
+    {
+        return view('admin.shop.import-look', $import->look($text, $user) + ['text' => base64_encode($text), 'again' => $again]);
+    }
+
     /** The products ticked in the list. */
     public function together(Request $request): RedirectResponse
     {
         Gate::authorize('shop.manage');
-        $data = $request->validate(['products' => ['required', 'array', 'max:500'], 'products.*' => ['integer'], 'do' => ['required', Rule::in(['show', 'hide', 'archive'])]], ['products.required' => 'Tick the products first.']);
+        $data = $request->validate(['products' => ['required', 'array', 'max:500'], 'products.*' => ['integer'], 'do' => ['required', Rule::in(['show', 'hide', 'archive', 'collection', 'tag', 'untag', 'appear'])],
+            'collection_id' => ['nullable', 'integer', Rule::exists('product_collections', 'id')],
+            'tag' => ['nullable', 'required_if:do,tag,untag', 'string', 'max:40', 'not_regex:/,/'],
+            'publish_at' => ['nullable', 'required_if:do,appear', 'date_format:Y-m-d\TH:i', ...($request->input('do') === 'appear' ? ['after:now'] : [])],
+        ], ['products.required' => 'Tick the products first.', 'tag.required_if' => 'Write the tag first.', 'tag.not_regex' => 'One tag at a time, without a comma.', 'publish_at.required_if' => 'Choose the time first.', 'publish_at.after' => 'Choose a time that has not passed yet.']);
+        $tag = trim((string) ($data['tag'] ?? ''));
+        $at = isset($data['publish_at']) ? Carbon::createFromFormat('Y-m-d\TH:i', $data['publish_at'], 'UTC')->startOfMinute() : null;
+        // Each looks at the product as it is under the lock. Null: this one stays as it is.
         [$values, $event] = match ($data['do']) {
-            'show' => [['published' => true, 'publish_at' => null], 'shop.product_shown'],
-            'hide' => [['published' => false, 'publish_at' => null], 'shop.product_hidden'],
-            default => [['published' => false, 'publish_at' => null, 'archived_at' => now()], 'shop.product_archived'],
+            'show' => [fn (Product $p) => $p->waitsFor() === [] && ProductRecall::unsafe($p) === [] ? ['published' => true, 'publish_at' => null] : null, 'shop.product_shown'],
+            'hide' => [fn (Product $p) => ['published' => false, 'publish_at' => null], 'shop.product_hidden'],
+            'collection' => [fn (Product $p) => ['collection_id' => isset($data['collection_id']) ? (int) $data['collection_id'] : null], 'shop.product_changed'],
+            'tag' => [fn (Product $p) => ['tags' => Product::tagsFrom(implode(',', [...($p->tags ?? []), $tag])) ?: null], 'shop.product_changed'],
+            'untag' => [fn (Product $p) => ['tags' => array_values(array_filter($p->tags ?? [], fn (string $t) => mb_strtolower($t) !== mb_strtolower($tag))) ?: null], 'shop.product_changed'],
+            'appear' => [fn (Product $p) => $p->published || ProductRecall::unsafe($p) !== [] ? null : ['publish_at' => $at], 'shop.product_changed'],
+            default => [fn (Product $p) => ['published' => false, 'publish_at' => null, 'archived_at' => now()], 'shop.product_archived'],
         };
         $products = Product::query()->whereKey($data['products'])->when(Product::hasCatalogue(), fn ($q) => $q->whereNull('archived_at'))->orderBy('id')->get();
-        foreach ($products as $product) {
-            $this->change($product, $values, $event);
-        }
+        $left = $products->reject(fn (Product $product) => $this->change($product, $values, $event));
+        $done = $products->count() - $left->count();
+        $why = $left->isEmpty() ? '' : ' Not changed: '.$left->pluck('name')->join(', ').'. '.($data['do'] === 'appear' ? 'They are in the shop already, or there is a safety notice about them.' : ($data['do'] === 'show' ? 'They wait for pictures you want first, or there is a safety notice about them.' : 'Somebody archived them.'));
 
-        return redirect()->route('admin.shop')->with('message', $products->count() === 1 ? '1 product changed.' : $products->count().' products changed.');
+        return redirect()->route('admin.shop')->with('message', ($done === 1 ? '1 product changed.' : $done.' products changed.').$why);
     }
 
-    /** @param  array<string, mixed>  $values */
-    private function change(Product $product, array $values, string $event): void
+    /**
+     * @param  array<string, mixed>|\Closure(Product): (array<string, mixed>|null)  $values
+     * @return bool false when the product stays as it is
+     */
+    private function change(Product $product, array|\Closure $values, string $event): bool
     {
         Gate::authorize('shop.manage');
         abort_unless(Product::hasCatalogue(), 404);
-        DB::transaction(function () use ($product, $values, $event): void {
+        $done = DB::transaction(function () use ($product, $values, $event): bool {
             $before = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             if ($before->archived_at !== null && $event !== 'shop.product_restored') {
-                return; // put away a moment ago by someone else
+                return false; // put away a moment ago by someone else
+            }
+            $values = $values instanceof \Closure ? $values($before) : $values;
+            if ($values === null) {
+                return false;
             }
             $after = (clone $before)->fill($values);
-            Product::query()->whereKey($product->id)->update($values);
+            Product::query()->whereKey($product->id)->update(array_intersect_key($after->getAttributes(), $values));
             ProductChange::remember($before, $after, auth()->user());
+            PriceMemory::note($after);
             $this->audit->record($event, $product, ['name' => $product->name]);
+
+            return true;
         });
         $this->cache->bump();
+
+        return $done;
+    }
+
+    /** @return \Illuminate\Support\Collection<int, string>|null other products that can go with this one; null while that is switched off */
+    private function choices(?Product $product): ?\Illuminate\Support\Collection
+    {
+        return Catalogue::open() ? Product::query()->whereNull('archived_at')->when($product !== null, fn ($q) => $q->whereKeyNot($product->id))->orderBy('name')->pluck('name', 'id') : null;
     }
 
     /** @return \Illuminate\Support\Collection<int, string> */
@@ -259,9 +318,15 @@ class ProductController
                 'design_preview' => ['nullable', 'boolean'],
                 'publish_at' => ['nullable', 'date_format:Y-m-d\TH:i', ...($sameTime ? [] : ['after:now'])],
             ] : []),
+            ...(Catalogue::ready() ? [
+                'related' => ['nullable', 'array', 'max:'.(Catalogue::MOST_RELATED + 1)],
+                'related.*' => ['integer', Rule::exists('products', 'id')],
+                'wants' => ['nullable', 'array'],
+                'wants.*' => [Rule::in(array_keys(Product::VIEWS))],
+            ] : []),
             'remove_pictures' => ['nullable', 'array'],
             'remove_pictures.*' => [Rule::in(self::otherViews())],
-        ], ['sku.regex' => 'Use letters, numbers and single dashes in the code, like TNM-001.', 'sku.unique' => 'Another product has this code.', 'publish_at.after' => 'Choose a time that has not passed yet, or leave it empty.', 'buy_url.url' => 'The checkout link must start with https://', 'prices.*.numeric' => 'Write the price like 39.99.', 'prices.*.decimal' => 'Write the price like 39.99.', 'prices.*.min' => 'A price cannot be below 0.']);
+        ], ['sku.regex' => 'Use letters, numbers and single dashes in the code, like TNM-001.', 'sku.unique' => 'Another product has this code.', 'publish_at.after' => 'Choose a time that has not passed yet, or leave it empty.', 'buy_url.url' => 'The checkout link must start with https://', 'prices.*.numeric' => 'Write the price like 39.99.', 'prices.*.decimal' => 'Write the price like 39.99.', 'prices.*.min' => 'A price cannot be below 0.', 'related.max' => 'Choose at most '.Catalogue::MOST_RELATED.' products that go with it.']);
 
         $prices = $this->prices($data['prices'] ?? []);
         $options = $this->sizes((string) ($data['sizes'] ?? ''));
@@ -277,13 +342,18 @@ class ProductController
         if (isset($data['sample_token']) && ! in_array(pathinfo((string) ($sample['file_path'] ?? ''), PATHINFO_EXTENSION), ProductFiles::SOUND, true)) {
             throw ValidationException::withMessages(['sample_token' => 'Choose the sample again: an MP3 or M4A sound file.']);
         }
-        if ($sample !== null && ($sample['file_size'] > ProductFiles::MAX_SAMPLE_BYTES || $this->files->same($sample['file_path'], $file['file_path'] ?? $product->file_path))) {
+        if ($sample !== null && ($sample['file_size'] > ProductFiles::MAX_SAMPLE_BYTES || $this->files->same($sample['file_path'], $file['file_path'] ?? $product->file_path) || $this->versions->isSold($sample['file_path']))) {
             throw ValidationException::withMessages(['sample_token' => 'Everyone can hear the sample, so do not use the whole song. Cut about 30 seconds of it (2 MB at most).']);
+        }
+
+        // The other way round: what everyone can open already is not sold.
+        if ($file !== null && $this->versions->isPublic($product, $file['file_path'], $sample !== null || $request->boolean('remove_sample') ? null : $product->sample_path)) {
+            throw ValidationException::withMessages(['file_token' => Versions::PUBLIC]);
         }
 
         $hidden = false;
         if ($request->hasFile('picture')) {
-            $media = $this->picture($request->file('picture'), $data['name'], $request->user(), $ingestor);
+            $media = self::picture($request->file('picture'), $data['name'], $request->user(), $ingestor);
             $product->media_id = $media->id;
             $hidden = ! $media->isPublic();
         }
@@ -293,7 +363,7 @@ class ProductController
             if (! $side instanceof UploadedFile) {
                 continue;
             }
-            $media = $this->picture($side, $data['name'].', '.mb_strtolower(Product::VIEWS[$view]), $request->user(), $ingestor);
+            $media = self::picture($side, $data['name'].', '.mb_strtolower(Product::VIEWS[$view]), $request->user(), $ingestor);
             $pictures[$view] = $media->id;
             $hidden = $hidden || ! $media->isPublic();
         }
@@ -342,6 +412,12 @@ class ProductController
         } elseif (Product::hasCatalogue() && $isNew) {
             $values['design_preview'] = $data['type'] === ProductType::Clothing->value;
         }
+        if (Catalogue::ready() && $request->has('plan')) {
+            if (Catalogue::open()) {
+                $values['related'] = array_slice(array_values(array_diff(array_unique(array_map('intval', $data['related'] ?? [])), [$product->id])), 0, Catalogue::MOST_RELATED) ?: null;
+            }
+            $values['wants'] = array_values(array_intersect(array_keys(Product::VIEWS), $data['wants'] ?? [])) ?: null;
+        }
         if ($isNew) {
             // The address is set once, so links shared by buyers keep working when the name changes.
             $product->slug = Product::freeSlug($values['name']);
@@ -370,6 +446,9 @@ class ProductController
                 $stock = $now->stock;
             }
             $product->fill($values + ['options' => $options ?: null, 'stock' => $stock]);
+            if ($product->published && ($product->waitsFor() !== [] || (! $now?->published && $now !== null && ProductRecall::unsafe($product) !== []))) {
+                $product->published = false;
+            }
             // The numbers are always written: this copy of the product may be older than the row.
             $product->save();
             Product::query()->whereKey($product->id)->toBase()->update(['options' => $options === [] ? null : json_encode($options), 'stock' => $stock]);
@@ -400,7 +479,7 @@ class ProductController
     }
 
     /** A picture the library already has is used again: sending a form twice must not get stuck on it. */
-    private function picture(UploadedFile $file, string $alt, User $user, MediaIngestor $ingestor): Media
+    public static function picture(UploadedFile $file, string $alt, User $user, MediaIngestor $ingestor): Media
     {
         $media = $ingestor->existingCopy($file) ?? $ingestor->ingest($file, $user, ['alt' => $alt, 'credit' => (string) config('app.name'), 'license' => 'Own product picture']);
         if ($media->status === Media::STAGING && self::approvesPictures($user) && $media->canBeApproved()) {
@@ -431,7 +510,7 @@ class ProductController
     /** @return list<string> "Sport, sport, Green" is two tags */
     private function tags(string $text): array
     {
-        return collect(explode(',', $text))->map(fn (string $tag) => mb_substr(trim($tag), 0, 40))->filter(fn (string $tag) => $tag !== '')->unique(fn (string $tag) => mb_strtolower($tag))->take(12)->values()->all();
+        return Product::tagsFrom($text);
     }
 
     private function saved(Product $product): string
@@ -440,7 +519,12 @@ class ProductController
             return 'Saved. It appears in the shop on '.$product->publish_at->format('j F Y, H:i').' UTC.';
         }
         if (! $product->published) {
-            return 'Saved. It is hidden from the shop.';
+            if (ProductRecall::unsafe($product) !== []) {
+                return 'Saved. It is hidden from the shop. There is a safety notice about it: end the notice, or write there until which day the unsafe ones were sold.';
+            }
+            $waits = $product->waitsFor();
+
+            return 'Saved. It is hidden from the shop'.($waits === [] ? '.' : ' until these pictures are there: '.implode(', ', $waits).'.');
         }
         $missing = $product->missing();
 

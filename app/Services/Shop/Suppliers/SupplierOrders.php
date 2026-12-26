@@ -14,6 +14,7 @@ use App\Models\SupplierOrderLine;
 use App\Models\SupplierProduct;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Shop\OrderDesk;
 use App\Services\Shop\Shipping\Parcels;
 use App\Support\Money;
 use App\Support\ShopSwitch;
@@ -391,6 +392,7 @@ final class SupplierOrders
         if (! $now->order->toSend()) {
             throw self::refuse('order', 'The customer’s order was refunded or sent already. Cancel this supplier order.');
         }
+        OrderDesk::mustBeFree($now->order);
         if (! $now->supplier->isUsable()) {
             throw self::refuse('supplier', 'You do not use this supplier now. Choose another one.');
         }

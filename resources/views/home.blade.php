@@ -71,7 +71,7 @@
         <section class="news-block ranked" aria-labelledby="ranked-title" data-area="{{ $trending->isNotEmpty() ? 'Home: Most read' : 'Home: Latest' }}">
             <div class="block-head">
                 <h2 class="block-label" id="ranked-title">{{ $trending->isNotEmpty() ? 'Most read' : 'Latest' }}</h2>
-                <span class="block-note">@if($trending->isNotEmpty())This week, counted from reader visits@else<a href="{{ route('latest') }}">All latest news</a>@endif</span>
+                <span class="block-note">@if($trending->isNotEmpty())This week, counted from reader visits @else <a href="{{ route('latest') }}">All latest news</a>@endif</span>
             </div>
             <ol class="ranked-list" role="list">
                 @foreach($ranked as $item)

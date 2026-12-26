@@ -44,6 +44,51 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
   the shop's own pages. "New arrivals" and "Bestsellers" fill themselves and have a switch each: arrivals need eight products
   on show, bestsellers four different products sold in 90 days (real, paid, not refunded).
 
+### While somebody looks around
+
+- **Quick look, adding from the list, the cart at the side** (switch "Quick look"): pieces of pages that `public/assets/shop.js`
+  fetches. Without the script every button is an ordinary link or form.
+- **Search** (switch "Suggestions"): products appear while somebody types. Shop > Marketing > Search shows what people looked for
+  and what found nothing. There you write other words for the same thing ("hoodie = shirt") and the words buyers see first.
+  What visitors type is never shown to other visitors. One address counts once a day for the same words; no address is kept.
+- **Finding more** (switch "Help buyers find more products"): "Popular this week" and "Often bought together" (from three paid orders
+  on) count real orders. "What buyers say" shows the three newest approved reviews, good or bad. `/shop/compare` puts up to four
+  products side by side; the choice is in the address and is not stored.
+- **Discounts that count by themselves** can be told on the pages (switch "Offers"). Codes are never shown.
+- **Brand, For whom, Limited edition** are lines under "Product details". The first two become filters.
+- **A visitor's cart** is kept 30 days in an encrypted cookie, `nm-cart`. Nothing of a signed-in account is ever written into it.
+
+### My account
+
+`/reader` begins with what is new, read from the buyer's own orders. Then come orders, returns, messages, points, wishes, designs,
+addresses, and where the account is signed in (`App\Services\Shop\Devices`: kind of browser and day only). One device can be signed
+out on its own. A sign-in always ends through `Customers::signOut()`, so nothing of a person stays in the session.
+
+Not built: a catalogue for reading without a connection. The service worker keeps no page a visitor opens, and `OfflinePageTest`
+guards that promise.
+
+## Working in the office: today, orders, products, texts
+
+- **Today** (`/admin/shop/today`, `App\Services\Shop\Today`) counts what waits, straight from the records. Each colleague sees
+  only what they work on; sales need the right to money, and what colleagues did needs the right to the audit log.
+- **Orders** (`OrderDesk`, `OrderList`): filters, tags, one colleague, notes (encrypted, only for people who may see buyers, gone
+  with the order's address), and a table to download. **Hold** keeps an order from being packed, sent or ordered at a supplier.
+  Before anything is packed the address can be corrected inside the same country and delivery price, and a size changed for
+  another one of the same product. Amounts never change here. For ticked orders: tag, colleague, hold, release and one packing
+  list; never payments, refunds or supplier orders.
+- **Table of products:** the office page first shows every change and does nothing. "Change them now" does exactly that, or shows
+  the changes again when something in the shop changed meanwhile (`ProductImport::look`, `run`).
+- **For ticked products:** collection, tag, and a time to appear. Prices are left out on purpose.
+- **What is missing** (`/admin/shop/products/gaps`, `Catalogue`) names empty boxes. It says nothing about what the law wants.
+- **Pictures first:** a product can wait for chosen pictures (`products.wants`). Until buyers could see them it is not shown, by
+  any way.
+- **Goes well with** (`products.related`): the owner's choice stands first under a product.
+- **Texts and pages** (`/admin/shop/content`, `Contents`, table `shop_contents`): the bar on shop pages, blocks on the front and
+  on collections, and pages at `/shop/page/<name>`. A draft is looked at in the real page before it is published; every published
+  version is kept and can be used again. Text is never HTML, and links lead only to the shop's own pages. What the owner writes
+  is not in our own German words; the translation of the site handles it like other text.
+- Each part has its switch on the Shop screen. The pictures a product waits for keep counting when the switch is off.
+
 ## Customers design their own shirt
 
 - **Opening it:** Shop, the T-shirt, "Design studio". The owner enters what the printer says (print size of each side, safe edge,
@@ -197,6 +242,32 @@ Shop, then Checkout and Discounts (`shop.settings`). Every sum comes from one pl
 - A free order keeps no bill details: its receipt goes to an address nobody checked.
 - Gift message and bill details are encrypted and deleted 13 months after payment.
 
+## Files, rules, companies and other channels
+
+**Files people buy** (Shop, a product, "Files and limits"). For each file the owner can set how many downloads and how many days
+after payment, a public sample, and what the buyer may do with it. A new version is a new upload; old ones stay in the list.
+What was promised at the order stays with the order. Reading on after a break and trying again within half an hour do not count.
+On an order the shop can allow one more download, more days, or close it. All money back closes the download. A buyer can make a
+link for another device (24 hours) and ask for an email when there is a new version. A file somebody can buy is never public.
+
+**Rules** (Shop, "Rules"): when this happens, do that. Things that can happen and things to do come from two fixed lists in
+`app/Services/Shop/Rules` (`RuleEvent`, `RuleStep`): an email or a notice to the staff, or a mark on an order. No rule can spend money,
+give money back, order from a supplier, change a price or write to a buyer. Every rule has a trial, an off switch and a history;
+what failed is tried again later, then given up and listed for a person. "Work" shows which regular jobs ran and which are late.
+
+**Companies** (Shop, "Companies"). Nothing is public until the owner writes the words companies read first. A company asks, the
+owner says yes and gives it a price list with prices he typed: from how many pieces, and the smallest order. For other products a
+company asks for a price; the owner answers with a price and a last day. An order that nobody pays within a day gives the offer
+back: they order again, or the owner makes a new offer. What a company told us goes 13 months after a no, after its account was
+closed, or after a request nobody answered. They pay online like everybody else, with the same
+invoice afterwards. Points, discount codes and offers of the shop do not count on top. Not there, because an invoice exists only
+for a paid order: paying later, credit limits. The site checks no company number; a person has to.
+
+**Other channels** (Shop, "Other channels"): a file with the products for Google, Meta, TikTok, Pinterest or anybody else, each off
+until the owner turns it on, at an address nobody can guess. The site connects to nobody and sends nothing. A price is in the file only
+in a currency the owner typed one in. The page says why a product is not in a file. Before use, check the column names against
+the current help pages of that site: they were written from knowledge, no such site has read a file yet.
+
 ## The books, receipts and invoices
 
 **Books** (Shop, "Books") shows what came in, what it cost and what is left, for days you choose. Each currency stands alone. A cost
@@ -279,6 +350,31 @@ No paper is made for a free or practice order, for a second payment that went ba
 - *Papers in other languages*: the legal words need a translator who knows them. All papers are in English.
 - *Own layouts*: only your details and a text at the end can be changed.
 
+## Other countries, product labels and recalls
+
+Sources, days and what a lawyer or tax adviser must confirm: `docs/commerce/COMPLIANCE.md`. The site never says that selling is allowed.
+
+- **Labels and safety** (on the page of a product): fibres, washing, maker, responsible person in the EU, safety information in English
+  and German, size table, and the countries it is sent to. What is empty is not shown. A copied product starts without them.
+- **Size tables:** you type the numbers and the sizes of other countries. The site only works out inches from centimetres and back.
+- **Reduced prices:** every price change is written down by itself. A reduced price names the lowest price of the 30 days before. When
+  that is not known for sure, the old price is not shown.
+- **Recalls** (right `shop.recalls`, switch "recalls"): write the notice, publish it, then press the button that emails the buyers who
+  were not told yet. Nothing goes out by itself. An email that failed can be sent again. The report to the authorities is yours to make.
+  Publishing puts every order with it that is paid and not sent on hold until a person ends the hold. The product is left out of the lists for
+  other sites, and showing it again is refused while the notice stands. For a new, safe batch: write in the notice until which day the unsafe
+  ones were sold.
+- **Countries:** what is missing before each country, who checked tax and law, and a switch to close a country. It warns, it does not
+  close one by itself. Files are still sold in a closed country.
+- **Paid downloads:** the cart asks once whether the buyer wants the file right after paying and knows that the right to withdraw is lost by
+  that (switch "download_wish"). The order keeps the exact words, the receipt confirms them, and you read them on the order and on a return.
+- **Addresses:** postcode and state are asked for where the country needs them (`App\Support\AddressFormat`).
+- **German:** pages in `public/assets/phrases/de.json`, the studio in `studio-de.json`, emails in `resources/phrases/mail-de.json`. A new
+  sentence without German fails `ShopGermanTest` or `ShopGermanMailTest`. Emails follow the language the buyer ordered in. The reminder
+  of a cart and all papers are in English.
+- **Accessibility:** `ShopAccessibilityTest` looks at every shop page. For colours and sizes on a real screen run `tests/perf/axe.js` with
+  `AXE_PAGES=/shop,/cart,/shop/recalls`.
+
 ## Prices and currencies
 
 - The site never converts a price or works one out. An empty box is not offered.
@@ -317,10 +413,11 @@ No paper is made for a free or practice order, for a second payment that went ba
 Baymard's and Nielsen Norman Group's published shop research (read 2026-12-24): extra pictures behind small previews and by
 swiping; sizes as buttons with sold-out ones visible and the size guide beside them; delivery price and returns beside the
 buy button; the whole cost before the address is typed; plus and minus for quantities; no account; a clear "added" message.
-Low stock ("3 left") is only shown when it is true. Not built: reviews, a choice of colours in one product.
+Low stock ("3 left") is only shown when it is true. Not built: a choice of colours in one product.
 
 Open, for the owner and a lawyer: consumers in the EU have a right to withdraw from an online purchase, with a "withdraw from
-contract" function on the site since 19 June 2026, and downloads need the buyer's agreement to lose that right.
+contract" function on the site since 19 June 2026, and downloads need the buyer's agreement to lose that right. Both are built; a lawyer
+has not read the words (`docs/commerce/COMPLIANCE.md`, C-01 and C-18).
 
 ## Before refunds are switched on
 
@@ -339,3 +436,5 @@ chosen, naira charged) was paid with a real Paystack **test** account on a priva
 Not checked: real money, dollars (the test account refuses them), and the notice address, which a private copy cannot receive.
 `ShopPaymentsTest` and `ShopRefundsTest` use a pretend Paystack built from its published samples (2026-12-25). No refund, second
 try or bank question was tried with a Paystack account yet, not even a test one.
+`ShopFilesTest`, `ShopRulesTest`, `ShopWholesaleTest` and `ShopChannelsTest` use the same pretend Paystack and SQLite (2026-12-26). Not checked:
+the four new migrations on MariaDB, a real payment of a company, and a file read by another site.

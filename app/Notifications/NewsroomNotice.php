@@ -22,6 +22,7 @@ class NewsroomNotice extends Notification implements ShouldQueue
         'complaint' => 'Complaint', 'community_report' => 'Community report', 'newsroom_ai' => 'Automated newsroom',
         'reader_story' => 'Reader story',
         'supply' => 'Suppliers and production',
+        'shop' => 'Shop',
     ];
 
     public function __construct(public string $kind, public string $title, public string $url)

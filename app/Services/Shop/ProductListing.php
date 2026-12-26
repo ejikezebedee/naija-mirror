@@ -3,6 +3,8 @@
 namespace App\Services\Shop;
 
 use App\Models\Product;
+use App\Models\ProductRecall;
+use App\Support\Money;
 use App\Support\Rooms;
 use App\Support\ShareImage;
 
@@ -23,8 +25,7 @@ final class ProductListing
     }
 
     /**
-     * One line for each size. Left out: what has no real photo (a drawing of a design is not one), no price, is sold on
-     * another site, is a download, or comes later (Google wants a day for that, and the site never promises one).
+     * The list for Google at /shop/feed.xml, at each product's first price.
      *
      * @return list<array<string, string>>
      */
@@ -32,22 +33,52 @@ final class ProductListing
     {
         $lines = [];
         foreach (Rooms::products() as $product) {
-            $picture = $product->isDesign() || ! $product->isPosted() || (int) $product->price_minor <= 0 || ! in_array($product->state(), [Product::ON_SITE, Product::SOLD_OUT], true) ? null : $product->gallery()->values();
-            if ($picture === null || $picture->first()?->url(1200) === null) {
+            if (self::why($product, $product->currency) === null) {
+                array_push($lines, ...self::of($product, $product->currency));
+            }
+        }
+
+        return $lines;
+    }
+
+    /** Why another site cannot show it, for the owner; null when it can. A drawing of a design is not a real photo. */
+    public static function why(Product $product, string $currency): ?string
+    {
+        return match (true) {
+            $product->state() === Product::ELSEWHERE => 'It is sold on another site',
+            count(ProductRecall::unsafe($product)) === count($product->options ?: ['']) => 'There is a safety notice about it',
+            ! $product->isPosted() => 'It is a download',
+            (int) $product->priceIn($currency) <= 0 => 'It has no price in '.(Money::WORLD[$currency] ?? $currency),
+            ! in_array($product->state(), [Product::ON_SITE, Product::SOLD_OUT], true) => 'It is not ready to be sold',
+            $product->isDesign() => 'The picture shows only a design, not a real photo',
+            $product->gallery()->first()?->url(1200) === null => 'It has no real photo',
+            // Others want a day for that, and the site never promises one.
+            collect(array_keys($product->options ?: ['' => 0]))->every(fn (int|string $size) => $product->comesLater((string) $size)) => 'All of it comes later',
+            default => null,
+        };
+    }
+
+    /**
+     * One line for each size, for a product where why() says nothing. A size that comes later, or that a safety notice is about, is left out.
+     *
+     * @return list<array<string, string>>
+     */
+    public static function of(Product $product, string $currency): array
+    {
+        $lines = [];
+        $picture = $product->gallery()->values();
+        $id = $product->sku ?? 'NM-'.$product->id;
+        $unsafe = ProductRecall::unsafe($product);
+        foreach (array_keys($product->options ?: ['' => 0]) as $size) {
+            $size = (string) $size;
+            if ($product->comesLater($size) || in_array($size, $unsafe, true)) {
                 continue;
             }
-            $id = $product->sku ?? 'NM-'.$product->id;
-            foreach (array_keys($product->options ?: ['' => 0]) as $size) {
-                $size = (string) $size;
-                if ($product->comesLater($size)) {
-                    continue;
-                }
-                $lines[] = array_filter(['id' => mb_substr($size === '' ? $id : $id.'-'.$size, 0, 50), 'item_group_id' => $size === '' ? '' : mb_substr($id, 0, 50), 'title' => mb_substr($product->name, 0, 150),
-                    'description' => mb_substr(trim((string) ($product->summary ?? $product->description)) ?: $product->name, 0, 5000), 'link' => $product->url(),
-                    'image_link' => (string) $picture->first()->url(1200), 'additional_image_link' => (string) $picture->get(1)?->url(1200),
-                    'price' => number_format($product->price_minor / 100, 2, '.', '').' '.$product->currency, 'availability' => $product->leftOf($size) === 0 ? 'out_of_stock' : 'in_stock',
-                    'condition' => 'new', 'brand' => (string) config('app.name'), 'gtin' => $size === '' ? (string) $product->barcode : '', 'color' => (string) $product->colour, 'size' => $size], fn (string $value) => $value !== '');
-            }
+            $lines[] = ['id' => mb_substr($size === '' ? $id : $id.'-'.$size, 0, 50)] + array_filter(['item_group_id' => $size === '' ? '' : mb_substr($id, 0, 50), 'title' => mb_substr($product->name, 0, 150),
+                'description' => mb_substr(trim((string) ($product->summary ?? $product->description)) ?: $product->name, 0, 5000), 'link' => $product->url(),
+                'image_link' => (string) $picture->first()?->url(1200), 'additional_image_link' => (string) $picture->get(1)?->url(1200),
+                'price' => number_format((int) $product->priceIn($currency) / 100, 2, '.', '').' '.$currency, 'availability' => $product->leftOf($size) === 0 ? 'out_of_stock' : 'in_stock',
+                'condition' => 'new', 'brand' => (string) config('app.name'), 'gtin' => $size === '' ? (string) $product->barcode : '', 'color' => (string) $product->colour, 'size' => $size], fn (string $value) => $value !== '');
         }
 
         return $lines;

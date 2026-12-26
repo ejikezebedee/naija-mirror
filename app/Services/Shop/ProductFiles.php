@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Media\MalwareScanner;
+use App\Services\Shop\Files\Versions;
 use Illuminate\Http\File;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -18,6 +19,11 @@ final class ProductFiles
     public const TYPES = ['mp3', 'm4a', 'wav', 'flac', 'zip', 'pdf', 'epub', 'mp4', 'jpg', 'png'];
 
     public const SOUND = ['mp3', 'm4a'];
+
+    /** What everyone may open before buying: some pages or a picture. */
+    public const PREVIEW = ['pdf', 'jpg', 'png'];
+
+    public const MAX_PREVIEW_BYTES = 10 * 1048576;
 
     public const MAX_SAMPLE_BYTES = 2 * 1048576;
 
@@ -68,13 +74,13 @@ final class ProductFiles
     {
         $disk = Storage::disk('local');
 
-        return $other !== null && $disk->exists($path) && $disk->exists($other) && hash_file('sha256', $disk->path($path)) === hash_file('sha256', $disk->path($other));
+        return $other !== null && $disk->exists($path) && $disk->exists($other) && $disk->size($path) === $disk->size($other) && hash_file('sha256', $disk->path($path)) === hash_file('sha256', $disk->path($other));
     }
 
     /** Unless a product still uses it: the same upload can be saved twice by a form that was sent again. */
     public function delete(?string $path): void
     {
-        if ($path !== null && ! Product::query()->where('file_path', $path)->orWhere('sample_path', $path)->exists() && str_starts_with($path, self::DIRECTORY.'/')) {
+        if ($path !== null && ! Product::query()->where('file_path', $path)->orWhere('sample_path', $path)->exists() && ! Versions::uses($path) && str_starts_with($path, self::DIRECTORY.'/')) {
             Storage::disk('local')->deleteDirectory(dirname($path));
         }
     }
@@ -83,7 +89,7 @@ final class ProductFiles
     public function prune(): void
     {
         $disk = Storage::disk('local');
-        $used = Product::query()->toBase()->get(['file_path', 'sample_path'])->flatMap(fn (object $p) => [$p->file_path, $p->sample_path])->filter()->flip();
+        $used = Product::query()->toBase()->get(['file_path', 'sample_path'])->flatMap(fn (object $p) => [$p->file_path, $p->sample_path])->merge(Versions::paths())->filter()->flip();
         foreach ($disk->allFiles(self::DIRECTORY) as $file) {
             if (! $used->has($file) && $disk->lastModified($file) < now()->subDays(2)->getTimestamp()) {
                 $this->delete($file);
