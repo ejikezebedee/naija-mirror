@@ -295,40 +295,46 @@ Artisan::command('newsroom:warm-unlinked-pages', function () {
     return 0;
 })->purpose('Keep the site-wide list of pages shown unlinked (staff profile links) worked out, so a reader never waits for it');
 
-Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping();
+// Minutes until a lock ends by itself. A job that is killed cannot take its lock away, and Laravel's own time is a whole day.
+// Longer than any run should take, because after it the same job can start a second time.
+$often = 15;
+$long = 120;
+Schedule::command('articles:publish-due')->everyMinute()->withoutOverlapping($often);
 // After a release with new rules (SiteUnlinkedPages::RULES_VERSION) the list is worked out here within a minute, not by the
 // first reader of an author page (final gate of PR 64, G64-3). When nothing changed this only reads the stored list.
-Schedule::command('newsroom:warm-unlinked-pages')->everyMinute()->withoutOverlapping();
+Schedule::command('newsroom:warm-unlinked-pages')->everyMinute()->withoutOverlapping($often);
 // Repairs anything a failed sync missed (renamed sections and topics, a search outage).
-Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping()->when(fn () => filled(config('search.meilisearch.key')));
-Schedule::command('membership:reconcile')->hourlyAt(20)->withoutOverlapping();
-Schedule::command('membership:reconcile --all')->dailyAt('03:50')->withoutOverlapping();
-Schedule::command('shop:publish-due')->everyMinute()->withoutOverlapping();
-Schedule::command('shop:reconcile')->hourlyAt(25)->withoutOverlapping();
-Schedule::command('shop:reconcile --all')->dailyAt('03:55')->withoutOverlapping();
-Schedule::command('shop:supply-late')->dailyAt('07:10')->withoutOverlapping();
-Schedule::command('shop:marketing')->dailyAt('04:05')->withoutOverlapping();
-Schedule::command('shop:books')->hourlyAt(50)->withoutOverlapping();
-Schedule::command('shop:books --all')->dailyAt('04:25')->withoutOverlapping();
-Schedule::command('shop:papers')->hourlyAt(55)->withoutOverlapping();
-Schedule::command('shop:rules')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('shop:files')->hourlyAt(35)->withoutOverlapping();
-Schedule::command('shop:remind')->hourlyAt(40)->withoutOverlapping();
+Schedule::command('search:rebuild')->dailyAt('04:10')->withoutOverlapping($long)->when(fn () => filled(config('search.meilisearch.key')));
+Schedule::command('membership:reconcile')->hourlyAt(20)->withoutOverlapping($long);
+Schedule::command('membership:reconcile --all')->dailyAt('03:50')->withoutOverlapping($long);
+Schedule::command('shop:publish-due')->everyMinute()->withoutOverlapping($often);
+Schedule::command('shop:reconcile')->hourlyAt(25)->withoutOverlapping($long);
+Schedule::command('shop:reconcile --all')->dailyAt('03:55')->withoutOverlapping($long);
+Schedule::command('shop:supply-late')->dailyAt('07:10')->withoutOverlapping($long);
+Schedule::command('shop:marketing')->dailyAt('04:05')->withoutOverlapping($long);
+Schedule::command('shop:books')->hourlyAt(50)->withoutOverlapping($long);
+Schedule::command('shop:books --all')->dailyAt('04:25')->withoutOverlapping($long);
+Schedule::command('shop:papers')->hourlyAt(55)->withoutOverlapping($long);
+Schedule::command('shop:rules')->everyFiveMinutes()->withoutOverlapping($often);
+Schedule::command('shop:files')->hourlyAt(35)->withoutOverlapping($long);
+Schedule::command('site:watch')->everyFiveMinutes()->withoutOverlapping($often);
+Schedule::command('shop:back-in-stock')->everyTenMinutes()->withoutOverlapping($often);
+Schedule::command('shop:remind')->hourlyAt(40)->withoutOverlapping($long);
 Schedule::command('audit:verify')->dailyAt('02:30');
 Schedule::command('audit:redact-ips')->dailyAt('03:00');
 Schedule::command('enquiries:prune')->dailyAt('03:15');
 Schedule::command('newsletter:prune-pending')->dailyAt('03:20');
 Schedule::command('storytellers:prune')->dailyAt('03:35');
-Schedule::command('storytellers:tell-office')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('storytellers:tell-office')->everyTenMinutes()->withoutOverlapping($often);
 Schedule::command('analytics:sync')->dailyAt('06:15');
 // Read-only SEO report, saved to storage/app/private/seo/reports and shown on Admin → SEO reports;
 // renders pages inside the app at a quiet hour.
-Schedule::command('seo:audit --limit=300')->dailyAt('05:10')->withoutOverlapping();
+Schedule::command('seo:audit --limit=300')->dailyAt('05:10')->withoutOverlapping($long);
 
 // Weekly Core Web Vitals reading; runs only once the owner has saved a PageSpeed API key.
 Schedule::command('seo:pagespeed')->weeklyOn(1, '05:40')->when(fn () => app(\App\Services\Google\PageSpeedClient::class)->isConfigured());
 Schedule::command('analytics:prune')->everyTenMinutes();
-Schedule::command('newsletter:recover')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('newsletter:recover')->everyTenMinutes()->withoutOverlapping($often);
 Schedule::command('accountability:prune-reports')->dailyAt('03:25');
 Schedule::command('complaints:prune')->dailyAt('03:30');
 Schedule::command('newsroom:prune')->dailyAt('03:35');

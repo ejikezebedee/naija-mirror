@@ -5,7 +5,7 @@ namespace App\Services\Shop;
 use App\Mail\LowStockAlert;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Models\Setting;
+use App\Support\ShopOffice;
 use App\Support\ShopSwitch;
 use Illuminate\Support\Facades\Mail;
 
@@ -16,7 +16,9 @@ final class StockAlerts
     public function low(): array
     {
         $low = [];
-        foreach (Product::query()->whereNotNull('low_at')->whereNull('archived_at')->whereNull('buy_url')->orderBy('name')->get() as $product) {
+        $products = Product::query()->whereNotNull('low_at')->whereNull('archived_at')->whereNull('buy_url')->orderBy('name')->get();
+        Stock::knowOwed($products);
+        foreach ($products as $product) {
             foreach (array_keys($product->options ?: ['' => 0]) as $option) {
                 $left = $product->leftOf((string) $option);
                 if ($left !== null && $left <= $product->low_at) {
@@ -33,8 +35,9 @@ final class StockAlerts
         $low = $this->low();
         $known = [];
         $new = [];
+        $variants = ProductVariant::query()->whereIn('product_id', array_values(array_unique(array_map(fn (array $line) => $line['product']->id, $low))))->get()->keyBy(fn (ProductVariant $v) => $v->product_id.'|'.$v->option);
         foreach ($low as $line) {
-            $variant = ProductVariant::query()->where('product_id', $line['product']->id)->where('option', $line['option'])->first();
+            $variant = $variants->get($line['product']->id.'|'.$line['option']);
             if ($variant === null) {
                 continue;
             }
@@ -45,7 +48,7 @@ final class StockAlerts
         }
         // Enough again: the next time it falls it is told again.
         ProductVariant::query()->whereNotNull('low_told_at')->whereNotIn('id', $known)->update(['low_told_at' => null]);
-        $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
+        $to = ShopOffice::email();
         if ($new === [] || ! is_string($to) || ! ShopSwitch::LowAlerts->isOn()) {
             return 0;
         }

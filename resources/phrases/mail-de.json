@@ -85,5 +85,18 @@
  "Here is your credit note {1} for order {2}.": "Hier ist Ihre Rechnungskorrektur {1} zur Bestellung {2}.",
  "Here is your cancellation of an invoice {1} for order {2}.": "Hier ist Ihre Stornorechnung {1} zur Bestellung {2}.",
  "Open your order. It is under “Your papers”:": "Öffnen Sie Ihre Bestellung. Sie finden das Dokument unter „Ihre Belege“:",
- "Keep this link to yourself: whoever has it can open your order. If the page asks you to sign in, use this email address.": "Geben Sie diesen Link nicht weiter: Wer ihn hat, kann Ihre Bestellung öffnen. Wenn die Seite Sie bittet, sich anzumelden, nehmen Sie diese E-Mail-Adresse."
+ "Keep this link to yourself: whoever has it can open your order. If the page asks you to sign in, use this email address.": "Geben Sie diesen Link nicht weiter: Wer ihn hat, kann Ihre Bestellung öffnen. Wenn die Seite Sie bittet, sich anzumelden, nehmen Sie diese E-Mail-Adresse.",
+ "Please confirm: tell me when it is back": "Bitte bestätigen: Sagen Sie mir, wenn es wieder da ist",
+ "Somebody, we hope you, wants to know when this can be bought again:": "Jemand, hoffentlich Sie, möchte wissen, wann es das wieder zu kaufen gibt:",
+ "Press this link within 2 days, and we email you once when it is back:": "Drücken Sie innerhalb von 2 Tagen auf diesen Link, dann schreiben wir Ihnen einmal, wenn es wieder da ist:",
+ "It was not you? Then do nothing. Without a click we delete this address after 2 days.": "Das waren nicht Sie? Dann tun Sie nichts. Ohne Klick löschen wir diese Adresse nach 2 Tagen.",
+ "Delete it now, with everything you asked for:": "Jetzt löschen, mit allem, wonach Sie gefragt haben:",
+ "It is back in our shop": "Wieder da in unserem Shop",
+ "You can buy this again:": "Das können Sie wieder kaufen:",
+ "We told everybody who asked, and we keep no piece for you. It can be sold out again when you come.": "Wir haben allen geschrieben, die gefragt haben, und legen kein Stück für Sie zurück. Es kann wieder ausverkauft sein, wenn Sie kommen.",
+ "You asked us for this email. It is the only one about this product: we have deleted your request.": "Sie haben uns um diese E-Mail gebeten. Es ist die einzige zu diesem Produkt: Ihre Anfrage haben wir gelöscht.",
+ "No more emails like this, also not for other sizes and products:": "Keine solchen E-Mails mehr, auch nicht zu anderen Größen und Produkten:",
+ "We cancelled your order {1}": "Wir haben Ihre Bestellung {1} storniert",
+ "We had to cancel this order, so nothing of it will be sent.": "Wir mussten diese Bestellung stornieren. Es wird nichts davon verschickt.",
+ "We give your money back to the card or account you paid with, and write to you when we have done it.": "Wir geben Ihr Geld auf die Karte oder das Konto zurück, mit dem Sie bezahlt haben, und schreiben Ihnen, sobald das erledigt ist."
 }

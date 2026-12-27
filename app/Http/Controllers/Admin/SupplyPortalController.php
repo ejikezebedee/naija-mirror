@@ -29,7 +29,7 @@ final class SupplyPortalController
     {
         $supplier = $this->supplier($request, false);
 
-        return view('admin.shop.portal', ['supplier' => $supplier, 'orders' => $supplier === null ? null : $this->theirs($supplier)->with('lines')->orderByDesc('id')->paginate(50)]);
+        return view('admin.shop.portal', ['supplier' => $supplier, 'orders' => $supplier === null ? null : $this->theirs($supplier)->with(['lines', 'order'])->orderByDesc('id')->paginate(50)]);
     }
 
     public function show(Request $request, int $id): View

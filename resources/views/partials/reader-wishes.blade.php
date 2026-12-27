@@ -5,9 +5,9 @@
     <ul class="account-list">
     @foreach($wishes as $wish)
         @php($shown = $wish->product?->published && $wish->product->state() !== \App\Models\Product::SOLD_OUT)
-        <li>@if($wish->product?->published)<a href="{{ $wish->product->url() }}">{{ $wish->product->name }}</a>@else<span>{{ $wish->product?->name }}</span>@endif
+        <li>@if($wish->product?->published)<a href="{{ $wish->product->url() }}" translate="no">{{ $wish->product->name }}</a>@else<span translate="no">{{ $wish->product?->name }}</span>@endif
             @unless($shown)<span class="muted">Not on sale now</span>@endunless
-            <form method="post" action="{{ route('reader.wish.delete', $wish->product_id) }}">@csrf @method('DELETE')<button class="plain">Take it off<span class="sr-only">: {{ $wish->product?->name }}</span></button></form></li>
+            <form method="post" action="{{ route('reader.wish.delete', $wish->product_id) }}">@csrf @method('DELETE')<button class="plain">Take it off<span class="sr-only" translate="no">: {{ $wish->product?->name }}</span></button></form></li>
     @endforeach
     </ul>
 @endif

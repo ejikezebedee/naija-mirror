@@ -9,8 +9,8 @@
 @if($product->archived_at)<div class="notice">This product is archived.</div>@endif
 <div class="panel table-scroll">
     <table class="stock-table">
-        <thead><tr><th scope="col">Size</th><th scope="col">Code</th><th scope="col">In stock</th><th scope="col">Kept for buyers paying now</th><th scope="col">Owed to buyers</th><th scope="col">Free to sell</th><th scope="col">Sold, still to be sent</th><th scope="col">On its way</th><th scope="col">Damaged</th></tr></thead>
-        <tbody>@forelse($rows as $r)<tr @if($size === $r['option']) class="stock-found" @endif><th scope="row">{{ $name($r['option']) }}</th><td>{{ $r['variant']->sku ?? 'No code yet' }}@if($r['variant']->barcode)<br><span class="muted">{{ $r['variant']->barcode }}</span>@endif</td><td>{{ $r['left'] ?? 'No limit' }}</td><td>{{ $r['held'] }}</td><td>{{ $r['owed'] }}</td><td>{{ $r['free'] ?? 'No limit' }}</td><td>{{ $r['waiting'] }}</td><td>{{ $r['incoming'] }}</td><td>{{ $r['damaged'] }}</td></tr>@empty<tr><td colspan="9">Nothing to count here.</td></tr>@endforelse</tbody>
+        <thead><tr><th scope="col">Size</th><th scope="col">Code</th><th scope="col">In stock</th><th scope="col">Kept for buyers paying now</th><th scope="col">Owed to buyers</th><th scope="col">Free to sell</th><th scope="col">People who want to hear when it is back</th><th scope="col">Sold, still to be sent</th><th scope="col">On its way</th><th scope="col">Damaged</th></tr></thead>
+        <tbody>@forelse($rows as $r)<tr @if($size === $r['option']) class="stock-found" @endif><th scope="row">{{ $name($r['option']) }}</th><td>{{ $r['variant']->sku ?? 'No code yet' }}@if($r['variant']->barcode)<br><span class="muted">{{ $r['variant']->barcode }}</span>@endif</td><td>{{ $r['left'] ?? 'No limit' }}</td><td>{{ $r['held'] }}</td><td>{{ $r['owed'] }}</td><td>{{ $r['free'] ?? 'No limit' }}</td><td>{{ $wanted[$r['option']] ?? 0 }}</td><td>{{ $r['waiting'] }}</td><td>{{ $r['incoming'] }}</td><td>{{ $r['damaged'] }}</td></tr>@empty<tr><td colspan="10">Nothing to count here.</td></tr>@endforelse</tbody>
     </table>
 </div>
 @if($places->isNotEmpty() || $numbered->contains(fn ($r) => $r['variant']->shelf))

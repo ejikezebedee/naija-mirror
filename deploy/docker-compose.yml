@@ -12,6 +12,9 @@ x-app: &app
     APP_ENV: production
     APP_DEBUG: "false"
     APP_KEY: ${APP_KEY:?APP_KEY is required}
+    # Both empty until APP_KEY is ever changed: docs/commerce/KEYS.md.
+    APP_PREVIOUS_KEYS: ${APP_PREVIOUS_KEYS:-}
+    COMMENTS_HASH_KEY: ${COMMENTS_HASH_KEY:-}
     APP_URL: ${APP_URL:?APP_URL is required}
     APP_TIMEZONE: UTC
     TRUSTED_HOSTS: ${TRUSTED_HOSTS:?TRUSTED_HOSTS is required}

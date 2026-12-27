@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use Illuminate\Support\Facades\Cache;
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,7 +53,7 @@ final class PublisherPages
             );
             $filled[] = $key;
         }
-        Cache::forget('settings:all');
+        Setting::forgetKept();
 
         return $filled;
     }
@@ -67,6 +67,6 @@ final class PublisherPages
                 DB::table('settings')->where('key', $key)->delete();
             }
         }
-        Cache::forget('settings:all');
+        Setting::forgetKept();
     }
 }

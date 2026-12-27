@@ -34,7 +34,7 @@ final class Offers
         $running = self::running()->where('kind', '!=', 'delivery');
         $of = [];
         foreach ($running->isEmpty() ? [] : $products as $product) {
-            $mine = $product->isFree() || $product->state() !== Product::ON_SITE ? [] : $running->filter(fn (ShopDiscount $d) => $d->isFor($product))->values()->all();
+            $mine = $product->isFree() || $product->stateShown() !== Product::ON_SITE ? [] : $running->filter(fn (ShopDiscount $d) => $d->isFor($product))->values()->all();
             if ($mine !== []) {
                 $of[$product->id] = $mine;
             }

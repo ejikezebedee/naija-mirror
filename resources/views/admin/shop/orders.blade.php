@@ -43,7 +43,7 @@
     <h2>For all ticked orders</h2>
     <p class="muted">Nothing is sent, paid back or ordered here, and no buyer gets an email.</p>
     <p><button form="together" name="do" value="pick" class="primary">Packing list for all of them</button></p>
-    <div class="order-filter">
+    @if(Gate::any(\App\Services\Shop\OrderDesk::WORK))<div class="order-filter">
         <label>Tag<input form="together" name="tag" maxlength="40" list="order-tags"></label><datalist id="order-tags">@foreach($allTags as $tag)<option value="{{ $tag }}"></option>@endforeach</datalist>
         <p><button form="together" name="do" value="tag">Add the tag</button> <button form="together" name="do" value="untag">Take the tag away</button></p>
         <label>Colleague<select form="together" name="user"><option value="">Nobody</option>@foreach($people as $person)<option value="{{ $person->id }}">{{ $person->name }}</option>@endforeach</select></label>
@@ -52,7 +52,7 @@
         <label>Why they wait<select form="together" name="reason">@foreach(\App\Services\Shop\OrderDesk::REASONS as $key => $why)<option value="{{ $key }}">{{ $why }}</option>@endforeach</select></label>
         <p><button form="together" name="do" value="hold">Put on hold</button> <button form="together" name="do" value="release">End the hold</button></p>
         @endcan
-    </div>
+    </div>@endif
 </div>
 @endif
 @endsection

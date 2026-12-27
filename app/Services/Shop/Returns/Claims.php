@@ -202,9 +202,12 @@ final class Claims
         return in_array($return->status, [ShopReturn::APPROVED, ShopReturn::RECEIVED], true);
     }
 
-    /** The buyer has all the money or new pieces for it, or gets them. One that was solved in another way still gets its pieces. */
+    /**
+     * The buyer has all the money or new pieces for it, or gets them. One that was solved in another way still gets its pieces. After
+     * a withdrawal the contract is over, so with any money for it nothing is sent again, also when a little less went back.
+     */
     private static function settled(ShopReturn $return): bool
     {
-        return $return->status === ShopReturn::DONE && ($return->new_order_id !== null || ($return->refund_key !== null && ($return->refundFailed() || Worth::open($return) === 0)));
+        return $return->status === ShopReturn::DONE && ($return->new_order_id !== null || ($return->refund_key !== null && ($return->kind === ShopReturn::WITHDRAWAL || $return->refundFailed() || Worth::open($return) === 0)));
     }
 }

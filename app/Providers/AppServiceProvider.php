@@ -42,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Event::listen(fn (\Illuminate\Console\Events\CommandStarting $e) => \App\Services\Shop\Rules\Tasks::started($e->command));
         \Illuminate\Support\Facades\Event::listen(fn (\Illuminate\Console\Events\CommandFinished $e) => \App\Services\Shop\Rules\Tasks::finished($e->command, $e->exitCode));
 
+        // Counts what goes to the log as an error (App\Services\Health\Faults).
+        \Illuminate\Support\Facades\Event::listen(fn (\Illuminate\Log\Events\MessageLogged $e) => app(\App\Services\Health\Faults::class)->logged($e));
+
         View::share('assetVersion', (string) config('site.asset_version'));
 
         View::composer('layouts.public', function ($view) {
@@ -55,6 +58,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('form:'.$request->ip()),
             Limit::perDay(50)->by('form-day:'.$request->ip()),
         ]);
+        // Ordering and paying, each page for itself: for one buyer, and for the whole address, because many buyers share the
+        // address of one mobile network.
+        RateLimiter::for('buying', function (Request $request) {
+            $page = (string) $request->route()?->getName();
+
+            return [Limit::perMinute($page === 'shop.checkout' ? 15 : 30)->by($page.':'.$request->session()->getId()), Limit::perMinute($page === 'shop.checkout' ? 60 : 120)->by($page.':'.$request->ip())];
+        });
         // Reader comments and reports: grouped by IPv6 /64 so that changing the low address bits does not help, and
         // generous because mobile carriers put many readers behind one address. CommentGuard does the fine limits.
         // Keyed by the same keyed code as the comments (CommentGuard::ipHash), never by the address itself, as the

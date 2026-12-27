@@ -29,7 +29,8 @@ class Setting extends Model
 
     public static function get(string $key, mixed $default = null): mixed
     {
-        $all = Cache::rememberForever('settings:all', fn () => static::query()->get()->mapWithKeys(
+        // Asked hundreds of times for one page, so it is kept for this request or job. A worker's next job starts without it.
+        $all = Cache::memo()->rememberForever('settings:all', fn () => static::query()->get()->mapWithKeys(
             fn (self $setting) => [$setting->key => $setting->value]
         )->all());
 
@@ -62,10 +63,16 @@ class Setting extends Model
             }
             static::query()->updateOrCreate(['key' => $key], ['value' => $value, 'updated_by' => $userId]);
         });
-        Cache::forget('settings:all');
+        self::forgetKept();
         // Settings shape public pages (publisher text, front-page choices, feature switches): a new generation of the
         // public caches, the server-side page cache included, so the change shows at once.
         app(\App\Services\ContentCache::class)->bump();
+    }
+
+    /** Whoever changes the table without put() calls this: the cache and what this request keeps are read anew. */
+    public static function forgetKept(): void
+    {
+        Cache::memo()->forget('settings:all');
     }
 
     /** When a setting last changed and who changed it (null editor = installed default). */

@@ -7,8 +7,10 @@ use App\Models\ProductReview;
 use App\Models\ShopCustomerNote;
 use App\Models\ShopOrder;
 use App\Models\ShopRefund;
+use App\Models\ShopRestockWish;
 use App\Models\ShopReturn;
 use App\Models\ShopTicket;
+use App\Services\Shop\BackInStock;
 use App\Services\Shop\Loyalty;
 use App\Services\Shop\OrderDesk;
 use App\Services\Shop\Payments\Attempts;
@@ -168,6 +170,7 @@ final class CustomerFile
                 'confirmed' => 'Yes', 'unsubscribed' => 'Stopped', default => 'Not confirmed'
             }],
             $reminder === null ? null : ['what' => 'Reminder of a cart', 'words' => $reminder->consent, 'on' => $reminder->consented_at->toDateTimeString(), 'now' => 'Yes'],
+            ...(BackInStock::ready() ? ShopRestockWish::query()->with('product')->where('email_hash', $emailHash)->orderBy('id')->limit(100)->get()->map(fn (ShopRestockWish $w) => ['what' => 'Email when it is back: '.$w->what(), 'words' => $w->consent, 'on' => $w->confirmed_at?->toDateTimeString(), 'now' => $w->confirmed_at === null ? 'Not confirmed' : 'Yes'])->all() : []),
         ]));
     }
 

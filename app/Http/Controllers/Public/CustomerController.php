@@ -24,6 +24,7 @@ use App\Models\ShopOrderItem;
 use App\Models\ShopPartner;
 use App\Models\ShopRefund;
 use App\Models\ShopWish;
+use App\Services\Shop\BackInStock;
 use App\Services\Shop\Care\CustomerFile;
 use App\Services\Shop\Care\Tickets;
 use App\Services\Shop\Customers;
@@ -174,6 +175,7 @@ final class CustomerController
             'wish_list' => ! Tables::ready('shop_wishes') ? [] : ShopWish::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ShopWish $w) => ['name' => $w->product?->name, 'added' => $when($w->created_at)])->all(),
             'reviews' => ! Tables::ready('product_reviews') ? [] : ProductReview::query()->with('product')->where('email_hash', $reader)->orderBy('id')->get()->map(fn (ProductReview $r) => ['product' => $r->product?->name, 'name' => $r->name, 'stars' => $r->stars, 'text' => $r->text, 'status' => $r->status, 'written' => $when($r->created_at)])->all(),
             'cart_reminder' => ($reminder = BasketReminder::of($reader)) === null ? null : ['email' => $reminder->email, 'you_agreed_to' => $reminder->consent, 'on' => $when($reminder->consented_at), 'last_sent' => $when($reminder->reminded_at)],
+            'tell_me_when_it_is_back' => BackInStock::exported($reader),
             'points' => Loyalty::book($reader, 1000)->map(fn ($e) => ['points' => (int) $e->points, 'why' => Loyalty::KINDS[$e->kind] ?? $e->kind, 'note' => $e->note, 'on' => $e->created_at])->all(),
             'partner' => ! Loyalty::ready() ? [] : ShopPartner::query()->where('email_hash', $reader)->get()->map(fn (ShopPartner $p) => ['kind' => $p->kind, 'code' => $p->code, 'name' => $p->name, 'email' => $p->email, 'about' => $p->about, 'status' => $p->status, 'link_opened' => $p->visits,
                 'commissions' => $p->commissions->map(fn (AffiliateCommission $c) => ['amount_in_smallest_unit' => $c->amount_minor, 'currency' => $c->currency, 'status' => $c->status, 'made' => $when($c->created_at)])->all()])->all(),
@@ -208,7 +210,7 @@ final class CustomerController
             if (Loyalty::ready()) {
                 ShopPartner::forget($reader);
             }
-            foreach (['shop_wishes', 'product_reviews', 'loyalty_entries', 'basket_reminders'] as $table) {
+            foreach (['shop_wishes', 'product_reviews', 'loyalty_entries', 'basket_reminders', 'shop_restock_wishes'] as $table) {
                 if (Tables::ready($table)) {
                     DB::table($table)->where('email_hash', $reader)->delete();
                 }

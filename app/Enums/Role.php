@@ -71,6 +71,8 @@ enum Role: string
         'analytics.view' => [...self::EDITORS, 'section_editor', 'analyst', 'commercial_manager', 'finance_manager', 'marketing_manager', 'seo_manager'],
         'seo.manage' => [...self::EDITORS, 'technical_admin', 'seo_manager'],
         'audit.view' => ['owner', 'administrator', 'technical_admin', 'auditor'],
+        // How the site runs: failed and waiting jobs, wrong sign-ins and faults, in numbers only.
+        'health.view' => ['owner', 'administrator', 'technical_admin'],
         'staff.manage' => ['owner', 'administrator'],
         'settings.manage' => ['owner', 'administrator'],
         'integrations.manage' => ['owner'],

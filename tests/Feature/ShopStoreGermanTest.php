@@ -45,6 +45,11 @@ class ShopStoreGermanTest extends TestCase
         Setting::put('shop.delivery', ['home' => ['USD' => 500, 'NGN' => 200000], 'abroad' => ['USD' => 2500, 'NGN' => 2500000]]);
         $shirt = Product::query()->create(['name' => 'Example shirt', 'slug' => 'example-shirt', 'type' => 'clothing', 'price_minor' => 1000, 'currency' => 'USD', 'other_prices' => ['NGN' => 850000], 'options' => ['M' => 5, 'L' => 2, 'XL' => 0], 'summary' => 'Example words', 'published' => true]);
         Product::query()->create(['name' => 'Example shirt', 'slug' => 'gone', 'type' => 'clothing', 'price_minor' => 1000, 'currency' => 'USD', 'options' => ['M' => 0], 'published' => true]);
+        $picture = \App\Models\Media::query()->create(['uuid' => (string) \Str::uuid(), 'status' => 'approved', 'original_name' => 'a.jpg', 'mime' => 'image/jpeg', 'size' => 1, 'width' => 900, 'height' => 900, 'sha256' => hash('sha256', 'a'), 'alt' => 'x', 'credit' => 'Own', 'license' => 'Own', 'scan_status' => 'clean', 'uploaded_by' => $this->staff(\App\Enums\Role::Owner)->id]);
+        $views = array_fill_keys(array_keys(array_slice(Product::VIEWS, 1)), $picture->id);
+        Product::query()->create(['name' => 'Example shirt', 'slug' => 'drawn', 'type' => 'clothing', 'price_minor' => 1000, 'currency' => 'USD', 'options' => ['M' => 5], 'published' => true, 'design_preview' => true, 'media_id' => $picture->id, 'pictures' => $views]);
+        $this->look('/shop/drawn', [], '//main');
+        $this->look('/shop/drawn/quick');
         $this->look('/shop/example-shirt/quick');
         $this->look('/shop/gone/quick');
         $this->look('/cart/drawer');

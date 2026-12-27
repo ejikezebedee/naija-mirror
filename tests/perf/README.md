@@ -36,6 +36,17 @@ node tests/perf/shots.js  http://127.0.0.1:8030 docs/perf/screenshots/after
 node tests/perf/axe.js    http://127.0.0.1:8030
 ```
 
+## The shop
+
+```sh
+php artisan migrate:fresh --seed --force && php artisan db:seed --class=E2eShopSeeder --force   # made-up products, local only
+LAB_PAGES=/shop,/shop/example-front-and-back-shirt node tests/perf/lab.js http://127.0.0.1:8030 out.json
+LAB_CART=/shop/example-front-and-back-shirt LAB_PAGES=/cart node tests/perf/lab.js http://127.0.0.1:8030 out.json
+node tests/perf/interactions.js http://127.0.0.1:8030 out.json   # how fast a tap is answered
+```
+
+`E2E_CHANNEL=msedge` uses an installed browser; `NODE_PATH` may point to another `node_modules`. Results: `docs/perf/SHOP.md`.
+
 ## Limits
 
 - The lab photos are generated pictures; real news photos are 2-3 times heavier, so real savings on image bytes

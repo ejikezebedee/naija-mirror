@@ -32,6 +32,9 @@ final class OrderDesk
     /** Why an order waits. A fixed list, because the history is kept longer than anything about the buyer. */
     public const REASONS = ['address' => 'The address must be checked', 'payment' => 'The payment must be checked', 'stock' => 'Something is not here yet', 'buyer' => 'The buyer asked us to wait', 'design' => 'The design must be checked', 'recall' => 'There is a safety recall for something in it', 'other' => 'Another reason'];
 
+    /** Any one of these rights: this person does something with orders, and does not only read them. */
+    public const WORK = ['shop.send', 'shop.care', 'shop.production', 'shop.refund'];
+
     /** What the list can show. */
     public const SHOWS = ['to-send' => 'To send', 'held' => 'On hold', 'short' => 'Pieces missing', 'problems' => 'Problem with a parcel', 'sent' => 'Sent', 'delivered' => 'Delivered', 'refunded' => 'Refunded', 'unpaid' => 'Not paid'];
 

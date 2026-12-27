@@ -43,8 +43,12 @@ final class ReaderController
         if (! app()->environment('testing') && config('mail.default') !== 'smtp') {
             return $retry();
         }
-        if (! Cache::add('reader:cooldown:'.$hash, true, 60) ||
-            RateLimiter::increment('reader:hour:'.$hash, 3600) > 5) {
+        // Counted for each address and each place that asks, so a stranger cannot keep somebody else from signing in. The count for
+        // the address alone comes last, so refused questions do not use it up.
+        $asker = $hash.':'.$guard->ipHash($request->ip());
+        if (! Cache::add('reader:cooldown:'.$asker, true, 60) ||
+            RateLimiter::increment('reader:hour:'.$asker, 3600) > 5 ||
+            RateLimiter::increment('reader:address-hour:'.$hash, 3600) > 20) {
             return $retry();
         }
 

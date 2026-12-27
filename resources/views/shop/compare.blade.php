@@ -15,7 +15,7 @@
 <form class="compare-add" method="get" action="{{ route('shop.compare') }}">
     @foreach($slugs as $slug)<input type="hidden" name="p[]" value="{{ $slug }}">@endforeach
     <label for="compare-with">Product</label>
-    <select id="compare-with" name="p[]" required><option value="">Choose</option>@foreach($more as $one)<option value="{{ $one->slug }}">{{ $one->name }}</option>@endforeach</select>
+    <select id="compare-with" name="p[]" required><option value="">Choose</option>@foreach($more as $one)<option value="{{ $one->slug }}" translate="no">{{ $one->name }}</option>@endforeach</select>
     <button class="button">Add</button>
 </form>
 @endif
@@ -24,11 +24,11 @@
 @include('partials.currency-choice', ['name' => 'shown-currency'])
 <div class="compare-scroll" tabindex="0" role="region" aria-label="Compare products"><table class="compare">
     <thead><tr><td></td>@foreach($chosen as $product)<th scope="col">
-        <a href="{{ $product->url() }}">@if($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="160" height="160" alt="">@else<span class="product-blank"></span>@endif<span>{{ $product->name }}</span></a>
-        <a class="compare-out" href="{{ $with(array_diff($slugs, [$product->slug])) }}">Take away<span class="sr-only">: {{ $product->name }}</span></a></th>@endforeach</tr></thead>
+        <a href="{{ $product->url() }}">@if($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="160" height="160" alt="">@else<span class="product-blank"></span>@endif<span translate="no">{{ $product->name }}</span></a>
+        <a class="compare-out" href="{{ $with(array_diff($slugs, [$product->slug])) }}">Take away<span class="sr-only" translate="no">: {{ $product->name }}</span></a></th>@endforeach</tr></thead>
     <tbody>
         <tr><th scope="row">Price</th>@foreach($chosen as $product)<td><span class="product-price">@include('partials.product-price')</span></td>@endforeach</tr>
-        <tr><th scope="row">Now</th>@foreach($chosen as $product)<td>{{ [\App\Models\Product::SOLD_OUT => 'Sold out', \App\Models\Product::SOON => 'Available soon'][$product->state()] ?? 'You can buy it' }}</td>@endforeach</tr>
+        <tr><th scope="row">Now</th>@foreach($chosen as $product)<td>{{ [\App\Models\Product::SOLD_OUT => 'Sold out', \App\Models\Product::SOON => 'Available soon'][$product->stateShown()] ?? 'You can buy it' }}</td>@endforeach</tr>
         @if(array_intersect_key($stars, $chosen->keyBy('id')->all()) !== [])<tr><th scope="row">Reviews</th>@foreach($chosen as $product)<td>@isset($stars[$product->id]){{ $stars[$product->id]['average'] }} out of 5 @else<span class="muted">None yet</span>@endisset</td>@endforeach</tr>@endif
         @if($chosen->contains(fn ($p) => $p->options))<tr><th scope="row">Size</th>@foreach($chosen as $product)<td>{{ collect(array_keys($product->options ?? []))->filter(fn ($s) => $product->leftOf((string) $s) !== 0 || $product->comesLater((string) $s))->join(', ') ?: '–' }}</td>@endforeach</tr>@endif
         @if($chosen->contains(fn ($p) => $p->colour))<tr><th scope="row">Colour</th>@foreach($chosen as $product)<td>{{ $product->colour ?? '–' }}</td>@endforeach</tr>@endif

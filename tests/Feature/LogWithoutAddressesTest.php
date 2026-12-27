@@ -13,6 +13,7 @@ class LogWithoutAddressesTest extends TestCase
     #[TestWith(['single'])]
     #[TestWith(['daily'])]
     #[TestWith(['stderr'])]
+    #[TestWith(['security'])]
     public function test_no_email_address_reaches_the_log_whatever_wrote_it(string $channel): void
     {
         $file = sys_get_temp_dir().'/log-'.bin2hex(random_bytes(6)); // a daily log puts the day behind it

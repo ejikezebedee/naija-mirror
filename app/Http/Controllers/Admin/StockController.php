@@ -10,6 +10,7 @@ use App\Models\StockPlace;
 use App\Models\Stocktake;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
+use App\Services\Shop\BackInStock;
 use App\Services\Shop\Stock;
 use App\Services\Shop\StockBook;
 use App\Support\Barcode;
@@ -46,7 +47,7 @@ final class StockController
         }
 
         return view('admin.shop.stock', [
-            'rows' => $rows, 'find' => $find, 'lots' => $lots,
+            'rows' => $rows, 'find' => $find, 'lots' => $lots, 'wanted' => BackInStock::waiting(),
             'places' => StockPlace::query()->used()->withSum('levels', 'quantity')->get(),
             'suggestions' => $find === '' ? $this->book->suggestions() : [],
             'value' => $find === '' && Gate::allows('shop.purchases') ? $this->book->value() : null,
@@ -60,7 +61,7 @@ final class StockController
         abort_unless($product->isPosted(), 404);
 
         return view('admin.shop.stock-product', [
-            'product' => $product, 'rows' => $this->book->rows([$product->id]),
+            'product' => $product, 'rows' => $this->book->rows([$product->id]), 'wanted' => BackInStock::waiting()[$product->id] ?? [],
             'places' => StockPlace::query()->used()->get(),
             'size' => is_string($size = $request->query('size')) ? $size : null,
             'movements' => $product->movements()->with(['user', 'order'])->paginate(50),

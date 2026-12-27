@@ -214,8 +214,10 @@ var NM = (function () {
     if (field.value.trim() !== '' || !place) return;
     kept.list.slice().reverse().forEach(function (words) {
       var line = document.createElement('li'), link = document.createElement('a');
-      line.setAttribute('role', 'option');
+      line.setAttribute('role', 'presentation');
       line.className = 'suggest-words suggest-mine';
+      link.setAttribute('role', 'option');
+      link.setAttribute('aria-selected', 'false');
       link.setAttribute('translate', 'no');
       link.tabIndex = -1;
       link.href = form.action + '?q=' + encodeURIComponent(words);
@@ -250,7 +252,7 @@ var NM = (function () {
       mark(event.key === 'ArrowDown' ? now + 1 : (now <= 0 ? options().length : now) - 1);
     } else if (event.key === 'Enter' && now >= 0 && !box.hidden) {
       event.preventDefault();
-      options()[now].querySelector('a').click();
+      options()[now].click();
     }
   });
   document.addEventListener('pointerdown', function (event) { if (!form.contains(event.target)) show(false); });

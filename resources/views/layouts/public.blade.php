@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>@yield('title', config('app.name'))</title>
+<title{!! $__env->hasSection('title-keep') ? ' translate="no"' : '' !!}>@yield('title', config('app.name'))</title>
 <meta name="description" content="@yield('description', config('site.description'))">
 @guest<meta name="nm-analytics" content="{{ route('analytics.hit', absolute: false) }}">
 @endguest
@@ -60,11 +60,7 @@
     </div>
     <div class="masthead">
         <a href="{{ route('home') }}" class="brand-logo">
-            {{-- The official masthead, unchanged, in smaller files (audit brief P1 item 8): AVIF, then WebP, in three widths;
-                 the PNG is only for browsers that read neither. The sizes match .masthead .brand-logo in site.css. --}}
-            @php($logoSizes = '(max-width: 480px) 140px, (max-width: 800px) 175px, 205px')
-            <picture class="logo-light"><source srcset="{{ asset('brand/logo-480.avif') }} 480w, {{ asset('brand/logo-720.avif') }} 720w, {{ asset('brand/logo.avif') }} 960w" sizes="{{ $logoSizes }}" type="image/avif"><source srcset="{{ asset('brand/logo-480.webp') }} 480w, {{ asset('brand/logo-720.webp') }} 720w, {{ asset('brand/logo.webp') }} 960w" sizes="{{ $logoSizes }}" type="image/webp"><img src="{{ asset('brand/logo.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home"></picture>
-            <picture class="logo-dark"><source srcset="{{ asset('brand/logo-dark-480.avif') }} 480w, {{ asset('brand/logo-dark-720.avif') }} 720w, {{ asset('brand/logo-dark.avif') }} 960w" sizes="{{ $logoSizes }}" type="image/avif"><source srcset="{{ asset('brand/logo-dark-480.webp') }} 480w, {{ asset('brand/logo-dark-720.webp') }} 720w, {{ asset('brand/logo-dark.webp') }} 960w" sizes="{{ $logoSizes }}" type="image/webp"><img src="{{ asset('brand/logo-dark.png') }}" width="960" height="276" alt="{{ config('app.name') }}, home" loading="lazy"></picture>
+            @include('partials.logo', ['alt' => config('app.name').', home', 'lazy' => false])
         </a>
         <p>{{ config('site.tagline') }}</p>
     </div>
@@ -103,8 +99,8 @@
     <div id="mirror-languages" @if(request()->is('shop', 'shop/*', 'cart', 'reader')) data-phrases="de" data-version="{{ $assetVersion }}" @endif data-codes="{{ implode(' ', config('languages.available')) }}" lang="en" translate="no" dir="ltr" hidden>
         <label for="edition-language">Language</label>
         <select id="edition-language" aria-label="Language"><option value="auto">Auto</option></select>
-        <span role="status"></span>
-        <button type="button" hidden>Original · English</button>
+        {{-- Stands at the foot of the screen (language.css), so it pushes nothing down when it comes. --}}
+        <div class="language-note" hidden><span role="status"></span> <button type="button" data-original hidden>Original · English</button><button type="button" class="language-close" data-note-close aria-label="Close">×</button></div>
     </div>
 </header>
 <main id="main" class="wrap">
@@ -134,8 +130,7 @@
 <footer class="wrap footer">
     <div class="footer-brand">
         <a href="{{ route('home') }}" class="brand-logo footer-logo">
-            <img class="logo-light" src="{{ asset('brand/logo-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
-            <img class="logo-dark" src="{{ asset('brand/logo-dark-480.webp') }}" width="480" height="138" alt="{{ config('app.name') }}" loading="lazy">
+            @include('partials.logo', ['alt' => config('app.name'), 'lazy' => true])
         </a>
         <p>{{ config('site.tagline') }}</p>
         @include('partials.social-links')

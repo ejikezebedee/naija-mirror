@@ -32,7 +32,13 @@
         @endif
     </section>
     @if(\App\Support\Members::enabled())@include('pages.partials.membership-privacy')@endif
-    @if(\App\Support\Shop::enabled())@include('pages.partials.shop-privacy')@endif
+    {{ $shop }}
+    @if($shopMissing)
+    <section class="article-body" id="shop">
+        <h2>The shop</h2>
+        <p>The part about our shop cannot be shown right now. Please come back a little later, or ask us with the <a href="{{ route('contact', ['category' => 'privacy']) }}">contact form</a>.</p>
+    </section>
+    @endif
     @if(\App\Support\StoryRoom::formOpen())@include('pages.partials.storytellers-privacy')@endif
     <section class="article-body">
         <h2>Automatic translations</h2>

@@ -31,7 +31,7 @@
                 <li>
                     <a class="product-picture" href="{{ $product->url() }}" tabindex="-1" aria-hidden="true">@if($line['artwork'])<img class="own-picture" src="{{ route('studio.approved', [$line['artwork']->uuid, $line['artwork']->sides()[0]]) }}" width="110" height="110" alt="">@elseif($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="110" height="110" alt="" loading="lazy">@else<span class="product-blank"></span>@endif</a>
                     <div>
-                        <h2><a href="{{ $product->url() }}">{{ $product->name }}</a></h2>
+                        <h2><a href="{{ $product->url() }}" translate="no">{{ $product->name }}</a></h2>
                         @if($line['artwork'])<p>Your own design: {{ mb_strtolower(collect($line['artwork']->sides())->map(fn ($s) => \App\Services\Studio\DesignContent::SIDES[$s] ?? $s)->join(', ', ' and ')) }}</p>@endif
                         @if($line['option'])<p class="cart-size"><label>Size <select name="option[{{ $key }}]" aria-label="Size of {{ $product->name }}">@foreach(array_keys($product->options) as $size)@php($size = (string) $size)<option value="{{ $size }}" @selected($size === $line['option']) @disabled($size !== $line['option'] && $product->leftOf($size) === 0 && ! $product->comesLater($size))>{{ $size }}</option>@endforeach</select></label></p>@endif
                         @if($line['artwork']?->design_id && $product->hasStudio())<p><a href="{{ route('shop.design', [$product->slug, 'design' => $line['artwork']->design_id]) }}">Change the design</a> <span class="muted">Approve it again to put the new one in the cart, then remove this one.</span></p>@endif
@@ -39,9 +39,9 @@
                         <p class="product-price">@include('partials.product-price')</p>
                         @if($product->isPosted() && $product->said()?->countries)<p class="muted">@include('partials.product-countries', ['where' => $product->said()->countries])</p>@endif
                         <div class="cart-change">
-                            @if($product->isPosted())<label for="many-{{ $key }}">How many<span class="sr-only"> {{ $product->name }}</span></label><input id="many-{{ $key }}" type="number" data-steps name="quantity[{{ $key }}]" min="0" max="{{ $product->most($line['option'], (new \App\Support\Cart(session()->driver()))->heldOrder()) }}" value="{{ $line['quantity'] }}" inputmode="numeric"><button>Update</button>@endif
-                            @unless($line['artwork'])<button name="later" value="{{ $key }}">Save for later<span class="sr-only">: {{ $product->name }}</span></button>@endunless
-                            <button name="remove" value="{{ $key }}">Remove<span class="sr-only"> {{ $product->name }}</span></button>
+                            @if($product->isPosted())<label for="many-{{ $key }}">How many<span class="sr-only" translate="no"> {{ $product->name }}</span></label><input id="many-{{ $key }}" type="number" data-steps name="quantity[{{ $key }}]" min="0" max="{{ $most[$key] }}" value="{{ $line['quantity'] }}" inputmode="numeric"><button>Update</button>@endif
+                            @unless($line['artwork'])<button name="later" value="{{ $key }}">Save for later<span class="sr-only" translate="no">: {{ $product->name }}</span></button>@endunless
+                            <button name="remove" value="{{ $key }}">Remove<span class="sr-only" translate="no"> {{ $product->name }}</span></button>
                         </div>
                     </div>
                 </li>
@@ -148,13 +148,13 @@
         @php([$product, $state] = [$line['product'], $line['product']->state()])
         @php($left = $state === \App\Models\Product::ON_SITE && $product->hasOption($line['option']) ? $product->leftOf($line['option']) !== 0 || $product->comesLater($line['option']) : null)
         <li><a class="product-picture" href="{{ $product->url() }}" tabindex="-1" aria-hidden="true">@if($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="110" height="110" alt="" loading="lazy">@else<span class="product-blank"></span>@endif</a>
-            <div><h3><a href="{{ $product->url() }}">{{ $product->name }}</a></h3>
+            <div><h3><a href="{{ $product->url() }}" translate="no">{{ $product->name }}</a></h3>
                 @if($line['option'])<p>Size {{ $line['option'] }}</p>@endif
                 <p class="product-price">@include('partials.product-price')</p>
                 @if($state === \App\Models\Product::SOLD_OUT || $left === false)<p>Sold out</p>@elseif($state === \App\Models\Product::SOON)<p>Available soon</p>@endif
                 <form class="cart-change" method="post" action="{{ route('shop.cart.saved') }}">@csrf <input type="hidden" name="key" value="{{ $key }}">
-                    @if($left)<button name="do" value="move">Put in the cart<span class="sr-only">: {{ $product->name }}</span></button>@elseif($state === \App\Models\Product::ON_SITE && $left === null)<a href="{{ $product->url() }}">Choose a size</a>@endif
-                    <button name="do" value="remove">Remove<span class="sr-only">: {{ $product->name }}</span></button></form></div></li>
+                    @if($left)<button name="do" value="move">Put in the cart<span class="sr-only" translate="no">: {{ $product->name }}</span></button>@elseif($state === \App\Models\Product::ON_SITE && $left === null)<a href="{{ $product->url() }}">Choose a size</a>@endif
+                    <button name="do" value="remove">Remove<span class="sr-only" translate="no">: {{ $product->name }}</span></button></form></div></li>
     @endforeach
     </ul>
 </section>

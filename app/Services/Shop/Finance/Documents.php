@@ -7,6 +7,7 @@ use App\Models\ShopDocument;
 use App\Models\ShopOrder;
 use App\Models\ShopRefund;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\Shop\Payments\Attempts;
 use App\Support\AddressFormat;
 use App\Support\ShopSwitch;
@@ -32,7 +33,10 @@ final class Documents
     /** Months after the payment. So long the order's link alone opens a paper; the order loses its address then as well. */
     public const BY_LINK = 13;
 
-    public function __construct(private readonly Seller $seller) {}
+    /** The furthest a row of numbers is moved at once: more is a typing mistake, and it cannot be taken back. */
+    private const FURTHEST = 1000;
+
+    public function __construct(private readonly Seller $seller, private readonly AuditLogger $audit) {}
 
     public static function ready(): bool
     {
@@ -318,6 +322,57 @@ final class Documents
         $next = (int) DB::table('shop_document_series')->where($row)->lockForUpdate()->value('last') + 1;
         DB::table('shop_document_series')->where($row)->update(['last' => $next, 'updated_at' => now()]);
 
-        return $prefix.'-'.$day->year.'-'.str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+        return self::written($prefix, $day->year, $next);
+    }
+
+    private static function written(string $prefix, int $year, int $number): string
+    {
+        return $prefix.'-'.$year.'-'.str_pad((string) $number, 5, '0', STR_PAD_LEFT);
+    }
+
+    /** @return list<string> the last number given in each row, as it is printed */
+    public static function lastNumbers(): array
+    {
+        return ! Tables::ready('shop_document_series') ? [] : DB::table('shop_document_series')->where('last', '>', 0)->orderBy('year')->orderBy('kind')->get()
+            ->map(fn (object $row) => self::written(ShopDocument::NUMBERED[$row->kind] ?? $row->kind, (int) $row->year, (int) $row->last))->values()->all();
+    }
+
+    /**
+     * After an older copy of the site was put back: buyers have papers with numbers that this copy does not know, and none of them
+     * may be given twice. Only ever forward.
+     *
+     * @param  string  $last  the last number a buyer has, as it is printed: "INV-2026-00057"
+     * @return string the number the next paper gets
+     *
+     * @throws DomainException in words for the office
+     */
+    public function moveForward(string $last): string
+    {
+        $kinds = array_flip(ShopDocument::NUMBERED);
+        if (! Tables::ready('shop_document_series') || preg_match('/^('.implode('|', array_keys($kinds)).')-(\d{4})-(\d{5,9})$/D', $last, $parts) !== 1) {
+            throw new DomainException('"'.$last.'" is not a number of a paper. Write it as it is printed, for example INV-'.now()->year.'-00057.');
+        }
+        [$prefix, $year, $to] = [$parts[1], (int) $parts[2], (int) $parts[3]];
+        if ($year > now()->year) {
+            throw new DomainException($last.' is from a year that has not begun.');
+        }
+
+        return DB::transaction(function () use ($last, $kinds, $prefix, $year, $to): string {
+            $row = ['kind' => $kinds[$prefix], 'year' => $year];
+            DB::table('shop_document_series')->insertOrIgnore($row + ['last' => 0, 'created_at' => now(), 'updated_at' => now()]);
+            $from = (int) DB::table('shop_document_series')->where($row)->lockForUpdate()->value('last');
+            if ($to < $from) {
+                throw new DomainException($last.' was given already, and so was '.self::written($prefix, $year, $from).'. Numbers never go back.');
+            }
+            if ($to - $from > self::FURTHEST) {
+                throw new DomainException($last.' is more than '.number_format(self::FURTHEST).' numbers after '.self::written($prefix, $year, $from).'. Look at it again; if it is right, go there in several steps.');
+            }
+            if ($to > $from) {
+                DB::table('shop_document_series')->where($row)->update(['last' => $to, 'updated_at' => now()]);
+                $this->audit->record('shop.numbers_moved', null, ['from' => self::written($prefix, $year, $from), 'to' => $last]);
+            }
+
+            return self::written($prefix, $year, $to + 1);
+        }, 3);
     }
 }

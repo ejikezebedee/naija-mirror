@@ -11,6 +11,7 @@ use App\Models\ProductReview;
 use App\Models\ShopWish;
 use App\Services\Analytics\BotDetector;
 use App\Services\ContentCache;
+use App\Services\Shop\BackInStock;
 use App\Services\Shop\Catalogue;
 use App\Services\Shop\Contents;
 use App\Services\Shop\Customers;
@@ -20,6 +21,7 @@ use App\Services\Shop\SearchWords;
 use App\Services\Shop\ShopFigures;
 use App\Services\Shop\ShopFinder;
 use App\Services\Shop\ShopFront;
+use App\Support\ListingPaginator;
 use App\Support\LookedAt;
 use App\Support\Money;
 use App\Support\Rooms;
@@ -37,33 +39,43 @@ class ShopController
     /** Products on the page that compares them. */
     public const COMPARED = 4;
 
+    /** Products on one page of the list. */
+    public const PER_PAGE = 24;
+
     public function index(Request $request): View
     {
         abort_unless(Rooms::shopEnabled(), 404);
         [$front, $contents] = [app(ShopFront::class), app(Contents::class)];
         $products = Product::query()->onSale()->with('media')->get();
         $finder = new ShopFinder($products, $request->query(), $currencies = $this->currencies($products));
-        if (isset($finder->asked['q']) && ! app(BotDetector::class)->isBot($request->userAgent())) {
+        $others = $finder->found->isEmpty() ? $products->take(4) : $products->take(0);
+        // Featured products stand above the first page, so they are not repeated in the list.
+        $list = ListingPaginator::of($request, $others->isNotEmpty() ? $others : ($finder->isNarrowed() ? $finder->found : $finder->found->whereNotIn('id', ShopFront::chosen()['featured'])), self::PER_PAGE, route('shop'), $finder->asked);
+        // What the shop tells at the top and at the end stands on the first page only.
+        $first = $list->currentPage() === 1;
+        $whole = $first && ! $finder->isNarrowed();
+        if ($first && isset($finder->asked['q']) && ! app(BotDetector::class)->isBot($request->userAgent())) {
             SearchWords::count($request, $finder->asked['q'], $finder);
         }
 
         return view('shop.index', [
             'products' => $finder->found,
             'finder' => $finder,
-            'front' => $finder->isNarrowed() ? null : $front->rows($products),
+            'list' => $list, 'first' => $first,
+            'front' => $whole ? $front->rows($products) : null,
             'asked' => $finder->asked, 'stars' => $finder->stars, 'onOffer' => $finder->offers,
-            'offers' => $finder->isNarrowed() ? collect() : Offers::running(),
-            'said' => $finder->isNarrowed() || ! ShopSwitch::Discover->isOn() || ! ProductReview::open() ? collect()
+            'offers' => $whole ? Offers::running() : collect(),
+            'said' => ! $whole || ! ShopSwitch::Discover->isOn() || ! ProductReview::open() ? collect()
                 : ProductReview::query()->with('product')->where('status', ProductReview::APPROVED)->whereIn('product_id', $products->pluck('id')->all())->latest('id')->limit(3)->get(),
-            'blocks' => $finder->isNarrowed() ? collect() : $contents->blocks('front'),
+            'blocks' => $whole ? $contents->blocks('front') : collect(),
             'pages' => $contents->listed(),
             'types' => $products->pluck('type')->unique()->sortBy(fn (ProductType $t) => array_search($t, ProductType::cases(), true))->values(),
             'type' => ProductType::tryFrom($finder->asked['type'] ?? ''),
             'any' => $products->isNotEmpty(),
             'collections' => Product::hasCatalogue() ? ProductCollection::query()->whereKey($products->pluck('collection_id')->filter()->unique()->all())->orderBy('name')->get() : collect(),
-            'others' => $finder->found->isEmpty() ? $products->take(4) : $products->take(0),
+            'others' => $others,
             'currencies' => $currencies,
-            'questions' => $finder->isNarrowed() ? collect() : ProductQuestion::about(null),
+            'questions' => $whole ? ProductQuestion::about(null) : collect(),
         ]);
     }
 
@@ -84,14 +96,17 @@ class ShopController
         $rest = Product::query()->onSale()->with('media')->whereKeyNot($product->id)->get();
         $together = ShopSwitch::Discover->isOn() && Shop::enabled() ? collect(app(ShopFigures::class)->boughtWith($product->id))->map(fn (int $id) => $rest->firstWhere('id', $id))->filter()->take(4)->values() : $rest->take(0);
 
+        $pictures = $product->gallery();
+
         return view('shop.product', [
             'reviews' => ProductReview::about($product), 'mine' => $mine, 'mayReview' => $reader !== null && ProductReview::open() && ProductReview::proof($product, $reader) !== null,
             'questions' => ProductQuestion::about($product), 'recalls' => ProductRecall::current($product->id),
             // Null: not signed in. The wish list needs an account.
             'wishes' => ShopWish::open() && Customers::ready(), 'wished' => $reader === null || ! ShopWish::open() ? null : ShopWish::query()->where('email_hash', $reader)->where('product_id', $product->id)->exists(),
             'offers' => Offers::of([$product])[$product->id] ?? [],
-            'product' => $product, 'shareImage' => ProductListing::shareImage($product),
-            'pictures' => $product->gallery(),
+            'gone' => BackInStock::isOpen() ? BackInStock::soldOut($product) : [],
+            'product' => $product, 'shareImage' => ProductListing::shareImage($product, $pictures),
+            'pictures' => $pictures,
             'currencies' => $currencies = $this->currencies([$product]),
             'deliveryCurrencies' => $currencies ?: array_slice(Shop::currencies([$product]), 0, 1),
             'together' => $together,

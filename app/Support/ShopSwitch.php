@@ -107,6 +107,10 @@ enum ShopSwitch: string
 
     case Content = 'content';
 
+    case BackInStock = 'back_in_stock';
+
+    case Health = 'health';
+
     public function label(): string
     {
         return match ($this) {
@@ -158,6 +162,8 @@ enum ShopSwitch: string
             self::Today => 'The page “Today”: what waits for you',
             self::Catalogue => 'What is missing in your products, and what goes together',
             self::Content => 'Texts, banners and pages you write for the shop',
+            self::BackInStock => 'Tell visitors by email when something is back',
+            self::Health => 'Email me when something goes wrong with the site',
         };
     }
 
@@ -196,7 +202,7 @@ enum ShopSwitch: string
             self::Help => 'Your questions and answers in one place, with how to give something back and how to write to you.',
             self::Feed => 'A list at /shop/feed.xml that Google can read. It does nothing until you open a Google Merchant Center account and give it this address. Only T-shirts with a real photo and a price are in it.',
             self::Books => 'The site writes down every sale, refund and cost once, in its own currency. Buyers see nothing of it. Off: nothing new is written, and what is there stays. Turn it on again and the site catches up.',
-            self::Margins => 'On the product’s page and in the books, when a product loses money or earns less than the lowest margin you typed. The site never changes or suggests a price.',
+            self::Margins => 'On the product’s page and in the books, when a product loses money or earns less than the lowest margin you typed. A discount that sells something below it is stopped until you say that you mean it. The site never changes or suggests a price.',
             self::Documents => 'Buyers can open, print and download a paper for each order. It is called an invoice only when you have typed your details. Off: no new papers are made, and those that exist stay.',
             self::Recalls => 'Shows only what you published. Off: nobody can read a recall here, also not one that the law asks you to show.',
             self::DownloadWish => 'One box in the cart, only when a file that costs money is in it. The order keeps the exact words and the receipt confirms them. Off: nobody is asked, and buyers may keep a right to withdraw from a file they already have. Ask your lawyer before you turn it off.',
@@ -212,6 +218,8 @@ enum ShopSwitch: string
             self::Today => 'Counted each time from your orders, stock and messages. Every colleague sees only what they work on.',
             self::Catalogue => 'A list of empty boxes for you, and on a product’s page the other products you chose. Off: the site chooses them, and your choice is kept.',
             self::Content => 'The bar at the top, blocks on the front and on collections, and pages of your own. Off: buyers see none of it, and everything is kept.',
+            self::BackInStock => 'On the page of a sold-out size. A visitor confirms the address first, gets one email when the size can be bought again, and is then forgotten. The stock page shows how many people wait. Off: nobody can ask, and nothing is sent.'.(\App\Services\Shop\BackInStock::privacyTells() ? '' : ' It does not work yet, because the privacy page does not tell of it.'),
+            self::Health => 'When jobs fail or wait too long, when many sign-ins to the office fail, and when the same fault comes again and again. At most one email an hour for each, with numbers only. Off: only the page “How the site runs” shows them.',
         };
     }
 

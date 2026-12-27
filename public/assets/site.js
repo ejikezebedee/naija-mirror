@@ -267,7 +267,7 @@
  */
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|wholesale|storytellers\/tell-us-your-story|shop\/(?:order|pay|paid|practice|download|file|reminder|withdraw|ticket|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
+  if (/^\/(admin|advertiser|login|logout|confirm-password|invitations|reader|membership|newsletter|preview|complaints|cart|studio|partners|wholesale|storytellers\/tell-us-your-story|shop\/(?:order|pay|paid|practice|download|file|reminder|withdraw|ticket|back-in-stock|[a-z0-9-]+\/design))(\/|$)/i.test(location.pathname)) return;
   var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* storage off or no connection */ }); };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register);
@@ -437,7 +437,13 @@
   if (!lines || !window.fetch || !window.DOMParser) return;
   var pay = document.querySelector('[data-cart-pay]');
   var said = lines.querySelector('[data-cart-said]');
-  var wait, busy = false, waiting = [];
+  var wait, busy = false, waiting = [], pressed = false, wrong = false;
+  // Leaving a field with the press on this button works the sums out first. The press is kept until then, so nobody orders the old number.
+  if (pay) pay.form.addEventListener('submit', function (event) {
+    if (!busy && !waiting.length) return;
+    event.preventDefault();
+    pressed = true;
+  });
   function names(root) {
     // The ways to deliver are drawn again with the sums, so they may differ.
     return Array.prototype.map.call(root.querySelectorAll('.cart-page .member-form [name]:not([data-cart-sums] [name])'), function (field) { return field.name + (field.type === 'radio' ? field.value : ''); }).join();
@@ -447,7 +453,7 @@
   function send(data, tell) {
     waiting = waiting.filter(function (one) { return one.tell !== tell; });
     waiting.push({ data: data, tell: tell });
-    if (pay) pay.disabled = true; // never an order with the old number
+    if (pay) pay.setAttribute('aria-busy', 'true');
     clearTimeout(wait);
     wait = setTimeout(function () { wait = 0; next(); }, 400);
   }
@@ -455,14 +461,19 @@
     if (busy || wait || !waiting.length) return;
     var one = waiting.shift();
     busy = true;
-    fetch(lines.action, { method: 'POST', body: one.data(), credentials: 'same-origin' }).then(function (r) {
+    // An answer that never comes would hold the way to the payment for ever.
+    var stop = window.AbortController ? new AbortController() : null;
+    var late = setTimeout(function () { if (stop) stop.abort(); }, 20000);
+    fetch(lines.action, { method: 'POST', body: one.data(), credentials: 'same-origin', signal: stop ? stop.signal : undefined }).then(function (r) {
       if (!r.ok) throw new Error();
       return r.text();
     }).then(function (html) {
       busy = false;
+      clearTimeout(late);
       var page = new DOMParser().parseFromString(html, 'text/html');
       var problem = page.querySelector('main [role=alert]') || page.querySelector('[data-changed]');
       one.tell.textContent = problem ? problem.textContent.trim() : 'Your cart is updated.';
+      wrong = wrong || !!problem;
       if (waiting.length) return next(); // drawn once, after the last one
       var fresh = page.querySelector('.cart-lines');
       if (!fresh || names(page) !== names(document)) throw new Error();
@@ -478,10 +489,12 @@
       if (on && (on = document.querySelector(on))) on.focus({ preventScroll: true });
       document.querySelector('[data-cart-count]').setAttribute('data-cart-count', page.querySelector('[data-cart-count]').getAttribute('data-cart-count'));
       document.dispatchEvent(new Event('cart-count'));
-      if (pay) pay.disabled = false;
+      if (pay) pay.removeAttribute('aria-busy');
+      // Something was not right: it is read first, and the next press goes on.
+      if (pressed && !wrong) pay.click();
+      pressed = wrong = false;
     }).catch(function () { location.reload(); });
   }
-  window.addEventListener('pageshow', function () { if (pay) pay.disabled = false; });
   lines.addEventListener('change', function () { send(function () { return new FormData(lines); }, said); });
   // How it is delivered, wrapping and a code change the sums too. Only these are sent, never the address; the country and
   // state only where the owner gave places their own price.

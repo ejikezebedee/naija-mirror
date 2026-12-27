@@ -46,6 +46,26 @@ final class Stock
         return ['held' => (int) ($holds->held ?? 0), 'later' => (int) ($holds->later ?? 0), 'owed' => self::owed($product)[$option] ?? 0];
     }
 
+    /**
+     * The same for many products at once, for a page that shows them. Whoever takes pieces locks the product and asks promised().
+     *
+     * @param  list<int>  $products
+     * @return callable(int, ?string): array{held: int, owed: int, later: int} by product and size
+     */
+    public static function promisedOf(array $products, ?int $exceptOrder = null): callable
+    {
+        $holds = $owed = [];
+        if ($products !== [] && self::hasBook()) {
+            $rows = StockHold::query()->whereIn('product_id', $products)->where('until', '>', now())->when($exceptOrder !== null, fn ($q) => $q->where('order_id', '!=', $exceptOrder))->toBase()->get(['product_id', 'option', 'quantity', 'later']);
+            foreach ($rows as $row) {
+                $holds[$row->product_id][$row->option] = [($holds[$row->product_id][$row->option][0] ?? 0) + (int) $row->quantity, ($holds[$row->product_id][$row->option][1] ?? 0) + (int) $row->later];
+            }
+            $owed = self::bySize(self::owedRows()->whereIn('i.product_id', $products), 'i.owed');
+        }
+
+        return fn (int $product, ?string $option): array => ['held' => $holds[$product][(string) $option][0] ?? 0, 'later' => $holds[$product][(string) $option][1] ?? 0, 'owed' => $owed[$product][(string) $option] ?? 0];
+    }
+
     /** @return array<string, int> pieces paid for that wait for new stock, by size */
     public static function owed(int $product): array
     {

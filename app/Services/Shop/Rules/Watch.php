@@ -115,7 +115,7 @@ final class Watch
     {
         $returns = Returns::ready() ? ShopReturn::query()->with('order')->where('created_at', '>=', $since)->orderByDesc('id')->limit(1000)->get() : [];
 
-        return $this->list($returns, fn (ShopReturn $r) => new Found('return:'.$r->id, ($r->kind === ShopReturn::WITHDRAWAL ? 'Withdrawal ' : 'Return ').$r->number.' for order '.$r->order->number().' waits for you', route('admin.shop.returns.show', $r), $r->order_id));
+        return $this->list($returns, fn (ShopReturn $r) => new Found('return:'.$r->id, $r->title().' for order '.$r->order->number().' waits for you', route('admin.shop.returns.show', $r), $r->order_id));
     }
 
     /** @return list<Found> */
@@ -137,7 +137,9 @@ final class Watch
     private function soldOut(): array
     {
         $out = [];
-        foreach (Product::query()->where('published', true)->whereNull('buy_url')->orderBy('id')->get() as $product) {
+        $products = Product::query()->where('published', true)->whereNull('buy_url')->orderBy('id')->get();
+        Stock::knowOwed($products);
+        foreach ($products as $product) {
             foreach (array_keys($product->options ?: ['' => 0]) as $size) {
                 if ($product->leftOf((string) $size) === 0) {
                     $out[] = new Found('out:'.$product->id.':'.$size, self::piece($product, (string) $size).' is sold out', route('admin.shop.edit', $product));

@@ -97,6 +97,7 @@
             @can('staff.manage')<a href="{{ route('admin.staff') }}" @if(request()->routeIs('admin.staff')) aria-current="page" @endif>Staff &amp; access</a>@endcan
             @can('settings.manage')<a href="{{ route('admin.settings') }}" @if(request()->routeIs('admin.settings')) aria-current="page" @endif>Publisher settings</a>@endcan
             @can('integrations.manage')<a href="{{ route('admin.integrations') }}" @if(request()->routeIs('admin.integrations')) aria-current="page" @endif>Integrations</a>@endcan
+            @can('health.view')<a href="{{ route('admin.health') }}" @if(request()->routeIs('admin.health')) aria-current="page" @endif>How the site runs</a>@endcan
             @can('audit.view')<a href="{{ route('admin.audit') }}" @if(request()->routeIs('admin.audit')) aria-current="page" @endif>Audit log</a>@endcan
             <a href="{{ route('home') }}">View public website ↗</a>
         </nav>

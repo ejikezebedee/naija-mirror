@@ -30,3 +30,4 @@
 <p class="muted">Together they are added up, each worked out from the full price. Products never cost less than nothing.</p>
 @endif
 <label class="check"><input type="checkbox" name="active" value="1" @checked(old('_token') === null ? $discount->active : old('active'))> It counts now, or from its start on</label>
+@error('below_margin')<div class="notice"><p>{{ $message }}</p><label class="check"><input type="checkbox" name="below_margin" value="1"> Sell below my lowest margin all the same</label></div>@enderror

@@ -10,7 +10,6 @@ use App\Models\CustomerBasket;
 use App\Models\OrderArtwork;
 use App\Models\PaymentAttempt;
 use App\Models\Product;
-use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Models\StockHold;
@@ -29,7 +28,9 @@ use App\Services\Shop\Shipping\Zones;
 use App\Services\Shop\Suppliers\Supply;
 use App\Support\Phrases;
 use App\Support\Shop;
+use App\Support\ShopOffice;
 use App\Support\ShopSwitch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -540,12 +541,18 @@ final class ShopCheckout
         return true;
     }
 
-    /** Payments left open when their order was paid another way: if one is paid after all, somebody has to give it back. @return int how many got no answer */
+    /**
+     * Payments left open when their order was paid another way: if one is paid after all, somebody has to give it back. They are
+     * looked at for so many days, and after a long outage also for so many days after we heard that the order was paid.
+     *
+     * @return int how many got no answer
+     */
     public function lookForExtra(int $days): int
     {
         $failed = 0;
-        $tries = PaymentAttempt::query()->with('order')->whereIn('state', [PaymentAttempt::OPEN, PaymentAttempt::FAILED])->whereNotNull('page')->whereBetween('created_at', [now()->subDays($days), now()->subMinutes(5)])
-            ->whereHas('order', fn ($q) => $q->where('status', '!=', ShopOrder::PENDING));
+        $tries = PaymentAttempt::query()->with('order')->whereIn('state', [PaymentAttempt::OPEN, PaymentAttempt::FAILED])->whereNotNull('page')->where('created_at', '<=', now()->subMinutes(5))
+            ->whereHas('order', fn ($q) => $q->where('status', '!=', ShopOrder::PENDING))
+            ->where(fn ($q) => $q->where('created_at', '>=', now()->subDays($days))->orWhereHas('order', fn ($q) => $q->where('paid_at', '>=', now()->subDays($days))));
         foreach ($tries->lazyById(100) as $try) {
             try {
                 if (Companies::of($try->provider)?->isActive()) {
@@ -565,8 +572,11 @@ final class ShopCheckout
     {
         // Read before the transaction, for they never change: inside it the first reads must be the locks (Stock::record()).
         $items = $order->items()->orderBy('product_id')->orderBy('id')->get();
+        // The office made a replacement itself.
+        $tell = ShopOffice::email() !== null && $order->replaces() === null;
+        $due = $tell && self::remembersOffice() ? ['office_due_at' => now()] : [];
         $extra = false;
-        $paid = DB::transaction(function () use ($order, $reference, $items, &$extra): bool {
+        $paid = DB::transaction(function () use ($order, $reference, $items, $due, &$extra): bool {
             $locked = ShopOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== ShopOrder::PENDING) {
                 $extra = Attempts::ready() && $this->attempts->extra($locked, $reference);
@@ -604,7 +614,7 @@ final class ShopCheckout
             if (Attempts::ready() && Companies::of($locked->provider) !== null) {
                 $this->attempts->paid($locked, $reference);
             }
-            $locked->update(['status' => ShopOrder::PAID, 'provider_reference' => $reference, 'paid_at' => now(), 'oversold' => $oversold] + ($gone ? ['points_short' => true] : []));
+            $locked->update(['status' => ShopOrder::PAID, 'provider_reference' => $reference, 'paid_at' => now(), 'oversold' => $oversold] + ($gone ? ['points_short' => true] : []) + $due);
             $locked->note('paid');
             if ($gone) {
                 $locked->note('points_gone');
@@ -625,11 +635,23 @@ final class ShopCheckout
         // After the payment is recorded: a failed email never undoes it, and resendReceipts() tries again.
         $this->cache->bump();
         rescue(fn () => $this->makePrintFiles($items));
-        $this->sendReceipt($order);
-        $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
-        // The office made a replacement itself.
-        if (is_string($to) && $order->replaces() === null) {
-            $this->mail($to, new ShopOrderAlert($order));
+        rescue(fn () => $this->sendReceipt($order));
+        if ($tell) {
+            rescue(fn () => $this->tellOffice($order));
+        }
+    }
+
+    /** False between the start of a new release and its database change: the office is then told once, as before. */
+    private static function remembersOffice(): bool
+    {
+        return Schema::hasColumn('shop_orders', 'office_told_at');
+    }
+
+    private function tellOffice(ShopOrder $order): void
+    {
+        $to = ShopOffice::email();
+        if ($to !== null && $this->mail($to, new ShopOrderAlert($order)) && $order->office_due_at !== null) {
+            $order->update(['office_told_at' => now()]);
         }
     }
 
@@ -767,10 +789,42 @@ final class ShopCheckout
         $this->makePrintFiles($items);
     }
 
-    public function resendReceipts(): void
+    /**
+     * Emails about paid orders that did not leave: the buyer's receipt and the notice to the office.
+     *
+     * @return int how many orders could not be read; one of them never stops the others
+     */
+    public function resendReceipts(): int
     {
-        ShopOrder::query()->where('status', ShopOrder::PAID)->whereNull('receipt_sent_at')->whereBetween('paid_at', [now()->subDays(7), now()->subMinutes(10)])
-            ->limit(100)->get()->each(fn (ShopOrder $order) => $this->sendReceipt($order));
+        $late = fn () => ShopOrder::query()->where('status', ShopOrder::PAID)->whereBetween('paid_at', [now()->subDays(7), now()->subMinutes(10)])->limit(100);
+        $failed = $this->again($late(), 'receipt_sent_at', fn (ShopOrder $order) => $this->sendReceipt($order));
+        if (self::remembersOffice()) {
+            $failed += $this->again($late()->whereNotNull('office_due_at'), 'office_told_at', fn (ShopOrder $order) => $this->tellOffice($order));
+        }
+
+        return $failed;
+    }
+
+    /**
+     * One after the other for each order, and read again first: two checks at the same time send an email only once.
+     *
+     * @param  Builder<ShopOrder>  $orders
+     * @param  string  $sent  the column that says when the email left
+     * @param  callable(ShopOrder): mixed  $send
+     */
+    private function again(Builder $orders, string $sent, callable $send): int
+    {
+        $failed = 0;
+        foreach ($orders->whereNull($sent)->get() as $order) {
+            try {
+                Cache::lock('shop:emails:'.$order->id, 120)->get(fn () => $order->refresh()->getAttribute($sent) === null ? $send($order) : null);
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+
+        return $failed;
     }
 
     /** What the privacy page promises: unpaid orders go after 30 days, names and addresses 13 months after payment. */

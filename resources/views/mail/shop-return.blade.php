@@ -1,7 +1,13 @@
 @php($link = route('shop.return.show', [$order->uuid, $return->uuid]))
 @switch($what)
 @case('asked')
-@if($return->kind === \App\Models\ShopReturn::WITHDRAWAL)
+@if($return->isByShop())
+We had to cancel this order, so nothing of it will be sent.
+@if($order->amount_minor > 0)
+
+We give your money back to the card or account you paid with, and write to you when we have done it.
+@endif
+@elseif($return->kind === \App\Models\ShopReturn::WITHDRAWAL)
 You told us that you withdraw from this order. We got it on {{ $return->withdrew_at?->format('j F Y') }} at {{ $return->withdrew_at?->format('H:i') }} UTC.
 
 Keep this email. We look at it now and write to you what happens next.
@@ -57,7 +63,7 @@ It goes to the card or account you paid with. Your bank decides when you see it 
 Your return is finished.
 @break
 @endswitch
-@if($return->answer && in_array($what, ['approved', 'refused', 'money', 'closed'], true))
+@if($return->answer && (in_array($what, ['approved', 'refused', 'money', 'closed'], true) || $return->isByShop()))
 
 {!! $return->answer !!}
 @endif

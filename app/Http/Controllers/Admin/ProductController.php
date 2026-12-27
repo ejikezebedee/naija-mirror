@@ -47,6 +47,7 @@ class ProductController
         Gate::authorize('shop.manage');
 
         $products = Product::query()->with('media')->orderBy('position')->orderByDesc('id')->get();
+        Stock::knowOwed($products);
 
         return view('admin.shop.index', [
             'products' => $products->whereNull('archived_at')->values(),

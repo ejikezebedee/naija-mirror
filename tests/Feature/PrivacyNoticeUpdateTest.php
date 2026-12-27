@@ -23,10 +23,20 @@ class PrivacyNoticeUpdateTest extends TestCase
         return require database_path(self::MIGRATION);
     }
 
+    /** The standard text as this migration left it: its sentence about backups was changed later (PrivacyBackupSentenceTest). */
+    private function textOfThisMigration(): string
+    {
+        $later = new \ReflectionClass(require database_path('migrations/2026_12_30_0502_privacy_backup_sentence.php'));
+        $text = str_replace((string) $later->getConstant('NOW'), (string) $later->getConstant('EARLIER'), PublisherPages::default('page.privacy'), $times);
+        $this->assertSame(1, $times);
+
+        return $text;
+    }
+
     /** The standard text as it was before this migration: every paragraph in its earlier wording. */
     private function earlierText(): string
     {
-        $text = PublisherPages::default('page.privacy');
+        $text = $this->textOfThisMigration();
         foreach ($this->paragraphs() as [$earlier, $now]) {
             $this->assertSame(1, substr_count($text, $now), 'the standard text has the new wording once');
             $text = str_replace($now, $earlier, $text);
@@ -52,13 +62,13 @@ class PrivacyNoticeUpdateTest extends TestCase
 
         $this->migration()->up();
 
-        $this->assertSame(PublisherPages::default('page.privacy'), Setting::query()->find('page.privacy')->value);
+        $this->assertSame($this->textOfThisMigration(), Setting::query()->find('page.privacy')->value);
         $this->assertSame($revisions + 1, SettingRevision::query()->where('key', 'page.privacy')->count());
         $this->assertSame($earlier, SettingRevision::query()->where('key', 'page.privacy')->latest('id')->first()->value);
 
         // Running it again changes nothing; down() restores the earlier wording.
         $this->migration()->up();
-        $this->assertSame(PublisherPages::default('page.privacy'), Setting::query()->find('page.privacy')->value);
+        $this->assertSame($this->textOfThisMigration(), Setting::query()->find('page.privacy')->value);
         $this->migration()->down();
         $this->assertSame($earlier, Setting::query()->find('page.privacy')->value);
 

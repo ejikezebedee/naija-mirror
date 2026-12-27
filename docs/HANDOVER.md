@@ -13,7 +13,7 @@ Last updated: **2026-12-15 19:03Z, PR #90** (`sha-353006dab4e3`). The current li
 | Content | Stories by the owner and by the AI newsroom (22 AI stories went live on 2026-12-12, see 5f); old `/article/...` links forward. No podcast episode yet |
 | Search | Indexing on (`SITE_INDEXABLE=true`). Search Console property `sc-domain:thenaijamirror.com` verified; sitemaps submitted |
 | Email | Self-hosted on the VPS, sending and receiving verified; owner reads `newsroom@` in a mail app |
-| Monitoring | Health watch every 5 min emails `newsroom@`; nightly local backups; restore drill passed |
+| Monitoring | Health watch every 5 min emails `newsroom@`. The server makes no backup of its own since 2026-12-15; the hosting provider copies the whole server once a week (`docs/infrastructure/README.md` § 8) |
 
 ## 2. Where everything runs
 
@@ -32,7 +32,7 @@ Last updated: **2026-12-15 19:03Z, PR #90** (`sha-353006dab4e3`). The current li
 | Release | Merge to `main` → wait for "Laravel checks" and "Production image" on GitHub → `ssh kvm4 /root/bin/naija-mirror-deploy staging sha-<12>` → check → same with `production` (owner's OK). The script backs up first and aborts if that fails, waits for 6 healthy containers (`meilisearch` has no health check), migrates, smoke-tests. **Compose changes** (new services or settings) are not part of the script: edit the server copy `/root/naija-mirror-<env>-compose.yml` (keep a dated backup; staging has its password label, production its www redirect), then send it base64-encoded as `docker_compose_raw` with `/root/bin/coolify-api PATCH /services/<uuid>`, before running the script |
 | Roll back | Run the release script with the previous tag (see `/var/log/naija-mirror-deploy.log`). **Only for a release that contains the AI newsroom** (branch `feature/newsroom-api`): first run `php artisan newsroom:before-rollback`, then `php artisan newsroom:before-rollback --confirm` in the app container (older images do not know the role `ai_desk`); see `docs/newsroom/DEPLOYMENT-READINESS.md` §3. **From the release with the offline page on**: a rollback to an older image does not remove the service worker from readers' browsers (`/sw.js` then answers 404 and browsers keep the one they have). It only passes pages through, so it can stay; if the worker itself is the fault, make a new release with `deploy/service-worker/sw-off.js` as `public/sw.js` (steps in that file) |
 | Change a setting in production | No `tinker` in the image. Write a small PHP bootstrap script, `docker cp` it into `app-hrqivekvguedt1qcbt9ykqey`, run it with `php`, delete it (`docker exec -u root … rm`). Record an audit entry (`AuditLogger`) as the owner, and `ContentCache::bump()` when pages show the value |
-| Backup / restore check | Nightly 02:15 UTC (`/root/bin/naija-mirror-backup`); drill: `/root/bin/naija-mirror-restore-drill` |
+| Backup / restore check | No nightly copy on the server any more, and a release makes none: take a snapshot at the hosting provider right before a release. After a restore run `php artisan shop:after-restore` |
 | Health watch | `/root/bin/naija-mirror-watch` (cron every 5 min). Alerts after a problem is seen on **two runs in a row**, plus one "OK again" email. Test: `NM_WATCH_TEST=1 /root/bin/naija-mirror-watch` |
 | Email addresses | `ssh kvm4 docker exec mailserver setup alias add <x>@thenaijamirror.com newsroom@thenaijamirror.com` |
 | Local tests | `source ../.toolchain/env.sh`; `php vendor/bin/phpunit` (SQLite); MariaDB 13 local on port 3417; `vendor/bin/phpstan`; Playwright in `tests/e2e` |
@@ -59,7 +59,7 @@ Mistakes worth remembering: three false "Server problem" emails while building t
 **Owner decisions (do not act without a clear yes):**
 - Publisher legal name and address (Impressum), legal review of the policy texts.
 - HSTS (`SITE_HSTS`), once HTTPS is confirmed everywhere.
-- Off-site backups (needs a paid storage provider) — today's backups are on the same server.
+- Backups: only the hosting provider's weekly copies of the whole server; daily ones cost extra.
 - An outside uptime check (the health watch cannot report the whole server being down).
 - Hostinger Cloud Startup plan renewal (separate from this site).
 - AdSense or other ad networks (needs a certified consent tool).

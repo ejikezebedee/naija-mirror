@@ -106,7 +106,8 @@ test('newsletter sign-up gives a neutral confirmation message', async ({ page })
 test('every footer link is reachable by keyboard and opens a working page', async ({ page }) => {
   await page.goto('/');
   const links = page.locator('nav[aria-label="Footer"] a');
-  await expect(links).toHaveText(['About', 'Editorial policy', 'Corrections', 'Contact', 'Privacy', 'Political database', 'RSS', 'Cookie settings']);
+  // "Withdraw from an order" is there because the pretend shop (E2eShopSeeder) has orders.
+  await expect(links).toHaveText(['About', 'Editorial policy', 'Corrections', 'Contact', 'Privacy', 'Withdraw from an order', 'Political database', 'RSS', 'Cookie settings']);
   const hrefs = await links.evaluateAll((els) => els.map((a) => a.getAttribute('href')));
   for (const href of hrefs) {
     const response = await page.request.get(href);

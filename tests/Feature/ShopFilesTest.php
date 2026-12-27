@@ -65,7 +65,7 @@ class ShopFilesTest extends TestCase
             $this->get1($order)->assertOk()->assertDownload('song.mp3');
         }
         $this->assertSame(3, ShopFileDownload::query()->count());
-        $this->get('/shop/order/'.$order->uuid)->assertSee('Download Mirror song')->assertDontSee('downloads left');
+        $this->get('/shop/order/'.$order->uuid)->assertSee('Download <span translate="no">Mirror song</span>', false)->assertDontSee('downloads left');
     }
 
     public function test_the_limit_counts_whole_downloads_and_not_a_broken_one_that_goes_on(): void
@@ -82,7 +82,7 @@ class ShopFilesTest extends TestCase
         $this->get1($order)->assertOk();
         $this->travel(1)->hours();
         $this->get1($order)->assertRedirect('/shop/order/'.$order->uuid);
-        $this->get('/shop/order/'.$order->uuid)->assertSee('You used all 2 downloads')->assertDontSee('Download Mirror song');
+        $this->get('/shop/order/'.$order->uuid)->assertSee('You used all 2 downloads')->assertDontSee('Download <span translate="no">Mirror song</span>', false);
         $this->assertSame(2, ShopFileDownload::query()->count());
     }
 
@@ -144,7 +144,7 @@ class ShopFilesTest extends TestCase
         $this->get1($order)->assertOk();
         DB::table('shop_refunds')->insert(['uuid' => $refund, 'order_id' => $order->id, 'attempt_id' => $order->attempts()->value('id'), 'amount_minor' => 300000, 'currency' => 'NGN', 'state' => 'done', 'done_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $this->get1($order)->assertRedirect('/shop/order/'.$order->uuid);
-        $this->get('/shop/order/'.$order->uuid)->assertSee('You got your money back for this file')->assertDontSee('Download Mirror song');
+        $this->get('/shop/order/'.$order->uuid)->assertSee('You got your money back for this file')->assertDontSee('Download <span translate="no">Mirror song</span>', false);
     }
 
     /**

@@ -45,6 +45,9 @@ trait FakePaystackShop
     /** How the list of refunds answers: 'works', 'empty', 'everything' (it ignores what was asked), 'bare' (it names no numbers). */
     protected string $refundList = 'works';
 
+    /** How the list of payments answers: 'works', 'one page' (it gives the first page again and again), 'everything' (it ignores status and day). */
+    protected string $paymentList = 'works';
+
     protected function fakePaystack(): void
     {
         Mail::fake();
@@ -62,6 +65,7 @@ trait FakePaystackShop
                 $this->down => $no(500),
                 $path === '/transaction/initialize' => $ok(['authorization_url' => 'https://checkout.paystack.com/'.$request['reference'], 'reference' => $request['reference']]),
                 str_starts_with($path, '/transaction/verify/') => isset($this->payments[basename($path)]) ? $ok($this->payments[basename($path)]) : $no(400),
+                $path === '/transaction' => $ok($this->listPayments($request)),
                 $path === '/refund' && $request->method() === 'POST' => $this->takeRefund($request, $ok, $no),
                 $path === '/refund' => $ok($this->listRefunds($request)),
                 str_starts_with($path, '/refund/') => ($found = collect($this->refunds)->firstWhere('id', (int) basename($path))) ? $ok($found) : $no(404),
@@ -69,6 +73,15 @@ trait FakePaystackShop
                 default => $no(404),
             };
         });
+    }
+
+    /** Newest first, 50 on a page. @return list<array<string, mixed>> */
+    private function listPayments(Request $request): array
+    {
+        $asked = $request->data();
+        $all = collect($this->payments)->reverse()->when($this->paymentList !== 'everything', fn ($list) => $list->filter(fn (array $p) => $p['status'] === ($asked['status'] ?? $p['status']) && strtotime($p['paid_at'] ?? 'now') >= strtotime($asked['from'] ?? '2000-01-01')));
+
+        return $all->forPage($this->paymentList === 'one page' ? 1 : (int) ($asked['page'] ?? 1), 50)->values()->all();
     }
 
     /** @return list<array<string, mixed>> */

@@ -1,13 +1,13 @@
 {{-- Notes, tags, colleague, hold and corrections of one order. Only for the office; writes go through App\Services\Shop\OrderDesk. --}}
-@php([$D, $sends, $buyers] = [app(\App\Services\Shop\OrderDesk::class), Gate::check('shop.send'), Gate::check('shop.customers')])
+@php([$D, $sends, $buyers, $works] = [app(\App\Services\Shop\OrderDesk::class), Gate::check('shop.send'), Gate::check('shop.customers'), Gate::any(\App\Services\Shop\OrderDesk::WORK)])
 @php($people = $D::people())
 <section class="panel" id="desk">
     <h2>In the office</h2>
     <p class="muted">The buyer sees nothing of this.</p>
-    <form method="post" action="{{ route('admin.shop.order.assign', $order) }}" class="inline-form">@csrf<label>Who looks after it<select name="user"><option value="">Nobody</option>@foreach($people as $person)<option value="{{ $person->id }}" @selected($order->assigned_to === $person->id)>{{ $person->name }}</option>@endforeach</select></label><button>Save</button></form>
+    @if($works)<form method="post" action="{{ route('admin.shop.order.assign', $order) }}" class="inline-form">@csrf<label>Who looks after it<select name="user"><option value="">Nobody</option>@foreach($people as $person)<option value="{{ $person->id }}" @selected($order->assigned_to === $person->id)>{{ $person->name }}</option>@endforeach</select></label><button>Save</button></form>@else<p>Who looks after it: {{ $people->firstWhere('id', $order->assigned_to)?->name ?? 'nobody' }}</p>@endif
     <h3>Tags</h3>
-    @if($tags = $D::tags([$order->id])->get($order->id, []))<ul class="order-tags">@foreach($tags as $tag)<li><form method="post" action="{{ route('admin.shop.order.untag', $order) }}">@csrf @method('DELETE')<input type="hidden" name="tag" value="{{ $tag }}"><span class="pill">{{ $tag }}</span> <button aria-label="Take the tag {{ $tag }} away">Remove</button></form></li>@endforeach</ul>@endif
-    <form method="post" action="{{ route('admin.shop.order.tag', $order) }}" class="inline-form">@csrf<label>New tag<input name="tag" maxlength="40" required></label><button>Add</button></form>
+    @if($tags = $D::tags([$order->id])->get($order->id, []))<ul class="order-tags">@foreach($tags as $tag)<li>@unless($works)<span class="pill">{{ $tag }}</span></li>@continue @endunless<form method="post" action="{{ route('admin.shop.order.untag', $order) }}">@csrf @method('DELETE')<input type="hidden" name="tag" value="{{ $tag }}"><span class="pill">{{ $tag }}</span> <button aria-label="Take the tag {{ $tag }} away">Remove</button></form></li>@endforeach</ul>@endif
+    @if($works)<form method="post" action="{{ route('admin.shop.order.tag', $order) }}" class="inline-form">@csrf<label>New tag<input name="tag" maxlength="40" required></label><button>Add</button></form>@endif
     @if($buyers)
     <h3>Notes</h3>
     @foreach($D::notes($order) as $n)<article class="order-note"><p class="preserve">{{ $n->body }}</p><p class="muted">{{ $n->user?->name ?? 'A former colleague' }}, {{ $n->created_at->format('j M Y, H:i') }}</p><form method="post" action="{{ route('admin.shop.order.note.forget', [$order, $n->id]) }}">@csrf @method('DELETE')<button>Delete this note</button></form></article>@endforeach

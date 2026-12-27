@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Http\Middleware\ThrottlePages;
 use App\Models\AuditLog;
 use App\Models\Correction;
 use App\Models\Enquiry;
@@ -12,7 +13,6 @@ use App\Models\SettingRevision;
 use App\Support\PublisherPages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\TestCase;
 
 class FooterPagesTest extends TestCase
@@ -152,7 +152,7 @@ class FooterPagesTest extends TestCase
 
     public function test_contact_form_validation_and_honeypot(): void
     {
-        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottlePages::class);
         $this->post('/contact', ['category' => 'privacy', 'subject' => 'Delete my data', 'message' => 'Please delete my newsletter address.'])
             ->assertSessionHasErrors('email', null, 'contact');
         $this->post('/contact', ['category' => 'nonsense', 'subject' => 'Hello', 'message' => 'A message long enough.'])

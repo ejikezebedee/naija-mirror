@@ -679,6 +679,9 @@ class ShopReturnPiecesTest extends TestCase
         $this->pay($return);
         $this->ends($order, true);
         $this->assertSame([ShopReturn::DONE, 1000, false], [$return->refresh()->status, $this->given($order), ShopReturn::query()->waiting()->exists()]);
+        // Two refunds, and every page says what it is in all.
+        $this->signIn($this->me)->get(route('admin.shop.returns.show', $return))->assertOk()->assertSee('$4 went back before, so it is $10 in all.');
+        $this->get(route('shop.return.show', [$order->uuid, $return->uuid]))->assertOk()->assertSee('We gave you $6 back.')->assertSee('You got $4 back before, so it is $10 in all.');
     }
 
     public function test_a_paid_piece_that_was_found_and_came_back_is_not_sent_again(): void

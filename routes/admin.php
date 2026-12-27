@@ -273,6 +273,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::get('/shop/orders/{order}/design/{item}/{side}/{type}', [Admin\ShopOrderController::class, 'design'])->whereNumber('order')->whereNumber('item')->where('side', '[a-z_]{1,20}')->whereIn('type', ['picture', 'png', 'svg', 'pdf'])->withoutScopedBindings()->name('shop.order.design');
     Route::post('/shop/orders/{order}/prints', [Admin\ShopOrderController::class, 'prints'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.prints');
     Route::post('/shop/orders/{order}/sent', [Admin\ShopOrderController::class, 'sent'])->whereNumber('order')->name('shop.order.sent');
+    Route::post('/shop/orders/{order}/cancel', [Admin\ShopOrderController::class, 'cancel'])->whereNumber('order')->name('shop.order.cancel');
     Route::post('/shop/orders/{order}/refunded', [Admin\ShopOrderController::class, 'refunded'])->whereNumber('order')->name('shop.order.refunded');
     Route::post('/shop/orders/{order}/resend', [Admin\ShopOrderController::class, 'resend'])->whereNumber('order')->middleware('throttle:10,1')->name('shop.order.resend');
     // Payments and refunds
@@ -595,6 +596,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::put('/settings', [Admin\SettingsController::class, 'update'])->name('settings.update');
     Route::get('/settings/history/{key}', [Admin\SettingsController::class, 'history'])->where('key', '[a-z_]+\.[a-z_]+')->name('settings.history');
 
+    Route::get('/health', [Admin\HealthController::class, 'index'])->name('health');
     Route::get('/audit', [Admin\AuditController::class, 'index'])->name('audit');
     Route::get('/audit/export', [Admin\AuditController::class, 'export'])->name('audit.export');
 });

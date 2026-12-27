@@ -5,7 +5,7 @@
     @if($reviews)
     <p><strong>{{ $reviews['average'] }} out of 5</strong>, from {{ $reviews['count'] }} {{ $reviews['count'] === 1 ? 'review' : 'reviews' }}. Only people who bought it here can write one. We read each review before it appears, and never change a word.</p>
     <ul class="review-list">
-        @foreach($reviews['latest'] as $review)<li><p><strong>{{ $review->name }}</strong> <span class="review-stars" aria-hidden="true">{{ str_repeat('★', $review->stars) }}{{ str_repeat('☆', 5 - $review->stars) }}</span> <span class="sr-only">{{ $review->stars }} out of 5 stars.</span> <span class="muted">{{ $review->created_at?->format('j F Y') }}. {{ $review->order_id ? 'Bought here' : '' }}</span></p>
+        @foreach($reviews['latest'] as $review)<li><p><strong translate="no">{{ $review->name }}</strong> <span class="review-stars" aria-hidden="true">{{ str_repeat('★', $review->stars) }}{{ str_repeat('☆', 5 - $review->stars) }}</span> <span class="sr-only">{{ $review->stars }} out of 5 stars.</span> <span class="muted">{{ $review->created_at?->format('j F Y') }}. {{ $review->order_id ? 'Bought here' : '' }}</span></p>
         <p>{!! nl2br(e($review->text)) !!}</p></li>@endforeach
     </ul>
     @endif

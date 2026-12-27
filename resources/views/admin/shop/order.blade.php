@@ -5,7 +5,7 @@
 <div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop.orders') }}">Orders</a></div><h1>Order {{ $order->number() }}</h1><p>{{ $order->statusLabel() }}. {{ $order->paid_at ? 'Paid '.$order->paid_at->format('j F Y, H:i').'.' : '' }}</p></div>@if($who && $money)<a href="{{ route('shop.order', $order->uuid) }}">See the buyer’s page</a>@endif</div>
 @if(\App\Services\Shop\Returns\Returns::ready())
 @if($replaced = $order->replaces())<div class="notice">New pieces for return <a href="{{ route('admin.shop.returns.show', $replaced) }}">{{ $replaced->number }}</a>. The buyer pays nothing.</div>@endif
-@foreach($order->returns()->get() as $r)<div class="notice"><a href="{{ route('admin.shop.returns.show', $r) }}">{{ $r->kind === 'withdrawal' ? 'Withdrawal' : 'Return' }} {{ $r->number }}</a>: {{ mb_strtolower(\App\Models\ShopReturn::STATUSES[$r->status] ?? $r->status) }}.</div>@endforeach
+@foreach($order->returns()->get() as $r)<div class="notice"><a href="{{ route('admin.shop.returns.show', $r) }}">{{ $r->title() }}</a>: {{ mb_strtolower(\App\Models\ShopReturn::STATUSES[$r->status] ?? $r->status) }}.</div>@endforeach
 @endif
 @php([$desk, $onHold] = [\App\Services\Shop\OrderDesk::isOn(), \App\Services\Shop\OrderDesk::holds($order)])
 @if($onHold)<div class="notice"><strong>On hold</strong> since {{ $order->held_at->format('j F Y') }}: {{ \App\Services\Shop\OrderDesk::REASONS[$order->held_reason] ?? 'Another reason' }}. Nothing of it can be packed, sent or ordered from a supplier. @can('shop.send')<form method="post" action="{{ route('admin.shop.order.release', $order) }}">@csrf<button>End the hold</button></form>@endcan</div>@endif
@@ -30,7 +30,7 @@
 <div class="panel">
     <h2>To print: {{ $item->label() }}</h2>
     @if(! $item->artwork->isIntact())<p class="notice">Do not print this. It is not what the customer approved. Ask the customer for the design again.</p>
-    @elseif(! $made && $item->artwork->hasFailed())<div class="notice"><p>Some files for the printer could not be made.</p><form method="post" action="{{ route('admin.shop.order.prints', $order) }}">@csrf<button>Try again</button></form></div>
+    @elseif(! $made && $item->artwork->hasFailed())<div class="notice"><p>Some files for the printer could not be made.</p>@if(Gate::any(\App\Services\Shop\OrderDesk::WORK))<form method="post" action="{{ route('admin.shop.order.prints', $order) }}">@csrf<button>Try again</button></form>@endif</div>
     @elseif(! $made && $order->isPaid())<p class="notice">The files for the printer are being made. Open this page again in a few minutes.</p>@endif
     <div class="order-designs">
     @foreach($item->artwork->sides() as $side)
@@ -73,6 +73,7 @@
     <button class="primary">{{ $order->sent_at ? 'Save the tracking' : 'I have sent it. Tell the buyer' }}</button>
 </form>
 @endif
+@includeWhen(\App\Services\Shop\Returns\Returns::ready() && Gate::check('shop.care') && Gate::check('shop.refund') && $order->toSend(), 'admin.shop.order-cancel')
 @if($events->isNotEmpty())
 <div class="panel table-scroll">
     <h2>History</h2>

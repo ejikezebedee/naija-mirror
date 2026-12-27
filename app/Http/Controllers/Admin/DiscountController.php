@@ -7,18 +7,20 @@ use App\Models\ProductCollection;
 use App\Models\ShopDiscount;
 use App\Models\ShopOrder;
 use App\Services\AuditLogger;
+use App\Services\Shop\Finance\Margins;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** The owner's discounts. One that was used is switched off, never deleted: orders name it. */
 final class DiscountController
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly Margins $margins) {}
 
     public function index(): View
     {
@@ -37,8 +39,10 @@ final class DiscountController
     public function store(Request $request): RedirectResponse
     {
         $this->allow();
-        $discount = ShopDiscount::query()->create($this->typed($request));
-        $this->audit->record('shop.discount_added', $discount, ['name' => $discount->name, 'code' => $discount->code]);
+        $discount = new ShopDiscount($this->typed($request));
+        $below = $this->below($request, $discount);
+        $discount->save();
+        $this->audit->record('shop.discount_added', $discount, ['name' => $discount->name, 'code' => $discount->code, 'below_lowest_margin' => $below]);
 
         return redirect()->route('admin.shop.discounts')->with('message', 'The discount was made.');
     }
@@ -53,10 +57,25 @@ final class DiscountController
     public function update(Request $request, ShopDiscount $discount): RedirectResponse
     {
         $this->allow();
-        $discount->update($this->typed($request, $discount));
-        $this->audit->record('shop.discount_changed', $discount, ['name' => $discount->name, 'code' => $discount->code, 'active' => $discount->active, 'fields' => array_keys($discount->getChanges())]);
+        $discount->fill($this->typed($request, $discount));
+        $below = $this->below($request, $discount);
+        $discount->save();
+        $this->audit->record('shop.discount_changed', $discount, ['name' => $discount->name, 'code' => $discount->code, 'active' => $discount->active, 'fields' => array_keys($discount->getChanges()), 'below_lowest_margin' => $below]);
 
         return redirect()->route('admin.shop.discounts')->with('message', 'Saved.');
+    }
+
+    /** Stops one that sells something below the lowest margin the owner typed, until the owner ticks that it is meant. No price is suggested. */
+    private function below(Request $request, ShopDiscount $discount): bool
+    {
+        $names = $this->margins->soldBelow($discount);
+        if ($names !== [] && ! $request->boolean('below_margin')) {
+            $more = count($names) - 10;
+            throw ValidationException::withMessages(['below_margin' => 'With this discount you would sell these below the lowest margin you typed: '.implode(', ', array_slice($names, 0, 10)).($more > 0 ? ' and '.$more.' more' : '')
+                .'. Change the discount, or tick “Sell below my lowest margin all the same”.']);
+        }
+
+        return $names !== [];
     }
 
     /** @return array<string, mixed> */
@@ -83,7 +102,7 @@ final class DiscountController
             'amounts.*.*' => 'Write the amount like 5.00.', 'minimum.*.*' => 'Write the amount like 50.00.', 'scope.required' => 'Choose whether it is for all products.', 'products.required_if' => 'Tick at least one product, or choose all products.', 'collections.required_if' => 'Tick at least one collection, or choose all products.', 'buy_pieces.*' => 'Write how many to buy, from 1 to 20.', 'get_pieces.*' => 'Write how many cost less, from 1 to 20.', 'ends_at.after' => 'It must end after it starts.']);
         $amounts = CheckoutSettingsController::money($data['amounts'] ?? []);
         if ($data['kind'] === 'amount' && $amounts === []) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['amounts' => 'Write how much it takes off, in at least one currency.']);
+            throw ValidationException::withMessages(['amounts' => 'Write how much it takes off, in at least one currency.']);
         }
 
         $more = ! ShopDiscount::hasMore() ? [] : ['first_order' => $request->boolean('first_order'), 'stacks' => $request->boolean('stacks'), 'zone' => $data['zone'] ?? null, 'min_pieces' => isset($data['min_pieces']) ? (int) $data['min_pieces'] : null,

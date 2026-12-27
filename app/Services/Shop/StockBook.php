@@ -215,7 +215,21 @@ final class StockBook
     /** @return array<string, int> what suppliers still have to bring, by size */
     public function incoming(int $product): array
     {
-        return $this->expected()->where('l.product_id', $product)->get()->mapWithKeys(fn (object $row) => [$row->option => (int) $row->total])->all();
+        return $this->incomingOf([$product])[$product] ?? [];
+    }
+
+    /**
+     * @param  list<int>  $products
+     * @return array<int, array<string, int>> by product and size
+     */
+    private function incomingOf(array $products): array
+    {
+        $coming = [];
+        foreach ($this->expected()->whereIn('l.product_id', $products)->get() as $row) {
+            $coming[(int) $row->product_id][(string) $row->option] = (int) $row->total;
+        }
+
+        return $coming;
     }
 
     private function expected(): \Illuminate\Database\Query\Builder
@@ -231,27 +245,36 @@ final class StockBook
      */
     public function suggestions(): array
     {
-        $found = [];
-        foreach (Product::query()->whereNotNull('low_at')->whereNull('archived_at')->whereNull('buy_url')->orderBy('name')->get() as $product) {
-            $sold = $incoming = $lead = null;
+        $products = Product::query()->whereNotNull('low_at')->whereNull('archived_at')->whereNull('buy_url')->orderBy('name')->get();
+        Stock::knowOwed($products);
+        $low = [];
+        foreach ($products as $product) {
             foreach (array_keys($product->options ?: ['' => 0]) as $option) {
-                $option = (string) $option;
-                $left = $product->leftOf($option);
-                if ($left === null || $left > $product->low_at) {
-                    continue;
+                $left = $product->leftOf((string) $option);
+                if ($left !== null && $left <= $product->low_at) {
+                    $low[] = [$product, (string) $option, $left];
                 }
-                $sold ??= DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->where('i.product_id', $product->id)->where('o.status', ShopOrder::PAID)->where('o.provider', '!=', 'practice')
-                    ->where('o.paid_at', '>', now()->subDays(self::DAYS));
-                $sold = is_array($sold) ? $sold : (Stock::bySize($sold, 'i.quantity')[$product->id] ?? []);
-                $incoming ??= $this->incoming($product->id);
-                $lead ??= (int) DB::table('purchase_lines as l')->join('purchases as p', 'p.id', '=', 'l.purchase_id')->join('suppliers as s', 's.id', '=', 'p.supplier_id')->where('l.product_id', $product->id)->orderByDesc('p.id')->value('s.lead_days');
-                $speed = (int) ($sold[$option] ?? 0);
-                $days = self::DAYS + $lead;
-                $waiting = max(0, $product->owes($option) - $this->total($product, $option));
-                $order = (int) $product->low_at + 1 + (int) ceil($speed * $days / self::DAYS) + $waiting - $left - ($incoming[$option] ?? 0);
-                if ($order > 0) {
-                    $found[] = ['product' => $product, 'option' => $option, 'left' => $left, 'incoming' => $incoming[$option] ?? 0, 'sold' => $speed, 'days' => $days, 'order' => $order, 'waiting' => $waiting];
-                }
+            }
+        }
+        if ($low === []) {
+            return [];
+        }
+        // The rest is asked once for all of them, and only for those that run low.
+        $ids = array_values(array_unique(array_map(fn (array $one) => $one[0]->id, $low)));
+        $sold = Stock::bySize(DB::table('shop_order_items as i')->join('shop_orders as o', 'o.id', '=', 'i.order_id')->whereIn('i.product_id', $ids)->where('o.status', ShopOrder::PAID)->where('o.provider', '!=', 'practice')->where('o.paid_at', '>', now()->subDays(self::DAYS)), 'i.quantity');
+        $coming = $this->incomingOf($ids);
+        // How long the supplier of the last purchase needs.
+        $last = DB::table('purchase_lines as l')->join('purchases as p', 'p.id', '=', 'l.purchase_id')->join('suppliers as s', 's.id', '=', 'p.supplier_id')->whereIn('l.product_id', $ids)->groupBy('l.product_id')->selectRaw('l.product_id, MAX(p.id) AS purchase');
+        $lead = DB::query()->fromSub($last, 'x')->join('purchases as p', 'p.id', '=', 'x.purchase')->join('suppliers as s', 's.id', '=', 'p.supplier_id')->pluck('s.lead_days', 'x.product_id');
+        $found = [];
+        foreach ($low as [$product, $option, $left]) {
+            $speed = $sold[$product->id][$option] ?? 0;
+            $incoming = $coming[$product->id][$option] ?? 0;
+            $days = self::DAYS + (int) $lead->get($product->id);
+            $waiting = max(0, $product->owes($option) - $this->total($product, $option));
+            $order = (int) $product->low_at + 1 + (int) ceil($speed * $days / self::DAYS) + $waiting - $left - $incoming;
+            if ($order > 0) {
+                $found[] = ['product' => $product, 'option' => $option, 'left' => $left, 'incoming' => $incoming, 'sold' => $speed, 'days' => $days, 'order' => $order, 'waiting' => $waiting];
             }
         }
 

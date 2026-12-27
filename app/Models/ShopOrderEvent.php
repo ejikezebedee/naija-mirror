@@ -20,7 +20,7 @@ class ShopOrderEvent extends Model
         'pay_again' => 'Payment declined; a new payment page opened', 'paid_twice' => 'Paid a second time', 'disputed' => 'The buyer’s bank questions the payment', 'dispute_closed' => 'The bank’s question is closed',
         'refund_asked' => 'Refund asked for', 'refund_declined' => 'Refund: said no', 'refund_sent' => 'Refund sent to the payment company', 'refund_failed' => 'Refund did not go through', 'refunded_part' => 'Part of the money given back',
         'extra_back' => 'The second payment was given back', 'refund_told' => 'Buyer told about the refund',
-        'held' => 'Put on hold', 'released' => 'Hold ended', 'address' => 'Delivery address corrected', 'size' => 'Size changed before sending'];
+        'held' => 'Put on hold', 'released' => 'Hold ended', 'address' => 'Delivery address corrected', 'size' => 'Size changed before sending', 'cancelled' => 'Cancelled by the shop'];
 
     public const UPDATED_AT = null;
 

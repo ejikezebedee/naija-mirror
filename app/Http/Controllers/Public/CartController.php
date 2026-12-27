@@ -99,7 +99,7 @@ final class CartController
             $choices['code'] = null;
         }
 
-        return $this->page('shop.cart', ['unpaid' => $cart->unpaid(), 'lines' => $lines, 'changed' => $changed, 'currencies' => $currencies, 'posts' => $posts,
+        return $this->page('shop.cart', ['unpaid' => $cart->unpaid(), 'lines' => $lines, 'most' => $cart->most($lines), 'changed' => $changed, 'currencies' => $currencies, 'posts' => $posts,
             'countries' => $countries, 'spots' => $spots, 'collect' => $collect, 'own' => $own, 'place' => $place, 'nowhere' => $at !== null && ! Shop::isUsual($at) && Shop::charged($at, $products, $grams) === [], 'grams' => $grams,
             'signedIn' => $buyer !== null && Customers::ready(), 'usual' => $usual,
             'saved' => $cart->saved(), 'choices' => $choices, 'points' => $has >= max(1, Loyalty::least()) && array_filter(array_map(Loyalty::worth(...), $charged)) !== [] ? $has : 0, 'quotes' => $quotes, 'abroad' => $abroad, 'codes' => ShopDiscount::ready() && ShopSwitch::Discounts->isOn() && ShopDiscount::query()->on()->whereNotNull('code')->exists(),

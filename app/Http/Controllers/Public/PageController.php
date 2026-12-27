@@ -10,8 +10,12 @@ use App\Services\Shop\Care\Tickets;
 use App\Services\Newsroom\StaffPageText;
 use App\Models\User;
 use App\Services\Content\ContentRenderer;
+use App\Support\Shop;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\View;
+use Throwable;
 
 /**
  * Publisher pages. Their text is edited in the newsroom (Publisher settings, with revision history);
@@ -64,16 +68,33 @@ class PageController
         return $this->page('Editorial policy', 'page.editorial_policy', 'The standards of accuracy, fairness, independence and accountability that guide our journalism.');
     }
 
-    public function privacy(): View
+    /**
+     * The part about the shop asks the shop's tables what to tell. When they cannot be read, the rest of the page still
+     * opens and says so, and nobody keeps it that way. It is made before the page: a part that fails in the middle of a page
+     * takes the whole page with it.
+     */
+    public function privacy(): Response
     {
-        return $this->page('Privacy notice', 'page.privacy', 'What personal information this website processes, why, for how long, and your rights.', 'pages.privacy', [
+        $shop = '';
+        $missing = false;
+        try {
+            $shop = Shop::enabled() ? view('pages.partials.shop-privacy')->render() : '';
+        } catch (Throwable $e) {
+            report($e);
+            $missing = true;
+        }
+        $page = $this->page('Privacy notice', 'page.privacy', 'What personal information this website processes, why, for how long, and your rights.', 'pages.privacy', [
             'controller' => [
                 'name' => Setting::get('publisher.legal_name'),
                 'address' => Setting::get('publisher.address'),
                 'registration' => Setting::get('publisher.registration'),
                 'email' => Setting::get('contact.privacy_email'),
             ],
+            'shop' => new HtmlString($shop),
+            'shopMissing' => $missing,
         ]);
+
+        return response($page, headers: $missing ? ['Cache-Control' => 'no-store'] : []);
     }
 
     public function contact(Request $request): View

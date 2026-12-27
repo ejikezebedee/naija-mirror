@@ -9,7 +9,7 @@
     <p>{{ $o::STATUSES[$o->status] }}.{{ $o->ended_note ? ' '.$o->ended_note : '' }}{{ $o->isRunning() && $o->expected_on ? ' Expected '.$o->expected_on->format('j F Y').'.' : '' }}</p></div></div>
 @include('admin.shop.stock-links')
 @if($o->isLate())<div class="notice">This is late. Ask the supplier, and write down the new day below.</div>@endif
-@if(! $o->order->isPaid() && ! in_array($o->status, [...$o::ENDED, 'arrived'], true))<div class="notice">The customer’s order was refunded. Cancel this order, and tell the supplier if they have it already.</div>@endif
+@if($o->order->isOff() && ! in_array($o->status, [...$o::ENDED, 'arrived'], true))<div class="notice">The customer’s order was cancelled or refunded. Cancel this order, and tell the supplier if they have it already.</div>@endif
 @if($o->status === 'refused')<div class="notice">Their pieces are free again. @can('shop.orders')<a href="{{ route('admin.shop.order.supply', $o->order_id) }}">Choose another supplier</a>, or refund the buyer.@endcan</div>@endif
 @if($o->problem_at && ! $o->problem_solved_at)<div class="notice">Problem: {{ $o->problem }}</div>@endif
 @if($draft && $buys)
