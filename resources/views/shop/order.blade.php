@@ -11,7 +11,7 @@
     @if(session('address'))<p role="status" class="notice">{{ session('address') }}</p>@endif
     @if($replaced = $order->replaces())<p>These are the new pieces for your return {{ $replaced->number }}. You pay nothing.</p>@endif
     <dl class="order-lines">
-        @foreach($order->items as $item)<div><dt>{{ $item->label() }}@if($item->later_note && (! $order->isPaid() || $item->owed))<span class="order-later">{{ $item->later_note }}</span>@elseif($order->isPaid() && $item->owed)<span class="order-later">{{ $item->owed < $item->quantity ? 'Part of this ('.$item->owed.') ' : 'This ' }}waits for new stock. We send it when it is here. Contact us if you do not want to wait.</span>@endif @if($item->artwork_id !== null && $item->artwork)<span class="own-design">@foreach($item->artwork->sides() as $side)<img src="{{ route('shop.order.design', [$order->uuid, $item->id, $side]) }}" width="90" alt="{{ \App\Services\Studio\DesignContent::SIDES[$side] ?? $side }} of your design" loading="lazy">@endforeach</span>@endif</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
+        @foreach($order->items as $item)<div><dt><span translate="no">{{ $item->label() }}</span>@if($item->later_note && (! $order->isPaid() || $item->owed))<span class="order-later">{{ $item->later_note }}</span>@elseif($order->isPaid() && $item->owed)<span class="order-later">{{ $item->owed < $item->quantity ? 'Part of this ('.$item->owed.') ' : 'This ' }}waits for new stock. We send it when it is here. Contact us if you do not want to wait.</span>@endif @if($item->artwork_id !== null && $item->artwork)<span class="own-design">@foreach($item->artwork->sides() as $side)<img src="{{ route('shop.order.design', [$order->uuid, $item->id, $side]) }}" width="90" alt="{{ \App\Services\Studio\DesignContent::SIDES[$side] ?? $side }} of your design" loading="lazy">@endforeach</span>@endif</dt><dd>{{ $item->total($order->currency) }}</dd></div>@endforeach
         @foreach($order->extras() as [$what, $cost])<div><dt>{{ $what }}</dt><dd>{{ $cost }}</dd></div>@endforeach
         <div class="order-total"><dt>{{ $order->isPaid() ? 'Paid' : 'Total' }}</dt><dd>{{ $order->total() }}</dd></div>
     </dl>
@@ -19,8 +19,8 @@
     @if($order->taxLabel())<p class="muted">{{ $order->taxLabel() }}</p>@endif
     @if($order->download_wish)<p class="muted"><span>You agreed to this on {{ $order->download_wish_at?->format('j F Y') }} at {{ $order->download_wish_at?->format('H:i') }} UTC:</span> <q lang="{{ \App\Support\DownloadWish::language($order->download_wish) }}" translate="no">{{ $order->download_wish }}</q></p>@endif
     @if($order->delivery_days && ! $order->sent_at && ! $refunded)<p>Delivery time: {{ $order->delivery_days }}</p>@endif
-    @if($order->pickup)<p class="preserve">You collect it at {{ $order->pickup['name'] }}:
-{{ $order->pickup['address'] }}@if($order->pickup['hours'])
+    @if($order->pickup)<p class="preserve">You collect it at <span translate="no">{{ $order->pickup['name'] }}:
+{{ $order->pickup['address'] }}</span>@if($order->pickup['hours'])
 
 {{ $order->pickup['hours'] }}@endif</p>@endif
     @if($order->gift_message)<p>Your message on the gift card:</p><blockquote class="gift-message">{{ $order->gift_message }}</blockquote>@endif

@@ -5,7 +5,7 @@ namespace App\Services\Shop\Returns;
 use App\Mail\ReturnAlert;
 use App\Mail\ReturnNews;
 use App\Models\Product;
-use App\Models\Setting;
+use App\Models\Shipment;
 use App\Models\ShopCareFile;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
@@ -20,6 +20,7 @@ use App\Services\Shop\Payments\Refunds;
 use App\Services\Shop\Shipping\Parcels;
 use App\Services\Shop\ShopCheckout;
 use App\Support\Shop;
+use App\Support\ShopOffice;
 use App\Support\ShopSwitch;
 use App\Support\Tables;
 use DomainException;
@@ -115,17 +116,7 @@ final class Returns
                 if ($same !== null) {
                     return $same->order_id === $locked->id ? $same : throw ValidationException::withMessages(['pieces' => 'Open the page again and try once more.']);
                 }
-                $left = self::left($locked, true);
-                $pieces = array_filter($pieces ?? $left);
-                if ($pieces === [] || collect($pieces)->contains(fn (int $many, int $line) => $many > ($left[$line] ?? 0)) || $locked->returns()->where('kind', $kind)->when($kind === ShopReturn::WITHDRAWAL, fn ($q) => $q->where('created_at', '>', now()->subDay()))->count() >= self::MOST) {
-                    throw ValidationException::withMessages(['pieces' => $pieces === [] ? 'Choose what it is about.' : 'That is more than you can still ask for in this order. Open the page again.']);
-                }
-                $fault = in_array($said['reason'], ShopReturn::FAULTS, true);
-                $return = $locked->returns()->create(['uuid' => ShopReturn::newUuid(), 'form' => $form, 'number' => ShopReturn::freeNumber(), 'kind' => $kind, 'reason' => $said['reason'], 'wish' => $said['wish'], 'status' => ShopReturn::ASKED,
-                    'words' => ($said['words'] ?? null) ?: null, 'days' => ReturnRules::all()['days'], 'in_time' => ReturnRules::inTime($locked), 'pays' => ReturnRules::pays($fault), 'withdrew_at' => $kind === ShopReturn::WITHDRAWAL ? now() : null]);
-                foreach ($pieces as $line => $many) {
-                    $return->items()->create(['order_item_id' => $line, 'quantity' => $many, 'wish_option' => $said['wish'] === 'size' ? $sizes[$line] ?? null : null]);
-                }
+                $return = $this->write($locked, $pieces, $sizes, $said, $form, $kind);
                 $this->files->keep($files, ['return_id' => $return->id]);
                 $return->note($kind === ShopReturn::WITHDRAWAL ? 'withdrew' : 'asked');
 
@@ -146,6 +137,30 @@ final class Returns
             $this->tell($return, 'asked');
         }
         $this->alert($return, $kind === ShopReturn::WITHDRAWAL ? 'A buyer withdrew from an order.' : 'A buyer wants to send something back.');
+
+        return $return;
+    }
+
+    /**
+     * Call it with the order locked.
+     *
+     * @param  array<int, int>|null  $pieces
+     * @param  array<int, string|null>  $sizes
+     * @param  array{reason: string, wish: string, words?: string|null}  $said
+     */
+    private function write(ShopOrder $locked, ?array $pieces, array $sizes, array $said, string $form, string $kind): ShopReturn
+    {
+        $left = self::left($locked, true);
+        $pieces = array_filter($pieces ?? $left);
+        if ($pieces === [] || collect($pieces)->contains(fn (int $many, int $line) => $many > ($left[$line] ?? 0)) || $locked->returns()->where('kind', $kind)->when($kind === ShopReturn::WITHDRAWAL, fn ($q) => $q->where('created_at', '>', now()->subDay()))->count() >= self::MOST) {
+            throw ValidationException::withMessages(['pieces' => $pieces === [] ? 'Choose what it is about.' : 'That is more than you can still ask for in this order. Open the page again.']);
+        }
+        $fault = in_array($said['reason'], ShopReturn::FAULTS, true);
+        $return = $locked->returns()->create(['uuid' => ShopReturn::newUuid(), 'form' => $form, 'number' => ShopReturn::freeNumber(), 'kind' => $kind, 'reason' => $said['reason'], 'wish' => $said['wish'], 'status' => ShopReturn::ASKED,
+            'words' => ($said['words'] ?? null) ?: null, 'days' => ReturnRules::all()['days'], 'in_time' => ReturnRules::inTime($locked), 'pays' => ReturnRules::pays($fault), 'withdrew_at' => $kind === ShopReturn::WITHDRAWAL ? now() : null]);
+        foreach ($pieces as $line => $many) {
+            $return->items()->create(['order_item_id' => $line, 'quantity' => $many, 'wish_option' => $said['wish'] === 'size' ? $sizes[$line] ?? null : null]);
+        }
 
         return $return;
     }
@@ -287,25 +302,7 @@ final class Returns
             if (! in_array($locked->status, [ShopReturn::ASKED, ShopReturn::OBJECTED], true)) {
                 return false;
             }
-            $items = $locked->items()->lockForUpdate()->get();
-            $theirs = Claims::free($locked, $order);
-            if ($sendBack && $items->every(fn (ShopReturnItem $item) => min($theirs[$item->order_item_id] ?? 0, $item->quantity - (int) $item->stopped) <= 0)) {
-                throw ValidationException::withMessages(['send_back' => 'None of these pieces is with the buyer: they never left, did not arrive, or are files. Choose “Nothing has to come back”.']);
-            }
-            // Something is wrong with it, or it has to come back: then it is about those they have, and only the rest is not sent.
-            $about = $sendBack || $locked->isFault() ? $theirs : [];
-            $stopped = $this->parcels->stop($order, array_filter($items->mapWithKeys(fn (ShopReturnItem $item) => [$item->order_item_id => max(0, $item->quantity - (int) $item->stopped - ($about[$item->order_item_id] ?? 0))])->all()), $user);
-            if ($stopped === null) {
-                throw ValidationException::withMessages(['send_back' => 'Some of these pieces are packed. Open the order and unpack that parcel first.']);
-            }
-            foreach ($items as $item) {
-                $item->update(['stopped' => (int) $item->stopped + ($stopped[$item->order_item_id] ?? 0)]);
-            }
-            if (array_filter($stopped) !== []) {
-                $locked->note('stopped', $user);
-            }
-            $locked->update(['status' => ShopReturn::APPROVED, 'send_back' => $sendBack, 'answer' => $answer, 'refusal' => null, 'approved_at' => now(), 'received_at' => null, 'inspected_at' => null, 'decided_by' => $user->id]);
-            $locked->note('approved', $user);
+            $this->accept($locked, $order, $sendBack, $answer, $user);
 
             return true;
         }, true);
@@ -314,6 +311,111 @@ final class Returns
         }
 
         return $done;
+    }
+
+    /** Call it with the order, the return and the products locked. */
+    private function accept(ShopReturn $locked, ShopOrder $order, bool $sendBack, ?string $answer, User $user): void
+    {
+        $items = $locked->items()->lockForUpdate()->get();
+        $theirs = Claims::free($locked, $order);
+        if ($sendBack && $items->every(fn (ShopReturnItem $item) => min($theirs[$item->order_item_id] ?? 0, $item->quantity - (int) $item->stopped) <= 0)) {
+            throw ValidationException::withMessages(['send_back' => 'None of these pieces is with the buyer: they never left, did not arrive, or are files. Choose “Nothing has to come back”.']);
+        }
+        // Something is wrong with it, or it has to come back: then it is about those they have, and only the rest is not sent.
+        $about = $sendBack || $locked->isFault() ? $theirs : [];
+        $stopped = $this->parcels->stop($order, array_filter($items->mapWithKeys(fn (ShopReturnItem $item) => [$item->order_item_id => max(0, $item->quantity - (int) $item->stopped - ($about[$item->order_item_id] ?? 0))])->all()), $user);
+        if ($stopped === null) {
+            throw ValidationException::withMessages(['send_back' => 'Some of these pieces are packed. Open the order and unpack that parcel first.']);
+        }
+        foreach ($items as $item) {
+            $item->update(['stopped' => (int) $item->stopped + ($stopped[$item->order_item_id] ?? 0)]);
+        }
+        if (array_filter($stopped) !== []) {
+            $locked->note('stopped', $user);
+        }
+        $locked->update(['status' => ShopReturn::APPROVED, 'send_back' => $sendBack, 'answer' => $answer, 'refusal' => null, 'approved_at' => now(), 'received_at' => null, 'inspected_at' => null, 'decided_by' => $user->id]);
+        $locked->note('approved', $user);
+    }
+
+    /**
+     * The shop cancels an order nobody sent yet: the same as a buyer's withdrawal that is accepted at once, so stock, papers and
+     * books are those of a withdrawal. The money goes the usual way of the refunds. While those are switched off nobody can know
+     * here whether it went, so the return waits until somebody gave it back and wrote that down. It waits too when all of the money
+     * was asked for before: that refund can still be refused or fail.
+     *
+     * @param  string  $reason  one of ShopReturn::BY_SHOP
+     * @param  string|null  $answer  what the buyer reads
+     *
+     * @throws DomainException with a sentence for the person at the screen
+     */
+    public function cancelOrder(ShopOrder $order, string $reason, ?string $answer, User $user): ShopReturn
+    {
+        $products = ShopOrderItem::query()->where('order_id', $order->id)->whereNotNull('product_id')->pluck('product_id')->unique()->all();
+        $return = DB::transaction(function () use ($order, $reason, $answer, $user, $products): ShopReturn {
+            $locked = $this->lock($order->id);
+            $returns = Claims::lock($locked);
+            Product::query()->whereKey($products)->orderBy('id')->lockForUpdate()->get();
+            if ($no = self::whyNotCancel($locked, $returns->isNotEmpty())) {
+                throw new DomainException($no);
+            }
+            $return = $this->write($locked, null, [], ['reason' => $reason, 'wish' => 'money'], ShopReturn::newUuid(), ShopReturn::WITHDRAWAL);
+            $return->note('by_shop', $user);
+            $this->accept($return, $locked, false, $answer, $user);
+            $locked->note('cancelled', $user);
+
+            return $return;
+        }, 3);
+        $this->confirm($return->refresh());
+
+        $worth = Worth::of($return);
+        if ($worth->order->amount_minor === 0) {
+            $this->endUnpaid($return, $user);
+            $this->step($return, $user, function (ShopReturn $locked) use ($user): bool {
+                $locked->update(['status' => ShopReturn::DONE, 'closed_at' => now()]);
+                $locked->note('closed', $user);
+
+                return true;
+            });
+        } elseif (Refunds::on() && $worth->payment !== null && $worth->left > 0) {
+            // It is cancelled in any case. When the refund cannot be written down, the return stays open for it.
+            rescue(fn () => $this->giveBack($return, null, true, $answer, $user));
+        }
+
+        return $return->refresh();
+    }
+
+    /**
+     * An order without money, paid with points or free, of which nothing was sent and nothing will be: it ends like one whose money
+     * went back, so its points return to the buyer and its files close. It counts what all its finished returns stopped together.
+     * Files are never sent, so an accepted return of them is enough.
+     */
+    private function endUnpaid(ShopReturn $return, User $user): void
+    {
+        $worth = Worth::of($return);
+        $order = $worth->order;
+        if (! $order->is($return->order) || $order->amount_minor !== 0) {
+            return;
+        }
+        $ended = ShopReturnItem::query()->whereIn('return_id', $order->returns()->whereNotNull('approved_at')->whereNull('new_order_id')
+            ->where(fn ($q) => $q->where('status', ShopReturn::DONE)->orWhere('id', $return->id))->select('id'))->get()->groupBy('order_item_id');
+        if ($order->items()->with('product')->get()->every(fn (ShopOrderItem $line) => (int) ($ended->get($line->id)?->sum(ReturnRules::sort($line) === 'file' ? 'quantity' : 'stopped') ?? 0) >= $line->quantity)) {
+            $this->refunds->byHand($worth->order, null, null, $user, false);
+        }
+    }
+
+    /** Why the shop cannot cancel this order with one button, in words for the office; null when it can. */
+    public static function whyNotCancel(ShopOrder $order, ?bool $hasReturn = null): ?string
+    {
+        $parcels = Tables::ready('shipments') ? $order->shipments()->whereIn('status', Shipment::HOLDS)->pluck('status') : collect();
+
+        return match (true) {
+            ! $order->isPaid() => 'This order is not paid, or its money went back already.',
+            $order->replaces() !== null => 'These are new pieces for a return, so no money belongs to this order. Look at that return.',
+            $hasReturn ?? $order->returns()->whereNotIn('status', [ShopReturn::REFUSED, ShopReturn::CANCELLED])->exists() => 'There is a return or a cancellation for this order already. Go on there.',
+            ! $order->toSend() || $parcels->contains(fn (string $status) => $status !== Shipment::PACKING) => 'Something of this order was sent already, or it holds only files. Give the money back below, or wait for the return.',
+            $parcels->isNotEmpty() => 'A parcel of this order is packed. Unpack it first.',
+            default => null,
+        };
     }
 
     /** With a reason the buyer reads. That it came late, or was made for them, never counts for a fault. */
@@ -563,6 +665,7 @@ final class Returns
             return true;
         });
         if ($done) {
+            $this->endUnpaid($return->load('items'), $user);
             $this->tell($return, 'closed');
         }
 
@@ -689,7 +792,7 @@ final class Returns
 
     private function alert(ShopReturn $return, string $what): void
     {
-        $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
+        $to = ShopOffice::email();
         if (is_string($to)) {
             rescue(fn () => Mail::to($to)->send(new ReturnAlert($return, $what)));
         }

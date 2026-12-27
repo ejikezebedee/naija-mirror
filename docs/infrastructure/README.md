@@ -64,7 +64,7 @@ The Coolify installer script used is kept at `/root/install/coolify-install.sh` 
 | `/data/coolify/source/` | Coolify's own compose files and `.env` (contains Coolify's secrets — root only, never copy out) |
 | `/data/coolify/applications/<uuid>/` | each deployed app/compose stack (managed by Coolify — do not edit by hand) |
 | `/data/coolify/proxy/` | Traefik configuration (managed by Coolify) |
-| `/data/coolify/backups/` | local copies of scheduled database backups |
+| `/data/coolify/backups/` | local database copies made until 15 December 2026; no new ones |
 | `/var/lib/docker/volumes/` | persistent data (databases, uploads) as named Docker volumes |
 | `/root/install/` | installer scripts and logs |
 | `/root/build/` | scratch area for test builds (safe to delete) |
@@ -109,7 +109,7 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 
 - Deploy: set `APP_TAG` to the new `sha-…` tag → **Deploy**. Coolify records the deployment; the health check on `/up` must pass.
 - Rollback (code): set `APP_TAG` back to the previous `sha-…` tag → **Deploy**. Images are immutable, so this is exact.
-- Rollback (schema): only via a migration's `down()` after a backup is confirmed, or by restoring the pre-deploy backup. Every migration has a tested `down()` (see `docs/VERIFICATION.md`).
+- Rollback (schema): only via a migration's `down()` after a backup is confirmed, or by restoring the provider's copy (a release makes no copy of its own since 15 December 2026, § 8). Every migration has a tested `down()` (see `docs/VERIFICATION.md`).
 
 ## 7. Adding another website
 
@@ -124,7 +124,7 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 | Layer | State |
 |---|---|
 | Hostinger weekly VPS backup | on (Hostinger default). Daily backups are a paid hPanel upgrade ($12/mo) — owner decision |
-| Database backups (per site) | **local nightly** (§ 10, restore tested) — **off-site still open**: needs an owner-chosen S3-compatible provider (cost) |
+| Database backups (per site) | **none of our own since 15 December 2026**, when the local nightly copy (§ 10) was stopped; the weekly backup above is the one that counts. Own off-site copies are still open |
 | Uploads (`storage-app` volume) | **open** — encrypted off-site copy (restic to the same bucket) to be set up with the bucket |
 | Restore drill | local restore of the production dump tested 2026-11-30; a full off-site restore drill is still open |
 
@@ -153,12 +153,13 @@ Done 2026-11-30: GHCR image is public (inherited from the public repo; anonymous
 
 ### Releasing (since 2026-11-30)
 - Always: `ssh kvm4 /root/bin/naija-mirror-deploy <staging|production> sha-<12 hex>` — staging first, production only with the owner's OK.
-- The script: (1) runs the backup and **aborts if it fails**; (2) sets `APP_TAG` and restarts the Coolify service; (3) waits until all six containers were started after the release began, run the new image and are healthy — otherwise stops without migrating; (4) `php artisan migrate --force`; (5) checks `/up`. Log: `/var/log/naija-mirror-deploy.log`.
+- The script: (1) makes no local backup (since 15 December 2026): the provider's recovery point is checked before; (2) sets `APP_TAG` and restarts the Coolify service; (3) waits until all six containers were started after the release began, run the new image and are healthy — otherwise stops without migrating; (4) `php artisan migrate --force`; (5) checks `/up`. Log: `/var/log/naija-mirror-deploy.log`.
 - Rollback: run the script with the previous tag (see the log). Schema rollbacks only after confirming a backup.
 - Rollback of a release that contains the AI newsroom (branch `feature/newsroom-api`) only: before the script, run `docker exec app-<service id> php artisan newsroom:before-rollback`, then the same with `--confirm`. Older images cannot read a user with the role `ai_desk`; the command hands that account back. Details: `docs/newsroom/DEPLOYMENT-READINESS.md` §3.
 - Restarts are not zero-downtime (~30–40 s).
 
-### Local backups (2026-11-30)
+### Local backups (2026-11-30, stopped on 15 December 2026)
+- **History only:** these copies are not made any more. § 8 says what there is today.
 - `/root/bin/naija-mirror-backup` (bash, `pipefail`; counts `CREATE TABLE` with `grep -c` and refuses empty dumps — `grep -q` caused false failures on larger dumps via SIGPIPE, fixed 2026-11-30) runs from root's crontab at **02:15 UTC**: database dump + `storage-app` volume tarball for production and staging into `/data/coolify/backups/naija-mirror-<env>/` (root-only), 14-day retention, log `/var/log/naija-mirror-backup.log`.
 - Restore tested 2026-11-30: latest production dump loaded into a throwaway `mariadb:11.4` container → 42 tables, 22 sections, 10 migrations.
 - **Restore drill script** `/root/bin/naija-mirror-restore-drill` (run by hand): takes a fresh backup, loads the newest production dump into a throwaway `mariadb:11.4` container with no network (deleted afterwards), compares the table list and every table's row count with the live database, and unpacks the uploads and mail archives. Run 2026-11-30 20:18 UTC after the release: 46 tables match, 53 rows, 0 mismatches, latest migration `2026_12_03_000300_political_institutions_offices`; uploads archive empty (no uploads yet); mail archive 131 files incl. accounts. Result line in `/var/log/naija-mirror-backup.log`.
@@ -192,7 +193,7 @@ The owner chose to run mail on this server instead of an email provider. Details
 - Website: `MAIL_MAILER=smtp`, `MAIL_HOST=mail.thenaijamirror.com`, `MAIL_PORT=587`, `MAIL_USERNAME=no-reply@…`, `MAIL_PASSWORD` (Coolify only), `MAIL_FROM_ADDRESS=no-reply@…`. These are mapped in `deploy/docker-compose.yml` and take effect when the production service restarts.
 - Reverse DNS: IPv4 `145.223.117.153` → `mail.thenaijamirror.com`, set in hPanel (VPS 1159488 → Settings → IP address) 2026-11-30; authoritative answer confirmed the same evening (resolver caches hold the old name for up to 24 h). IPv6 PTR stays `srv1159488.hstgr.cloud` (mail is IPv4 only).
 - `newsroom@` password set by the owner 2026-11-30 (change: `ssh -t kvm4 docker exec -it mailserver setup email update newsroom@thenaijamirror.com`).
-- Backups: included in the nightly `naija-mirror-backup` (`/data/coolify/backups/naija-mirror-mail`, 14 days, same server).
+- Backups: the local nightly copy was stopped on 15 December 2026; the mail is in the provider's copy of the whole server.
 - Deliverability: a new self-hosted server has no sending reputation. Send low volumes at first and watch the DMARC reports and spam placement.
 
 ## 11. Troubleshooting

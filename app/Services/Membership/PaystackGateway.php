@@ -6,6 +6,7 @@ use App\Enums\MembershipPlan;
 use App\Models\Membership;
 use App\Models\MembershipOrder;
 use App\Models\Setting;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -25,6 +26,9 @@ final class PaystackGateway implements PaymentGateway
 
     /** So many refunds of one payment are read; a list that is full may leave some out. */
     public const REFUNDS = 50;
+
+    /** So many payments are on one page of the list. */
+    private const PAGE = 50;
 
     private const API = 'https://api.paystack.co';
 
@@ -219,7 +223,7 @@ final class PaystackGateway implements PaymentGateway
     /** Renewals whose notification never arrived. */
     public function collectRenewals(Membership $member): void
     {
-        $payments = $this->call('get', '/transaction', ['customer_code' => $member->provider_customer, 'status' => 'success', 'from' => now()->subDays(10)->toIso8601String(), 'per_page' => 50]);
+        $payments = $this->paidSince(now()->subDays(10), ['customer_code' => $member->provider_customer]);
         $payments = array_filter($payments, fn ($p) => is_array($p) && is_string($p['reference'] ?? null) && ($p['customer']['customer_code'] ?? null) === $member->provider_customer);
         $known = MembershipOrder::query()->where('provider', self::KEY)->whereIn('provider_reference', array_column($payments, 'reference'))->pluck('provider_reference')->all();
         foreach ($payments as $payment) {
@@ -228,6 +232,57 @@ final class PaystackGateway implements PaymentGateway
                 $this->charged($payment['reference'], self::code($payment) ?? self::code($this->payment($payment['reference']) ?? []));
             }
         }
+    }
+
+    /**
+     * Every payment that reached us since a day, of the shop and of members, without anything about the buyer.
+     *
+     * @return list<array{reference: string, amount: int, currency: string, day: string|null}>
+     *
+     * @throws RuntimeException when the list could not be read to its end
+     */
+    public function received(CarbonInterface $since): array
+    {
+        $found = [];
+        for ($page = 1; ; $page++) {
+            $payments = $this->paidSince($since, ['page' => $page]);
+            $known = count($found);
+            foreach ($payments as $payment) {
+                $reference = is_array($payment) ? ($payment['reference'] ?? null) : null;
+                if (is_string($reference)) {
+                    $found[$reference] = $payment;
+                }
+            }
+            if (count($found) > $known) {
+                continue;
+            }
+            // A whole page of payments that were all there before: it does not turn the page, so the rest is unknown.
+            if (count($payments) >= self::PAGE) {
+                throw new RuntimeException('Paystack gave the same page of its list again.');
+            }
+            break;
+        }
+        $list = [];
+        foreach ($found as $reference => $payment) {
+            $time = strtotime((string) ($payment['paid_at'] ?? $payment['paidAt'] ?? $payment['created_at'] ?? $payment['createdAt'] ?? ''));
+            // Looked at here as well, in case the list holds more than was asked for. Without a day it stays in.
+            if (self::succeeded($payment, $reference) && ($time === false || $time >= $since->getTimestamp())) {
+                $list[] = ['reference' => $reference, 'amount' => (int) $payment['amount'], 'currency' => (string) $payment['currency'], 'day' => $time === false ? null : gmdate('Y-m-d', $time)];
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * One page of the payments that succeeded.
+     *
+     * @param  array<string, mixed>  $about
+     * @return array<array-key, mixed>
+     */
+    private function paidSince(CarbonInterface $since, array $about): array
+    {
+        return $this->call('get', '/transaction', $about + ['status' => 'success', 'from' => $since->toIso8601String(), 'per_page' => self::PAGE]);
     }
 
     /**

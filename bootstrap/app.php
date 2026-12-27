@@ -51,6 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'advertiser' => \App\Http\Middleware\AdvertiserAccess::class,
             'mfa' => EnsureMfaVerified::class,
             'page-cache' => CacheAnonymousPages::class,
+            'throttle' => \App\Http\Middleware\ThrottlePages::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

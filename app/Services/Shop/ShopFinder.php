@@ -295,7 +295,7 @@ final class ShopFinder
                 && ($there || ! $p->isPosted())
                 && ($a['min'] === null || ($price !== null && $price >= Money::minor($a['min'])))
                 && ($a['max'] === null || ($price !== null && $price <= Money::minor($a['max'])))
-                && ($a['available'] === null || in_array($p->state(), [Product::ON_SITE, Product::ELSEWHERE], true));
+                && ($a['available'] === null || in_array($p->stateShown(), [Product::ON_SITE, Product::ELSEWHERE], true));
         });
     }
 

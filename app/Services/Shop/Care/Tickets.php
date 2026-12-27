@@ -11,6 +11,7 @@ use App\Models\ShopTicket;
 use App\Models\ShopTicketMessage;
 use App\Models\User;
 use App\Services\Comments\CommentGuard;
+use App\Support\ShopOffice;
 use App\Support\ShopSwitch;
 use App\Support\Tables;
 use Illuminate\Http\UploadedFile;
@@ -276,7 +277,7 @@ final class Tickets
 
     private function alert(ShopTicket $ticket, string $what): void
     {
-        $to = $ticket->user?->is_active === true ? $ticket->user->email : (Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email'));
+        $to = $ticket->user?->is_active === true ? $ticket->user->email : ShopOffice::email();
         if (is_string($to)) {
             rescue(fn () => Mail::to($to)->send(new TicketAlert($ticket, $what)));
         }

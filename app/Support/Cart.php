@@ -64,6 +64,7 @@ final class Cart
         $designs = array_filter(array_column($kept, 'artwork'));
         $designs = $designs !== [] && Product::studioIsOpen() ? OrderArtwork::query()->whereIn('uuid', $designs)->where('owner', Studio::owner($this->session))->get()->keyBy('uuid')->all() : [];
         $lines = $taken = $rooms = [];
+        $promised = Stock::promisedOf($products->modelKeys(), $this->heldOrder());
         foreach ($kept as $key => $line) {
             $product = $products->get($line['product']);
             $option = $line['option'] === null ? null : (string) $line['option'];
@@ -80,7 +81,7 @@ final class Cart
             }
             // Lines of the same size share what is left of it.
             $same = self::key($product->id, $option);
-            $rooms[$same] ??= $product->room($option, $this->heldOrder());
+            $rooms[$same] ??= $product->room($option, $this->heldOrder(), $promised($product->id, $option));
             $quantity = min((int) $line['quantity'], ($product->isPosted() ? self::MAX_QUANTITY : 1) - ($taken[$same] ?? 0), array_sum($rooms[$same]) - ($taken[$same] ?? 0));
             if ($quantity > 0) {
                 $taken[$same] = ($taken[$same] ?? 0) + $quantity;
@@ -90,6 +91,19 @@ final class Cart
         }
 
         return collect($lines);
+    }
+
+    /**
+     * The most this buyer can take of each line.
+     *
+     * @param  Collection<string, array{product: Product, option: ?string, quantity: int, artwork: ?OrderArtwork, later: int}>  $lines
+     * @return array<string, int> by line
+     */
+    public function most(Collection $lines): array
+    {
+        $promised = Stock::promisedOf($lines->map(fn (array $line) => $line['product']->id)->unique()->values()->all(), $this->heldOrder());
+
+        return $lines->map(fn (array $line) => $line['product']->most($line['option'], $this->heldOrder(), $promised($line['product']->id, $line['option'])))->all();
     }
 
     /** @return Collection<string, array{product: Product, option: ?string}> what was saved for later and is still in the shop */

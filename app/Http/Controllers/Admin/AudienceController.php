@@ -39,7 +39,7 @@ class AudienceController
             $out = fopen('php://output', 'w');
             fputcsv($out, ['email', 'confirmed_at_utc', 'source']);
             foreach (NewsletterSubscriber::query()->where('status', 'confirmed')->orderBy('id')->cursor() as $s) {
-                fputcsv($out, [$s->email, $s->confirmed_at?->format('Y-m-d H:i:s'), $s->source]);
+                fputcsv($out, array_map(\App\Support\Csv::safe(...), [$s->email, $s->confirmed_at?->format('Y-m-d H:i:s'), $s->source]));
             }
             fclose($out);
         }, 'newsletter-confirmed-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);

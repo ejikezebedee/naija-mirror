@@ -301,9 +301,32 @@ final class Refunds
             }
         }
         // Given back completely, but the server stopped before the order was closed.
-        ShopRefund::query()->with('order')->where('state', ShopRefund::DONE)->where('extra', false)->whereHas('order', fn ($q) => $q->where('status', ShopOrder::PAID))->get()->each(fn (ShopRefund $refund) => $this->close($refund));
-        ShopRefund::query()->with('order')->where('state', ShopRefund::DONE)->where('by_hand', false)->whereNull('told_at')->whereBetween('done_at', [now()->subDays(7), now()->subMinutes(10)])
-            ->limit(100)->get()->each(fn (ShopRefund $refund) => $this->tell($refund));
+        $open = ShopRefund::query()->with('order')->where('state', ShopRefund::DONE)->where('extra', false)->whereHas('order', fn ($q) => $q->where('status', ShopOrder::PAID))->get();
+        $failed += $this->each($open, fn (ShopRefund $refund) => $this->close($refund));
+        $untold = ShopRefund::query()->with('order')->where('state', ShopRefund::DONE)->where('by_hand', false)->whereNull('told_at')->whereBetween('done_at', [now()->subDays(7), now()->subMinutes(10)])->limit(100)->get();
+        // Read again first: two checks at the same time send an email only once.
+        $failed += $this->each($untold, fn (ShopRefund $refund) => Cache::lock('shop:refund-told:'.$refund->id, 120)->get(fn () => $refund->refresh()->told_at === null ? $this->tell($refund) : null));
+
+        return $failed;
+    }
+
+    /**
+     * One that breaks never stops the others.
+     *
+     * @param  iterable<ShopRefund>  $refunds
+     * @param  callable(ShopRefund): mixed  $work
+     */
+    private function each(iterable $refunds, callable $work): int
+    {
+        $failed = 0;
+        foreach ($refunds as $refund) {
+            try {
+                $work($refund);
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
 
         return $failed;
     }

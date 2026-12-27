@@ -91,6 +91,9 @@ class ShopReturn extends Model
     /** The reasons a buyer chooses from. Those in FAULTS are our doing, so no time limit counts for them. */
     public const REASONS = ['faulty' => 'It is broken or does not work', 'damaged' => 'It arrived damaged', 'wrong' => 'It is not what I ordered', 'missing' => 'Something is missing', 'size' => 'The size does not fit', 'mind' => 'I changed my mind', 'other' => 'Something else'];
 
+    /** Why the shop cancelled an order before sending it (kind: withdrawal). The buyer finds the words in their file. */
+    public const BY_SHOP = ['shop_none' => 'We do not have it any more', 'shop_asked' => 'The buyer asked us to', 'shop_address' => 'We cannot send it to this address', 'shop_mistake' => 'We made a mistake', 'shop_other' => 'Another reason'];
+
     public const FAULTS = ['faulty', 'damaged', 'wrong', 'missing'];
 
     public const WISHES = ['money' => 'My money back', 'size' => 'Another size', 'replace' => 'The same again'];
@@ -167,6 +170,17 @@ class ShopReturn extends Model
     public function isFault(): bool
     {
         return in_array($this->reason, self::FAULTS, true);
+    }
+
+    public function isByShop(): bool
+    {
+        return isset(self::BY_SHOP[$this->reason]);
+    }
+
+    /** What it is called in the office. */
+    public function title(): string
+    {
+        return ($this->isByShop() ? 'Cancelled order ' : ($this->kind === self::WITHDRAWAL ? 'Withdrawal ' : 'Return ')).$this->number;
     }
 
     public function isOpen(): bool
@@ -331,12 +345,29 @@ class ShopReturn extends Model
 
     public function reasonLabel(): string
     {
-        return $this->kind === self::WITHDRAWAL ? 'Withdrawal from the order' : (self::REASONS[$this->reason] ?? $this->reason);
+        return self::BY_SHOP[$this->reason] ?? ($this->kind === self::WITHDRAWAL ? 'Withdrawal from the order' : (self::REASONS[$this->reason] ?? $this->reason));
     }
 
     public function money(): ?string
     {
         return $this->refund_minor === null ? null : Money::label($this->refund_minor, ShopOrder::query()->whereKey($this->money_order_id)->value('currency') ?? $this->order->currency);
+    }
+
+    /**
+     * What went back for it before the refund it has now, and both together, when there was such a refund and all of them arrived.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public function moneyInAll(): ?array
+    {
+        $before = $this->earlierRefunds();
+        if ($before === [] || $this->refund?->state !== ShopRefund::DONE || $this->earlierPending()) {
+            return null;
+        }
+        $currency = ShopOrder::query()->whereKey($this->money_order_id)->value('currency') ?? $this->order->currency;
+        $sum = array_sum(array_column($before, 'minor'));
+
+        return [Money::label($sum, $currency), Money::label($sum + (int) $this->refund_minor, $currency)];
     }
 
     /** Where it stands, for the buyer. */
@@ -345,7 +376,7 @@ class ShopReturn extends Model
         return match ($this->status) {
             self::ASKED => 'We got your request. We are looking at it and write to you by email.',
             self::OBJECTED => 'We are looking at it once more and write to you by email.',
-            self::APPROVED => $this->send_back ? ($this->sent_at === null ? 'We accepted it. Please send it back to us.' : 'It is on its way to us.') : 'We accepted it. You do not have to send anything back.',
+            self::APPROVED => $this->isByShop() ? 'We give your money back and write to you when we have done it.' : ($this->send_back ? ($this->sent_at === null ? 'We accepted it. Please send it back to us.' : 'It is on its way to us.') : 'We accepted it. You do not have to send anything back.'),
             self::RECEIVED => 'It arrived. We are checking it.',
             self::INSPECTED => self::DECIDING,
             self::REFUSED => 'We cannot accept this.',

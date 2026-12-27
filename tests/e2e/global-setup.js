@@ -1,15 +1,19 @@
 // @ts-check
 /**
  * Signs in once as the throw-away e2e advertiser (database/seeders/E2eAdvertiserSeeder.php) and saves the session for
- * advertiser.spec.js. Skipped when the seeder has not been run (E2E_ADVERTISER_FILE missing). One sign-in only: a
- * one-time code cannot be used twice.
+ * advertiser.spec.js, and once as the office of the pretend shop (E2eShopSeeder) for shop.spec.js. Skipped when a seeder has
+ * not been run. One sign-in each: a one-time code cannot be used twice.
  */
 const { chromium } = require('@playwright/test');
 const crypto = require('crypto');
 const fs = require('fs');
+const net = require('net');
 const path = require('path');
 
 const STATE = path.join(__dirname, '.auth', 'advertiser.json');
+const OFFICE = path.join(__dirname, '.auth', 'office.json');
+const MAIL = path.join(__dirname, '.auth', 'mail');
+const SHOP = path.join(__dirname, '..', '..', 'storage', 'framework', 'testing', 'e2e-shop.json');
 
 function base32Decode(input) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -34,12 +38,8 @@ function totp(secret, timestamp = Date.now()) {
   return String(binary % 1000000).padStart(6, '0');
 }
 
-module.exports = async (config) => {
-  const file = process.env.E2E_ADVERTISER_FILE;
-  if (fs.existsSync(STATE)) fs.unlinkSync(STATE);
-  if (!file || !fs.existsSync(file)) return;
-  const { email, password, totp_secret: secret } = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const baseURL = config.projects[0].use.baseURL;
+/** One sign-in on the staff page; the session is kept in a file for the checks. */
+async function signIn(baseURL, { email, password, totp_secret: secret }, opens, state) {
   const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || undefined });
   const page = await browser.newPage({ baseURL });
   await page.goto('/login');
@@ -49,10 +49,53 @@ module.exports = async (config) => {
   await page.waitForURL(/\/login\/verify$/);
   await page.fill('input[name="code"]', totp(secret));
   await page.click('form[action$="/login/verify"] button.primary');
-  await page.waitForURL(/\/advertiser$/);
-  fs.mkdirSync(path.dirname(STATE), { recursive: true });
-  await page.context().storageState({ path: STATE });
+  await page.waitForURL(opens);
+  fs.mkdirSync(path.dirname(state), { recursive: true });
+  await page.context().storageState({ path: state });
   await browser.close();
+}
+
+/**
+ * A mailbox for the checks: the site under test sends its emails here (MAIL_MAILER=smtp, MAIL_PORT=E2E_MAIL_PORT) and each is
+ * kept in .auth/mail as it came, named after who gets it. Nothing leaves this computer.
+ */
+function mailbox(port) {
+  fs.rmSync(MAIL, { recursive: true, force: true });
+  fs.mkdirSync(MAIL, { recursive: true });
+  const server = net.createServer((socket) => {
+    let text = '', to = [], inside = false;
+    const say = (line) => socket.write(line + '\r\n');
+    socket.on('error', () => {});
+    socket.on('data', (data) => {
+      text += data;
+      for (;;) {
+        const end = text.indexOf(inside ? '\r\n.\r\n' : '\r\n');
+        if (end < 0) return;
+        const said = text.slice(0, end);
+        text = text.slice(end + (inside ? 5 : 2));
+        if (inside) {
+          for (const one of to) fs.appendFileSync(path.join(MAIL, one.replace(/[^a-z0-9@.-]/gi, '_') + '.txt'), said + '\n');
+          [to, inside] = [[], false];
+          say('250 kept');
+        } else if (/^RCPT TO:/i.test(said)) { to.push((said.match(/<([^>]*)>/) || [])[1] || 'nobody'); say('250 ok'); }
+        else if (/^DATA/i.test(said)) { inside = true; say('354 go on'); }
+        else if (/^QUIT/i.test(said)) { say('221 bye'); socket.end(); return; }
+        else say('250 ok');
+      }
+    });
+    say('220 mailbox of the checks');
+  });
+  return new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', () => resolve(server)));
+}
+
+module.exports = async (config) => {
+  const baseURL = config.projects[0].use.baseURL;
+  const server = process.env.E2E_MAIL_PORT ? await mailbox(Number(process.env.E2E_MAIL_PORT)) : null;
+  for (const [file, opens, state] of [[process.env.E2E_ADVERTISER_FILE, /\/advertiser$/, STATE], [SHOP, /\/admin$/, OFFICE]]) {
+    if (fs.existsSync(state)) fs.unlinkSync(state);
+    if (file && fs.existsSync(file)) await signIn(baseURL, JSON.parse(fs.readFileSync(file, 'utf8')), opens, state);
+  }
+  return () => server?.close();
 };
 
-module.exports.STATE = STATE;
+Object.assign(module.exports, { STATE, OFFICE, SHOP, MAIL });

@@ -5,7 +5,7 @@
     <ul class="account-list">
     @foreach($bought as $o)
         <li>
-            <a href="{{ route('shop.order', $o->uuid) }}">{{ $o->items->map->label()->join('; ') }}</a>
+            <a href="{{ route('shop.order', $o->uuid) }}" translate="no">{{ $o->items->map->label()->join('; ') }}</a>
             <span><span>{{ $o->paid_at?->format('j F Y') }}</span>, <span>{{ $o->total() }}</span>. @if($o->refunded_at)<span>Refunded on {{ $o->refunded_at->format('j F Y') }}</span>@else<span>{{ $o->statusLabel() }}</span>@endif</span>
             @if(\App\Support\Shop::enabled() && \App\Services\Shop\Customers::ready())<form method="post" action="{{ route('reader.again', $o->uuid) }}">@csrf<button class="plain">Buy again<span class="sr-only" translate="no"> {{ $o->number() }}</span></button></form>@endif
         </li>

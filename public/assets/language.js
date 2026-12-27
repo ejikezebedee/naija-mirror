@@ -5,7 +5,8 @@
   if (!bar) return;
   const select = bar.querySelector('select');
   const status = bar.querySelector('[role=status]');
-  const original = bar.querySelector('button');
+  const original = bar.querySelector('[data-original]');
+  const note = bar.querySelector('.language-note');
   const codes = bar.dataset.codes.split(' ');
   const key = 'mirror-language';
   const token = document.querySelector('meta[name=mirror-csrf]').content;
@@ -27,6 +28,20 @@
   try { saved = localStorage.getItem(key); } catch {}
   select.value = codes.includes(saved) ? saved : 'auto';
   bar.hidden = false;
+  // The note lies over the page: its height goes to the end of the page, and it stands above the question about cookies.
+  for (const [name,el,more] of [['--language-note',note,0],['--consent-room',document.querySelector('.consent'),24]]) {
+    if (el && window.ResizeObserver) new ResizeObserver(()=>document.documentElement.style.setProperty(name,(el.offsetHeight ? el.offsetHeight+more : 0)+'px')).observe(el);
+  }
+  // A pressed button goes with the note. The keyboard goes on from the language box, or from the page when that is in a closed menu.
+  const hideNote = () => {
+    if (note.contains(document.activeElement)) {
+      const main = document.querySelector('#main');
+      const next = select.checkVisibility?.() === false && main ? main : select;
+      if (next === main) main.tabIndex = -1;
+      next.focus({preventScroll:true});
+    }
+    note.hidden = true;
+  };
   let revision = 0;
   let task;
   let shown = null; // the language on the page now, when it is not English
@@ -124,6 +139,8 @@
   function collect(lang, within = document.body) {
     const pending = new Map();
     let retained = false;
+    // Names of products and collections are marked on the page. A machine never gets a hidden label with such a name in it.
+    const names = [...document.querySelectorAll('main [translate=no],.room-feature [translate=no]')].map(el=>el.textContent.trim()).filter(name=>name.length>3);
     function entry(node, attr) {
       const el = attr ? node : node.parentElement;
       const raw = attr ? el.getAttribute(attr) : node.data;
@@ -132,6 +149,7 @@
       if (!/[a-z]{2}/i.test(text) || /^(https?:|www\.|[\w.+-]+@|The Naija Mirror$)/i.test(text)) return;
       if (el.tagName === 'OPTION' && !el.hasAttribute('value')) return;
       const fixed = reporting.get(text)?.[lang] || (attr ? undefined : country(el,lang)) || phrase(text.replace(/\s+/g,' '));
+      if (!fixed && attr && names.some(name=>text.includes(name))) return;
       if (!fixed && (reporting.has(text) || financial.test(text))) {
         retained = true;
         return;
@@ -238,6 +256,7 @@
     const root = document.documentElement;
     root.lang='en';
     root.dir='ltr';
+    hideNote();
     original.hidden=true;
     status.textContent='';
     let lang = select.value;
@@ -260,6 +279,7 @@
       root.lang=languageTag(lang);
       root.dir=['ar','fa','he','ps','sd','ur','yi'].includes(lang)?'rtl':'ltr';
       original.hidden=false;
+      note.hidden=false;
       await learn(lang,signal);
       if(gen!==revision) return;
       shown=lang;
@@ -329,6 +349,8 @@
     run();
   }
   original.addEventListener('click',()=>choose('en'));
+  // Only the note goes, for this page: the translation stays, and the way back is in the language box.
+  note.querySelector('[data-note-close]').addEventListener('click',hideNote);
   select.addEventListener('change',()=>choose(select.value));
   run();
 })();

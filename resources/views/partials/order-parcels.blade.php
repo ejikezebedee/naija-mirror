@@ -4,7 +4,7 @@
 @php($parcels = $order->shipments()->whereNotNull('sent_at')->with('items.line')->get())
 @foreach($parcels as $p)
 <div class="order-parcel">
-    @if($parcels->count() > 1 || $order->sent_at === null)<h2>Parcel {{ $p->number }}</h2><p>{{ $p->items->map->label()->join('; ') }}</p>@endif
+    @if($parcels->count() > 1 || $order->sent_at === null)<h2>Parcel {{ $p->number }}</h2><p translate="no">{{ $p->items->map->label()->join('; ') }}</p>@endif
     <p>@switch($p->status)
         @case($S::DELIVERED){{ $collect ? 'Collected on' : 'Delivered on' }} {{ ($p->delivered_at ?? $p->updated_at)->format('j F Y') }}.@break
         @case($S::UNDELIVERABLE){{ $collect ? 'It was not collected yet.' : 'It could not be delivered.' }} <a href="{{ route('contact') }}">Contact us</a>, so we can help.@break

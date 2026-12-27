@@ -1,7 +1,7 @@
 # Claude Code engineering handover — The Naija Mirror
 
-## Status (2026-11-30, evening) — start with `docs/HANDOVER.md`
-The site is live at https://thenaijamirror.com (image `sha-5087ba334621`, rollback `sha-567ab9db4f3c`) on the Hostinger VPS in Docker/Coolify, with self-hosted email, health-watch alerts and nightly local backups. `docs/HANDOVER.md` has the current state, how to release and roll back, what was done on 2026-11-30 and the open items. Then read `docs/infrastructure/README.md` (server runbook), `CHANGELOG.md`, `docs/ACCEPTANCE.md`, `docs/VERIFICATION.md` and `docs/ARCHITECTURE.md`. Rules that still apply: all article writes go through `App\Services\Editorial\ArticleWorkflow`; every new permission goes into `App\Enums\Role::PERMISSIONS`; no new Larastan baseline entries; no external service, indexing change or production release without owner approval. Local toolchain notes: PHP extensions and Composer for this machine live in `../.toolchain` (outside the repo).
+## Status — start with `docs/HANDOVER.md`
+The site is live at https://thenaijamirror.com on the Hostinger VPS in Docker/Coolify, with self-hosted email and health-watch alerts. The server makes no backup of its own: see `docs/infrastructure/README.md` § 8. The shop has its own guide, `docs/SHOP.md`. `docs/HANDOVER.md` has the current state, how to release and roll back, and the open items. Then read `docs/infrastructure/README.md` (server runbook), `CHANGELOG.md`, `docs/ACCEPTANCE.md`, `docs/VERIFICATION.md` and `docs/ARCHITECTURE.md`. Rules that still apply: all article writes go through `App\Services\Editorial\ArticleWorkflow`; every new permission goes into `App\Enums\Role::PERMISSIONS`; no new Larastan baseline entries; no external service, indexing change or production release without owner approval. Local toolchain notes: PHP extensions and Composer for this machine live in `../.toolchain` (outside the repo).
 
 The original phase plan follows for reference.
 

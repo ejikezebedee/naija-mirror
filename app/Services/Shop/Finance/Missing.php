@@ -12,6 +12,7 @@ use App\Services\Shop\Suppliers\Supply;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -174,16 +175,20 @@ final class Missing
      */
     public function counts(Carbon $from, Carbon $to): array
     {
-        $counts = [];
-        self::paid($from, $to)->chunkById(200, function (EloquentCollection $orders) use (&$counts): void {
-            foreach ($this->of($orders) as $id => $gap) {
-                $currency = (string) $orders->firstWhere('id', $id)?->currency;
-                $counts[$currency] ??= self::NOTHING;
-                $counts[$currency]['pieces'] += array_sum(array_column($gap['pieces'], 'quantity'));
-                foreach (['fee', 'delivery', 'dispute'] as $what) {
-                    $counts[$currency][$what] += (int) $gap[$what];
+        $counts = Cache::remember('shop.missing:'.self::mark($from, $to), now()->addHour(), function () use ($from, $to): array {
+            $counts = [];
+            self::paid($from, $to)->chunkById(200, function (EloquentCollection $orders) use (&$counts): void {
+                foreach ($this->of($orders) as $id => $gap) {
+                    $currency = (string) $orders->firstWhere('id', $id)?->currency;
+                    $counts[$currency] ??= self::NOTHING;
+                    $counts[$currency]['pieces'] += array_sum(array_column($gap['pieces'], 'quantity'));
+                    foreach (['fee', 'delivery', 'dispute'] as $what) {
+                        $counts[$currency][$what] += (int) $gap[$what];
+                    }
                 }
-            }
+            });
+
+            return $counts;
         });
         $then = fn (array $of): bool => $of['day'] >= $from->toDateString() && $of['day'] <= $to->toDateString();
         foreach (array_filter($this->lost(), $then) as $of) {
@@ -196,6 +201,38 @@ final class Missing
         }
 
         return $counts;
+    }
+
+    /**
+     * A mark that changes with everything of() and the profit of these days rest on, whoever wrote it: a person, a job, or the
+     * payment company. So what was worked out from it may be kept, and is never older than the books. Bookings and notes are only
+     * added, never rewritten; of the rest it adds up which rows are in which state (the numbers of the rows, so two that swap count too).
+     */
+    public static function mark(Carbon $from, Carbon $to): string
+    {
+        $which = fn (string $id, string $when = '1 = 1'): string => "SUM(CASE WHEN {$when} THEN {$id} % 99991 ELSE 0 END)";
+        $parcels = Parcels::ready();
+        $rows = [
+            self::paid($from, $to)->toBase()->selectRaw('status, COUNT(*) AS n, SUM(amount_minor) AS amount, '.$which('id').' AS a, '.$which('id', 'sent_at IS NOT NULL').' AS b'.($parcels ? ', '.$which('id', "shipping_state = 'stopped'").' AS c, '.$which('id', 'pickup IS NOT NULL').' AS d' : ''))->groupBy('status')->orderBy('status')->get(),
+            DB::table('shop_bookings')->selectRaw('COUNT(*) AS n, MAX(id) AS last')->get(),
+            DB::table('shop_book_notes')->selectRaw('COUNT(*) AS n, MAX(id) AS last, COUNT(withdrawn_at) AS gone')->get(),
+            DB::table('shop_order_items')->selectRaw('COUNT(*) AS n, MAX(id) AS last, SUM(quantity) AS pieces')->get(),
+            DB::table('products')->selectRaw('type, COUNT(*) AS n, '.$which('id').' AS a')->groupBy('type')->orderBy('type')->get(),
+        ];
+        if (Attempts::ready()) {
+            $rows[] = DB::table('payment_attempts')->where(fn ($q) => $q->where('state', PaymentAttempt::PAID)->orWhereNotNull('dispute'))->selectRaw('state, dispute, COUNT(*) AS n, '.$which('order_id').' AS a, '.$which('order_id', 'fee_minor IS NOT NULL').' AS b')->groupBy('state', 'dispute')->orderBy('state')->orderBy('dispute')->get();
+        }
+        if (Stock::hasBook()) {
+            $rows[] = DB::table('shop_cost_parts')->selectRaw('COUNT(*) AS n, MAX(id) AS last, COUNT(unit_minor) AS known')->get();
+        }
+        if ($parcels) {
+            $rows[] = DB::table('shipments')->whereNotNull('sent_at')->selectRaw('COUNT(*) AS n, '.$which('order_id').' AS a, '.$which('order_id', 'cost_minor IS NOT NULL').' AS b')->get();
+        }
+        if (Supply::ready()) {
+            $rows[] = DB::table('supplier_orders')->where('ship_to', 'buyer')->whereNotNull('dispatched_at')->selectRaw('COUNT(*) AS n, '.$which('order_id').' AS a')->get();
+        }
+
+        return hash('sha256', $from->toDateString().'|'.$to->toDateString().'|'.json_encode($rows, JSON_THROW_ON_ERROR));
     }
 
     /** @return \Illuminate\Database\Eloquent\Builder<ShopOrder> */

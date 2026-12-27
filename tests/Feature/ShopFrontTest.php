@@ -56,7 +56,7 @@ class ShopFrontTest extends TestCase
         $this->choose(['featured' => [$this->shirts[3]->id]])->assertRedirect(route('admin.shop'))->assertSessionHasNoErrors();
         $page = $this->get(route('shop'))->assertSee('Featured')->assertSee('More products');
         $main = strstr((string) $page->getContent(), '<main');
-        $this->assertSame(1, substr_count($main, '<a href="'.$this->shirts[3]->url().'">Shirt 3</a>'));
+        $this->assertSame(1, substr_count($main, '<a href="'.$this->shirts[3]->url().'" translate="no">Shirt 3</a>'));
         $this->assertLessThan(strpos($main, '>Shirt 1</a>'), strpos($main, '>Shirt 3</a>'));
         // Hidden products and searches never show the front.
         $this->shirts[3]->update(['published' => false]);

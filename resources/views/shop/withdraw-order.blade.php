@@ -17,7 +17,7 @@
     @endif
     @if($before->isNotEmpty())<h2>What you asked for before</h2>
     @foreach($before as $r)
-    <p><a href="{{ route('shop.return.show', [$order->uuid, $r->uuid]) }}">{{ $r->number }}</a>: {{ $r->items->map->label()->join('; ') }}. {{ $r->said() }}</p>
+    <p><a href="{{ route('shop.return.show', [$order->uuid, $r->uuid]) }}">{{ $r->number }}</a>: <span translate="no">{{ $r->items->map->label()->join('; ') }}</span>. {{ $r->said() }}</p>
     @if($r->newOrder)<p><a href="{{ route('shop.order.withdraw', $r->newOrder->uuid) }}">Withdraw from the order with your new pieces</a></p>
     @else<form method="post" action="{{ route('shop.return.withdraw', [$order->uuid, $r->uuid]) }}" data-once>@csrf<p>You can withdraw from these pieces instead.</p><button aria-label="Confirm withdrawal, {{ $r->number }}">Confirm withdrawal</button></form>@endif
     @endforeach

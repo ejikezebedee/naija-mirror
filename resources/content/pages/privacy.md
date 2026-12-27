@@ -78,7 +78,7 @@ Our website and its database run on a server rented from Hostinger, which proces
 
 ## Retention and security
 
-We keep information only as long as described above, taking legal, operational, security and journalistic requirements into account. Our database is backed up every night and each backup is kept for 14 days, so information we delete can remain in a backup for up to 14 days. Connections to the website are encrypted. Access to our newsroom systems is limited to authorised staff, requires two-step verification, and is recorded in an audit log.
+We keep information only as long as described above, taking legal, operational, security and journalistic requirements into account. We make a locked copy of the website every day, and our hosting company makes one every week. Copies are normally deleted after about two weeks, so information we delete can remain in a copy until then. Connections to the website are encrypted. Access to our newsroom systems is limited to authorised staff, requires two-step verification, and is recorded in an audit log.
 
 ## Your rights
 

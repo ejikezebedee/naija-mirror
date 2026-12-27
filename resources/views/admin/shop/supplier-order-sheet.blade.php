@@ -7,7 +7,7 @@
 <div class="admin-heading"><div><div class="kicker no-print">@if($office)<a href="{{ route('admin.shop.supplier-orders.show', $o) }}">Back to {{ $o->number() }}</a>@else<a href="{{ route('admin.supply') }}">Orders for you</a>@endif</div><h1>Order {{ $o->number() }}</h1>
     <p>{{ config('app.name') }} for {{ $o->supplier->name }}{{ $o->sent_at ? ', '.$o->sent_at->format('j F Y') : '' }}.@if(! $office) {{ ['sent' => 'New: please say yes or no.', 'confirmed' => 'You said yes.', 'dispatched' => 'You sent it.', 'arrived' => 'It arrived.'][$o->status] }}@endif</p></div></div>
 @if($office && $o->isDraft())<div class="notice">Not approved yet. Do not send it.</div>@endif
-@if(! $o->order->isPaid() && $o->status !== 'arrived')<div class="notice">Stop: this order is no longer wanted.{{ $office ? '' : ' Please ask the shop.' }}</div>@endif
+@if($o->order->isOff() && $o->status !== 'arrived')<div class="notice">Stop: this order is no longer wanted.{{ $office ? '' : ' Please ask the shop.' }}</div>@endif
 <div class="panel table-scroll"><h2>What we need</h2>
     <table><thead><tr><th scope="col">Product</th><th scope="col">Size</th><th scope="col">Your code</th><th scope="col">Our code</th><th scope="col">Pieces</th></tr></thead><tbody>
     @foreach($o->lines as $l)<tr><td>{{ $l->name }}</td><td>{{ $l->option }}</td><td>{{ $l->their_code }}</td><td>{{ $l->sku }}</td><td>{{ $l->quantity }}</td></tr>@endforeach
@@ -26,7 +26,7 @@
 <p class="no-print"><a href="{{ $office ? route('admin.shop.supplier-orders.csv', $o) : route('admin.supply.csv', $o->id) }}" download>Download as a table (CSV)</a></p>
 @if(! $office && $o->isRunning())
 <div class="no-print">
-@if($o->status !== 'dispatched')
+@if($o->status !== 'dispatched' && ! $o->order->isOff())
 <form class="panel" method="post" action="{{ route('admin.supply.step', [$o->id, 'confirm']) }}">@csrf<h2>{{ $o->status === 'confirmed' ? 'Change the day' : 'Can you do it?' }}</h2><div class="field-pair"><label>It will arrive on (optional)<input type="date" name="expected_on" value="{{ old('expected_on', $o->expected_on?->toDateString()) }}"></label><label>Your own order number (optional)<input name="their_number" maxlength="80" value="{{ old('their_number', $o->their_number) }}"></label></div><button class="primary">{{ $o->status === 'confirmed' ? 'Save' : 'Yes, we do it' }}</button></form>
 @endif
 <form class="panel" method="post" action="{{ route('admin.supply.step', [$o->id, 'dispatch']) }}">@csrf<h2>Did you send it?</h2><label>Tracking number or link (optional)<input name="tracking" maxlength="200" value="{{ old('tracking', $o->tracking) }}"></label><button>{{ $o->status === 'dispatched' ? 'Save the tracking' : 'It is on its way' }}</button></form>

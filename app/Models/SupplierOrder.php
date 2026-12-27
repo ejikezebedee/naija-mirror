@@ -160,7 +160,7 @@ class SupplierOrder extends Model
             return false;
         }
 
-        return $this->ship_to === 'buyer' && $this->status !== 'arrived' && ! in_array($this->status, self::ENDED, true) && ShopSwitch::DirectSupply->isOn() && $this->order->isPaid() && $this->order->delivery !== null && $this->order->pickup === null;
+        return $this->ship_to === 'buyer' && $this->status !== 'arrived' && ! in_array($this->status, self::ENDED, true) && ShopSwitch::DirectSupply->isOn() && ! $this->order->isOff() && $this->order->delivery !== null && $this->order->pickup === null;
     }
 
     /** Name, address and phone for the parcel. Never the email address or what was paid. */

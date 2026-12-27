@@ -1,19 +1,21 @@
 @extends('layouts.public')
 @php([$withdrawal, $at] = [$return->kind === \App\Models\ShopReturn::WITHDRAWAL, [$order->uuid, $return->uuid]])
-@section('title', ($withdrawal ? 'Withdrawal ' : 'Return ').$return->number.' | '.config('app.name'))
+@section('title', $return->title().' | '.config('app.name'))
 @section('robots', 'noindex,nofollow')
 @section('content')
 <section class="member-form member-single returns" aria-labelledby="return-title">
-    <h1 id="return-title">{{ $withdrawal ? 'Withdrawal' : 'Return' }} {{ $return->number }}</h1>
+    <h1 id="return-title">{{ $return->title() }}</h1>
     @include('shop.return-errors')
     <p><strong>{{ $return->said() }}</strong></p>
-    @if($withdrawal)<p>You withdrew from this order on {{ $return->withdrew_at?->format('j F Y') }} at {{ $return->withdrew_at?->format('H:i') }} UTC.</p>@endif
+    @if($return->isByShop())<p>We cancelled this order on {{ $return->withdrew_at?->format('j F Y') }}. Nothing of it will be sent.</p>
+    @elseif($withdrawal)<p>You withdrew from this order on {{ $return->withdrew_at?->format('j F Y') }} at {{ $return->withdrew_at?->format('H:i') }} UTC.</p>@endif
     @if($return->money() && ! $return->refundFailed() && $return->refund?->state !== \App\Models\ShopRefund::ASKED)<p>{{ $return->refund?->state === \App\Models\ShopRefund::DONE ? 'We gave you '.$return->money().' back.' : 'You get '.$return->money().' back.' }}</p>@endif
+    @if($all = $return->moneyInAll())<p>You got {{ $all[0] }} back before, so it is {{ $all[1] }} in all.</p>@endif
     @if($return->newOrder)<p><a href="{{ route('shop.order', $return->newOrder->uuid) }}">See the order with your new pieces</a></p>@endif
     @if($return->answer)<h2>What we wrote</h2><p class="preserve">{{ $return->answer }}</p>@endif
     @if($return->status === \App\Models\ShopReturn::APPROVED && $return->send_back)
         @php($some = $return->items->contains(fn ($i) => $i->comesBack() < $i->quantity))
-        @if($some)<h2>Send this back</h2><ul>@foreach($return->items as $item)@if($item->comesBack())<li>{{ $item->label($item->comesBack()) }}</li>@endif @endforeach</ul><p>We do not send the rest any more, and you do not have to send files back.</p>@endif
+        @if($some)<h2>Send this back</h2><ul>@foreach($return->items as $item)@if($item->comesBack())<li translate="no">{{ $item->label($item->comesBack()) }}</li>@endif @endforeach</ul><p>We do not send the rest any more, and you do not have to send files back.</p>@endif
         @if($rules['address'])<h2>Send it to</h2><p class="preserve">{{ $rules['address'] }}</p>
         <p>Write <strong>{{ $return->number }}</strong> on the parcel. {{ ['buyer' => 'You pay for sending it back.', 'shop' => 'We pay for sending it back.'][$return->pays] ?? '' }}</p>
         <p class="member-actions"><a class="member-join" href="{{ route('shop.return.label', $at) }}">Print the label</a></p>@endif
@@ -33,7 +35,7 @@
         </form>
     @endif
     <h2>What it is about</h2>
-    <ul>@foreach($return->items as $item)<li>{{ $item->label() }}@if($item->wish_option) (you would like {{ $item->wish_option }})@endif</li>@endforeach</ul>
+    <ul>@foreach($return->items as $item)<li><span translate="no">{{ $item->label() }}</span>@if($item->wish_option) (you would like {{ $item->wish_option }})@endif</li>@endforeach</ul>
     @unless($withdrawal)<p>{{ $return->reasonLabel() }}. You would like: {{ mb_strtolower(\App\Models\ShopReturn::WISHES[$return->wish] ?? $return->wish) }}.</p>@endunless
     @if($return->words)<h2>What you wrote</h2><p class="preserve">{{ $return->words }}</p>@endif
     @if($return->objection)<h2>What you wrote when you asked again</h2><p class="preserve">{{ $return->objection }}</p>@endif

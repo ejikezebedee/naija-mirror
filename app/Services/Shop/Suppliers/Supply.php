@@ -39,6 +39,25 @@ final class Supply
             ->whereNot(fn ($q) => $q->where('ship_to', 'shop')->where('status', 'arrived')))->get()->groupBy('item_id')->map(fn ($lines) => (int) $lines->sum('quantity'))->all() : [];
     }
 
+    /**
+     * What suppliers or the workshop still do for pieces of this order that nobody wants any more.
+     *
+     * @return list<array{0: string, 1: string}> what it is, and its page
+     */
+    public static function toStop(ShopOrder $order): array
+    {
+        $items = self::ready() ? $order->items()->where('stopped', '>', 0)->pluck('id')->all() : [];
+        if ($items === []) {
+            return [];
+        }
+        $orders = SupplierOrder::query()->with('supplier')->where('order_id', $order->id)->whereNotIn('status', [...SupplierOrder::ENDED, 'arrived'])->whereHas('lines', fn ($q) => $q->whereIn('item_id', $items))->orderBy('id')->get()
+            ->map(fn (SupplierOrder $one) => [$one->number().' ('.$one->supplier->name.')', route('admin.shop.supplier-orders.show', $one)]);
+        $jobs = ProductionJob::query()->whereIn('item_id', $items)->whereNull('supplier_order_id')->whereIn('status', ProductionJob::OPEN)->orderBy('id')->get()
+            ->map(fn (ProductionJob $one) => [$one->number().' ('.$one->maker().')', route('admin.shop.production.show', $one)]);
+
+        return [...$orders->all(), ...$jobs->all()];
+    }
+
     /** The supplier a signed-in person works for; null for everybody else. */
     public static function supplierOf(?User $user): ?Supplier
     {

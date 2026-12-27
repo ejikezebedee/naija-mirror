@@ -6,6 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginator
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 
 /**
  * Numbered story lists (sections, topics, countries, authors, search, podcast) with one address per page:
@@ -60,6 +61,24 @@ final class ListingPaginator extends LengthAwarePaginator
         $paginator->appends(array_filter($request->only($keep), fn ($value) => is_string($value) && $value !== ''));
         abort_if($page > 1 && $page > $paginator->lastPage(), 404);
         abort_if(! $allowEmptyFirstPage && $total === 0, 404);
+
+        return $paginator;
+    }
+
+    /**
+     * A list that is in memory already, in its final order.
+     *
+     * @template T
+     *
+     * @param  Collection<int, T>  $all
+     * @param  array<string, string>  $query  what the page links carry
+     * @return LengthAwarePaginatorContract<int, T>
+     */
+    public static function of(Request $request, Collection $all, int $perPage, string $path, array $query = []): LengthAwarePaginatorContract
+    {
+        $page = self::requestedPage($request);
+        $paginator = new self($all->forPage($page, $perPage)->values(), $all->count(), $perPage, $page, ['path' => $path, 'pageName' => 'page', 'query' => $query]);
+        abort_if($page > 1 && $page > $paginator->lastPage(), 404);
 
         return $paginator;
     }

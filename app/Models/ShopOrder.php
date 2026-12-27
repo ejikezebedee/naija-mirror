@@ -32,6 +32,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $tracking
  * @property \Illuminate\Support\Carbon|null $paid_at
  * @property \Illuminate\Support\Carbon|null $receipt_sent_at
+ * @property \Illuminate\Support\Carbon|null $office_due_at since when the office has to be told that it was paid; null when nobody has to be
+ * @property \Illuminate\Support\Carbon|null $office_told_at when that email left
  * @property \Illuminate\Support\Carbon|null $sent_at
  * @property \Illuminate\Support\Carbon|null $refunded_at
  * @property \Illuminate\Support\Carbon $created_at
@@ -69,7 +71,7 @@ class ShopOrder extends Model
 
     protected $fillable = ['uuid', 'fingerprint', 'status', 'currency', 'items_minor', 'delivery_minor', 'amount_minor', 'email_hash', 'email', 'needs_delivery', 'delivery',
         'provider', 'provider_reference', 'checkout_url', 'oversold', 'paid_at', 'receipt_sent_at', 'sent_at', 'tracking', 'refunded_at',
-        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country', 'shipping_state', 'pickup', 'points_used', 'points_minor', 'points_short', 'pay_closed_at', 'partner_id', 'held_at', 'held_reason', 'assigned_to', 'language', 'download_wish', 'download_wish_at'];
+        'discount_id', 'discount_name', 'discount_minor', 'discount_until', 'delivery_method', 'delivery_days', 'wrap_minor', 'gift_message', 'billing', 'tax_minor', 'tax_rate', 'tax_country', 'shipping_state', 'pickup', 'points_used', 'points_minor', 'points_short', 'pay_closed_at', 'partner_id', 'held_at', 'held_reason', 'assigned_to', 'language', 'download_wish', 'download_wish_at', 'office_due_at', 'office_told_at'];
 
     protected $attributes = ['status' => self::PENDING, 'delivery_minor' => 0, 'needs_delivery' => false, 'oversold' => false];
 
@@ -89,7 +91,7 @@ class ShopOrder extends Model
         return ['email' => 'encrypted', 'delivery' => 'encrypted:array', 'items_minor' => 'integer', 'delivery_minor' => 'integer', 'amount_minor' => 'integer',
             'needs_delivery' => 'boolean', 'oversold' => 'boolean', 'paid_at' => 'datetime', 'receipt_sent_at' => 'datetime', 'sent_at' => 'datetime', 'refunded_at' => 'datetime',
             'discount_id' => 'integer', 'discount_minor' => 'integer', 'discount_until' => 'datetime', 'wrap_minor' => 'integer', 'gift_message' => 'encrypted', 'billing' => 'encrypted:array', 'tax_minor' => 'integer', 'tax_rate' => 'integer', 'pickup' => 'array',
-            'points_used' => 'integer', 'points_minor' => 'integer', 'points_short' => 'boolean', 'pay_closed_at' => 'datetime', 'partner_id' => 'integer', 'held_at' => 'datetime', 'assigned_to' => 'integer', 'download_wish_at' => 'datetime'];
+            'points_used' => 'integer', 'points_minor' => 'integer', 'points_short' => 'boolean', 'pay_closed_at' => 'datetime', 'partner_id' => 'integer', 'held_at' => 'datetime', 'assigned_to' => 'integer', 'download_wish_at' => 'datetime', 'office_due_at' => 'datetime', 'office_told_at' => 'datetime'];
     }
 
     /** @return HasMany<ShopOrderItem, $this> */
@@ -155,6 +157,12 @@ class ShopOrder extends Model
     public function toSend(): bool
     {
         return $this->isPaid() && $this->needs_delivery && $this->sent_at === null;
+    }
+
+    /** Over before anything left: the money went back, or it was cancelled. Whoever makes or sends it for us stops. */
+    public function isOff(): bool
+    {
+        return ! $this->isPaid() || $this->shipping_state === 'stopped';
     }
 
     public function total(): string

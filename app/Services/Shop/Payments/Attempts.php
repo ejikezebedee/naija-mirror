@@ -3,13 +3,15 @@
 namespace App\Services\Shop\Payments;
 
 use App\Mail\ShopMoneyAlert;
+use App\Models\MoneyAlert;
 use App\Models\PaymentAttempt;
-use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Services\Membership\PaymentMismatch;
+use App\Support\ShopOffice;
 use App\Support\ShopSwitch;
 use App\Support\Tables;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 use Throwable;
@@ -224,10 +226,48 @@ final class Attempts
     /** Tells the owner that money needs a look. No name, address or email of the buyer is in it. */
     public function alert(ShopOrder $order, string $what): void
     {
-        $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
-        if (is_string($to)) {
-            rescue(fn () => Mail::to($to)->send(new ShopMoneyAlert($order, $what)));
+        // Written down first: what it is about is said only once, so an email that does not leave now has to leave later.
+        $alert = Tables::ready('shop_money_alerts') ? rescue(fn () => MoneyAlert::query()->create(['order_id' => $order->id, 'what' => $what])) : null;
+        if ($this->tell($order, $what)) {
+            $alert?->update(['told_at' => now()]);
         }
+    }
+
+    /** The hourly check: warnings whose email did not leave. @return int how many could not even be tried */
+    public function resendAlerts(): int
+    {
+        $failed = 0;
+        if (! Tables::ready('shop_money_alerts') || ShopOffice::email() === null) {
+            return $failed;
+        }
+        foreach (MoneyAlert::query()->with('order')->whereNull('told_at')->whereBetween('created_at', [now()->subDays(30), now()->subMinutes(10)])->limit(100)->get() as $alert) {
+            try {
+                Cache::lock('shop:money-alert:'.$alert->id, 120)->get(function () use ($alert): void {
+                    if ($alert->refresh()->told_at === null && $this->tell($alert->order, $alert->what)) {
+                        $alert->update(['told_at' => now()]);
+                    }
+                });
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+
+        return $failed;
+    }
+
+    private function tell(ShopOrder $order, string $what): bool
+    {
+        $to = ShopOffice::email();
+        if ($to === null) {
+            return false;
+        }
+
+        return rescue(function () use ($to, $order, $what): bool {
+            Mail::to($to)->send(new ShopMoneyAlert($order, $what));
+
+            return true;
+        }, false);
     }
 
     private static function reference(ShopOrder $order, int $number): string

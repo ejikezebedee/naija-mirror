@@ -58,7 +58,7 @@
                             @if($roomMenu['product'])
                                 <a class="room-feature" href="{{ $roomMenu['product']['url'] }}">
                                     @if($roomMenu['product']['image'])<img src="{{ $roomMenu['product']['image'] }}" width="480" height="270" alt="" loading="lazy" decoding="async">@endif
-                                    <span>{{ $roomMenu['product']['title'] }}</span>
+                                    <span translate="no">{{ $roomMenu['product']['title'] }}</span>
                                 </a>
                             @endif
                         </div>

@@ -16,6 +16,9 @@ final class ImageSizes
     /** A card in the four-column row (also the section and author grids). */
     public const CARD = '(min-width: 1001px) 300px, (min-width: 721px) 45vw, calc(100vw - 32px)';
 
+    /** A product of the shop (.product-grid in network.css): four columns, two up to 1000 px, and also two on phones. */
+    public const PRODUCT = '(min-width: 1352px) 302px, (min-width: 1001px) calc(25vw - 36px), (min-width: 721px) calc(50vw - 48px), calc(50vw - 23px)';
+
     /** A card in the front page's Nigeria & South East row: a 112 px thumbnail on phones (site.css). */
     public const DESK = '(min-width: 1001px) 300px, (min-width: 721px) 45vw, 112px';
 

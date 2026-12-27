@@ -59,6 +59,31 @@ class ShopSuggestTest extends TestCase
         $this->get('/shop')->assertDontSee('data-suggest', false);
     }
 
+    /** A screen reader reads an option as one thing: a link inside it would be a second one that nobody can reach. */
+    public function test_a_suggestion_is_the_link_itself_and_holds_nothing_else_to_press(): void
+    {
+        $page = $this->get('/shop/suggest?q=orb')->assertOk()->getContent();
+        $this->assertSame(2, preg_match_all('/<a role="option" aria-selected="false" [^>]*tabindex="-1"/', (string) $page));
+        $this->assertStringNotContainsString('<li role="option"', (string) $page);
+    }
+
+    /** Every letter asks for suggestions. Counted together with the orders, twenty letters would close the checkout for a minute. */
+    public function test_typing_in_the_search_and_changing_the_cart_never_close_the_checkout(): void
+    {
+        for ($i = 0; $i < 61; $i++) {
+            $this->get('/shop/suggest?q=orb')->assertOk();
+        }
+        for ($i = 0; $i < 20; $i++) {
+            $this->post('/cart', ['product' => $this->green->id, 'option' => 'M'])->assertRedirect();
+        }
+        // Each keeps its own limit. A test has a new session every time, so this is the wider limit of one network.
+        for ($i = 0; $i < 60; $i++) {
+            $this->post('/cart/checkout')->assertRedirect();
+        }
+        $this->post('/cart/checkout')->assertTooManyRequests();
+        $this->post('/cart', ['product' => $this->green->id, 'option' => 'M'])->assertRedirect();
+    }
+
     public function test_words_of_other_languages_and_the_owners_own_words_find_the_same_thing(): void
     {
         $this->assertSame(['Emerald Orbit'], $this->found(['q' => 'grün']));

@@ -19,6 +19,7 @@ final class Tasks
         'shop:papers' => ['Receipts and invoices', 180, true],
         'shop:files' => ['Emails about new versions of a file, for buyers who asked', 180, false],
         'shop:remind' => ['Reminders of a cart, for customers who asked', 180, false],
+        'shop:back-in-stock' => ['Emails that something is back, for visitors who asked', 60, false],
         'shop:supply-late' => ['Suppliers and production that are late', 1560, true],
         'shop:marketing' => ['Discounts, points and partners', 1560, true],
     ];

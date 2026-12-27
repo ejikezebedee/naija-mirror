@@ -3,13 +3,13 @@
 namespace App\Services\Shop\Rules;
 
 use App\Mail\ShopRuleNotice;
-use App\Models\Setting;
 use App\Models\ShopReturn;
 use App\Models\ShopRule;
 use App\Models\ShopRuleRun;
 use App\Services\NewsroomNotifier;
 use App\Services\Shop\Care\CustomerFile;
 use App\Services\Shop\Returns\Returns;
+use App\Support\ShopOffice;
 use App\Support\ShopSwitch;
 use App\Support\Tables;
 use Illuminate\Support\Facades\DB;
@@ -207,7 +207,7 @@ final class Rules
     /** Only to the address the owner typed for orders. */
     private function email(ShopRuleRun $run, ShopRule $rule): void
     {
-        $to = Setting::get('shop.notify_email') ?? Setting::get('notifications.enquiries_email');
+        $to = ShopOffice::email();
         if (! is_string($to) || $to === '') {
             throw new RuleProblem('write an email address for new orders on the Shop page first.');
         }

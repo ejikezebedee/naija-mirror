@@ -107,7 +107,7 @@ class PasskeysTest extends TestCase
     public function test_forged_and_replayed_answers_are_refused(): void
     {
         // The sign-in routes' general throttle is lifted so each check below is reached (the passkey limiter stays).
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(\App\Http\Middleware\ThrottlePages::class);
         $editor = $this->staff(Role::Editor);
         $device = $this->authenticator();
         $this->enrol($editor, $device);

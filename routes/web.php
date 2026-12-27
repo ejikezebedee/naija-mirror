@@ -136,6 +136,15 @@ Route::controller(\App\Http\Controllers\Public\BasketReminderController::class)-
     Route::post('/shop/reminder/{uuid}', 'off')->whereUuid('uuid')->middleware('signed')->name('shop.reminder.off')
         ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]); // RFC 8058 one-click, like the newsletter; the signature authorises it
 });
+// One email when a sold-out size is back, for visitors who confirmed their address (App\Services\Shop\BackInStock)
+Route::controller(\App\Http\Controllers\Public\BackInStockController::class)->prefix('/shop/back-in-stock')->name('shop.back.')->group(function () {
+    Route::post('/', 'ask')->middleware('throttle:public-forms')->name('ask');
+    Route::get('/yes/{token}', 'page')->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:60,1')->name('confirm');
+    Route::post('/yes/{token}', 'confirm')->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:60,1');
+    Route::get('/stop/{person}', 'stopPage')->where('person', '[a-f0-9]{64}')->middleware('signed')->name('stop');
+    Route::post('/stop/{person}', 'stop')->where('person', '[a-f0-9]{64}')->middleware('signed')->name('off')
+        ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class]); // RFC 8058 one-click, like the newsletter; the signature authorises it
+});
 // Files somebody bought: a link for another device, news of a version, and what everyone may see before (App\Services\Shop\Files)
 Route::controller(\App\Http\Controllers\Public\ShopFileController::class)->group(function () {
     Route::get('/shop/file/{right:uuid}', 'file')->whereUuid('right')->middleware(['signed', 'throttle:60,1'])->name('shop.file');
@@ -198,10 +207,10 @@ Route::controller(\App\Http\Controllers\Public\CartController::class)->middlewar
     Route::post('/cart', 'add')->middleware('throttle:60,1')->name('shop.cart.add');
     Route::put('/cart', 'update')->middleware('throttle:60,1')->name('shop.cart.update');
     Route::post('/cart/saved', 'saved')->middleware('throttle:60,1')->name('shop.cart.saved');
-    Route::post('/cart/checkout', 'checkout')->middleware('throttle:15,1')->name('shop.checkout');
+    Route::post('/cart/checkout', 'checkout')->middleware('throttle:buying')->name('shop.checkout');
     Route::get('/shop/order/{order:uuid}', 'order')->whereUuid('order')->name('shop.order');
-    Route::get('/shop/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('shop.pay');
-    Route::get('/shop/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:30,1')->name('shop.paid');
+    Route::get('/shop/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:buying')->name('shop.pay');
+    Route::get('/shop/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:buying')->name('shop.paid');
     Route::get('/shop/order/{order:uuid}/design/{item:id}/{side}', 'design')->whereUuid('order')->whereNumber('item')->where('side', '[a-z_]{1,20}')->withoutScopedBindings()->middleware('throttle:120,1')->name('shop.order.design');
     Route::get('/shop/order/{order:uuid}/paper/{document:uuid}', 'paper')->whereUuid(['order', 'document'])->withoutScopedBindings()->middleware('throttle:60,1')->name('shop.order.paper');
     Route::get('/shop/order/{order:uuid}/paper/{document:uuid}/pdf', 'paperPdf')->whereUuid(['order', 'document'])->withoutScopedBindings()->middleware('throttle:30,1')->name('shop.order.paper.pdf');
@@ -222,8 +231,8 @@ Route::controller(\App\Http\Controllers\Public\MembershipController::class)->pre
     });
     Route::get('/gift/start/{token}', 'openGift')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('membership.gift.open');
     Route::get('/order/{order:uuid}', 'order')->whereUuid('order')->name('membership.order');
-    Route::get('/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:20,1')->name('membership.pay');
-    Route::get('/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:30,1')->name('membership.paid');
+    Route::get('/pay/{order:uuid}', 'pay')->whereUuid('order')->middleware('throttle:buying')->name('membership.pay');
+    Route::get('/paid/{order:uuid}', 'paid')->whereUuid('order')->middleware('throttle:buying')->name('membership.paid');
     // The pretend checkout: answers only where practice payments may run (local and testing).
     Route::get('/practice/{order:uuid}', 'practice')->whereUuid('order')->middleware('signed')->name('membership.practice');
     Route::post('/practice/{order:uuid}', 'practicePay')->whereUuid('order')->middleware('signed');

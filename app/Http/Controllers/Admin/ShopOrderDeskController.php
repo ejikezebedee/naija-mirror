@@ -49,7 +49,7 @@ final class ShopOrderDeskController
 
     public function tag(Request $request, ShopOrder $order): RedirectResponse
     {
-        $this->allow();
+        $this->works();
         $this->desk->tag($order, $this->typedTag($request));
 
         return $this->done($order, 'shop.order_tag');
@@ -57,7 +57,7 @@ final class ShopOrderDeskController
 
     public function untag(Request $request, ShopOrder $order): RedirectResponse
     {
-        $this->allow();
+        $this->works();
         $this->desk->untag($order, (string) $request->string('tag'));
 
         return $this->done($order, 'shop.order_tag_deleted');
@@ -65,7 +65,7 @@ final class ShopOrderDeskController
 
     public function assign(Request $request, ShopOrder $order): RedirectResponse
     {
-        $this->allow();
+        $this->works();
         $this->desk->assign($order, $this->colleague($request));
 
         return $this->done($order, 'shop.order_assigned');
@@ -118,6 +118,7 @@ final class ShopOrderDeskController
         if ($do === 'pick') {
             return redirect()->route('admin.shop.orders.pick', ['orders' => implode('-', $ids)]);
         }
+        $this->works();
         if (in_array($do, ['hold', 'release'], true)) {
             Gate::authorize('shop.send');
         }
@@ -195,6 +196,13 @@ final class ShopOrderDeskController
         $this->audit->record($event, $order);
 
         return redirect()->route('admin.shop.order', $order)->with('message', $message);
+    }
+
+    /** Marking an order is for people who do something with orders. Who only reads them changes nothing. */
+    private function works(): void
+    {
+        $this->allow();
+        abort_unless(Gate::any(OrderDesk::WORK), 403);
     }
 
     private function allow(string ...$more): void

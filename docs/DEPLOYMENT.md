@@ -106,6 +106,8 @@ The application already sends CSP, X-Frame-Options, nosniff, Referrer-Policy, Pe
 
 ## 7. Backups and restore drill
 
+This is the plan, not what runs today: the live site has only the hosting provider's copies of the whole server (docs/infrastructure/README.md § 8).
+
 - Database: nightly `mariadb-dump --single-transaction --routines --events naija_mirror | gzip | age -r <recipient>` to off-server storage; keep 30 daily + 12 monthly. Also run before every migration.
 - Files: `shared/storage/app/private` (originals) and `shared/storage/app/public` (derivatives), synced nightly to off-server storage.
 - Audit log: `php artisan audit:export` (JSON Lines with hashes) to an independent bucket weekly; configure `audit_exports` disk (S3-compatible requires `league/flysystem-aws-s3-v3`).

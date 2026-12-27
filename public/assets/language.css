@@ -1,7 +1,15 @@
 #mirror-languages:not([hidden]){grid-column:1/-1;display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0;font:600 13px/1.3 var(--sans);color:var(--ink)}
 #mirror-languages select{font:inherit;max-width:min(54vw,215px);min-height:34px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:4px 8px;cursor:pointer}
 #mirror-languages button{color:var(--accent);background:none;border:0;text-decoration:underline;font:inherit;min-height:34px;cursor:pointer;padding:0}
-#mirror-languages [role=status]{color:var(--muted);overflow-wrap:anywhere}
+#mirror-languages [role=status]{color:var(--ink);overflow-wrap:anywhere;flex:1 1 0}
+/* The warning about the translation and the way back: over the foot of the screen, so nothing on the page moves when the answer of the
+   server comes. It stands above the question about cookies, and under every window that opens (the cart, a quick look). */
+.language-note:not([hidden]){position:fixed;z-index:45;inset-inline:0;bottom:var(--consent-room,0px);box-sizing:border-box;max-width:760px;margin-inline:auto;display:flex;align-items:center;gap:4px 14px;padding:6px 14px;background:var(--panel);border:1px solid var(--line);border-bottom:0;box-shadow:0 -4px 18px #0002;font:400 13px/1.35 var(--sans);white-space:normal;text-align:start}
+#mirror-languages .language-note button{flex:none;min-width:44px;min-height:44px}
+#mirror-languages .language-close{color:var(--ink);font-size:20px;text-decoration:none}
+body{padding-bottom:var(--language-note,0px)}
+html{scroll-padding-bottom:var(--language-note,0px)}
+@media print{.language-note.language-note{display:none}}
 html:not([lang=en]) .mirror-edition :is(.nav-primary,.nav-secondary){overflow-x:auto;justify-content:flex-start;gap:14px}
 html:not([lang=en]) .mirror-edition :is(.tools,.topline){flex-wrap:wrap}
 html:not([lang=en]) .mirror-edition :is(.reader-link,.kicker,.block-label,.section-hero,.article-body,.lead-title,.news-card,.ticker h2,.story-grid){overflow-wrap:anywhere;white-space:normal;min-width:0}
@@ -9,4 +17,4 @@ html[dir=rtl] .mirror-edition :is(.nav-primary,.nav-secondary,.tools,main,footer
 html[dir=rtl] .site-header .nav-secondary{padding-right:0;padding-inline-end:285px}
 html[dir=rtl] .mirror-edition :is(input[type=email],input[inputmode=numeric]){direction:ltr}
 @media(max-width:1050px){html[dir=rtl] .site-header .nav-secondary{padding-inline-end:12px}}
-@media(max-width:720px){#mirror-languages [role=status]:not(:empty){order:4;flex-basis:100%}#mirror-languages:not([hidden]){gap:4px 8px}#mirror-languages select{max-width:40vw}#mirror-languages button{margin-left:auto}}
+@media(max-width:720px){#mirror-languages:not([hidden]){gap:4px 8px}#mirror-languages select{max-width:40vw}}

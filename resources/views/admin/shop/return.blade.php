@@ -3,20 +3,21 @@
 @section('content')
 @php([$who, $money, $care, $refunds, $stock] = [Gate::check('shop.customers'), Gate::check('shop.money'), Gate::check('shop.care'), Gate::check('shop.refund'), Gate::check('shop.stock')])
 @php([$asked, $sorts, $pays] = [in_array($return->status, ['asked', 'objected'], true), $return->items->map(fn ($i) => \App\Services\Shop\Returns\ReturnRules::sort($i->line)), ['buyer' => 'The buyer pays for sending it back.', 'shop' => 'You pay for sending it back.'][$return->pays] ?? null])
-<div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop.returns') }}">Returns</a></div><h1>{{ $return->kind === 'withdrawal' ? 'Withdrawal' : 'Return' }} {{ $return->number }}</h1><p>{{ \App\Models\ShopReturn::STATUSES[$return->status] ?? $return->status }}. Asked {{ $return->created_at->format('j F Y, H:i') }}. <a href="{{ route('admin.shop.order', $order) }}">Order {{ $order->number() }}</a></p></div></div>
+<div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop.returns') }}">Returns</a></div><h1>{{ $return->title() }}</h1><p>{{ \App\Models\ShopReturn::STATUSES[$return->status] ?? $return->status }}. Asked {{ $return->created_at->format('j F Y, H:i') }}. <a href="{{ route('admin.shop.order', $order) }}">Order {{ $order->number() }}</a></p></div></div>
 @if($return->status === 'objected')<div class="notice">You refused this. The buyer asks you to look again. Your next answer is the last one on this page.</div>@endif
 @if($return->refundFailed())<div class="notice">The refund did not go, or somebody said no to it. No money went back. Decide again below.</div>@endif
-@if($return->kind === 'withdrawal' && $return->confirmed_at === null && $return->withdrew_at?->lt(now()->subMinutes(10)))<div class="notice">The email that confirms this withdrawal did not leave. The site tries again every hour. If it stays like this, tell the buyer yourself.</div>@endif
+@if($return->kind === 'withdrawal' && $return->confirmed_at === null && $return->withdrew_at?->lt(now()->subMinutes(10)))<div class="notice">{{ $return->isByShop() ? 'The email that tells the buyer about it' : 'The email that confirms this withdrawal' }} did not leave. The site tries again every hour. If it stays like this, tell the buyer yourself.</div>@endif
+@if($return->hasStopped() && $work = \App\Services\Shop\Suppliers\Supply::toStop($order))<div class="notice">{{ $order->isOff() ? 'Somebody still works on this:' : 'Fewer pieces of this order are needed now. Tell those who work on it:' }} @foreach($work as [$what, $page])<a href="{{ $page }}">{{ $what }}</a>{{ $loop->last ? '.' : ', ' }}@endforeach @if($order->isOff())Stop it there.@endif</div>@endif
 @if($from)<div class="notice">These are replacement pieces for return <a href="{{ route('admin.shop.returns.show', $from) }}">{{ $from->number }}</a>. The buyer paid for them with order <a href="{{ route('admin.shop.order', $from->order_id) }}">{{ $from->order->number() }}</a>, so money goes back from there.</div>@endif
 <div class="panel table-scroll">
-    <h2>What the buyer wants to give back</h2>
+    <h2>{{ $return->isByShop() ? 'What is not sent' : 'What the buyer wants to give back' }}</h2>
     <table><thead><tr><th scope="col">What</th><th scope="col">Kind</th>@if($return->wish === 'size')<th scope="col">Wants instead</th>@endif @if($return->inspected_at)<th scope="col">What you found</th>@endif</tr></thead><tbody>
     @foreach($return->items as $item)<tr><td>{{ $item->label() }}</td><td>{{ ['own' => 'Made to the buyer’s own design', 'file' => 'A file', 'usual' => 'Ordinary product'][$sorts[$loop->index]] }}</td>@if($return->wish === 'size')<td>{{ $item->wish_option ?? 'nothing chosen' }}</td>@endif
         @if($return->inspected_at)<td>@if($item->condition){{ \App\Models\ShopReturn::CONDITIONS[$item->condition] ?? '' }}. {{ (int) $item->back }} back for sale, {{ (int) $item->bad }} damaged, {{ (int) $item->missing }} missing.@endif {{ $item->stopped ? $item->stopped.' not with the buyer and not sent any more.' : '' }}</td>@endif</tr>@endforeach
     </tbody></table>
     <p><strong>{{ $return->reasonLabel() }}.</strong> Would like: {{ mb_strtolower(\App\Models\ShopReturn::WISHES[$return->wish] ?? $return->wish) }}.</p>
     @if($return->withdrew_at?->gt($return->created_at->copy()->addMinute()))<p>They asked for something else first and withdrew on {{ $return->withdrew_at->format('j F Y, H:i') }}.</p>@endif
-    <p>{{ match(true) { $return->isFault() => 'The buyer says something is wrong with it. Your number of days does not count here.', $return->days === null => 'You have not written for how many days people can send things back, so nobody can say whether this is in time.', $return->in_time === null => 'Nobody wrote down when it arrived, so look yourself whether it is within your '.$return->days.' days.', $return->in_time => 'It is within your '.$return->days.' days.', default => 'It came after your '.$return->days.' days. You decide.' } }}</p>
+    @unless($return->isByShop())<p>{{ match(true) { $return->isFault() => 'The buyer says something is wrong with it. Your number of days does not count here.', $return->days === null => 'You have not written for how many days people can send things back, so nobody can say whether this is in time.', $return->in_time === null => 'Nobody wrote down when it arrived, so look yourself whether it is within your '.$return->days.' days.', $return->in_time => 'It is within your '.$return->days.' days.', default => 'It came after your '.$return->days.' days. You decide.' } }}</p>@endunless
     @if($sorts->contains('file') && $return->order->download_wish)<p>The buyer agreed on {{ $return->order->download_wish_at?->format('j F Y, H:i') }} UTC to get the download at once: <q lang="{{ \App\Support\DownloadWish::language($return->order->download_wish) }}">{{ $return->order->download_wish }}</q></p>@endif
     @if($sorts->contains('own') && ! $return->isFault() && $rules['own'] === null)<p class="muted">You have written nothing about products with a buyer’s own design on the page “Rules for returns”.</p>@endif
 </div>
@@ -82,7 +83,9 @@
 </form>
 @else<p class="muted">Somebody who may change the stock looks at the pieces next.</p>@endif
 @endif
-@if($return->canBeSettled() && $refunds && $worth)
+@if($return->canBeSettled() && $refunds && $worth && $worth->left === 0 && $worth->order->amount_minor > 0)
+<div class="panel"><h2>Give money back</h2><p>{{ $worth->order->isPaid() ? 'A refund of this order was asked for before. Finish it, or say no to it, on the page of the order. After that you can go on here.' : 'All the money of this order went back already. Close this below.' }} <a href="{{ route('admin.shop.order', $worth->order) }}#refunds">Order {{ $worth->order->number() }}</a></p></div>
+@elseif($return->canBeSettled() && $refunds && $worth)
 @php($label = fn (int $minor) => \App\Support\Money::label($minor, $worth->order->currency))
 <form class="panel" method="post" action="{{ route('admin.shop.returns.step', [$return, 'money']) }}" data-once>@csrf
     <h2>Give money back</h2>
@@ -121,6 +124,7 @@
 @if($return->refund || $return->newOrder)
 <div class="panel"><h2>How it ended</h2>
     @if($return->refund)<p>Refund{{ $money ? ' of '.$return->money() : '' }}: {{ mb_strtolower($return->refund->stateLabel()) }}. <a href="{{ route('admin.shop.order', $return->money_order_id) }}#refunds">Open it</a></p>@endif
+    @if($money && $all = $return->moneyInAll())<p>{{ $all[0] }} went back before, so it is {{ $all[1] }} in all.</p>@endif
     @if($return->newOrder)<p>New pieces: <a href="{{ route('admin.shop.order', $return->newOrder) }}">order {{ $return->newOrder->number() }}</a>, {{ mb_strtolower($return->newOrder->statusLabel()) }}.</p>@endif
 </div>
 @endif

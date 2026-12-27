@@ -7,15 +7,20 @@ use App\Models\PaymentAttempt;
 use App\Models\Setting;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
+use App\Models\ShopReturn;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Shop\OrderDesk;
 use App\Services\Shop\OrderList;
 use App\Services\Shop\Payments\Attempts;
 use App\Services\Shop\Payments\Refunds;
+use App\Services\Shop\Returns\Returns;
+use App\Services\Shop\Returns\Worth;
 use App\Services\Shop\Shipping\Parcels;
 use App\Services\Shop\ShopCheckout;
 use App\Services\Shop\ShopFigures;
 use App\Services\Shop\Stock;
+use App\Services\Shop\Suppliers\Supply;
 use App\Support\Money;
 use App\Support\Shop;
 use App\Support\ShopSwitch;
@@ -25,6 +30,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -87,6 +94,7 @@ class ShopOrderController
     public function prints(ShopOrder $order): RedirectResponse
     {
         Gate::authorize('shop.orders');
+        abort_unless(Gate::any(OrderDesk::WORK), 403);
         abort_unless(Tables::ready('designs') && $order->isPaid(), 409);
         $this->shop->retryPrintFiles($order);
 
@@ -105,6 +113,35 @@ class ShopOrderController
         $message = ! $first ? 'Saved.' : ($told ? 'Marked as sent. We emailed the buyer.' : 'Marked as sent, but the email to the buyer did not leave. Tell them yourself.');
 
         return $this->back($order)->with('message', $message);
+    }
+
+    /** Before anything left: nothing is sent, the pieces go back into the stock, and the money goes the way of every refund. */
+    public function cancel(Request $request, ShopOrder $order, Returns $returns): RedirectResponse
+    {
+        abort_unless(Returns::ready(), 404);
+        Gate::authorize('shop.orders');
+        // It accepts a withdrawal and gives money back, so it needs the rights for both.
+        Gate::authorize('shop.care');
+        Gate::authorize('shop.refund');
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $data = $request->validate(['reason' => ['required', Rule::in(array_keys(ShopReturn::BY_SHOP))], 'answer' => ['nullable', 'string', 'max:2000'], 'sure' => ['accepted']],
+            ['reason.*' => 'Choose why.', 'answer.*' => 'Write 2,000 letters at most.', 'sure.*' => 'Tick that you want to cancel it.']);
+        try {
+            $return = $returns->cancelOrder($order, $data['reason'], $data['answer'] ?? null, $user);
+        } catch (\DomainException|ValidationException $no) {
+            return $this->back($order)->withInput()->withErrors(['cancel' => $no->getMessage()]);
+        }
+        $this->audit->record('shop.order_cancelled', $order, ['reason' => $data['reason'], 'number' => $return->number], $user);
+
+        $work = array_column(Supply::toStop($order), 0);
+
+        return redirect()->route('admin.shop.returns.show', $return)->with('message', 'Cancelled. We send nothing of it, and the pieces are for sale again. '.($work === [] ? '' : 'Stop the work on it: '.implode(', ', $work).'. ').match (true) {
+            $return->refund_key !== null => 'No money moved yet: open the order and give it back there.',
+            $return->canBeSettled() && Worth::of($return)->left === 0 => 'Its money was asked for before, and that is not finished: open the order and finish it there.',
+            $return->canBeSettled() => Refunds::on() ? 'The money still has to go back: see below.' : 'Now give the money back in your Paystack account, and then write it down here.',
+            default => 'The buyer paid nothing, so no money goes back.',
+        });
     }
 
     /** The money went back in the Paystack account; this records it here, and closes the downloads once all of it did. */

@@ -83,6 +83,9 @@ class Product extends Model
     /** @var array<string, int>|null */
     private ?array $owed = null;
 
+    /** @var array{0: array<string, mixed>, 1: array<string, int>|null, 2: string}|null what stateShown() was worked out from, and the answer */
+    private ?array $shown = null;
+
     /** Not a column: see withDesign(). */
     private int $printedSides = 0;
 
@@ -230,6 +233,7 @@ class Product extends Model
     {
         $copy = clone $this;
         $copy->printedSides = $sides;
+        $copy->shown = null;
 
         return $copy;
     }
@@ -263,7 +267,7 @@ class Product extends Model
     /** "€12", or "About €12" when the buyer is charged in another currency. */
     public function priceLabelIn(string $currency): string
     {
-        $charged = match ($this->state()) {
+        $charged = match ($this->stateShown()) {
             self::ELSEWHERE => $this->currency,
             self::ON_SITE => Shop::chargeCurrency($currency, [$this]),
             default => $currency,
@@ -280,6 +284,20 @@ class Product extends Model
             $this->missing() !== [] => self::SOON,
             default => self::ON_SITE,
         };
+    }
+
+    /**
+     * The same for a page that only shows it, worked out once and not again for every currency. It is worked out anew as soon as anything
+     * of the product or of what is owed changed. Whoever sells it (cart, checkout) asks state().
+     */
+    public function stateShown(): string
+    {
+        if ($this->shown === null || $this->shown[0] !== $this->attributes || $this->shown[1] !== $this->owed) {
+            $state = $this->state();
+            $this->shown = [$this->attributes, $this->owed, $state];
+        }
+
+        return $this->shown[2];
     }
 
     /** Customers may design this T-shirt themselves. */
@@ -416,19 +434,24 @@ class Product extends Model
         return $this->options ? $option !== null && array_key_exists($option, $this->options) : $option === null;
     }
 
-    /** The most one buyer can take now. A file is bought once. */
-    public function most(?string $option, ?int $ownOrder = null): int
+    /**
+     * The most one buyer can take now. A file is bought once.
+     *
+     * @param  array{held: int, owed: int, later: int}|null  $promised  as for room()
+     */
+    public function most(?string $option, ?int $ownOrder = null, ?array $promised = null): int
     {
-        return min(array_sum($this->room($option, $ownOrder)), $this->isPosted() ? Cart::MAX_QUANTITY : 1);
+        return min(array_sum($this->room($option, $ownOrder, $promised)), $this->isPosted() ? Cart::MAX_QUANTITY : 1);
     }
 
     /**
      * What a buyer can have now, and what they can have later. Unlike leftOf() it also leaves out pieces held for people
      * who are paying at this moment, but not for the buyer's own order.
      *
+     * @param  array{held: int, owed: int, later: int}|null  $promised  when it was read for many at once (Stock::promisedOf)
      * @return array{now: int, later: int}
      */
-    public function room(?string $option, ?int $ownOrder = null): array
+    public function room(?string $option, ?int $ownOrder = null, ?array $promised = null): array
     {
         $left = $this->options ? $this->options[(string) $option] ?? null : $this->stock;
         if ($left === null) {
@@ -437,7 +460,7 @@ class Product extends Model
         if (! Stock::hasBook()) {
             return ['now' => $left, 'later' => 0];
         }
-        $promised = Stock::promised($this->id, (string) $option, $ownOrder);
+        $promised ??= Stock::promised($this->id, (string) $option, $ownOrder);
         $free = $left - $promised['held'] - $promised['owed'];
         $later = $this->later();
 

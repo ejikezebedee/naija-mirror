@@ -54,7 +54,7 @@
 .shop-suggest[hidden]{display:none}
 .shop-suggest ul{list-style:none;margin:0;padding:0}
 .shop-suggest li a{display:flex;gap:12px;align-items:center;min-height:44px;padding:6px 10px;border-radius:var(--round);color:var(--ink);text-decoration:none;font-weight:700}
-.shop-suggest li[aria-selected=true] a,.shop-suggest li a:hover{background:var(--soft)}
+.shop-suggest a[aria-selected=true],.shop-suggest li a:hover{background:var(--soft)}
 .shop-suggest :is(img,.product-blank){width:48px;height:48px;object-fit:cover;border-radius:6px;background:var(--soft);flex:none}
 .shop-suggest small{display:block;font-weight:400;font-size:15px;margin:2px 0 0}
 .shop-suggest small [hidden]{display:none}

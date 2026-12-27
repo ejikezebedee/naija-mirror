@@ -173,6 +173,22 @@ class ShopReturnsAgainTest extends TestCase
         $this->assertSame([[], 8], [$this->toSend($order), $this->left($shirt, 'L')]);
     }
 
+    public function test_after_a_paid_withdrawal_nothing_is_sent_again_also_when_a_little_less_went_back(): void
+    {
+        $this->rules();
+        $shirt = $this->shirt();
+        foreach ([[Shipment::RETURNED, false], [Shipment::RETURNED, true], [Shipment::LOST, false]] as [$how, $putBack]) {
+            $before = $this->left($shirt);
+            $order = $this->bought($shirt, ['M' => 1]);
+            $parcel = $this->parcel($order, [$order->items->first()->id => 1]);
+            $return = $this->withdraw($order->refresh());
+            $this->step($return, 'approve', ['send_back' => '0'])->assertSessionHasNoErrors();
+            $this->step($return, 'money', ['extras' => 'keep', 'amount' => '9', 'answer' => 'One dollar less because it was worn.'])->assertSessionHasNoErrors();
+            $this->moved($parcel, $how, $putBack);
+            $this->assertSame([ShopReturn::DONE, [], $before - ($putBack ? 0 : 1)], [$return->refresh()->status, $this->toSend($order), $this->left($shirt)], $how);
+        }
+    }
+
     public function test_a_withdrawal_after_a_part_refund_is_decided_again(): void
     {
         $this->rules(['days' => 14]);

@@ -42,7 +42,7 @@ class PhoneHeaderTest extends TestCase
             $this->assertStringContainsString($part, $hiding[0]);
         }
         // A page that is translated by itself keeps its warning and the way back to the original in sight.
-        $this->assertStringContainsString('.js:not(:lang(en)) .mirror-edition .site-header:not(.is-open) #mirror-languages:not([hidden]){display:flex!important', $css);
+        $this->assertStringContainsString('.js:not(:lang(en)) .mirror-edition .site-header:not(.is-open) #mirror-languages:not([hidden]){display:contents!important', $css);
         // Without a working site.js nothing may stay hidden behind a dead button.
         $this->assertStringContainsString("classList.remove('js')", (string) file_get_contents(public_path('assets/theme-init.js')));
         $this->assertStringContainsString("classList.add('js')", (string) file_get_contents(public_path('assets/theme-init.js')));

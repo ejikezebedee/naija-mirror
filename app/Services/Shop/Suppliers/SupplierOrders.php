@@ -270,6 +270,10 @@ final class SupplierOrders
     public function confirm(SupplierOrder $order, array $data, User $user): void
     {
         $this->move($order, ['sent', 'confirmed'], function (SupplierOrder $now) use ($data, $user): void {
+            // Whoever sent it before they read that can still say so: see dispatch().
+            if ($now->order->isOff()) {
+                throw self::refuse('order', 'This order is no longer wanted. Please do not send anything.');
+            }
             $now->update(['status' => 'confirmed', 'confirmed_at' => $now->confirmed_at ?? now(), 'expected_on' => $data['expected_on'] ?? null, 'their_number' => $data['their_number'] ?? null]
                 // A new day is watched anew.
                 + (($data['expected_on'] ?? null) === $now->expected_on?->toDateString() ? [] : ['late_told_at' => null]));

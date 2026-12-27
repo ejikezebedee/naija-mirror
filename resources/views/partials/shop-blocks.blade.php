@@ -17,6 +17,6 @@
 @default
 <section class="shop-row shop-block price-choice">@isset($block['heading'])<h2>{{ $block['heading'] }}</h2>@endisset
     @if(($choose ?? false) && $blocks->takeUntil(fn ($b, $at) => $at === $n)->whereIn('kind', ['products', 'collection'])->isEmpty())@include('partials.currency-choice', ['name' => 'shown-currency'])@endif
-    <div class="product-grid">@foreach($block['found'] as $product)@include('partials.product-card', ['level' => isset($block['heading']) ? 3 : 2])@endforeach</div></section>
+    <div class="product-grid">@foreach($block['found'] as $product)@include('partials.product-card', ['level' => isset($block['heading']) ? 3 : 2, 'atOnce' => $loop->index < 2 && $n === $blocks->search(fn ($b) => isset($b['found']))])@endforeach</div></section>
 @endswitch
 @endforeach

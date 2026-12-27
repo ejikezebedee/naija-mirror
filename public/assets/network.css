@@ -246,7 +246,8 @@ html{overflow-x:clip}
 .mirror-edition .site-header .masthead .brand-logo{width:170px}
 .site-header .yt-button{padding:11px 13px;font-size:15px;gap:8px}
 .site-header .yt-button svg{width:22px;height:16px}
-.rooms>ul{gap:0;margin:0 -8px;justify-content:space-between}
+/* Long words of another language go to a second row, not off the screen. */
+.rooms>ul{gap:0;margin:0 -8px;justify-content:space-between;flex-wrap:wrap}
 .rooms>ul>li>a,.room-menu>summary{padding:12px 8px;font-size:17px}
 .room-panel>.wrap{grid-template-columns:1fr 1fr;gap:20px;padding:20px 0 24px}
 .room-feature{grid-column:1/-1}
@@ -281,8 +282,6 @@ html{overflow-x:clip}
 .mirror-edition .site-header #mirror-languages label{margin:0;font-weight:400}
 .mirror-edition .site-header #mirror-languages select{min-height:28px;padding:2px 6px}
 .mirror-edition .site-header #mirror-languages button{min-height:28px}
-/* A translated page also shows its warning and the way back to the original: too long for that line, so it gets its own. */
-html:not(:lang(en)) .mirror-edition .site-header #mirror-languages:not([hidden]){grid-area:auto/1/auto/-1;justify-self:stretch;flex-wrap:wrap;white-space:normal;padding:8px 0}
 }
 @media(max-width:374px){
 .rooms>ul{margin:0 -5px}
@@ -384,8 +383,8 @@ html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{backg
 @media(max-width:720px){
 .js .mirror-edition .site-header.site-header{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"logo channel phone" "tools tools tools" "rooms rooms rooms" "nav nav nav" "search search search" "language language language";column-gap:4px}
 .js .site-header:not(.is-open) :is(.topline,.rooms,.subline,.nav-secondary,#mirror-languages){display:none!important}
-/* A page the site translated by itself keeps its warning and the way back to the original in sight (language.js). */
-.js:not(:lang(en)) .mirror-edition .site-header:not(.is-open) #mirror-languages:not([hidden]){display:flex!important;grid-area:language;justify-self:stretch;flex-wrap:wrap;white-space:normal;padding:6px 0}
+/* A page the site translated by itself keeps its warning and the way back to the original in sight, at the foot of the screen (language.css). */
+.js:not(:lang(en)) .mirror-edition .site-header:not(.is-open) #mirror-languages:not([hidden]){display:contents!important}
 .js:not(:lang(en)) .site-header:not(.is-open) #mirror-languages :is(label,select){display:none}
 .js .phone-tools{grid-area:phone;display:flex;gap:4px}
 .js .mirror-edition .site-header .masthead{padding:10px 0}
@@ -492,6 +491,7 @@ html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{backg
 .product-sample audio{width:100%}
 .product-left{font-weight:700;margin:0 0 14px}
 .size-guide,.product-terms{margin:0 0 18px;font-size:16px}
+.product-back form{display:grid;gap:12px;padding-top:8px}.product-back label{display:grid;gap:6px}.product-back p{margin:0}
 .size-guide summary,.product-terms summary{cursor:pointer;font-weight:700;padding:6px 0;text-decoration:underline;text-underline-offset:4px}
 .size-guide table{width:100%;border-collapse:collapse;margin:8px 0}
 .mirror-edition .size-guide :is(th,td){text-align:left;font:400 16px/1.4 var(--sans);letter-spacing:0;text-transform:none;color:var(--ink);padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}

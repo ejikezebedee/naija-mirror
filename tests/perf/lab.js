@@ -3,8 +3,8 @@
 // Emulates a mid-range phone: 390 x 844 viewport, DPR 3, 4x CPU slowdown, ~1.6 Mbps down / 750 kbps up / 150 ms RTT
 // (the same network profile Lighthouse uses for "mobile"). Each page: 3 cold runs (empty cache, fresh browser
 // context) and 3 warm runs (reload in the same context); the median of each is reported.
-const path = require('path');
-const { chromium } = require(path.join(__dirname, '..', 'e2e', 'node_modules', 'playwright'));
+// LAB_CART=<address of a product> puts it into the cart before each run, for /cart. E2E_CHANNEL=msedge uses an installed browser.
+const { chromium, fillCart } = require('./browser');
 
 const base = (process.argv[2] || 'http://127.0.0.1:8000').replace(/\/$/, '');
 const out = process.argv[3];
@@ -46,12 +46,13 @@ async function measure(context, url) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || undefined });
   const report = { base, when: new Date().toISOString(), runs: RUNS, profile: '390x844 DPR3, CPU x4, 1.6Mbps/750kbps, 150ms RTT', pages: {} };
   for (const url of pages) {
     const cold = []; const warm = [];
     for (let i = 0; i < RUNS; i++) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+      if (process.env.LAB_CART) await fillCart(ctx, base, process.env.LAB_CART);
       cold.push(await measure(ctx, url));
       warm.push(await measure(ctx, url));
       await ctx.close();

@@ -52,6 +52,9 @@
         @if(\App\Models\BasketReminder::open() || $has('basket_reminders'))
         <li><strong>If you ask for a reminder of your cart:</strong> We keep your email address encrypted, the words you agreed to and when, and when we last wrote to you. We use it only to email you once when you leave something in your cart. You can stop it with one click in the email or in your account. Then we delete it.</li>
         @endif
+        @if(\App\Services\Shop\BackInStock::isOpen() || $has('shop_restock_wishes'))
+        <li><strong>If you ask us to tell you when something is back:</strong> We keep your email address (encrypted), the product and size you asked for, the words you agreed to and when, and the language of the page. First we send you a link to confirm your address. If you do not click it, we delete your request after 2 days. We email you once when it can be bought again, and then we delete your request. We also delete it after 6 months, when you stop it with one click in the email, or when you delete your account. We use the address for nothing else.</li>
+        @endif
         @if(\App\Services\Shop\Loyalty::open() || $has('loyalty_entries'))
         <li><strong>If you collect points:</strong> We keep with your account when you got or used points and for which order. We delete this with your account.</li>
         @endif

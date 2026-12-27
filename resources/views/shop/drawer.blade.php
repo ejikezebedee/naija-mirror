@@ -12,11 +12,11 @@
             <li>
                 <a class="product-picture" href="{{ $product->url() }}" tabindex="-1" aria-hidden="true">@if($line['artwork'])<img class="own-picture" src="{{ route('studio.approved', [$line['artwork']->uuid, $line['artwork']->sides()[0]]) }}" width="72" height="72" alt="">@elseif($product->media?->isPublic())<img src="{{ $product->media->url(480) }}" width="72" height="72" alt="">@else<span class="product-blank"></span>@endif</a>
                 <div>
-                    <h3><a href="{{ $product->url() }}">{{ $product->name }}</a></h3>
+                    <h3><a href="{{ $product->url() }}" translate="no">{{ $product->name }}</a></h3>
                     @if($line['artwork'])<p class="muted">Your own design</p>@endif
                     @if($line['option'])<p>Size {{ $line['option'] }}</p>@endif
                     <p class="product-price">@if($line['quantity'] > 1)<span>{{ $line['quantity'] }} ×</span>@endif @include('partials.product-price')</p>
-                    <form method="post" action="{{ route('shop.cart.update') }}" data-take-out>@csrf @method('PUT')<button name="remove" value="{{ $key }}">Remove<span class="sr-only"> {{ $product->name }}</span></button></form>
+                    <form method="post" action="{{ route('shop.cart.update') }}" data-take-out>@csrf @method('PUT')<button name="remove" value="{{ $key }}">Remove<span class="sr-only" translate="no"> {{ $product->name }}</span></button></form>
                 </div>
             </li>
         @endforeach

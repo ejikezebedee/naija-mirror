@@ -23,22 +23,22 @@
 @endif
 <div class="panel table-scroll">
     <table class="stock-table">
-        <thead><tr><th scope="col">Size</th><th scope="col">Code</th><th scope="col">In stock</th><th scope="col">Promised</th><th scope="col">Free to sell</th><th scope="col">On its way</th><th scope="col">Damaged</th></tr></thead>
+        <thead><tr><th scope="col">Size</th><th scope="col">Code</th><th scope="col">In stock</th><th scope="col">Promised</th><th scope="col">Free to sell</th><th scope="col">Want to hear</th><th scope="col">On its way</th><th scope="col">Damaged</th></tr></thead>
         @forelse(collect($rows)->groupBy(fn ($r) => $r['product']->id) as $sizes)
         <tbody>
-            <tr><th scope="rowgroup" colspan="7" class="stock-name"><a href="{{ route('admin.shop.stock.product', $sizes[0]['product']) }}">{{ $sizes[0]['product']->name }}</a></th></tr>
+            <tr><th scope="rowgroup" colspan="8" class="stock-name"><a href="{{ route('admin.shop.stock.product', $sizes[0]['product']) }}">{{ $sizes[0]['product']->name }}</a></th></tr>
             @foreach($sizes as $r)
             @php($low = $r['free'] !== null && $r['product']->low_at !== null && $r['free'] <= $r['product']->low_at)
             <tr><th scope="row">{{ $r['option'] === '' ? 'One size' : $r['option'] }}</th><td class="stock-code">{{ $r['variant']->sku ?? 'No code yet' }}</td>
                 <td>{{ $r['left'] ?? 'No limit' }}</td><td>{{ $r['held'] + $r['owed'] ?: '' }}</td>
-                <td>{{ $r['free'] ?? 'No limit' }}@if($low) <strong class="trend-down">Low</strong>@endif</td><td>{{ $r['incoming'] ?: '' }}</td><td>{{ $r['damaged'] ?: '' }}</td></tr>
+                <td>{{ $r['free'] ?? 'No limit' }}@if($low) <strong class="trend-down">Low</strong>@endif</td><td>{{ $wanted[$r['product']->id][$r['option']] ?? '' }}</td><td>{{ $r['incoming'] ?: '' }}</td><td>{{ $r['damaged'] ?: '' }}</td></tr>
             @endforeach
         </tbody>
         @empty
-        <tbody><tr><td colspan="7">{{ $find !== '' ? 'Nothing found.' : 'No T-shirts yet. Files have no stock.' }}</td></tr></tbody>
+        <tbody><tr><td colspan="8">{{ $find !== '' ? 'Nothing found.' : 'No T-shirts yet. Files have no stock.' }}</td></tr></tbody>
         @endforelse
     </table>
-    <p class="muted">In stock: without the pieces that are sold, also those you still have to send. Promised: kept for somebody who is paying now, or paid for and waiting for new pieces.</p>
+    <p class="muted">In stock: without the pieces that are sold, also those you still have to send. Promised: kept for somebody who is paying now, or paid for and waiting for new pieces. Want to hear: people who asked for one email when it is back.{{ \App\Support\ShopSwitch::BackInStock->isOn() && ! \App\Services\Shop\BackInStock::privacyTells() ? ' Nobody can ask yet, because the privacy page does not tell of it.' : '' }}</p>
     <p><a href="{{ route('admin.shop.stock.csv') }}">Download this table</a> <a href="{{ route('admin.shop.stock.history') }}">Download the whole history</a></p>
 </div>
 @if($value !== null)

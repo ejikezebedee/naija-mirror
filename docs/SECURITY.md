@@ -30,6 +30,7 @@ Scope: the Laravel application in this repository. Infrastructure controls (TLS,
 | Audit tampering | Append-only model guards, SHA-256 hash chain, daily `audit:verify`, JSONL export with hashes for offsite comparison | tested; **does not stop a DB administrator** rewriting the whole chain — offsite export is the control |
 | Secret leakage | `mfa_secret`, recovery codes and integration credentials encrypted at rest and hidden from serialisation; no secrets in the repository; logs exclude passwords and codes | partly tested |
 | Spam/abuse on public forms | Honeypots, throttles (5/min, 50/day per IP); comments (own limiter, 30/min and 600/day per IPv6 /64, keyed by the HMAC network code): per-email limits (1/30 s, 10/h) and generous per-IP limits (hold above 30/h, refuse above 120/h), counted atomically under a cache lock; signed time token (min 3 s, single use, consumed only when stored), browser proof-of-work (max 20 bits), bans by email, IP or /48 (not revealed to the commenter: a banned send runs every check and gets every answer like any other and is only not stored), duplicate/link/word-list/personal-data holds on NFKC-normalised text with invisible characters removed, first comment pre-moderated (trust = same email hash and display name), held-comment caps per /48 (10 waiting at once, 30 an hour), a new-commenter pause when the queue is full and a bulk "reject waiting comments from this network", auto-hide after 3 counted reports from different reporter networks (IPv4 /24, IPv6 /48; token required, proof-of-work to count, one counted report per page token, 10 per network per day, never for a comment a moderator published, audited) (`docs/COMMENTS.md`) | tested |
+| One page using up the tries of another | Every page with a limit counts for itself (`App\Http\Middleware\ThrottlePages`); checkout and payment count per visitor, with a wider limit per network, so buyers behind one phone network do not stop each other | tested |
 | Enumeration of subscribers | Identical responses for new, confirmed and suppressed addresses | tested |
 
 ## Privacy notes (for the privacy notice)
@@ -46,7 +47,7 @@ A follow-up automated commit review flagged three edges of those fixes, also fix
 
 ## Known gaps (open)
 - No WebAuthn/passkeys (TOTP only).
-- No automated alert delivery: security events go to `storage/logs/security-*.log`; wire them to a monitoring service.
+- Alerts: many failed staff sign-ins, failed or waiting jobs and repeated faults are emailed (`site:watch`, `docs/SHOP.md`). Other security events go only to `storage/logs/security-*.log` and the audit log; no outside monitoring service is connected.
 - ClamAV path tested only by its "unavailable" branch; run an EICAR test on staging.
 - No independent penetration test yet.
 - Larastan baseline contains 78 typing entries (relation generics); new code must not add to it.

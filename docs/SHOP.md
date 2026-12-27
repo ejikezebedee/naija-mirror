@@ -54,8 +54,17 @@ Built on the same Paystack connection as membership (`docs/MEMBERSHIP-PAYMENTS.m
 - **Finding more** (switch "Help buyers find more products"): "Popular this week" and "Often bought together" (from three paid orders
   on) count real orders. "What buyers say" shows the three newest approved reviews, good or bad. `/shop/compare` puts up to four
   products side by side; the choice is in the address and is not stored.
+- **A discount below the lowest margin** the owner typed is stopped when it is saved, with the names of the products and a box "Sell below my
+  lowest margin all the same" (`Margins::soldBelow()`). It looks at the numbers of pieces of one product where a cart pays least (where one more
+  discount begins to count, and where a "buy some, get some" is full), also together with others that may count with it, in the currency we know the cost in. Not looked at: carts with several products, points, and prices
+  for companies. A price that is changed later does not check old discounts again; the usual warning about the product stays.
 - **Discounts that count by themselves** can be told on the pages (switch "Offers"). Codes are never shown.
 - **Brand, For whom, Limited edition** are lines under "Product details". The first two become filters.
+- **Tell me when it is back** (switch "Tell visitors by email when something is back", `App\Services\Shop\BackInStock`): on the page of a
+  sold-out size a visitor leaves an address and presses a link in a first email. When a piece can be bought again everybody who asked
+  gets one email, and the wish is deleted. The email promises no piece. Unconfirmed wishes go after 2 days, confirmed ones after
+  6 months, and every email has a stop link. The stock page shows how many people wait, never who. **Nobody can ask before the privacy
+  page tells of it**: the part opens by itself once `pages/partials/shop-privacy.blade.php` asks `BackInStock::isOpen()`.
 - **A visitor's cart** is kept 30 days in an encrypted cookie, `nm-cart`. Nothing of a signed-in account is ever written into it.
 
 ### My account
@@ -168,6 +177,15 @@ works out the refund in whole cents: the pieces, less their part of the discount
 added only when the office says so. Money goes through the refunds part; while that is switched off, give it back in Paystack first and
 then write it down. New pieces are a free order linked to the return and are sent like any other.
 
+**Cancel this order** (on the page of an order nothing of which was packed or sent; for people who may accept returns and give money
+back) is the same thing started by the shop: a withdrawal that is accepted at once, with a reason. The buyer gets one email that says the
+shop cancelled it. With refunds switched on, the refund of everything is written down and waits for the button on the order's page. While they are
+switched off the return stays in the list until somebody gave the money back in Paystack and wrote it down there: no page and no email says
+earlier that money went. The return also stays open when all of the money was asked for before the order was cancelled: that refund can still be
+refused or fail. An order without money (paid with points, or free) ends at once like a refunded one, so its points come back. When a
+supplier or the workshop still works on the pieces, the message and the page of the return name them, and the supplier reads "Stop" and no
+longer sees the buyer's address. Stopping them is the office's step.
+
 Only pieces that are with the buyer come back. The rest is not sent any more. After every step no more is kept for a buyer than still has to be
 sent: a piece that came back and lies aside is given up first, then one that is not there yet, then a good one, which goes into the stock.
 Pieces of one size look the same, so it is written down once which piece belongs to which return: when a parcel gets lost or comes back
@@ -192,10 +210,8 @@ its pieces cannot be asked back; write them down by hand if they do come.
 Known limits: free new pieces that were not sent yet still go when the whole first order is paid back afterwards, so stop them by hand. Somebody
 who types an amount for one piece can give back as much as all the pieces and the delivery cost; the page shows what is right. New pieces after a
 part of the money are allowed, and that money stays with the buyer.
-Four rare ones, so look at the return before you send something again: a refund that seemed to have failed and turns out to have gone after the
-return was closed and its parcel came back leaves the piece on the list of things to send; so does a withdrawal that got a little less than the
-full price and whose parcel then comes back; after several refunds the pages of the return name the last amount only (the order shows all); and
-a lost piece that turned up after its money went counts as the buyer's when they withdraw later, so type the amount for it by hand.
+Two rare ones, so look at the return before you send something again: a refund that seemed to have failed and turns out to have gone after the
+return was closed and its parcel came back leaves the piece on the list of things to send; and a lost piece that turned up after its money went counts as the buyer's when they withdraw later, so type the amount for it by hand.
 Another known limit: a buyer can make 20 requests a day for one order. A withdrawal after that is not taken, although the page thanks for it.
 A withdrawal after an answer, or after a part of the money, waits for a decision again. A return whose refund got a no is in the
 list of open ones again. With the buyer's own design on it, nothing goes back for sale.
@@ -404,9 +420,21 @@ Sources, days and what a lawyer or tax adviser must confirm: `docs/commerce/COMP
 - Not found by itself: a second refund made in the Paystack account for a payment that has a refund here already.
 - Stock goes down at payment, not in the cart, and is held while somebody pays (above).
 - The order page's address is its key, so it never shows the street address. Files are on the private disk.
-- `shop:reconcile` runs every hour (missed payments, receipts that did not leave) and every night with `--all` (two weeks of
-  orders, and deletion: unpaid orders after 30 days, names and addresses 13 months after payment, unused uploads).
+- `shop:reconcile` runs every hour (missed payments; receipts and notices to the office that did not leave) and every night with
+  `--all` (30 days of orders, and deletion: unpaid orders after 30 days, names and addresses 13 months after payment, unused uploads).
+- `shop:after-restore` is for the day an older copy of the site was put back. It says whether the key can read the data, lists
+  payments that this copy does not know, and shows the last invoice numbers. It changes nothing, except that `--record` records the
+  payments whose order is here, and `--last-given=INV-2026-00057` moves the numbers forward so that none is given twice.
+- A warning about money (paid twice, wrong amount, a bank's question, a failed refund) is written down in `shop_money_alerts` before its
+  email is sent, and the hourly check sends it until it left, for 30 days. The office's address is read from the database, not from
+  the cache (`App\Support\ShopOffice`), so neither a payment nor a warning waits for Redis.
 - Email address, name, address and phone number are stored encrypted. The privacy page says all of this (`#shop`).
+- **How the site runs** (`/admin/health`, owner, administrator and technical administrator): jobs that failed or wait, sign-ins to the
+  office that failed, and faults that come again and again. `site:watch` looks every five minutes and emails the address for notices of
+  the shop, at most once an hour for each kind: any job that failed in the last hour; 20 or more jobs waiting and the first of them for
+  15 minutes; 10 failed sign-ins of staff in 15 minutes; the same fault 20 times in an hour. Only numbers and names of programs, never
+  what a fault said. The counts of faults live a day in the cache and are gone when it is emptied. When the scheduler itself stands
+  still, no email leaves: the watch on the server (`docs/infrastructure/README.md`, section 9) looks from outside. Switch on the Shop page.
 
 ## Why the pages look as they do
 

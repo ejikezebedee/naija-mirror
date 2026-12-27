@@ -18,7 +18,7 @@ final class ReturnNews extends Mailable
         $number = $this->return->number;
 
         return $this->say($this->return->order->language, match ($this->what) {
-            'asked' => $this->return->kind === ShopReturn::WITHDRAWAL ? 'We got your withdrawal, '.$number : 'We got your return request, '.$number,
+            'asked' => $this->return->isByShop() ? 'We cancelled your order '.$this->return->order->number() : ($this->return->kind === ShopReturn::WITHDRAWAL ? 'We got your withdrawal, '.$number : 'We got your return request, '.$number),
             'approved' => 'We accepted your return '.$number,
             'refused' => 'About your return '.$number,
             'received' => 'Your return '.$number.' arrived',

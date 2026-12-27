@@ -2,24 +2,30 @@
 
 namespace App\Services\Shop;
 
+use App\Models\Media;
 use App\Models\Product;
 use App\Models\ProductRecall;
 use App\Support\Money;
 use App\Support\Rooms;
 use App\Support\ShareImage;
+use Illuminate\Support\Collection;
 
 /** What other sites show of a product: its picture in a link preview, and Google's shopping list. Only what the product's page says too. */
 final class ProductListing
 {
-    /** The product's own picture for a link preview, or null for the site's card. */
-    public static function shareImage(Product $product): ?ShareImage
+    /**
+     * The product's own picture for a link preview, or null for the site's card.
+     *
+     * @param  Collection<string, Media>  $pictures  Product::gallery(), which the page has read already
+     */
+    public static function shareImage(Product $product, Collection $pictures): ?ShareImage
     {
-        $url = $product->gallery()->first()?->url(1200);
+        $url = $pictures->first()?->url(1200);
         $type = $url === null ? null : ShareImage::rasterType($url);
         if ($url === null || $type === null) {
             return null;
         }
-        $made = collect($product->gallery()->first()->variants ?? [])->first(fn (array $v) => str_ends_with((string) parse_url($url, PHP_URL_PATH), $v['path']));
+        $made = collect($pictures->first()->variants ?? [])->first(fn (array $v) => str_ends_with((string) parse_url($url, PHP_URL_PATH), $v['path']));
 
         return new ShareImage($url, $made['width'] ?? null, $made['height'] ?? null, $type, $product->name.($product->isDesign() ? ' (design preview)' : ''));
     }

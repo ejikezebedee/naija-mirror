@@ -1,4 +1,5 @@
 @extends('layouts.public')
+@section('title-keep', '1')
 @section('title', 'Design your own '.$product->name.' | '.config('app.name'))
 @section('description', 'Put your own text and pictures on '.$product->name.'.')
 @section('robots', 'noindex,nofollow')
@@ -7,8 +8,8 @@
 <script src="{{ asset('assets/studio.js') }}?v={{ $assetVersion }}" defer></script>
 @endpush
 @section('content')
-<nav class="crumb" aria-label="Breadcrumb"><a href="{{ route('shop') }}">Shop</a> / <a href="{{ $product->url() }}">{{ $product->name }}</a></nav>
-<h1 class="studio-title">Design your own {{ $product->name }}</h1>
+<nav class="crumb" aria-label="Breadcrumb"><a href="{{ route('shop') }}">Shop</a> / <a href="{{ $product->url() }}" translate="no">{{ $product->name }}</a></nav>
+<h1 class="studio-title">Design your own <span translate="no">{{ $product->name }}</span></h1>
 <noscript><p class="notice">The studio needs JavaScript. Turn it on in your browser and load this page again.</p></noscript>
 @if($errors->any())<div role="alert" class="notice"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 <div class="studio" data-phrases-live="studio" data-studio="{{ json_encode($config) }}" hidden>

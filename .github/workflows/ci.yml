@@ -86,11 +86,15 @@ jobs:
           sed -i 's/^PAGE_CACHE=false$/PAGE_CACHE=true/' .env && grep -q '^PAGE_CACHE=true$' .env
           # Pages are kept only for the site's own address (APP_URL), so it must be the address the browser uses.
           sed -i 's#^APP_URL=.*#APP_URL=http://127.0.0.1:8000#' .env && grep -q '^APP_URL=http://127.0.0.1:8000$' .env
+          # Payments are practice, and emails go to a mailbox of the checks (tests/e2e/global-setup.js), not to anybody.
+          sed -i -e 's/^MEMBERSHIP_GATEWAY=.*/MEMBERSHIP_GATEWAY=practice/' -e 's/^MAIL_MAILER=.*/MAIL_MAILER=smtp\nMAIL_HOST=127.0.0.1\nMAIL_PORT=8025/' .env && grep -q '^MEMBERSHIP_GATEWAY=practice$' .env && grep -q '^MAIL_PORT=8025$' .env
           php artisan key:generate
           touch database/database.sqlite
           php artisan migrate --seed --force
           # Throw-away advertiser account for the portal checks (fresh password and authenticator secret each run).
           php artisan db:seed --class=E2eAdvertiserSeeder --force
+          # A pretend shop with made-up products and orders for shop.spec.js.
+          php artisan db:seed --class=E2eShopSeeder --force
           php artisan storage:link
       - name: Serve
         run: php artisan serve --host=127.0.0.1 --port=8000 > /tmp/serve.log 2>&1 &
@@ -102,6 +106,7 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:8000
           E2E_ADVERTISER_FILE: ${{ github.workspace }}/storage/framework/testing/e2e-advertiser.json
+          E2E_MAIL_PORT: 8025
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:

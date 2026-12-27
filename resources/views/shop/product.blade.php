@@ -1,10 +1,11 @@
 @extends('layouts.public')
 @php($summary = \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s+/', ' ', (string) ($product->summary ?? $product->description))), 160) ?: $product->name.' from The Naija Mirror shop.')
+@section('title-keep', '1')
 @section('title', $product->name.' | Shop | '.config('app.name'))
 @section('description', $summary)
 @section('canonical', $product->url())
 @section('robots', \App\Support\Robots::for(true))
-@php($state = $product->state())
+@php($state = $product->stateShown())
 @php($productData = array_filter(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'description' => $summary, 'url' => $product->url(), 'sku' => $product->sku ?? 'NM-'.$product->id, 'color' => $product->colour, 'gtin' => $product->barcode, 'material' => $product->said()?->madeOf() ?? $product->specs['material'] ?? null,
     'brand' => ['@type' => 'Brand', 'name' => $product->specs['brand'] ?? config('app.name')], 'image' => $pictures->map(fn ($m) => $m->url(1200))->values()->all(),
     'offers' => $product->price_minor !== null && $state !== \App\Models\Product::SOON ? ['@type' => 'Offer', 'availability' => 'https://schema.org/'.($state === \App\Models\Product::SOLD_OUT ? 'OutOfStock' : ($product->onlyLater() ? ($product->later()['kind'] === 'preorder' ? 'PreOrder' : 'BackOrder') : 'InStock')), 'itemCondition' => 'https://schema.org/NewCondition', 'price' => number_format($product->price_minor / 100, 2, '.', ''), 'priceCurrency' => $product->currency, 'url' => $product->url()] : null,
@@ -25,7 +26,7 @@
     @if($pictures->isNotEmpty())@include('partials.product-gallery')
     @else<div class="product-picture"><span class="product-blank">{{ $product->type->label() }}</span></div>@endif
     <div class="product-buy">
-        <h1>{{ $product->name }}</h1>
+        <h1 translate="no">{{ $product->name }}</h1>
         @include('partials.product-recall')
         @if(session('care'))<p role="status" class="notice">{{ session('care') }}</p>@endif
         @if($reviews)<p><a href="#reviews">{{ $reviews['average'] }} out of 5, {{ $reviews['count'] }} {{ $reviews['count'] === 1 ? 'review' : 'reviews' }}</a></p>@endif
@@ -49,6 +50,7 @@
             <p class="product-soon">{{ $state === \App\Models\Product::SOLD_OUT ? 'Sold out' : 'Available soon' }}</p>
             <form method="post" action="{{ route('shop.cart.add') }}">@csrf <input type="hidden" name="product" value="{{ $product->id }}"><button class="save-later" name="save" value="1">Save for later</button></form>
         @endif
+        @includeWhen($gone !== [], 'partials.product-back')
         @includeWhen($wishes, 'partials.product-wish')
         @if($product->hasStudio())<p><a class="design-link" href="{{ route('shop.design', $product->slug) }}">Design your own</a></p>@endif
         @if($product->facts())<ul class="product-facts">@foreach($product->facts() as $fact)<li>{{ $fact }}</li>@endforeach</ul>@endif
@@ -57,7 +59,7 @@
         @if($product->colour || $specs || $product->collection_id)<dl class="product-specs">
             @if($product->colour)<div><dt>Colour</dt><dd>{{ $product->colour }}</dd></div>@endif
             @foreach(\App\Models\Product::SPECS as $key => $label)@isset($specs[$key])<div><dt>{{ $label }}</dt><dd>{{ $specs[$key] }}</dd></div>@endisset @endforeach
-            @if($product->collection_id && $product->collection)<div><dt>Collection</dt><dd><a href="{{ $product->collection->url() }}">{{ $product->collection->name }}</a></dd></div>@endif
+            @if($product->collection_id && $product->collection)<div><dt>Collection</dt><dd><a href="{{ $product->collection->url() }}" translate="no">{{ $product->collection->name }}</a></dd></div>@endif
         </dl>@endif
         @if($product->description)<div class="product-about">{!! nl2br(e($product->description)) !!}</div>@endif
         @if(\App\Support\ShopSwitch::Discover->isOn())<p><a class="design-link" href="{{ route('shop.compare', ['p' => [$product->slug]]) }}">Compare with others</a></p>@endif

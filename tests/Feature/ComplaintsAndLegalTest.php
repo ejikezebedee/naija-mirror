@@ -45,7 +45,7 @@ class ComplaintsAndLegalTest extends TestCase
         $text = (new ComplaintUpdate($complaint, 'received'))->render();
         $this->assertStringNotContainsString('Ada Obi', $text);
         // (The form's own per-address throttle is lifted here to reach the per-recipient limit.)
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(\App\Http\Middleware\ThrottlePages::class);
         foreach (range(1, 4) as $i) {
             $this->file(['name' => 'Spam '.$i]);
         }

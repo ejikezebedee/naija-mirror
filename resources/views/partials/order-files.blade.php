@@ -3,7 +3,7 @@
 @php($access = app(\App\Services\Shop\Files\FileRights::class)->of($order, $item))
 @continue($access === null)
 @if($access->isOpen())
-    <p class="member-actions"><a class="member-join" href="{{ route('shop.download', [$order->uuid, $item->id]) }}" download>Download {{ $item->name }}</a><span class="muted">{{ strtoupper(pathinfo($access->file['file_name'], PATHINFO_EXTENSION)) }}, {{ max(0.1, round($access->file['file_size'] / 1048576, 1)) }} MB</span></p>
+    <p class="member-actions"><a class="member-join" href="{{ route('shop.download', [$order->uuid, $item->id]) }}" download>Download <span translate="no">{{ $item->name }}</span></a><span class="muted">{{ strtoupper(pathinfo($access->file['file_name'], PATHINFO_EXTENSION)) }}, {{ max(0.1, round($access->file['file_size'] / 1048576, 1)) }} MB</span></p>
     @if($access->most !== null)<p>{{ $access->left() }} of {{ $access->most }} downloads left</p>@endif
     @if($access->until)<p>You can download it until {{ $access->until->format('j F Y') }}</p>@endif
     @if($access->version && ($access->version->label || $access->version->note))<p>Version {{ $access->version->name() }}</p>@if($access->version->note)<p class="preserve">{{ $access->version->note }}</p>@endif @endif
@@ -18,7 +18,7 @@
     @endif
     @endif
 @else
-    <p><strong>{{ $item->name }}</strong></p>
+    <p><strong translate="no">{{ $item->name }}</strong></p>
     <p class="notice">{{ $access->file === null ? 'This file is not here now. Contact us.' : $access->reason() }}</p>
     @if($access->right?->tell)<form method="post" action="{{ route('shop.order.file.news', [$order->uuid, $item->id]) }}">@csrf<input type="hidden" name="tell" value="0"><button class="save-later">Stop these emails</button></form>@endif
 @endif
