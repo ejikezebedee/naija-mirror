@@ -25,6 +25,9 @@ const test = base.test.extend({
     context.on('console', (m) => { if (m.type() === 'error') wrong.push(`console: ${m.text()} (${m.location().url})`); });
     context.on('weberror', (e) => wrong.push(`script: ${e.error().message}`));
     context.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(baseURL + '/')) wrong.push(`from another site: ${r.url()}`); });
+    // Every page asks which language to show, at most 120 times a minute from one address. A fast computer opens more pages than that
+    // here, so the answer is given at once; language.spec.js and VisitorLanguageTest look at the language itself.
+    await context.route('**/edition/language', (r) => r.fulfill({ json: { language: 'en' } }));
     await use(wrong);
     expect(wrong).toEqual([]);
   }, { auto: true }],
