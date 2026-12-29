@@ -5,7 +5,7 @@
         <div class="section-heading"><h2 id="most-read-title">Most read</h2></div>
         <ul class="ranked-list unnumbered" role="list">
             @foreach($mostRead as $story)
-                <li><a href="{{ $story['url'] }}">{{ $story['title'] }}</a></li>
+                <li><a href="{{ $story['url'] }}">{{ $story['title'] }}</a>@if($story['sign'] !== null) @include('partials.transfer-sign', ['status' => $story['sign']])@endif</li>
             @endforeach
         </ul>
     </section>

@@ -483,6 +483,9 @@ class ProductController
     public static function picture(UploadedFile $file, string $alt, User $user, MediaIngestor $ingestor): Media
     {
         $media = $ingestor->existingCopy($file) ?? $ingestor->ingest($file, $user, ['alt' => $alt, 'credit' => (string) config('app.name'), 'license' => 'Own product picture']);
+        if ($media->isNewsOnly()) {
+            throw ValidationException::withMessages(['picture' => Media::NEWS_ONLY]);
+        }
         if ($media->status === Media::STAGING && self::approvesPictures($user) && $media->canBeApproved()) {
             $media = app(MediaPublisher::class)->approve($media, $user);
         }

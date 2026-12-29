@@ -10,7 +10,7 @@
         <h2 id="breaking-title" class="live-badge">Live</h2>
         <ul>
             @foreach($live as $item)
-                <li><a href="{{ $item->url() }}">{{ $item->title }}</a></li>
+                <li><a href="{{ $item->url() }}">{{ $item->title }}</a> @include('partials.transfer-sign', ['status' => $item->transferSign()])</li>
             @endforeach
         </ul>
     </section>

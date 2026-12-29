@@ -19,6 +19,7 @@ use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
 use App\Services\Media\VideoLinks;
 use App\Services\Seo\ArticleSeoInspector;
+use App\Support\TransferMirror;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
@@ -120,10 +121,25 @@ class ArticleController
         Gate::authorize('update', $article);
         $this->applyPublishAction($request);
         $fresh = $this->keepingCover($request, fn () => $this->workflow->update(
-            $request->user(), $article, $this->validated($request, $article) + ['tag_ids' => $this->resolveTagIds($request)], (int) $request->input('version'),
+            $request->user(), $article, $this->withoutTransfer($request, $article) + $this->validated($request, $article) + ['tag_ids' => $this->resolveTagIds($request)], (int) $request->input('version'),
         ));
 
         return redirect()->route('admin.edit', $fresh)->with('message', self::savedMessage($fresh).' (Revision '.$fresh->revision.'.)');
+    }
+
+    /**
+     * Staff may take the status of a transfer and its facts off a story, never write one: what says "Deal sealed" comes with
+     * its proof. The format goes too when it is "Deal Sealed", which alone says the same.
+     *
+     * @return array<string, null>
+     */
+    private function withoutTransfer(Request $request, Article $article): array
+    {
+        if (! $request->boolean('remove_transfer') || $article->football_format === null) {
+            return [];
+        }
+
+        return ['transfer_status' => null, 'transfer_deal' => null] + ($article->football_format === TransferMirror::SEALED ? ['football_format' => null] : []);
     }
 
     /**
@@ -346,6 +362,9 @@ class ArticleController
     {
         $user = $request->user();
         $article->loadMissing(['tags', 'corrections', 'sourceRecords.verifier', 'approvals.user', 'factCheck.checker', 'factCheck.saver', 'liveUpdates.author', 'author', 'leadMedia', 'audio']);
+        // What staff chose, also when a paid post does not show it (Article::getLeadMediaAttribute).
+        /** @var Media|null $cover */
+        $cover = $article->getRelationValue('leadMedia');
 
         // Section editors get the full set for stories in (or new stories for) their desks' sections.
         $section = $article->category_id ? (int) $article->category_id : null;
@@ -367,8 +386,9 @@ class ArticleController
             // The same images the form accepts as a cover (see validated()), so a staged image can be chosen
             // instead of being uploaded a second time.
             'leadMedia' => Media::query()->where(fn ($q) => self::constrainToCoverChoices($q, $user))->latest()->limit(60)->get()
-                ->when($article->leadMedia && ! $article->leadMedia->isPublic(), fn ($list) => $list
-                    ->reject(fn (Media $m) => $m->id === $article->leadMedia->id)->prepend($article->leadMedia)),
+                ->when($cover && ! $cover->isPublic(), fn ($list) => $list
+                    ->reject(fn (Media $m) => $m->id === $cover?->id)->prepend($cover)),
+            'cover' => $cover,
             'approvesOnSave' => MediaPublisher::singleEditorApproves($user),
             'coverDefaults' => self::coverDefaults($user, null),
             // "Publish now" is offered when the save would actually publish: single-editor mode for editors who

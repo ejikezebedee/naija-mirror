@@ -5,7 +5,7 @@
 @php($roomMenu = $videosOpen || $shopOpen ? \App\Support\Rooms::menu() : null)
 <nav class="rooms" aria-label="Rooms">
     <ul>
-        <li><a href="{{ route('home') }}" @if(request()->routeIs('home', 'article', 'section', 'politics*', 'country', 'movements*')) class="is-here" @endif>News</a></li>
+        <li><a href="{{ route('home') }}" @if(request()->routeIs('home', 'article', 'section', 'politics*', 'football*', 'country', 'movements*')) class="is-here" @endif>News</a></li>
         @if($videosOpen)
             <li>
                 <details class="room-menu" name="room-menu">

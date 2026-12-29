@@ -358,7 +358,7 @@ main:has(.currency-choice [value=USD]:checked) .price-choice:not(:has(.currency-
    the cap band on top. The headline stands there once, as text, and is sharp in every size and language. */
 .mirror-edition{--tone:#0b4a2d}
 .tone-igbo{--tone:#6b1226}.tone-movements{--tone:#43246b}.tone-africa{--tone:#74390a}.tone-world{--tone:#123c70}
-.tone-work{--tone:#0c4c57}.tone-arts{--tone:#5c1b4a}.tone-sport{--tone:#1f1c18}
+.tone-work{--tone:#0c4c57}.tone-arts{--tone:#5c1b4a}.tone-sport{--tone:#1f1c18}.tone-football{--tone:#0b1540}
 .mirror-edition .is-cover.is-cover h3{position:relative;display:flex;align-items:flex-end;aspect-ratio:16/9;margin:0 0 12px;padding:34px 18px 16px;border-radius:var(--round);background:var(--tone);color:#fff;font-size:22px;line-height:1.14}
 .is-cover h3 a{width:100%}
 .is-cover h3 a::after{content:"";position:absolute;inset:0;border-radius:var(--round)}
@@ -556,3 +556,14 @@ html[data-theme=dark] .mirror-edition .listing-cards .is-cover.is-cover h3{backg
 .price-before{flex-basis:100%;display:block;font-size:16px;font-weight:400;line-height:1.45;color:var(--ink)}
 .product-label .fibre{display:block}.product-label ul{margin:0;padding-left:18px}.product-label .product-warnings{border:2px solid var(--ink);padding:12px;margin:8px 0}.product-label .product-warnings p{margin:0 0 8px}
 .recall{border:3px solid var(--red);padding:18px 20px;margin:0 0 28px}.recall h2{margin-top:0}.recall h3{margin:18px 0 6px}.recall img{max-width:100%;height:auto}.recall-notice{border-left:5px solid var(--red)}
+
+/* A football story shows an upright photo whole, head and feet, and no higher than the screen. */
+.lead-upright img{width:auto;height:auto;max-height:min(86vh,900px);max-width:100%;margin-inline:auto}
+/* Its width over its height, so its place is free before the file is there and the text under it does not jump. */
+.lead-shape-30 img{width:min(100%,calc(min(86vh,900px)*0.3))}.lead-shape-35 img{width:min(100%,calc(min(86vh,900px)*0.35))}.lead-shape-40 img{width:min(100%,calc(min(86vh,900px)*0.4))}.lead-shape-45 img{width:min(100%,calc(min(86vh,900px)*0.45))}
+.lead-shape-50 img{width:min(100%,calc(min(86vh,900px)*0.5))}.lead-shape-55 img{width:min(100%,calc(min(86vh,900px)*0.55))}.lead-shape-60 img{width:min(100%,calc(min(86vh,900px)*0.6))}.lead-shape-65 img{width:min(100%,calc(min(86vh,900px)*0.65))}.lead-shape-70 img{width:min(100%,calc(min(86vh,900px)*0.7))}
+.lead-shape-75 img{width:min(100%,calc(min(86vh,900px)*0.75))}.lead-shape-80 img{width:min(100%,calc(min(86vh,900px)*0.8))}.lead-shape-85 img{width:min(100%,calc(min(86vh,900px)*0.85))}.lead-shape-90 img{width:min(100%,calc(min(86vh,900px)*0.9))}.lead-shape-95 img{width:min(100%,calc(min(86vh,900px)*0.95))}
+/* On the front page the text lies on the left half of the lead picture: an upright photo stands whole in the free half. On a tablet
+   the text takes nearly the whole width, so the picture is higher and the head stands above it. */
+@media(min-width:1001px){.mirror-edition .news-block-top .lb-media img.is-upright{object-fit:contain;object-position:88% 50%!important;background:var(--forest)}}
+@media(min-width:721px) and (max-width:1000px){.mirror-edition .news-block-top .lb-media img.is-upright{aspect-ratio:1;max-height:none}}

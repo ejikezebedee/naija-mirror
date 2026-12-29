@@ -19,6 +19,7 @@ use App\Support\ListingPaginator;
 use App\Support\Navigation;
 use App\Support\PodcastMenu;
 use App\Support\PoliticsTopics;
+use App\Support\TransferMirror;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -73,8 +74,10 @@ class SectionController
             return $this->editorial($request, $slug);
         }
         if ($category->isPolitics() || $category->isPoliticsTopic() || $category->url() !== route('section', $category->slug)) {
-            // The page number goes along, so page N of the old address lands on page N of the section's own address.
-            $page = ListingPaginator::pageToForward($request);
+            abort_if(TransferMirror::covers($category) && ! TransferMirror::enabled(), 404);
+            // The page number goes along, so page N of the old address lands on page N of the section's own address
+            // (Transfer Mirror's front page has only one).
+            $page = TransferMirror::covers($category) ? null : ListingPaginator::pageToForward($request);
 
             return redirect()->to($category->url().($page !== null ? '?page='.$page : ''), 301);
         }
@@ -225,7 +228,7 @@ class SectionController
     /** @return Builder<Article> */
     private function articles(): Builder
     {
-        return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');
+        return TransferMirror::hideWhenOff(Article::query()->visible())->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');
     }
 
     private function placement(string $key): ?AdPlacement

@@ -49,6 +49,12 @@
                 <input type="hidden" name="features__storytellers_form" value="0">
                 <label class="check"><input type="checkbox" name="features__storytellers_form" value="1" @checked($v('features.storytellers_form') ?? true)> Readers can send their own story (nothing appears before you approve it)</label>
             </fieldset>
+            <fieldset class="panel" id="football">
+                <legend>Transfer Mirror (football)</legend>
+                <input type="hidden" name="features__football" value="0">
+                <label class="check"><input type="checkbox" name="features__football" value="1" @checked($v('features.football') ?? true)> Transfer Mirror is open (off = its pages, menu links and places on the front page disappear; no story is deleted)</label>
+                <p class="muted">Visitors see links to it only while it has a published story. Off does not close the stories themselves: whoever has the address of a story can still read it.</p>
+            </fieldset>
             <fieldset class="panel" id="about-page">
                 <legend>About page</legend>
                 <label>Headline<input name="about__headline" maxlength="120" value="{{ $v('about.headline') }}"></label>

@@ -6,7 +6,7 @@
 
 @endif
 @foreach($stories as $story)
-{!! $story->title !!}
+{!! $story->titleWithSign() !!}
 {!! $story->excerpt !!}
 {{ \App\Models\NewsletterCampaign::tracked($story->url()) }}
 

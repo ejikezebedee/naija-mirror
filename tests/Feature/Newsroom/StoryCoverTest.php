@@ -366,10 +366,10 @@ class StoryCoverTest extends TestCase
         $article = $this->publishedStory();
         $proposal = $this->checkedProposal($article, ['caption' => self::CAPTION]);
 
-        // More than a day later, another package wants the same photo with other text: refused while the proposal is open.
+        // More than a day later, another package wants the same photo with other text: it gets the photo with the checked words while the proposal is open.
         $this->travel(25)->hours();
         $this->api('POST', '/media', ['file_url' => self::FILE_PAGE, 'alt' => 'Another description of the same building'], $this->researchSecret)
-            ->assertStatus(409)->assertJsonPath('error.code', 'image_in_use');
+            ->assertOk()->assertJsonPath('texts_kept', true)->assertJsonPath('media.alt', self::ALT);
         $this->assertSame(self::ALT, Media::query()->sole()->alt);
 
         // Whatever changes the text (here directly), the cover is refused, the story keeps no photo, and it counts.
@@ -389,9 +389,9 @@ class StoryCoverTest extends TestCase
         $this->api('POST', '/stories/'.$first->id.'/cover', ['proposal_id' => $a['id']], $this->publishSecret)->assertOk();
         $second = $this->publishedStory('b', 'Nigerian banks adjust lending rates after central bank decision');
 
-        $this->propose($second, ['alt' => 'Another description of the same building'])->assertStatus(409)->assertJsonPath('error.code', 'image_in_use');
-        // With the same text the photo may serve both stories (reuse).
-        $b = $this->propose($second, ['caption' => self::CAPTION])->assertCreated()->assertJsonPath('media_created', false)->json('proposal');
+        // The photo may serve both stories, with the words the first one shows: these are what the second check reads.
+        $b = $this->propose($second, ['alt' => 'Another description of the same building'])->assertCreated()->assertJsonPath('media_created', false)->json('proposal');
+        $this->assertSame([self::ALT, self::CAPTION], [$b['media']['alt'], $b['media']['caption']]);
         $this->assertSame($a['media']['id'], $b['media']['id']);
     }
 

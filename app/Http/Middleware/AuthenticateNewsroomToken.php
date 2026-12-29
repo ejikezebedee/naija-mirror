@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\NewsroomToken;
 use App\Services\AuditLogger;
+use App\Services\NewsEngine\NewsEngine;
 use App\Services\Newsroom\NewsroomAccount;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
  * - revoked and expired tokens, and tokens whose scopes combine separate duties, are refused; usage (time, address)
  *   is recorded;
  * - `newsroom.token:<scope>` requires that scope; a route without a scope accepts any valid token;
+ * - a token whose name fits both engines (NewsEngine::unclear, a mistake in the server's settings) may read and nothing else;
  * - 60 requests a minute per token (config newsroom_api.rate_limit_per_minute); failed authentications are counted per
  *   address (20 a minute). The token is checked first: a valid token is never refused by the failure limit, and only an
  *   invalid token from an address over the limit gets 429 (so failures from a shared address cannot lock out the newsroom);
@@ -66,6 +68,12 @@ class AuthenticateNewsroomToken
             $this->audit->record('newsroom.scope_refused', 'Newsroom token #'.$token->id, ['scope' => $scope, 'route' => (string) $request->route()?->getName()], $this->account->find());
 
             return self::error(403, 'forbidden', 'This token does not have the "'.$scope.'" scope.');
+        }
+
+        if (! $request->isMethod('GET') && NewsEngine::unclear($token->name)) {
+            $this->audit->record('newsroom.forbidden', 'Newsroom token #'.$token->id, ['token' => $token->id, 'route' => (string) $request->route()?->getName(), 'reason' => 'engine_unclear'], $this->account->find());
+
+            return self::error(403, 'engine_unclear', 'On this server the name of this token stands for both engines, so it may do nothing. The owner must correct NEWS_ENGINE_TOKEN_NAME or NEWS_ENGINE_FOOTBALL_TOKEN_PREFIX.');
         }
 
         $desk = $this->account->find();

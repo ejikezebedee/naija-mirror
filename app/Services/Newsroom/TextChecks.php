@@ -537,6 +537,24 @@ final class TextChecks
         return html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
+    /** The marks visibleBlocks() puts around a list. */
+    public const LIST_OPENS = '⟦';
+
+    public const LIST_CLOSES = '⟧';
+
+    /**
+     * visibleText() with a blank line where a paragraph, a headline or another block begins or ends, with ❝ and ❞ around
+     * what the page itself marks as quoted (blockquote, q), and with LIST_OPENS and LIST_CLOSES around its lists.
+     */
+    public static function visibleBlocks(string $html, ?string $charset = null): string
+    {
+        $html = (string) preg_replace('/[ \t\r\n\f]+/', ' ', $html);
+        $html = (string) preg_replace(['~<(?=(?:blockquote|q)[ >])~i', '~(?<=</blockquote>|</q>)~i', '~<(?=(?:ul|ol|dl)[ >])~i', '~(?<=</ul>|</ol>|</dl>)~i'],
+            ['&#10077;<', '&#10078;', '&#10214;<', '&#10215;'], $html);
+
+        return self::visibleText((string) preg_replace('~<(?=/?(?:'.implode('|', self::BLOCK_TAGS).')[ />])~i', "\n\n<", $html), $charset);
+    }
+
     /**
      * The text of an RSS, Atom or other XML document (G1 grounding of feeds): CDATA sections are read as their text,
      * XML tags become spaces and XML entities are decoded; what is left is the HTML the feed carries (escaped or in

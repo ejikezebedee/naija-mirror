@@ -20,7 +20,7 @@
         <img src="{{ $ad['image'] }}" width="{{ $ad['width'] }}" height="{{ $ad['height'] }}" alt="{{ $ad['alt'] }}" loading="lazy" decoding="async">
     </a>
 </aside>
-@elseif(! $forMember && !empty($placement) && $placement->media && $placement->media->isPublic() && $placement->link_url)
+@elseif(! $forMember && !empty($placement) && \App\Models\Media::forSaleOnly($placement->media)?->isPublic() && $placement->link_url)
 <aside class="placement" aria-label="Advertisement">
     <span class="placement-label">Advertisement · {{ $placement->sponsor }}</span>
     <a href="{{ $placement->link_url }}" rel="sponsored noopener" target="_blank">

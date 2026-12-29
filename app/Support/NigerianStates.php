@@ -109,7 +109,7 @@ final class NigerianStates
     {
         $ids ??= self::tagIds($slug);
 
-        return $ids === [] ? 0 : Article::query()->indexable()->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids))->count();
+        return $ids === [] ? 0 : TransferMirror::hideWhenOff(Article::query()->indexable())->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids))->count();
     }
 
     /**
@@ -119,7 +119,7 @@ final class NigerianStates
     public static function pageCount(string $slug): int
     {
         $ids = self::tagIds($slug);
-        $total = $ids === [] ? 0 : Article::query()->visible()->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids))->count();
+        $total = $ids === [] ? 0 : TransferMirror::hideWhenOff(Article::query()->visible())->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', $ids))->count();
 
         return max(1, (int) ceil($total / max(1, (int) config('site.per_page'))));
     }
@@ -133,7 +133,7 @@ final class NigerianStates
      */
     public static function indexableCounts(?array $byState = null): array
     {
-        return self::countsByState(Article::query()->indexable(), $byState ?? self::tagIdsByState());
+        return self::countsByState(TransferMirror::hideWhenOff(Article::query()->indexable()), $byState ?? self::tagIdsByState());
     }
 
     /**
@@ -144,7 +144,7 @@ final class NigerianStates
      */
     public static function visibleCounts(?array $byState = null): array
     {
-        return self::countsByState(Article::query()->visible(), $byState ?? self::tagIdsByState());
+        return self::countsByState(TransferMirror::hideWhenOff(Article::query()->visible()), $byState ?? self::tagIdsByState());
     }
 
     /**

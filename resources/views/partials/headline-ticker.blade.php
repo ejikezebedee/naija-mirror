@@ -5,7 +5,7 @@
     <div class="ticker-window">
         <ul>
             @foreach($headlines as $item)
-                <li><a href="{{ $item->url() }}"><b>{{ $item->kind === \App\Enums\ArticleKind::Opinion ? 'Opinion' : $item->category->name }}</b> {{ $item->title }}</a></li>
+                <li><a href="{{ $item->url() }}"><b>{{ $item->kind === \App\Enums\ArticleKind::Opinion ? 'Opinion' : $item->category->name }}</b> {{ $item->title }} @include('partials.transfer-sign', ['status' => $item->transferSign()])</a></li>
             @endforeach
         </ul>
     </div>

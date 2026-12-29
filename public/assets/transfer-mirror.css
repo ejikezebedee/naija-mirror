@@ -1,0 +1,154 @@
+/*
+ * Transfer Mirror, the football pages at /football, and the signs that go with its headlines on other pages.
+ * Midnight blue, electric green and white inside the site's own layout. Electric green is a surface, a line or the colour
+ * of large words on midnight blue; it is never text on white, where nobody could read it.
+ */
+.mirror-edition{--tm-night:#0b1540;--tm-green:#19e36f;--tm-interest:#4f5d7c;--tm-negotiations:#9a4f00;--tm-agreement:#1a55c4;--tm-medical:#7435bd;--tm-collapsed:#bd1f29}
+html[data-theme=dark] .mirror-edition{--tm-interest:#b3bfdb;--tm-negotiations:#ffb454;--tm-agreement:#8ab8ff;--tm-medical:#cdaaff;--tm-collapsed:#ff9494}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) .mirror-edition{--tm-interest:#b3bfdb;--tm-negotiations:#ffb454;--tm-agreement:#8ab8ff;--tm-medical:#cdaaff;--tm-collapsed:#ff9494}}
+
+/* The signs: a shape, a colour and the word. */
+.mirror-edition .tm-sign{display:inline-flex;align-items:center;gap:6px;font:700 15px/1.2 var(--sans);letter-spacing:0;text-transform:none;white-space:nowrap;vertical-align:middle;color:var(--ink)}
+.tm-shape{width:1.15em;height:1.15em;flex:none}
+.mirror-edition .story-meta .tm-sign,.mirror-edition .meta .tm-sign{margin-inline-start:8px}
+/* In the numbered list of the home page the sign stands under the headline, not beside it. */
+.ranked-list li:has(.tm-sign){flex-wrap:wrap}
+.ranked-list li:has(.tm-sign)>a{flex:1 1 calc(100% - 60px)}
+.ranked-list li>.tm-sign{margin-inline-start:45px}
+.ranked-list.unnumbered li>.tm-sign{margin-inline-start:0}
+.mirror-edition .tm-sign-interest{color:var(--tm-interest)}
+.mirror-edition .tm-sign-negotiations{color:var(--tm-negotiations)}
+.mirror-edition .tm-sign-agreement{color:var(--tm-agreement)}
+.mirror-edition .tm-sign-medical{color:var(--tm-medical)}
+.mirror-edition .tm-sign-deal-collapsed{color:var(--tm-collapsed)}
+.mirror-edition .tm-sign-deal-sealed{color:var(--tm-night);background:var(--tm-green);padding:4px 9px 4px 6px;border-radius:4px}
+
+/* The masthead: the name stands on the touchline and is mirrored in the wet pitch below it. */
+/* The name is as wide as the text column: fifteen letters of this face are 8.9 times its size. */
+.tm-mast{--tm-size:min(calc((100vw - 76px)/9),134px);background:var(--tm-night);color:#fff;box-shadow:0 0 0 100vmax var(--tm-night);clip-path:inset(0 -100vmax);padding:34px 0 0;margin-bottom:44px}
+.mirror-edition .tm-mast .tm-name{font:700 var(--tm-size)/.8 var(--display);letter-spacing:-.045em;margin:0;color:#fff;white-space:nowrap;padding-bottom:.07em;border-bottom:5px solid var(--tm-green);max-width:none}
+.tm-mast:not(.is-small) .tm-name{position:relative}
+.tm-mast:not(.is-small) .tm-name::after{content:"TRANSFER MIRROR"/"";position:absolute;left:0;top:calc(100% + 5px);height:.87em;transform:scaleY(-1);color:var(--tm-green);opacity:.45;-webkit-mask-image:linear-gradient(transparent 42%,#000);mask-image:linear-gradient(transparent 42%,#000);pointer-events:none}
+.tm-mast>.tm-intro:last-child{padding-bottom:34px}
+.mirror-edition .tm-mast .tm-powered{font:700 17px/1.3 var(--sans);margin:0;color:#fff}
+.tm-mast:not(.is-small) .tm-powered{padding-top:calc(var(--tm-size)*.5)}
+.mirror-edition .tm-mast .tm-intro{font-size:clamp(18px,1.7vw,22px);line-height:1.45;max-width:44em;margin:8px 0 0;color:#dbe2f7}
+.mirror-edition .tm-mast.is-small .tm-name{font-size:clamp(25px,3vw,34px);line-height:1;letter-spacing:-.03em;display:inline-block;border-width:3px;padding-bottom:5px;margin-bottom:8px}
+.tm-mast.is-small .tm-name a{color:#fff;text-decoration:none}
+.mirror-edition .tm-mast h1:not(.tm-name){font:700 clamp(44px,7vw,92px)/.98 var(--display);letter-spacing:-.03em;margin:30px 0 0;color:#fff}
+.tm-mast :focus-visible{outline:3px solid #fff;outline-offset:3px}
+.tm-nav{margin-top:28px;border-top:1px solid #35406d}
+.tm-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;column-gap:22px}
+.tm-nav a{display:block;color:#fff;font:700 16px/1.2 var(--sans);padding:15px 0 12px;border-bottom:4px solid transparent;white-space:nowrap}
+.tm-nav a:hover{border-color:#8390c4;text-decoration:none}
+.tm-nav a[aria-current=page]{border-color:var(--tm-green);color:var(--tm-green)}
+.tm-empty{font-size:20px;line-height:1.5;max-width:36em;margin:0 0 72px}
+.tm-empty a,.tm-all a{text-decoration:underline;text-underline-offset:4px}
+.mirror-edition .tm-lead .lead-title{font-size:clamp(34px,4.6vw,66px);line-height:1.02;letter-spacing:-.025em}
+
+@media(min-width:1001px){.tm-lead:has(.tm-deal){display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px;align-items:start}.tm-lead .tm-deal{margin:0}}
+
+/* The shelves. */
+.tm-shelves{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:24px}
+.tm-shelf{margin:64px 0 0;grid-column:1/-1}
+.tm-shelf.holds-1{grid-column:span 1}
+.tm-shelf.holds-2{grid-column:span 2}
+.tm-shelf.holds-1 .card-row{grid-template-columns:minmax(0,1fr)}
+.tm-shelf.holds-2 .card-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mirror-edition .tm-shelf.holds-1 h2{font-size:clamp(26px,2.2vw,30px)}
+.tm-shelf-head{margin-bottom:22px}
+.mirror-edition .tm-shelf-head h2{font:700 clamp(30px,3.4vw,46px)/1.05 var(--display);letter-spacing:-.02em;margin:0}
+.tm-shelf-head p{margin:6px 0 0;max-width:44em;line-height:1.45;color:var(--muted)}
+.tm-shelf-head strong{color:var(--ink)}
+.tm-shelf .card-row{margin-top:0}
+.tm-all{margin:48px 0 0;font-weight:700}
+
+/* Confirmed transfers: the one green surface of the page, set like a results board. */
+.tm-shelf-deal-sealed{background:var(--tm-green);color:var(--tm-night);box-shadow:0 0 0 100vmax var(--tm-green);clip-path:inset(0 -100vmax);padding:40px 0 18px}
+.mirror-edition .tm-shelf-deal-sealed h2{font-size:clamp(44px,7.4vw,104px);line-height:.9;letter-spacing:-.045em}
+.tm-shelf-deal-sealed :is(a,h2,h3,p,dt,dd,.tm-shelf-head p){color:var(--tm-night)}
+.tm-shelf-deal-sealed :focus-visible{outline:3px solid var(--tm-night);outline-offset:3px}
+.tm-board article{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr) 8.5em;gap:8px 32px;align-items:baseline;border-top:2px solid var(--tm-night);padding:18px 0}
+.mirror-edition .tm-board :is(h2,h3){font:700 clamp(21px,1.9vw,26px)/1.15 var(--display);margin:0}
+.tm-board dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:0}
+.tm-board-from{grid-column:1}.tm-board-to{grid-column:2}.tm-board-fee{grid-column:3}
+.tm-board dt{font-size:15px}
+.tm-board dd{margin:0;font:700 19px/1.25 var(--display);overflow-wrap:anywhere}
+.tm-board article>p:not(.tm-board-when){margin:0;line-height:1.45}
+.mirror-edition .tm-board .tm-board-when{margin:0;font-size:15px;grid-column:3;text-align:end}
+
+/* Reported moves: the sign leads every line. */
+.tm-radar article{display:grid;grid-template-columns:11em minmax(0,1fr);gap:4px 28px;border-top:1px solid var(--line);padding:18px 0}
+.mirror-edition .tm-radar .tm-radar-sign{margin:2px 0 0;font-weight:700}
+.mirror-edition .tm-radar .tm-sign{font-size:17px}
+.mirror-edition .tm-radar :is(h2,h3){font:700 clamp(21px,1.9vw,26px)/1.18 var(--display);margin:0}
+.tm-radar article>div>p{margin:6px 0 0;max-width:46em;line-height:1.5}
+.tm-key{background:var(--soft);padding:22px 24px 24px;border-radius:var(--round);margin-top:18px}
+.mirror-edition .tm-key h3{font:700 20px/1.2 var(--display);margin:0 0 14px}
+.tm-key dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 32px}
+.tm-key dt{margin-bottom:3px}
+.tm-key dd{margin:0;font-size:16px;line-height:1.4}
+
+/* On a story: how far the transfer is, and what its sources gave. */
+.tm-deal{border-top:5px solid var(--tm-night);background:var(--soft);padding:18px 22px 22px;margin:24px 0}
+html[data-theme=dark] .tm-deal{border-color:var(--tm-green)}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) .tm-deal{border-color:var(--tm-green)}}
+.mirror-edition .tm-deal p{margin:0 0 6px;font:400 17px/1.45 var(--sans)}
+.mirror-edition .tm-deal .tm-sign{font-size:20px}
+.tm-deal.is-sealed{background:var(--tm-night);border-color:var(--tm-green);color:#fff}
+.mirror-edition .tm-deal .tm-stamp{display:flex;align-items:center;gap:.22em;font:700 clamp(34px,6vw,58px)/1 var(--display);letter-spacing:-.035em;color:var(--tm-green);margin-bottom:10px}
+.tm-stamp .tm-shape{width:.86em;height:.86em}
+.tm-stamp .tm-tick{stroke:var(--tm-night)}
+.tm-deal dl{margin:16px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 24px}
+.tm-deal dt{font-size:15px;color:var(--muted)}
+.tm-deal.is-sealed dt{color:#c3cdee}
+.tm-deal dd{margin:0;font:700 20px/1.25 var(--display);overflow-wrap:anywhere}
+
+/* Pictures of football stories, wherever they stand (Article::pictureBox). In a wide box an upright photo stands whole on
+   midnight blue, and our own graphics, which hold words, are never cut. On the football pages the boxes are square. */
+.mirror-edition .tm-pic.tm-pic :is(picture,img){display:block}
+.mirror-edition .tm-pic.tm-pic:is(.tm-upright,.tm-whole) img{object-fit:contain;object-position:50% 50%!important;background:#0b1540}
+.mirror-edition .tm-pic.tm-pic.tm-square img{aspect-ratio:1;max-height:none}
+.mirror-edition .tm-pic.tm-pic.tm-square:not(.tm-whole) img{object-fit:cover;object-position:var(--tm-x,50%) var(--tm-y,50%)!important}
+.tm-x-0{--tm-x:0%}.tm-x-5{--tm-x:5%}.tm-x-10{--tm-x:10%}.tm-x-15{--tm-x:15%}.tm-x-20{--tm-x:20%}.tm-x-25{--tm-x:25%}.tm-x-30{--tm-x:30%}.tm-x-35{--tm-x:35%}.tm-x-40{--tm-x:40%}.tm-x-45{--tm-x:45%}.tm-x-50{--tm-x:50%}.tm-x-55{--tm-x:55%}.tm-x-60{--tm-x:60%}.tm-x-65{--tm-x:65%}.tm-x-70{--tm-x:70%}.tm-x-75{--tm-x:75%}.tm-x-80{--tm-x:80%}.tm-x-85{--tm-x:85%}.tm-x-90{--tm-x:90%}.tm-x-95{--tm-x:95%}.tm-x-100{--tm-x:100%}
+.tm-y-0{--tm-y:0%}.tm-y-5{--tm-y:5%}.tm-y-10{--tm-y:10%}.tm-y-15{--tm-y:15%}.tm-y-20{--tm-y:20%}.tm-y-25{--tm-y:25%}.tm-y-30{--tm-y:30%}.tm-y-35{--tm-y:35%}.tm-y-40{--tm-y:40%}.tm-y-45{--tm-y:45%}.tm-y-50{--tm-y:50%}.tm-y-55{--tm-y:55%}.tm-y-60{--tm-y:60%}.tm-y-65{--tm-y:65%}.tm-y-70{--tm-y:70%}.tm-y-75{--tm-y:75%}.tm-y-80{--tm-y:80%}.tm-y-85{--tm-y:85%}.tm-y-90{--tm-y:90%}.tm-y-95{--tm-y:95%}.tm-y-100{--tm-y:100%}
+/* A thumbnail on a phone is too small for a photo with ground beside it: a square with the head in it. */
+@media(max-width:720px){.mirror-edition :is(.story-row-media,.news-card-media):is(.story-row *,.lb-side *,[data-area^="Home:"] *).tm-pic.tm-upright img{aspect-ratio:1;object-fit:cover;object-position:var(--tm-x,50%) var(--tm-y,50%)!important}}
+/* A card without a picture is as high as its neighbours. */
+@media(min-width:721px){.mirror-edition :is(.tm-shelf,.tm-list) .news-card.is-cover.is-cover h3{aspect-ratio:1}}
+/* The big story of the home page and of a section: the text lies on the left half, so the photo stands in the free half; on smaller
+   screens the picture is a square with the head in it, beside or above the text and never under it. */
+@media(min-width:1001px){.mirror-edition .news-block-top .lb-media.tm-pic.tm-upright:not(.tm-square) img{object-position:88% 50%!important;background:var(--forest)}}
+@media(max-width:1000px){.mirror-edition .news-block-top .lb-media.tm-pic.tm-upright img{aspect-ratio:1;max-height:none;object-fit:cover;object-position:var(--tm-x,50%) var(--tm-y,50%)!important}}
+/* The newest football story: a square beside the text. */
+@media(min-width:721px) and (max-width:1000px){.mirror-edition .news-block-top .lead-block:has(>.lb-media.tm-upright) .lb-media{grid-area:1/7/2/-1}
+.mirror-edition .news-block-top .lead-block:has(>.lb-media.tm-upright) .lb-text{grid-area:1/1/2/7;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;border-radius:var(--round)}}
+.mirror-edition .tm-list .news-block-top .lb-text.lb-text{background:#0b1540}
+@media(min-width:721px){.mirror-edition .tm-lead .lead-block:has(.tm-square){grid-template-columns:repeat(2,minmax(0,1fr))}
+.mirror-edition .tm-list .news-block-top .lead-block:has(>.lb-media:is(.tm-square,.tm-whole)) .lb-media{grid-area:1/7/2/-1}
+.mirror-edition .tm-list .news-block-top .lead-block:has(>.lb-media:is(.tm-square,.tm-whole)) .lb-text{grid-area:1/1/2/7;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;border-radius:var(--round)}
+.mirror-edition .tm-list .news-block-top .lb-media.tm-pic.tm-whole img{aspect-ratio:1;max-height:none}}
+
+@media(max-width:1000px){
+.tm-shelves{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tm-key dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tm-board article{grid-template-columns:minmax(0,1fr)}
+.mirror-edition .tm-board .tm-board-when{grid-column:1;text-align:start}
+.tm-board-from,.tm-board-to,.tm-board-fee{grid-column:auto}
+}
+@media(max-width:720px){
+.tm-mast{--tm-size:calc((100vw - 34px)/9);padding-top:24px;margin-bottom:28px}
+.tm-nav{margin-inline:-16px}
+.tm-nav ul{flex-wrap:nowrap;overflow-x:auto;padding-inline:16px;column-gap:22px;scrollbar-width:none}
+.tm-nav :focus-visible{outline-offset:-3px}
+.tm-shelves,.tm-shelf .card-row.card-row{grid-template-columns:minmax(0,1fr)}
+.tm-shelf.tm-shelf{margin-top:46px;grid-column:1/-1}
+.tm-radar article{grid-template-columns:minmax(0,1fr)}
+.tm-key{padding:18px 16px}
+.tm-key dl{grid-template-columns:minmax(0,1fr);gap:12px}
+.tm-board dl{gap:14px}
+.tm-board dd{font-size:17px}
+.tm-deal{padding:16px 16px 18px}
+.tm-deal dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media print{.tm-mast,.tm-shelf-deal-sealed,.tm-deal.is-sealed{background:none;color:#000;box-shadow:none}.tm-mast *{color:#000!important}}

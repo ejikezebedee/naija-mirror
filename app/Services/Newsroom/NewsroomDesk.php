@@ -6,9 +6,12 @@ use App\Models\AuditLog;
 use App\Models\Correction;
 use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
+use App\Models\NewsroomToken;
 use App\Models\Setting;
 use App\Services\AuditLogger;
+use App\Services\NewsEngine\NewsEngine;
 use App\Services\NewsroomNotifier;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -28,18 +31,104 @@ use Illuminate\Support\Str;
  *   publish) keeps its own count, set back to 0 only by a success at that same stage (an accepted submission, a passing
  *   verification, a publication). So the verification pass that comes just before each publish cannot clear the count of
  *   publication refusals, and accepted submissions cannot clear the count of failed verifications;
+ * - two engines: once football has keys of its own (NewsEngine::apart), each engine has its own pause, its own refusals in
+ *   a row and its own count of the day, held against the same limits (for()). The switch and the numbers of the limits stay
+ *   shared. Without for() this is the live newsroom's desk;
  * - these settings are read from the database on every call (Setting::uncached), never from the settings cache, so a
  *   stale cached copy can never hide a pause or a switched-off desk.
  */
 class NewsroomDesk
 {
     public const KEYS = ['enabled', 'daily_limit', 'gap_seconds', 'paused_reason', 'refusals_submit', 'refusals_verification', 'refusals_publish',
-        'refusals_cover', 'movements_desk', 'movement_daily_limit'];
+        'refusals_cover', 'movements_desk', 'movement_daily_limit', 'football_paused_reason', 'football_refusals_submit', 'football_refusals_verification',
+        'football_refusals_publish', 'football_refusals_cover'];
 
     /** The stages whose server refusals are counted, each on its own (cover: covers for live stories, NewsroomCovers). */
     public const STAGES = ['submit', 'verification', 'publish', 'cover'];
 
+    private bool $football = false;
+
     public function __construct(private readonly AuditLogger $audit, private readonly NewsroomNotifier $notifier) {}
+
+    /** The desk as this engine has it. While the site has one automated newsroom, both have the same. */
+    public function for(NewsEngine $engine): static
+    {
+        $football = $engine->id === NewsEngine::FOOTBALL && NewsEngine::apart();
+        if ($football === $this->football) {
+            return $this;
+        }
+        $desk = clone $this;
+        $desk->football = $football;
+
+        return $desk;
+    }
+
+    /** @return non-empty-list<static> the desk of each engine, the live newsroom's first */
+    public function all(): array
+    {
+        return [$this->for(new NewsEngine), ...(NewsEngine::apart() ? [$this->for(new NewsEngine(NewsEngine::FOOTBALL))] : [])];
+    }
+
+    /** What this desk is called in a sentence. */
+    public function name(): string
+    {
+        return NewsEngine::apart() ? (new NewsEngine($this->football ? NewsEngine::FOOTBALL : NewsEngine::NEWS))->word('who') : 'automated newsroom';
+    }
+
+    /** The name of the setting that holds this for this engine alone. */
+    private function own(string $setting): string
+    {
+        return ($this->football ? 'football_' : '').$setting;
+    }
+
+    /** @return list<int> the ids of football's keys, old ones too */
+    private static function footballKeys(): array
+    {
+        return NewsroomToken::query()->get(['id', 'name'])->filter(fn (NewsroomToken $token) => NewsEngine::behind($token->name)->id === NewsEngine::FOOTBALL)->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /**
+     * Only what this engine handed in.
+     *
+     * @template TModel of NewsroomPackage|NewsroomCoverProposal
+     *
+     * @param  Builder<TModel>  $all
+     * @return Builder<TModel>
+     */
+    private function handedIn(Builder $all): Builder
+    {
+        return NewsEngine::apart() ? $all->whereIn('newsroom_token_id', self::footballKeys(), not: ! $this->football) : $all;
+    }
+
+    /**
+     * How often football did this since midnight, by the keys in the audit log.
+     *
+     * @param  (callable(array<string, mixed>): bool)|null  $which
+     */
+    private static function byFootball(string $event, int $deskUserId, ?callable $which = null): int
+    {
+        $keys = self::footballKeys();
+
+        return self::logged($event, $deskUserId)->get(['id', 'context'])->map(fn (AuditLog $log) => (array) $log->getAttribute('context'))
+            ->filter(fn (array $context) => in_array((int) ($context['token'] ?? 0), $keys, true) && ($which === null || $which($context)))->count();
+    }
+
+    /** @return Builder<AuditLog> */
+    private static function logged(string $event, int $deskUserId): Builder
+    {
+        return AuditLog::query()->where('event', $event)->where('user_id', $deskUserId)->where('created_at', '>=', now()->startOfDay()->utc()->format('Y-m-d H:i:s'));
+    }
+
+    /** This engine's part of a number that counts both. */
+    private function part(int $all, string $event, int $deskUserId, ?callable $which = null): int
+    {
+        if (! NewsEngine::apart()) {
+            return $all;
+        }
+        $football = self::byFootball($event, $deskUserId, $which);
+
+        return $this->football ? $football : $all - $football;
+    }
 
     public function enabled(): bool
     {
@@ -74,16 +163,40 @@ class NewsroomDesk
      */
     public function movementsPublishedToday(): int
     {
-        return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+        return $this->handedIn(NewsroomPackage::query())->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
             ->whereNull('changes_article_id')->where('published_at', '>=', now()->startOfDay())->get(['id', 'payload'])
             ->filter(fn (NewsroomPackage $package) => (($package->payload ?? [])['movement'] ?? null) === true)->count();
     }
 
     public function pausedReason(): ?string
     {
-        $reason = Setting::uncached('newsroom.ai_paused_reason');
+        // A pause from the time of one newsroom holds for football too, until football has a state of its own.
+        $reason = Setting::uncached('newsroom.ai_'.($this->football && self::footballHasState() ? 'football_' : '').'paused_reason');
 
         return is_string($reason) && $reason !== '' ? $reason : null;
+    }
+
+    private static function footballHasState(): bool
+    {
+        return Setting::query()->whereKey('newsroom.ai_football_paused_reason')->exists();
+    }
+
+    /**
+     * Pauses this desk (or ends its pause). Before the live newsroom's pause changes, football's own state is written down as
+     * it is, so that only football ends it; and while there is one newsroom, football keeps the state of that one.
+     */
+    private function setPause(?string $reason, ?int $userId = null): void
+    {
+        if (! $this->football) {
+            $kept = self::footballHasState();
+            if (NewsEngine::apart() && ! $kept) {
+                $this->put('football_paused_reason', $this->pausedReason(), $userId);
+            }
+            if (! NewsEngine::apart() && $kept) {
+                $this->put('football_paused_reason', $reason, $userId);
+            }
+        }
+        $this->put($this->own('paused_reason'), $reason, $userId);
     }
 
     /** Refusals in a row at one stage; without a stage, the highest of the stages (the one closest to a pause). */
@@ -93,7 +206,7 @@ class NewsroomDesk
             return max(array_map(fn (string $s) => $this->refusals($s), self::STAGES));
         }
 
-        return (int) Setting::uncached('newsroom.ai_refusals_'.$this->stage($stage), 0);
+        return (int) Setting::uncached('newsroom.ai_'.$this->own('refusals_'.$this->stage($stage)), 0);
     }
 
     public function put(string $name, mixed $value, ?int $userId = null): void
@@ -107,7 +220,7 @@ class NewsroomDesk
     /** Live stories updated or corrected by a package since midnight, app time. */
     public function changesToday(): int
     {
-        return NewsroomPackage::query()->where('status', NewsroomPackage::PUBLISHED)->whereNotNull('changes_article_id')
+        return $this->handedIn(NewsroomPackage::query())->where('status', NewsroomPackage::PUBLISHED)->whereNotNull('changes_article_id')
             ->where('published_at', '>=', now()->startOfDay())->count();
     }
 
@@ -135,7 +248,7 @@ class NewsroomDesk
     /** Stories published (or sent to review) by the API since midnight, app time. */
     public function publishedToday(): int
     {
-        return NewsroomPackage::query()->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
+        return $this->handedIn(NewsroomPackage::query())->whereIn('status', [NewsroomPackage::PUBLISHED, NewsroomPackage::REVIEW])
             ->whereNull('changes_article_id')->where('published_at', '>=', now()->startOfDay())->count();
     }
 
@@ -148,7 +261,7 @@ class NewsroomDesk
     /** Covers attached to live stories since midnight, app time. */
     public function coversAttachedToday(): int
     {
-        return NewsroomCoverProposal::query()->where('status', NewsroomCoverProposal::ATTACHED)->where('attached_at', '>=', now()->startOfDay())->count();
+        return $this->handedIn(NewsroomCoverProposal::query())->where('status', NewsroomCoverProposal::ATTACHED)->where('attached_at', '>=', now()->startOfDay())->count();
     }
 
     /**
@@ -164,7 +277,7 @@ class NewsroomDesk
             return ['code' => 'desk_disabled', 'message' => 'The automated newsroom is switched off.', 'retry_after' => null];
         }
         if (($reason = $this->pausedReason()) !== null) {
-            return ['code' => 'desk_paused', 'message' => 'The automated newsroom is paused: '.$reason, 'retry_after' => null];
+            return ['code' => 'desk_paused', 'message' => 'The '.$this->name().' is paused: '.$reason, 'retry_after' => null];
         }
 
         return null;
@@ -181,6 +294,7 @@ class NewsroomDesk
         $limit = max(0, (int) config($retraction ? 'newsroom_api.retraction_daily_limit' : 'newsroom_api.correction_daily_limit', $retraction ? 1 : 5));
         $filed = Correction::query()->where('user_id', $deskUserId)->where('created_at', '>=', now()->startOfDay())
             ->where('type', $retraction ? '=' : '!=', 'retraction')->count();
+        $filed = $this->part($filed, 'article.correction_added', $deskUserId, fn (array $context) => (($context['type'] ?? null) === 'retraction') === $retraction);
         if (! $retraction) {
             $filed -= $this->changesToday();  // the note of a changed story counts in changeBlock()
         }
@@ -204,8 +318,7 @@ class NewsroomDesk
     public function restoreLimitBlock(int $deskUserId): ?array
     {
         $limit = max(0, (int) config('newsroom_api.restore_daily_limit', 5));
-        $done = AuditLog::query()->where('event', 'newsroom.restored')->where('user_id', $deskUserId)
-            ->where('created_at', '>=', now()->startOfDay()->utc()->format('Y-m-d H:i:s'))->count();
+        $done = $this->part(self::logged('newsroom.restored', $deskUserId)->count(), 'newsroom.restored', $deskUserId);
         if ($done < $limit) {
             return null;
         }
@@ -219,7 +332,7 @@ class NewsroomDesk
 
     public function lastPublishedAt(): ?Carbon
     {
-        $value = NewsroomPackage::query()->whereNull('changes_article_id')->whereNotNull('published_at')->max('published_at');
+        $value = $this->handedIn(NewsroomPackage::query())->whereNull('changes_article_id')->whereNotNull('published_at')->max('published_at');
 
         return $value === null ? null : Carbon::parse($value);
     }
@@ -238,7 +351,7 @@ class NewsroomDesk
             return ['code' => 'desk_disabled', 'message' => 'The automated newsroom is switched off.', 'retry_after' => null];
         }
         if (($reason = $this->pausedReason()) !== null) {
-            return ['code' => 'desk_paused', 'message' => 'The automated newsroom is paused: '.$reason, 'retry_after' => null];
+            return ['code' => 'desk_paused', 'message' => 'The '.$this->name().' is paused: '.$reason, 'retry_after' => null];
         }
         $limit = $this->dailyLimit();
         if ($this->publishedToday() >= $limit) {
@@ -270,10 +383,10 @@ class NewsroomDesk
             return;
         }
         $reason = Str::limit($reason, 480);
-        $this->put('paused_reason', $reason);
-        $this->audit->record('newsroom.paused', 'Automated newsroom', ['reason' => $reason]);
+        $this->setPause($reason);
+        $this->audit->record('newsroom.paused', 'Automated newsroom', $this->logs() + ['reason' => $reason]);
         try {
-            $this->notifier->toAbility('newsroom.ai_manage', 'newsroom_ai', 'The automated newsroom paused itself: '.$reason, route('admin.newsroom-desk.index'));
+            $this->notifier->toAbility('newsroom.ai_manage', 'newsroom_ai', 'The '.$this->name().' paused itself: '.$reason, route('admin.newsroom-desk.index'));
         } catch (\Throwable $e) {
             // A notification problem must not undo the pause (or the correction that caused it).
             report($e);
@@ -285,13 +398,13 @@ class NewsroomDesk
         if ($this->pausedReason() === null && $this->refusals() === 0) {
             return false;
         }
-        $this->put('paused_reason', null, $userId);
+        $this->setPause(null, $userId);
         foreach (self::STAGES as $stage) {
             if ($this->refusals($stage) !== 0) {
-                $this->put('refusals_'.$stage, 0, $userId);
+                $this->put($this->own('refusals_'.$stage), 0, $userId);
             }
         }
-        $this->audit->record('newsroom.resumed', 'Automated newsroom', ['by' => $userId === null ? 'console' : 'user #'.$userId]);
+        $this->audit->record('newsroom.resumed', 'Automated newsroom', $this->logs() + ['by' => $userId === null ? 'console' : 'user #'.$userId]);
 
         return true;
     }
@@ -303,7 +416,7 @@ class NewsroomDesk
     public function recordRefusal(string $stage, string $what): void
     {
         $refusals = $this->refusals($stage) + 1;
-        $this->put('refusals_'.$stage, $refusals);
+        $this->put($this->own('refusals_'.$stage), $refusals);
         $limit = $this->stage($stage) === 'verification'
             ? (int) config('newsroom_api.refusals_to_pause_verification', 25)
             : (int) config('newsroom_api.refusals_to_pause');
@@ -316,8 +429,14 @@ class NewsroomDesk
     public function resetRefusals(string $stage): void
     {
         if ($this->refusals($stage) !== 0) {
-            $this->put('refusals_'.$stage, 0);
+            $this->put($this->own('refusals_'.$stage), 0);
         }
+    }
+
+    /** @return array{engine?: string} the engine in the audit log, once there are two */
+    private function logs(): array
+    {
+        return NewsEngine::apart() ? ['engine' => $this->football ? NewsEngine::FOOTBALL : NewsEngine::NEWS] : [];
     }
 
     private function stage(string $stage): string

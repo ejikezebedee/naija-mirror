@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Article;
+use App\Models\Media;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -11,6 +12,9 @@ use Illuminate\Support\Facades\Storage;
  *
  * A story uses its own picture (storyImageUrl below), asked for at 1200 pixels wide (the media pipeline already
  * makes a 1200 derivative when the original is at least that wide; otherwise the largest one is used).
+ *
+ * A photo with a point that must stay in view (Media::focus) has a file of its own, 1200x630: around that point,
+ * or, for an upright photo, the whole of it on midnight blue.
  *
  * A photo above MAX_BYTES gives way to its next smaller copy.
  *
@@ -26,7 +30,7 @@ final class ShareImage
     private const RASTER_TYPES = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif'];
 
     /** Many chat apps leave out a preview picture above about 300 KB. */
-    private const MAX_BYTES = 300_000;
+    public const MAX_BYTES = 300_000;
 
     public const DEFAULT_PATH = 'brand/og-default.jpg';
 
@@ -47,7 +51,7 @@ final class ShareImage
     /** @param  bool  $light  for a link preview: a heavy photo gives way to a smaller copy (feeds need the full width) */
     public static function forArticle(Article $article, bool $light = true): self
     {
-        $url = ($light ? self::lightPhotoUrl($article) : null) ?? self::storyImageUrl($article);
+        $url = ($light ? self::cutPhotoUrl($article) ?? self::lightPhotoUrl($article) : null) ?? self::storyImageUrl($article);
         $type = $url === null ? null : self::rasterType($url);
         if ($url === null || $type === null) {
             return self::headlineCard($article) ?? self::default();
@@ -66,6 +70,15 @@ final class ShareImage
 
         return $url === null ? null : new self($url, ShareCard::WIDTH, ShareCard::HEIGHT, 'image/jpeg',
             config('app.name').' text card (no photograph): '.ShareCard::headline($article));
+    }
+
+    /** The cut-out around the point that must stay in view (MediaIngestor), for a photo that has one. */
+    private static function cutPhotoUrl(Article $article): ?string
+    {
+        $media = $article->leadMedia;
+        $cut = $media?->isPublic() === true ? $media->variantsFor(Media::SHARE)[0] ?? null : null;
+
+        return $cut === null ? null : Storage::disk('public')->url($cut['path']);
     }
 
     /** The largest copy of the story's photo, up to 1200 wide, that a chat app still shows; null when that cannot be told. */

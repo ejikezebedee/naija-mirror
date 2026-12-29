@@ -78,6 +78,11 @@ final class Ledger
      */
     public function locked(callable $work): mixed
     {
+        // Made before anybody waits for it: several processes that make it inside their transactions block each other.
+        if (DB::transactionLevel() === 0 && DB::table('shop_book_months')->where('month', self::GATE)->doesntExist()) {
+            DB::table('shop_book_months')->insertOrIgnore(['month' => self::GATE]);
+        }
+
         return DB::transaction(function () use ($work): mixed {
             $gate = fn () => DB::table('shop_book_months')->where('month', self::GATE)->lockForUpdate()->first();
             if ($gate() === null) {

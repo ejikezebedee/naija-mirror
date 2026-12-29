@@ -8,6 +8,7 @@ use App\Http\Middleware\NewsroomIdempotency;
 use App\Models\Article;
 use App\Models\ArticleRevision;
 use App\Models\ArticleSource;
+use App\Models\Category;
 use App\Models\Correction;
 use App\Models\Media;
 use App\Models\NewsroomCoverProposal;
@@ -18,7 +19,9 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Services\Newsroom\AskFirst;
 use App\Services\Newsroom\CommonsImporter;
+use App\Services\NewsEngine\NewsEngine;
 use App\Services\Newsroom\DrawnCovers;
 use App\Services\Newsroom\EditorialGates;
 use App\Services\Newsroom\NewsroomCovers;
@@ -27,7 +30,10 @@ use App\Services\Newsroom\NewsroomPublisher;
 use App\Services\Newsroom\NewsroomRefusal;
 use App\Services\Newsroom\PackageRules;
 use App\Services\Newsroom\ReaderText;
+use App\Services\Newsroom\TransferProof;
+use App\Support\PhotoFocus;
 use App\Support\StoryCover;
+use App\Support\TransferMirror;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,6 +41,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -55,39 +62,42 @@ class NewsroomController
         private readonly ContentCache $cache,
     ) {}
 
-    /** GET /status: the desk's state and what this token may do. */
+    /** GET /status: the desk's state, as the engine of this token has it, and what this token may do. */
     public function status(Request $request): JsonResponse
     {
         $token = $this->token($request);
-        $last = $this->desk->lastPublishedAt();
-        $gap = $this->desk->gapSeconds();
-        $limit = $this->desk->dailyLimit();
-        $today = $this->desk->publishedToday();
+        $desk = $this->limits($request);
+        $last = $desk->lastPublishedAt();
+        $gap = $desk->gapSeconds();
+        $limit = $desk->dailyLimit();
+        $today = $desk->publishedToday();
 
         return response()->json([
             'desk' => [
-                'enabled' => $this->desk->enabled(),
-                'paused' => $this->desk->pausedReason() !== null,
-                'paused_reason' => $this->desk->pausedReason(),
-                'refusals_in_a_row' => $this->desk->refusals(),
+                'enabled' => $desk->enabled(),
+                'paused' => $desk->pausedReason() !== null,
+                'paused_reason' => $desk->pausedReason(),
+                'refusals_in_a_row' => $desk->refusals(),
                 'daily_limit' => $limit,
                 'published_today' => $today,
                 'remaining_today' => max(0, $limit - $today),
                 'min_gap_seconds' => $gap,
                 'next_publish_after' => $last?->copy()->addSeconds($gap)->toIso8601String(),
                 'independent_approval' => (bool) config('newsroom.independent_approval'),
-                'publish_block' => $this->desk->publishBlock()['code'] ?? null,
+                'publish_block' => $desk->publishBlock()['code'] ?? null,
                 // Updates and corrections of live stories (packages with `change`) count apart from new stories.
-                'changes_remaining_today' => max(0, $this->desk->changeDailyLimit() - $this->desk->changesToday()),
+                'changes_remaining_today' => max(0, $desk->changeDailyLimit() - $desk->changesToday()),
                 // The movements desk (owner decisions of 2026-12-12): its own daily cap inside the daily limit (0 = none).
-                'movement_daily_limit' => $movementLimit = $this->desk->movementDailyLimit(),
-                'movements_published_today' => $movementsToday = $this->desk->movementsPublishedToday(),
+                'movement_daily_limit' => $movementLimit = $desk->movementDailyLimit(),
+                'movements_published_today' => $movementsToday = $desk->movementsPublishedToday(),
                 // Round 2, findings 9 and 10: 0 while movement stories are closed; null when there is no separate cap
                 // (0), so the runner keeps no room for movement stories ahead of general news.
                 'movements_remaining_today' => ! \App\Services\Newsroom\DeskSections::movementsOpen() ? 0
                     : ($movementLimit > 0 ? max(0, min($movementLimit - $movementsToday, $limit - $today)) : null),
             ],
-            'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()],
+            'token' => ['name' => $token->name, 'scopes' => $token->scopes, 'expires_at' => $token->expires_at?->toIso8601String()]
+                // Two engines: for which of them this token works (null: its name fits both, so it may only read).
+                + (NewsEngine::apart() ? ['engine' => NewsEngine::unclear($token->name) ? null : NewsEngine::behind($token->name)->id] : []),
             // Global coverage: where the desk may file, which sections the owner has not switched on (DeskSections).
             'sections' => \App\Services\Newsroom\DeskSections::status(),
             'server_time' => now()->toIso8601String(),
@@ -135,9 +145,14 @@ class NewsroomController
             'file_url' => ['required', 'string', 'max:500'],
             'alt' => ['required', 'string', 'min:5', 'max:300'],
             'caption' => ['nullable', 'string', 'max:500'],
+            // The point that must stay in view when the photo is cut: [from the left, from the top], each from 0 to 1.
+            'focus' => ['nullable', 'array', 'list', 'size:2'],
+            'focus.*' => ['required', 'numeric', 'between:0,1'],
+            'news_only' => ['nullable', 'boolean'],
         ]);
         try {
-            $result = $importer->import(trim($data['file_url']), trim($data['alt']), isset($data['caption']) ? trim($data['caption']) : null, $this->user($request));
+            $result = $importer->import(trim($data['file_url']), trim($data['alt']), isset($data['caption']) ? trim($data['caption']) : null, $this->user($request),
+                isset($data['focus']) ? [(float) $data['focus'][0], (float) $data['focus'][1]] : null, (bool) ($data['news_only'] ?? false));
         } catch (NewsroomRefusal $e) {
             if ($e->status >= 500) {
                 // commons_unavailable: refused before anything was stored, so the key is released for a retry.
@@ -147,7 +162,7 @@ class NewsroomController
             return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
         }
 
-        return $this->mediaAnswer($result);
+        return $this->mediaAnswer($result, ['texts_kept' => $result['texts_kept']]);
     }
 
     /** POST /media/cover: the site's own cover, drawn here from the headline and the desk (DrawnCovers). */
@@ -157,6 +172,9 @@ class NewsroomController
             'headline' => ['required', 'string', 'min:10', 'max:160'],
             'desk' => ['required', 'string', Rule::in(array_keys(StoryCover::DESKS))],
         ]);
+        if (($refusal = $this->outsideField($request, 'Drawn cover', $data['desk'] === 'football' ? TransferMirror::SECTION : '')) !== null) {
+            return $refusal;
+        }
         try {
             return $this->mediaAnswer($covers->make(trim($data['headline']), $data['desk'], $this->user($request)));
         } catch (NewsroomRefusal $e) {
@@ -164,8 +182,37 @@ class NewsroomController
         }
     }
 
-    /** @param  array{media: \App\Models\Media, created: bool}  $result */
-    private function mediaAnswer(array $result): JsonResponse
+    /** POST /media/graphic: a finished cover from our own engine for football, for a football story only (NewsEngine::draws, DrawnCovers::take). */
+    public function graphic(Request $request, DrawnCovers $covers): JsonResponse
+    {
+        $token = $this->token($request);
+        if (! NewsEngine::draws($token->name)) {
+            return AuthenticateNewsroomToken::error(403, 'engine_only', 'Only the engine that writes the football stories of this site may hand in a graphic.');
+        }
+        $data = $request->validate([
+            'section' => ['required', 'string', Rule::in([TransferMirror::SECTION])],
+            'alt' => ['required', 'string', 'min:5', 'max:300'],
+            'photo' => ['present', 'nullable', 'integer'],
+            // Base64 makes three bytes four letters: what is longer than the largest file is refused before it is decoded.
+            'image' => ['required', 'string', 'max:'.(4 * (int) ceil((int) config('newsroom_api.media.graphic.max_bytes') / 3))],
+        ]);
+        $key = 'newsroom-graphics:'.$token->id;
+        if (RateLimiter::tooManyAttempts($key, (int) config('newsroom_api.media.graphics_per_hour'))) {
+            return AuthenticateNewsroomToken::error(429, 'graphic_hourly_limit', 'Too many graphics in this hour.')->header('Retry-After', (string) RateLimiter::availableIn($key));
+        }
+        RateLimiter::hit($key, 3600);
+        try {
+            return $this->mediaAnswer($covers->take((string) base64_decode($data['image'], true), trim($data['alt']), isset($data['photo']) ? (int) $data['photo'] : null, $this->user($request)));
+        } catch (NewsroomRefusal $e) {
+            return AuthenticateNewsroomToken::error($e->status, $e->reason, $e->getMessage());
+        }
+    }
+
+    /**
+     * @param  array{media: \App\Models\Media, created: bool}  $result
+     * @param  array<string, bool>  $more
+     */
+    private function mediaAnswer(array $result, array $more = []): JsonResponse
     {
         $media = $result['media'];
 
@@ -178,7 +225,12 @@ class NewsroomController
             'alt' => $media->alt,
             'source_url' => $media->source_url,
             'scan_status' => $media->scan_status,
-        ], 'created' => $result['created']], $result['created'] ? 201 : 200);
+            'caption' => $media->caption,
+            'focus' => PhotoFocus::read($media->focus),
+            'news_only' => $media->news_only === true,
+            'licence_url' => $media->licence_url,
+            'taken_year' => $media->taken_year,
+        ], 'created' => $result['created']] + $more, $result['created'] ? 201 : 200);
     }
 
     /**
@@ -194,7 +246,10 @@ class NewsroomController
             return $tooMany;
         }
         $payload = $this->gates->withCover(PackageRules::validate($input));
-        $report = $this->gates->submissionReport($payload);
+        if (($refusal = $this->outsideField($request, null, ...self::sectionsOf($payload))) !== null) {
+            return $refusal;
+        }
+        $report = $this->gates->submissionReport($payload, null, $this->token($request)->id);
         $reasons = [];
         foreach ($report['gates'] as $name => $gate) {
             foreach ($gate['reasons'] as $reason) {
@@ -208,7 +263,29 @@ class NewsroomController
             'reasons' => $reasons,
             'content_hash' => NewsroomPackage::hashPayload($payload),
             'warnings' => PackageRules::warnings($input),
-        ]);
+        ] + $this->waitsFor($request, $report));
+    }
+
+    /**
+     * For the football engine: a refusal that the owner's yes to this very text would lift, told apart from a real one.
+     *
+     * @param  array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>}>}  $report
+     * @return array{waits_for?: string}
+     */
+    private function waitsFor(Request $request, array $report): array
+    {
+        return $this->isFootballs($request) && EditorialGates::waitsForOwner($report) ? ['waits_for' => AskFirst::CODE] : [];
+    }
+
+    private function isFootballs(Request $request): bool
+    {
+        return NewsEngine::behind($this->token($request)->name)->id === NewsEngine::FOOTBALL;
+    }
+
+    /** @return array{code: string, message: string, retry_after: null} */
+    private static function ownerFirst(string $what): array
+    {
+        return ['code' => AskFirst::CODE, 'message' => $what, 'retry_after' => null];
     }
 
     /** POST /packages: store a candidate story and run gates G1-G5 and G7 and duplicate detection. */
@@ -220,7 +297,10 @@ class NewsroomController
             return $tooMany;
         }
         $payload = $this->gates->withCover(PackageRules::validate($input));
-        $report = $this->gates->submissionReport($payload);
+        if (($refusal = $this->outsideField($request, 'Newsroom package', ...self::sectionsOf($payload))) !== null) {
+            return $refusal;
+        }
+        $report = $this->gates->submissionReport($payload, null, $this->token($request)->id);
 
         $package = NewsroomPackage::query()->create([
             'newsroom_token_id' => $token->id,
@@ -234,16 +314,16 @@ class NewsroomController
 
         if ($report['passed']) {
             $this->audit->record('newsroom.submitted', 'Newsroom package #'.$package->id, ['token' => $token->id], $this->user($request));
-            $this->desk->resetRefusals('submit');
+            $this->limits($request)->resetRefusals('submit');
         } else {
             $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'submit', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
-            if (! EditorialGates::onlyMoved($report)) {
-                $this->desk->recordRefusal('submit', 'package #'.$package->id);
+            if (! EditorialGates::nobodysFault($report, $this->isFootballs($request))) {
+                $this->limits($request)->recordRefusal('submit', 'package #'.$package->id);
             }
             NewsroomIdempotency::markStored($request);
         }
 
-        return response()->json(['package' => $this->packageJson($package), 'warnings' => PackageRules::warnings($input)], $report['passed'] ? 201 : 422);
+        return response()->json(['package' => $this->packageJson($package), 'warnings' => PackageRules::warnings($input)] + $this->waitsFor($request, $report), $report['passed'] ? 201 : 422);
     }
 
     /** POST /packages/{id}/verification: the independent verifier's result (gate G6), from a different token. */
@@ -253,6 +333,9 @@ class NewsroomController
         $package = NewsroomPackage::query()->find($id);
         if ($package === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
+        }
+        if (($refusal = $this->outsideField($request, 'Newsroom package #'.$package->id, ...self::sectionsOf($package->payload))) !== null) {
+            return $refusal;
         }
         $data = $request->validate([
             'verdict' => ['required', Rule::in(['pass', 'fail'])],
@@ -318,13 +401,13 @@ class NewsroomController
 
         if ($passed) {
             $this->audit->record('newsroom.verified', 'Newsroom package #'.$package->id, ['token' => $token->id], $this->user($request));
-            $this->desk->resetRefusals('verification');
+            $this->limits($request)->resetRefusals('verification');
 
             return response()->json(['package' => $this->packageJson($package->fresh() ?? $package)]);
         }
         // A fail verdict refuses the package for good (status "refused"), so it no longer counts as an open duplicate.
         $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'verification', 'code' => 'verification_failed', 'token' => $token->id, 'reason' => $package->reason], $this->user($request));
-        $this->desk->recordRefusal('verification', 'verification of package #'.$package->id);
+        $this->limits($request)->recordRefusal('verification', 'verification of package #'.$package->id);
         NewsroomIdempotency::markStored($request);
 
         return response()->json([
@@ -344,6 +427,9 @@ class NewsroomController
         $package = NewsroomPackage::query()->find($id);
         if ($package === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
+        }
+        if (($refusal = $this->outsideField($request, 'Newsroom package #'.$package->id, ...self::sectionsOf($package->payload))) !== null) {
+            return $refusal;
         }
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
         if ((int) $package->newsroom_token_id !== (int) $token->id) {
@@ -373,6 +459,9 @@ class NewsroomController
         $package = NewsroomPackage::query()->find($id);
         if ($package === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such package.');
+        }
+        if (($refusal = $this->outsideField($request, 'Newsroom package #'.$package->id, ...self::sectionsOf($package->payload))) !== null) {
+            return $refusal;
         }
         // Separation of duties: three different tokens submit, verify and publish each package.
         $verifiers = array_filter([(int) $package->verified_by_token_id, (int) $package->verifications()->value('newsroom_token_id')]);
@@ -414,7 +503,7 @@ class NewsroomController
             'held' => response()->json($body + ['error' => ['code' => $result['block']['code'] ?? 'held', 'message' => $result['block']['message'] ?? 'held']],
                 in_array($result['block']['code'] ?? '', ['daily_limit', 'movement_daily_limit', 'change_daily_limit', 'min_gap'], true) ? 429 : 423,
                 ($result['block']['retry_after'] ?? null) !== null ? ['Retry-After' => (string) $result['block']['retry_after']] : []),
-            default => response()->json($body, 422),
+            default => response()->json($body + $this->waitsFor($request, $package->gate_report['publication']), 422),
         };
     }
 
@@ -436,7 +525,7 @@ class NewsroomController
         $this->refuseMovementAddress($article, 'note', $data['note']);
         // Security audit 2026-12, NM-SEC-01: the kill switch and the pause stop corrections too, and the daily limits
         // are the server's, not only the runner's.
-        if (($block = $this->desk->storyChangeBlock()) !== null) {
+        if (($block = $this->limits($request)->storyChangeBlock()) !== null) {
             return self::deskBlocked($block);
         }
 
@@ -445,11 +534,19 @@ class NewsroomController
             $correction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($data, $article, $request, $publishedAt, $checkedRevision) {
                 // PR 79 review: checked again once the lock is held, so a pause set by a retraction filed while this
                 // request waited (or the owner switching the desk off meanwhile) stops it too.
-                $block = $this->desk->storyChangeBlock()
+                $block = $this->limits($request)->storyChangeBlock()
                     ?? self::revisionBlock($checkedRevision, (int) Article::query()->whereKey($article->id)->value('revision'))
-                    ?? $this->desk->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
+                    ?? $this->noteBlock($request, $article, $data['type'], $data['note'])
+                    ?? $this->limits($request)->correctionLimitBlock((int) $this->user($request)->id, $data['type'] === 'retraction');
 
-                return $block ?? Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+                if ($block !== null) {
+                    return $block;
+                }
+                $correction = Correction::query()->create($data + ['article_id' => $article->id, 'user_id' => $this->user($request)->id, 'published_at' => $publishedAt]);
+                // Written down while the lock is held: the notes of each engine are counted from the log (NewsroomDesk).
+                $this->audit->record('article.correction_added', $article, ['type' => $correction->type, 'token' => $this->token($request)->id], $this->user($request));
+
+                return $correction;
             });
         } catch (LockTimeoutException) {
             // Nothing was written: the key is freed, so the runner's retry with the same key runs the request again.
@@ -458,15 +555,26 @@ class NewsroomController
             return AuthenticateNewsroomToken::error(503, 'busy', 'Another correction is being filed; try again shortly.');
         }
         if (is_array($correction)) {
+            if ($correction['code'] === AskFirst::CODE && $data['type'] === 'retraction') {
+                // The story is still on the site and its own desk says that it is wrong: nothing more until the owner has looked.
+                $this->limits($request)->pause('retraction requested on AI story #'.$article->id.' (note not filed: '.AskFirst::CODE.')');
+            }
+
             return self::deskBlocked($correction);
         }
         // A correction is a content change for readers and search engines (dateModified), as in the newsroom screen.
         Article::query()->whereKey($article->id)->update(['content_updated_at' => now()]);
-        $this->audit->record('article.correction_added', $article, ['type' => $correction->type, 'token' => $this->token($request)->id], $this->user($request));
         $this->cache->bump();
 
         return response()->json(['correction' => ['id' => $correction->id, 'type' => $correction->type, 'published_at' => $publishedAt->toIso8601String()],
-            'desk_paused' => $this->desk->pausedReason() !== null], 201);
+            'desk_paused' => $this->limits($request)->pausedReason() !== null], 201);
+    }
+
+    /** @return array{code: string, message: string, retry_after: null}|null why this note waits for the owner */
+    private function noteBlock(Request $request, Article $article, string $type, string $note): ?array
+    {
+        return TransferProof::noteWaits($article, $type, $note, $this->token($request)->id)
+            ? self::ownerFirst('Readers would see this note at once, so the owner must say yes to it first.') : null;
     }
 
     /**
@@ -523,21 +631,27 @@ class NewsroomController
         $retractionNotFiled = false;
         if ($request->boolean('retraction')) {
             try {
-                $retraction = Cache::lock('newsroom-corrections', 10)->block(5, fn () => $this->desk->correctionLimitBlock((int) $desk->id, true)
-                    ?? Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]));
+                $retraction = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($request, $desk, $article, $token, $data) {
+                    $block = $this->noteBlock($request, $article, 'retraction', $data['reason']) ?? $this->limits($request)->correctionLimitBlock((int) $desk->id, true);
+                    if ($block !== null) {
+                        return $block;
+                    }
+                    $note = Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => 'retraction', 'note' => $data['reason'], 'published_at' => now()]);
+                    $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
+
+                    return $note;
+                });
             } catch (LockTimeoutException) {
                 $retraction = null;
             }
-            if ($retraction instanceof Correction) {
-                $this->audit->record('article.correction_added', $article, ['type' => 'retraction', 'token' => $token->id], $desk);
-            } else {
+            if (! $retraction instanceof Correction) {
                 // The story is down either way (that already happened and is audited); only the note was not filed: the
                 // daily retraction limit is reached, or another correction held the lock.
                 $this->audit->record('newsroom.retraction_not_filed', $article, ['token' => $token->id, 'reason' => $retraction['code'] ?? 'busy'] + ($alreadyDown ? ['retry' => true] : []), $desk);
                 $retractionNotFiled = true;
                 // Fail closed: a retraction stops the desk until the owner resumes it whether or not its note was filed
                 // (a filed note pauses it through the Correction model hook).
-                $this->desk->pause('retraction requested on AI story #'.$article->id.' (note not filed: '.($retraction['code'] ?? 'busy').')');
+                $this->limits($request)->pause('retraction requested on AI story #'.$article->id.' (note not filed: '.($retraction['code'] ?? 'busy').')');
                 if ($retraction === null) {
                     // PR 79 review, PR79-5: a busy lock is "not now": a retryable 503 that frees the Idempotency-Key, so
                     // the runner's retry with the same key files the note. Repeating the call is safe: the story is
@@ -551,7 +665,7 @@ class NewsroomController
         }
         $this->cache->bump();
 
-        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->desk->pausedReason() !== null]
+        return response()->json(['article' => $this->articleJson($article->fresh() ?? $article), 'desk_paused' => $this->limits($request)->pausedReason() !== null]
             + ($retractionNotFiled ? ['retraction_filed' => false] : []));
     }
 
@@ -564,12 +678,22 @@ class NewsroomController
             return $refusal;
         }
         // NM-SEC-01: a restore changes the text readers see, so the kill switch and the pause stop it.
-        if (($block = $this->desk->storyChangeBlock()) !== null) {
+        if (($block = $this->limits($request)->storyChangeBlock()) !== null) {
             return self::deskBlocked($block);
         }
         $revision = ArticleRevision::query()->whereKey((int) $data['revision_id'])->where('article_id', $article->id)->first();
         if ($revision === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such revision of this story.');
+        }
+        // An older version brings its section back too, and that may be the other engine's.
+        $section = Category::query()->whereKey($revision->snapshot['category_id'] ?? $article->category_id)->value('slug');
+        if (($refusal = $this->outsideField($request, $article, (string) $section)) !== null) {
+            return $refusal;
+        }
+        $older = (array) $revision->snapshot;
+        if (TransferProof::olderTextWaits(['section' => (string) $section, 'headline' => (string) ($older['title'] ?? ''), 'summary' => (string) ($older['excerpt'] ?? ''), 'format' => $article->football_format,
+            'transfer_status' => $article->transfer_status, 'deal' => $article->deal()], $this->token($request)->id)) {
+            return self::deskBlocked(self::ownerFirst('This would put an older text before readers, so the owner, or a person on the staff, brings it back in the office.'));
         }
         $desk = $this->user($request);
         try {
@@ -581,11 +705,11 @@ class NewsroomController
             // as before it (timestamps have whole seconds; refusing is the safe side).
             $restored = Cache::lock('newsroom-corrections', 10)->block(5, function () use ($article, $revision, $desk, $request) {
                 $latestCorrection = Correction::query()->where('article_id', $article->id)->max('created_at');
-                $block = $this->desk->storyChangeBlock()
+                $block = $this->limits($request)->storyChangeBlock()
                     ?? ($latestCorrection !== null && $revision->created_at !== null && $revision->created_at->lte(Carbon::parse((string) $latestCorrection))
                         ? ['code' => 'restore_before_correction', 'message' => 'That revision is older than the story\'s latest correction, so restoring it would bring back corrected text.', 'retry_after' => null]
                         : null)
-                    ?? $this->desk->restoreLimitBlock((int) $desk->id);
+                    ?? $this->limits($request)->restoreLimitBlock((int) $desk->id);
                 if ($block !== null) {
                     return $block;
                 }
@@ -614,7 +738,7 @@ class NewsroomController
     public function uncovered(Request $request, NewsroomCovers $covers): JsonResponse
     {
         $data = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:60'], 'limit' => ['nullable', 'integer', 'min:1', 'max:50']]);
-        $stories = $covers->uncovered($this->user($request), (int) ($data['days'] ?? 30), (int) ($data['limit'] ?? 20));
+        $stories = $covers->uncovered($this->user($request), (int) ($data['days'] ?? 30), (int) ($data['limit'] ?? 20), $this->token($request));
         $sources = ArticleSource::query()->whereIn('article_id', $stories->pluck('id'))->orderBy('position')->get()->groupBy('article_id');
 
         return response()->json(['stories' => $stories->map(fn (Article $a) => [
@@ -692,6 +816,9 @@ class NewsroomController
         if ($proposal === null) {
             return AuthenticateNewsroomToken::error(404, 'not_found', 'No such cover proposal.');
         }
+        if (($refusal = $this->outsideField($request, $proposal->article, $proposal->article->category->slug)) !== null) {
+            return $refusal;
+        }
         $data = $request->validate([
             'verdict' => ['required', Rule::in(['pass', 'fail'])],
             'problems' => ['present', 'array', 'list', 'max:50'],
@@ -717,6 +844,9 @@ class NewsroomController
         [$article, $refusal] = $this->coverStory($request, $id);
         if ($refusal !== null) {
             return $refusal;
+        }
+        if (TransferProof::pictureWaits($this->token($request)->id)) {
+            return self::deskBlocked(self::ownerFirst('The owner is asked before anything about football changes for readers, so he, or a person on the staff, gives this story its picture in the office.'));
         }
         $proposal = NewsroomCoverProposal::query()->find((int) $data['proposal_id']);
         if ($proposal === null) {
@@ -788,7 +918,7 @@ class NewsroomController
     private static function deskBlocked(array $block): JsonResponse
     {
         $status = match (true) {
-            in_array($block['code'], ['conflict', 'restore_before_correction'], true) => 409,
+            in_array($block['code'], ['conflict', 'restore_before_correction', AskFirst::CODE], true) => 409,
             str_ends_with($block['code'], '_limit') => 429,
             default => 423,
         };
@@ -825,6 +955,9 @@ class NewsroomController
             $this->audit->record('newsroom.forbidden', $article, ['token' => $this->token($request)->id, 'route' => (string) $request->route()?->getName()], $desk);
 
             return [null, AuthenticateNewsroomToken::error(403, 'forbidden', 'The automated newsroom may act only on its own stories.')];
+        }
+        if (($refusal = $this->outsideField($request, $article, $article->category->slug)) !== null) {
+            return [null, $refusal];
         }
         if ($untouched && $article->editedByStaff()) {
             $this->audit->record('newsroom.forbidden', $article, ['token' => $this->token($request)->id, 'route' => (string) $request->route()?->getName(), 'reason' => 'staff_edited'], $desk);
@@ -878,6 +1011,42 @@ class NewsroomController
             'ai_generated' => $article->ai_generated,
             'lead_media_id' => $article->lead_media_id,
         ];
+    }
+
+    /**
+     * Null when the key of this request may touch stories of all these sections, otherwise the refusal (audited, unless there
+     * is no subject). Once there are two engines, football's keys work on the football stories and all others on the rest.
+     */
+    private function outsideField(Request $request, Article|string|null $subject, string ...$sections): ?JsonResponse
+    {
+        $token = $this->token($request);
+        if (array_filter($sections, fn (string $section) => ! NewsEngine::inField($token->name, $section)) === []) {
+            return null;
+        }
+        if ($subject !== null) {
+            $this->audit->record('newsroom.forbidden', $subject, ['token' => $token->id, 'route' => (string) $request->route()?->getName(), 'reason' => 'other_engine'], $this->user($request));
+        }
+
+        return AuthenticateNewsroomToken::error(403, 'other_engine', 'Football stories (section '.TransferMirror::SECTION.') are the football engine\'s, and all others the live newsroom\'s. This token is the other one\'s.');
+    }
+
+    /**
+     * Where a package stands: its own section, and the one of the story that it changes.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    private static function sectionsOf(array $payload): array
+    {
+        $story = isset($payload['change']) ? Article::query()->with('category')->find((int) $payload['change']['story']) : null;
+
+        return [(string) ($payload['section'] ?? ''), ...($story === null ? [] : [$story->category->slug])];
+    }
+
+    /** The pause and the numbers of the day of the engine whose key this is. */
+    private function limits(Request $request): NewsroomDesk
+    {
+        return $this->desk->for(NewsEngine::behind($this->token($request)->name));
     }
 
     private function token(Request $request): NewsroomToken

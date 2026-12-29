@@ -9,6 +9,7 @@ use App\Jobs\SyncArticleSearch;
 use App\Models\Article;
 use App\Models\ArticleApproval;
 use App\Models\ArticleRevision;
+use App\Models\Category;
 use App\Models\FactCheck;
 use App\Models\Media;
 use App\Models\PodcastAudio;
@@ -18,6 +19,7 @@ use App\Services\Content\ContentRenderer;
 use App\Services\ContentCache;
 use App\Services\NewsroomNotifier;
 use App\Support\ArticleSlug;
+use App\Support\TransferMirror;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -40,6 +42,7 @@ class ArticleWorkflow
         'embargo_until', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'featured', 'indexable',
         'comments_enabled', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number',
         'explicit', 'provenance', 'provenance_source', 'members_only', 'members_until',
+        ...TransferMirror::FIELDS,
     ];
 
     public function __construct(
@@ -136,6 +139,7 @@ class ArticleWorkflow
         Gate::forUser($actor)->authorize('update', $article);
         $this->directApproval = false;
 
+        $input = $this->withoutFootballElsewhere($article, $input);
         $candidate = (clone $article)->fill($this->only($input));
         $tagIds = $this->tagIds($input);
         $candidateHash = $candidate->currentContentHash($tagIds);
@@ -188,6 +192,11 @@ class ArticleWorkflow
             $context = ['revision' => $fresh->revision];
             if ($article->status !== $fresh->status) {
                 $context += ['from' => $article->status->value, 'to' => $fresh->status->value];
+            }
+            foreach (TransferMirror::FIELDS as $field) {
+                if ($article->getAttribute($field) !== $fresh->getAttribute($field)) {
+                    $context[$field] = ($article->getAttribute($field) ?? 'none').' => '.($fresh->getAttribute($field) ?? 'none');
+                }
             }
             $this->audit->record('article.'.$event, $fresh, $context, $actor);
             $this->recordDirectApproval($actor, $fresh);
@@ -253,7 +262,8 @@ class ArticleWorkflow
 
         $snapshot = $revision->snapshot ?? [];
         $input = $this->currentInput($article);
-        foreach (Article::RESTORABLE_FIELDS as $field) {
+        // The words come back, how far the transfer is does not: that is what the newsroom knows now, with its proof.
+        foreach (array_diff(Article::RESTORABLE_FIELDS, TransferMirror::FIELDS) as $field) {
             if (array_key_exists($field, $snapshot)) {
                 $input[$field] = $snapshot[$field];
             }
@@ -422,6 +432,35 @@ class ArticleWorkflow
         }
         if ($candidate->kind === ArticleKind::Sponsored && $actor->role === Role::AiDesk) {
             $errors['kind'] = 'The automated newsroom does not write sponsored content.';
+        }
+        if ($candidate->kind === ArticleKind::Sponsored) {
+            // What the paid post had already may stay: readers do not see it (Media::forSaleOnly), and staff can still
+            // correct or archive the post.
+            $chosen = function (?Article $a): array {
+                preg_match_all('/\bmedia:(\d+)/', (string) $a?->body, $m);
+
+                return ['lead_media_id' => array_map(intval(...), array_filter([$a?->lead_media_id])), 'body' => array_map(intval(...), $m[1])];
+            };
+            $had = $original?->kind === ArticleKind::Sponsored ? array_merge(...array_values($chosen($original))) : [];
+            foreach ($chosen($candidate) as $field => $ids) {
+                $ids = array_diff($ids, $had);
+                if ($ids !== [] && Media::query()->whereKey($ids)->get()->contains(fn (Media $photo) => $photo->isNewsOnly())) {
+                    $errors[$field] = Media::NEWS_ONLY;
+                }
+            }
+        }
+        // Transfer Mirror: the same rules as for the automated newsroom's package, whoever writes.
+        if (array_filter(array_intersect_key($candidate->getAttributes(), array_flip(TransferMirror::FIELDS))) !== []) {
+            $deal = $candidate->transfer_deal;
+            $facts = $deal === null ? null : json_decode($deal, true);
+            $errors += TransferMirror::problems(Category::query()->whereKey($candidate->category_id)->value('slug'), $candidate->football_format, $candidate->transfer_status,
+                $deal === null || is_array($facts) ? $facts : ['?' => $deal]);
+            // "Deal sealed" and "Deal collapsed" come through the newsroom's gates, with their proof. A person may take them off.
+            $now = $candidate->only(TransferMirror::FIELDS);
+            if ($actor->role !== Role::AiDesk && in_array(TransferMirror::sign($candidate->football_format, $candidate->transfer_status), TransferMirror::FINISHED, true)
+                && $now !== $original?->only(TransferMirror::FIELDS)) {
+                $errors += ['transfer_status' => 'The end of a transfer and its facts come from the newsroom only with its proof. You can take them off the story, not write them.'];
+            }
         }
 
         if ($to->isPublicState()) {
@@ -683,8 +722,32 @@ class ArticleWorkflow
         if (array_key_exists('provenance', $input) && $input['provenance'] !== null && ! array_key_exists($input['provenance'], Article::PROVENANCES)) {
             throw ValidationException::withMessages(['provenance' => 'Choose where the copy came from from the list.']);
         }
+        foreach (TransferMirror::FIELDS as $field) {
+            if (array_key_exists($field, $input)) {
+                $input[$field] = blank($input[$field]) ? null : $input[$field];
+                if (! TransferMirror::ready()) {
+                    unset($input[$field]); // before the migration there is no place for it
+                }
+            }
+        }
 
         return $input;
+    }
+
+    /**
+     * A format, a transfer status and the facts of a deal belong to Transfer Mirror only, so a story that moves to
+     * another section leaves them behind.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function withoutFootballElsewhere(Article $article, array $input): array
+    {
+        if ($article->football_format === null || ! isset($input['category_id']) || (int) $input['category_id'] === (int) $article->category_id) {
+            return $input;
+        }
+
+        return array_fill_keys(TransferMirror::FIELDS, null) + $input;
     }
 
     /**

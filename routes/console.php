@@ -252,8 +252,19 @@ Artisan::command('search:rebuild', function (\App\Services\Search\SearchIndex $i
     return 0;
 })->purpose('Rebuild the Meilisearch story index from the database (no gap: built aside, then swapped in)');
 
-Artisan::command('newsroom:resume', function (\App\Services\Newsroom\NewsroomDesk $desk) {
-    $this->info($desk->resume() ? 'The automated newsroom is resumed (refusal count reset).' : 'The automated newsroom was not paused.');
+Artisan::command('newsroom:resume {engine=news : news or football}', function (\App\Services\Newsroom\NewsroomDesk $desk, string $engine) {
+    if (! in_array($engine, ['news', 'football'], true)) {
+        $this->error('Say news or football.');
+
+        return 1;
+    }
+    $mine = $desk->for(new \App\Services\NewsEngine\NewsEngine($engine));
+    $this->info('The '.$mine->name().($mine->resume() ? ' is resumed (refusal count reset).' : ' was not paused.'));
+    foreach ($desk->all() as $i => $other) {
+        if ($other->pausedReason() !== null) {
+            $this->warn('The '.$other->name().' is still paused: php artisan newsroom:resume '.['news', 'football'][$i]);
+        }
+    }
 
     return 0;
 })->purpose('Resume the automated newsroom after it paused itself');

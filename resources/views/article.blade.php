@@ -2,7 +2,7 @@
 @php($tz = config('site.display_timezone'))
 @php($tzLabel = config('site.display_timezone_label'))
 @php($published = $article->first_published_at ?? $article->publish_at)
-@section('title', ($article->seo_title ?: $article->title).' | '.config('app.name'))
+@section('title', $article->titleWithSign($article->seo_title).' | '.config('app.name'))
 @section('description', $article->seo_description ?: $article->excerpt)
 @section('canonical', $article->url())
 @section('robots', \App\Support\Robots::for(! $preview && $article->indexable, 'noindex,nofollow'))
@@ -25,7 +25,7 @@
 @push('head')
     <link rel="alternate" type="application/rss+xml" title="{{ \App\Support\Podcast::title() }}" href="{{ route('podcast.feed') }}">
 @endpush
-@elseif(! $preview)
+@elseif(! $preview && ! (\App\Support\TransferMirror::covers($article->category) && ! \App\Support\TransferMirror::enabled()))
 {{-- The story's section feed (Google Discover's Follow feature reads the feed a page names; register item ENG-08). --}}
 @push('head')
     <link rel="alternate" type="application/rss+xml" title="{{ $article->category->name }} | {{ config('app.name') }}" href="{{ route('section.feed', $article->category->slug) }}">
@@ -40,7 +40,7 @@
         @if($article->category->parent)<a href="{{ $article->category->parent->url() }}">{{ $article->category->parent->name }}</a> / @endif
         <a href="{{ $article->category->url() }}">{{ $article->category->name }}</a>
     </nav>
-    <div class="kicker"><span class="kind kind-{{ $article->kind->value }}">{{ $article->kind->label() }}</span> @if($article->isLive())<span class="live-badge">Live</span>@endif</div>
+    <div class="kicker"><span class="kind kind-{{ $article->kind->value }}">{{ $article->kind->label() }}</span> @if($article->isLive())<span class="live-badge">Live</span>@endif @if(isset(\App\Support\TransferMirror::FORMATS[$article->football_format]) && \App\Support\TransferMirror::enabled())<a href="{{ route('football.format', $article->football_format) }}">{{ \App\Support\TransferMirror::FORMATS[$article->football_format][0] }}</a>@endif</div>
     {{-- Text readers see about the story's sources and corrections never names a movement website's address or the page of
          a source shown unlinked; checked again here because a website can be marked as a movement's after the text was
          saved, and a correction is permanent (Services\Newsroom\ReaderText; round 8 of PR 62). --}}
@@ -76,6 +76,7 @@
         · {{ $article->isPodcast() && $article->audio ? $article->audio->durationLabel().' listen' : $article->readingMinutes().' min read' }}
     </div>
     <p class="kind-note"@if($article->kind !== \App\Enums\ArticleKind::News) data-listen-part @endif>{{ $article->kindNote() }}</p>
+    @includeWhen($article->football_format !== null, 'partials.transfer-facts')
     {{-- The reader's own device reads the story aloud (assets/listen.js shows the button only where a voice is installed). --}}
     @if(! $locked && ! $article->audio && $article->kind !== \App\Enums\ArticleKind::Live && \App\Models\Setting::get('features.listen', true))
         <p class="listen" data-listen hidden><button type="button" data-listen-play><span data-state="play">Listen to this story</span><span data-state="pause" hidden>Pause</span><span data-state="resume" hidden>Continue</span></button><button type="button" data-listen-stop hidden>Stop</button></p>
@@ -96,10 +97,12 @@
     @if($featuredVideo = $locked ? null : $article->featuredVideo())
         {!! $featuredVideo->placeholder($article->title, $article->leadMedia?->isPublic() ? (string) \App\Services\Content\Renderers\MediaImageRenderer::picture($article->leadMedia, '', $featuredVideo->isTikTok() ? '(min-width: 400px) 340px, 100vw' : '(min-width: 900px) 790px, 100vw', false) : null) !!}
     @elseif($photo = $article->photo())
-        <figure class="lead-figure">
+        {{-- In football an upright photo of a player stands whole, no higher than the screen. --}}
+        @php($photoText = \App\Support\PhotoCredit::caption($photo))
+        <figure class="lead-figure{{ $photo->height > $photo->width && \App\Support\TransferMirror::covers($article->category) ? ' lead-upright lead-shape-'.\App\Support\PhotoFocus::shape($photo->width, $photo->height) : '' }}">
             {!! \App\Services\Content\Renderers\MediaImageRenderer::picture($photo, (string) $photo->alt, '(min-width: 900px) 790px, calc(100vw - 32px)', false, true) !!}
-            @if($photo->caption || $photo->credit)
-                <figcaption>{{ $photo->caption }} @if($photo->credit)<span class="credit">{{ $photo->credit }}</span>@endif</figcaption>
+            @if($photoText !== '' || $photo->credit)
+                <figcaption>{{ $photoText }} @if($photo->credit)<span class="credit">{{ \App\Support\PhotoCredit::credit($photo) }}</span>@endif</figcaption>
             @endif
         </figure>
     @elseif($article->hasPicture())
@@ -217,7 +220,7 @@
                         <li>
                             @if($source->url)<a href="{{ $source->url }}" rel="noopener">{{ $shownTitle }}</a>@else{{ $shownTitle }}@endif
                             @if($shownPublisher) — {{ $shownPublisher }}@endif
-                            <span class="muted">({{ \App\Models\ArticleSource::TYPES[$source->source_type] ?? 'Source' }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('j M Y') }}@endif)</span>
+                            <span class="muted">({{ $source->kindLabel() }}@if($source->accessed_on), accessed {{ $source->accessed_on->format('j M Y') }}@endif)</span>
                             @if($source->isVerified())<span class="verified" title="Checked by our desk">Verified</span>@endif
                         </li>
                         @endif

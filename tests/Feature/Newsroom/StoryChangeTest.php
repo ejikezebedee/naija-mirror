@@ -347,6 +347,19 @@ class StoryChangeTest extends TestCase
             ->assertOk()->assertJsonPath('article.lead_media_id', $new);
     }
 
+    public function test_a_graphic_with_the_facts_of_a_story_goes_when_the_story_changes(): void
+    {
+        $this->category('transfer-mirror', $this->category('sports'));
+        // Football without a transfer: any other text would wait for the owner in this section (TransferProof).
+        $play = ['section' => 'transfer-mirror', 'headline' => 'Dayo Testman trains with the team before the cup final', 'summary' => 'The striker trained before the match, and the coach was pleased with him.'];
+        $media = \App\Models\Media::query()->findOrFail($this->api('POST', '/media/cover', ['headline' => $play['headline'], 'desk' => 'football'], $this->researchSecret)->assertCreated()->json('media.id'));
+        $media->forceFill(['license' => \App\Services\Newsroom\DrawnCovers::GRAPHIC])->save();
+        $article = $this->live(['image_media_id' => $media->id] + $play);
+        $this->publishChange($this->change($article, [], ['headline' => 'Dayo Testman trains with the team again before the cup final'] + $play))->assertOk()->assertJsonPath('article.lead_media_id', null);
+        $this->publishChange($this->change($article->fresh(), [], ['headline' => 'Dayo Testman trains alone before the cup final', 'sources' => $this->otherSources('b'), 'image_media_id' => $media->id] + $play))
+            ->assertOk()->assertJsonPath('article.lead_media_id', $media->id);
+    }
+
     public function test_the_list_of_stories_names_the_last_package_so_that_a_lost_answer_can_be_settled(): void
     {
         $article = $this->live();

@@ -14,8 +14,10 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ContentCache;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Services\NewsEngine\NewsEngine;
 use App\Support\CountryTags;
 use App\Support\IgboSection;
+use App\Support\TransferMirror;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -69,21 +71,22 @@ class NewsroomPublisher
             throw new NewsroomRefusal('Only a verified (or held) package can be published; this one is '.$package->status.'.', 'wrong_status', 409);
         }
 
+        $limits = $this->desk->for(NewsEngine::behind($token->name));
         $report = $this->gates->publicationReport($package, $token->id);
         $gateReport = (array) $package->gate_report;
         $gateReport['publication'] = $report;
         if (! $report['passed']) {
             $package->forceFill(['status' => NewsroomPackage::REFUSED, 'gate_report' => $gateReport, 'reason' => $this->firstReason($report)])->save();
             $this->audit->record('newsroom.refused', 'Newsroom package #'.$package->id, ['stage' => 'publish', 'token' => $token->id, 'reason' => $package->reason], $desk);
-            if (! EditorialGates::onlyMoved($report)) {
-                $this->desk->recordRefusal('publish', 'publish of package #'.$package->id);
+            if (! EditorialGates::nobodysFault($report, NewsEngine::behind($token->name)->id === NewsEngine::FOOTBALL)) {
+                $limits->recordRefusal('publish', 'publish of package #'.$package->id);
             }
 
             return ['outcome' => 'refused', 'package' => $package];
         }
 
         $changes = isset($package->payload['change']);
-        $block = $changes ? $this->desk->changeBlock() : $this->desk->publishBlock($package->payload);
+        $block = $changes ? $limits->changeBlock() : $limits->publishBlock($package->payload);
         if ($block !== null) {
             $package->forceFill(['status' => NewsroomPackage::HELD, 'gate_report' => $gateReport, 'reason' => $block['message']])->save();
             $this->audit->record('newsroom.held', 'Newsroom package #'.$package->id, ['token' => $token->id, 'reason' => $block['code']], $desk);
@@ -105,14 +108,14 @@ class NewsroomPublisher
         if ($changes) {
             DB::transaction(fn () => $this->change($package, $token, $desk, $cover === null ? null : (int) $cover, $gateReport, $submissionGrounding));
             $this->cache->bump();
-            $this->desk->resetRefusals('publish');
+            $limits->resetRefusals('publish');
 
             return ['outcome' => 'published', 'package' => $package->fresh() ?? $package];
         }
 
         DB::transaction(function () use ($package, $token, $desk, $status, $p, $category, $cover, $gateReport, $submissionGrounding) {
             $tagIds = self::placeTags($p);
-            $article = $this->workflow->create($desk, ($tagIds !== [] ? ['tag_ids' => $tagIds] : []) + [
+            $article = $this->workflow->create($desk, ($tagIds !== [] ? ['tag_ids' => $tagIds] : []) + self::footballFields($p) + [
                 'category_id' => $category->id,
                 'title' => trim((string) $p['headline']),
                 'excerpt' => trim((string) $p['summary']),
@@ -148,7 +151,7 @@ class NewsroomPublisher
         });
 
         $this->cache->bump();
-        $this->desk->resetRefusals('publish');
+        $limits->resetRefusals('publish');
 
         return ['outcome' => $status === ArticleStatus::Published ? 'published' : 'review', 'package' => $package->fresh() ?? $package];
     }
@@ -171,7 +174,8 @@ class NewsroomPublisher
         }
         $old = $article->lead_media_id === null ? null : Media::query()->find($article->lead_media_id);
         $title = trim((string) $p['headline']);
-        if ($cover === null && $old !== null && ($title === $article->title || ! DrawnCovers::isOurs($old))) {
+        // A graphic tells facts that the change may have changed, so it stays only when the package names it again.
+        if ($cover === null && $old !== null && ! DrawnCovers::isGraphic($old) && ($title === $article->title || ! DrawnCovers::isOurs($old))) {
             $cover = (int) $old->id;
         }
 
@@ -183,7 +187,7 @@ class NewsroomPublisher
         $before = (array) (NewsroomPackage::query()->where('article_id', $article->id)->latest('id')->first()->payload ?? []);
         $tagIds = [...array_diff($article->tags()->pluck('tags.id')->all(), self::placeTags($before)), ...self::placeTags($p)];
         $input = ['tag_ids' => $tagIds, 'title' => $title, 'excerpt' => trim((string) $p['summary']), 'body' => (string) $p['body'], 'body_format' => 'markdown', 'lead_media_id' => $cover]
-            + $this->workflow->currentInput($article);
+            + self::footballFields($p) + $this->workflow->currentInput($article);
         $article = $this->workflow->update($desk, $article->fresh() ?? $article, $input, (int) $p['change']['revision']);
 
         Correction::query()->create(['article_id' => $article->id, 'user_id' => $desk->id, 'type' => $p['change']['type'], 'note' => $p['change']['note'], 'published_at' => now()]);
@@ -191,6 +195,23 @@ class NewsroomPublisher
             'published_at' => now(), 'reason' => null, 'gate_report' => $gateReport])->save();
         $this->audit->record('article.correction_added', $article, ['type' => $p['change']['type'], 'token' => $token->id], $desk);
         $this->audit->record('newsroom.story_changed', $article, ['package' => $package->id, 'token' => $token->id, 'type' => $p['change']['type'], 'revision' => $article->revision, 'replaced_sources' => $replaced], $desk);
+    }
+
+    /**
+     * What a football package says about its story (App\Support\TransferMirror). Without a format it says nothing; with one a
+     * change replaces all three. A change of a story that has a format is refused without one (EditorialGates::change), so an
+     * old "Deal sealed" never stays on a text that was not checked for it.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array{}|array{football_format: string, transfer_status: ?string, transfer_deal: ?string}
+     */
+    public static function footballFields(array $p): array
+    {
+        return ! isset($p['format']) ? [] : [
+            'football_format' => (string) $p['format'],
+            'transfer_status' => $p['transfer_status'] ?? null,
+            'transfer_deal' => TransferMirror::encode($p['deal'] ?? null),
+        ];
     }
 
     /**

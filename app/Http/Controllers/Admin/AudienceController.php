@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -52,7 +53,7 @@ class AudienceController
 
         return view('admin.audience.placements', [
             'placements' => collect(AdPlacement::KEYS)->map(fn ($label, $key) => $existing[$key] ?? new AdPlacement(['key' => $key, 'label' => $label, 'enabled' => false])),
-            'media' => Media::query()->where('status', Media::APPROVED)->latest()->limit(60)->get(),
+            'media' => Media::query()->forSale()->where('status', Media::APPROVED)->latest()->limit(60)->get(),
         ]);
     }
 
@@ -65,6 +66,10 @@ class AudienceController
             'link_url' => ['nullable', 'required_if:enabled,1', 'url:https', 'max:2048'],
             'sponsor' => ['nullable', 'required_if:enabled,1', 'string', 'max:160'],
         ]);
+
+        if (isset($data['media_id']) && Media::query()->find($data['media_id'])?->isNewsOnly() === true) {
+            throw ValidationException::withMessages(['media_id' => Media::NEWS_ONLY]);
+        }
 
         $placement = AdPlacement::query()->updateOrCreate(['key' => $key], $data + ['label' => AdPlacement::KEYS[$key]]);
         $this->audit->record('ads.placement_updated', $placement, ['enabled' => (bool) $data['enabled']]);

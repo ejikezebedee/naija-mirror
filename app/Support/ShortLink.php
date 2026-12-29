@@ -46,7 +46,7 @@ final class ShortLink
     /** The headline as others are told it: a retracted story says so before anything else. */
     public static function headline(Article $article): string
     {
-        return ($article->corrections->contains('type', 'retraction') ? 'Retracted: ' : '').$article->title;
+        return ($article->corrections->contains('type', 'retraction') ? 'Retracted: '.$article->title : $article->titleWithSign());
     }
 
     /** What the story is about, in a line or two: the summary its link preview shows. Claims that were retracted are not repeated. */

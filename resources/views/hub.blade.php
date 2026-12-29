@@ -63,7 +63,7 @@
         @else
             <ul class="hub-list">
                 @foreach($latest as $item)
-                    <li><a href="{{ $item->url() }}">{{ $item->title }}</a>
+                    <li><a href="{{ $item->url() }}">{{ $item->title }}</a> @include('partials.transfer-sign', ['status' => $item->transferSign()])
                         <span class="muted"><span class="kind kind-{{ $item->kind->value }}">{{ $item->kind->label() }}</span> · {{ $item->category->name }} · <time datetime="{{ $item->publish_at->toAtomString() }}">{{ $item->publish_at->setTimezone(config('site.display_timezone'))->format('j M Y') }}</time></span></li>
                 @endforeach
             </ul>

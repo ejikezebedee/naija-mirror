@@ -48,7 +48,7 @@ final class Hubs
     public static function stories(string $slug): Builder
     {
         $hub = self::get($slug) ?? [];
-        $query = Article::query()->visible();
+        $query = TransferMirror::hideWhenOff(Article::query()->visible());
         $rules = array_values(array_filter((array) ($hub['rules'] ?? []), fn ($rule) => is_array($rule) && $rule !== []));
         $trackers = (array) ($hub['trackers'] ?? []);
 

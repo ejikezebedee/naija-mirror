@@ -583,14 +583,21 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'editorial', 'mfa'])
     Route::post('/newsroom-desk/resume', [Admin\NewsroomDeskController::class, 'resume'])->name('newsroom-desk.resume');
     Route::post('/newsroom-desk/articles/{article}/unpublish', [Admin\NewsroomDeskController::class, 'unpublish'])->name('newsroom-desk.unpublish');
 
-    // The news engine (owner and administrators): what it does, switches, desks, sources, yes or no to stories.
-    Route::get('/news-engine', [Admin\NewsEngineController::class, 'index'])->name('news-engine.index');
-    Route::put('/news-engine/settings', [Admin\NewsEngineController::class, 'updateSettings'])->name('news-engine.settings');
-    Route::get('/news-engine/sources', [Admin\NewsEngineController::class, 'sources'])->name('news-engine.sources');
-    Route::post('/news-engine/sources', [Admin\NewsEngineController::class, 'source'])->name('news-engine.source');
-    Route::get('/news-engine/cover', [Admin\NewsEngineController::class, 'cover'])->name('news-engine.cover');
-    Route::get('/news-engine/stories/{event}', [Admin\NewsEngineController::class, 'story'])->where('event', '[0-9]{1,15}')->name('news-engine.story');
-    Route::post('/news-engine/stories/{event}', [Admin\NewsEngineController::class, 'wish'])->where('event', '[0-9]{1,15}')->name('news-engine.wish');
+    // The news engine (owner and administrators): what it does, switches, desks, sources, yes or no to stories. The football
+    // engine has the same pages at its own addresses; without it on the server they answer 404.
+    foreach (['news-engine', 'football-engine'] as $engine) {
+        Route::prefix('/'.$engine)->name($engine.'.')->group(function () {
+            Route::get('/', [Admin\NewsEngineController::class, 'index'])->name('index');
+            Route::put('/settings', [Admin\NewsEngineController::class, 'updateSettings'])->name('settings');
+            Route::get('/ask-all', [Admin\NewsEngineController::class, 'confirmAskAll'])->name('ask-all.confirm');
+            Route::put('/ask-all', [Admin\NewsEngineController::class, 'askAll'])->name('ask-all');
+            Route::get('/sources', [Admin\NewsEngineController::class, 'sources'])->name('sources');
+            Route::post('/sources', [Admin\NewsEngineController::class, 'source'])->name('source');
+            Route::get('/cover', [Admin\NewsEngineController::class, 'cover'])->name('cover');
+            Route::get('/stories/{event}', [Admin\NewsEngineController::class, 'story'])->where('event', '[0-9]{1,15}')->name('story');
+            Route::post('/stories/{event}', [Admin\NewsEngineController::class, 'wish'])->where('event', '[0-9]{1,15}')->name('wish');
+        });
+    }
 
     Route::get('/settings', [Admin\SettingsController::class, 'edit'])->name('settings');
     Route::put('/settings', [Admin\SettingsController::class, 'update'])->name('settings.update');

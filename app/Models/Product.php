@@ -114,6 +114,12 @@ class Product extends Model
         return $this->belongsTo(Media::class);
     }
 
+    /** The picture on the front; none when it may be used for news only (what staff chose stays in media_id). */
+    public function getMediaAttribute(): ?Media
+    {
+        return Media::forSaleOnly($this->getRelationValue('media'));
+    }
+
     /** An address nobody else has. It is chosen once, so shared links keep working when the name changes. */
     public static function freeSlug(string $name): string
     {
@@ -174,7 +180,7 @@ class Product extends Model
         $ids = ['front' => $this->media_id] + ($this->pictures ?? []);
         $media = Media::query()->whereKey(array_filter($ids))->get()->keyBy('id');
 
-        return collect(self::VIEWS)->map(fn (string $label, string $view) => $media->get($ids[$view] ?? 0))->filter(fn (?Media $m) => $m?->isPublic() === true);
+        return collect(self::VIEWS)->map(fn (string $label, string $view) => $media->get($ids[$view] ?? 0))->filter(fn (?Media $m) => Media::forSaleOnly($m)?->isPublic() === true);
     }
 
     /** @return list<string> the pictures the owner wants first and buyers could not see yet, in words */

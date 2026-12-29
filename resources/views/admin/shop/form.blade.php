@@ -4,6 +4,8 @@
 @php($prices = $product->prices())
 @php($guide = collect($product->size_guide ?? [])->map(fn ($cm, $size) => $size.': '.$cm[0].' x '.$cm[1])->join("\n"))
 @php($pictures = $product->exists ? $product->gallery() : collect())
+@php($chosen = ['front' => $product->media_id] + ($product->pictures ?? []))
+@php($newsOnly = array_filter($chosen) === [] || ! \App\Models\Media::ready() ? [] : \App\Models\Media::query()->whereKey(array_filter($chosen))->where('news_only', true)->pluck('id')->all())
 @php($sizes = collect($product->options ?? [])->map(fn ($left, $size) => $left === null ? $size : $size.': '.$left)->join("\n"))
 <div class="admin-heading"><div><div class="kicker"><a href="{{ route('admin.shop') }}">Shop</a></div><h1>{{ $product->exists ? $product->name : 'Add a product' }}</h1></div>@if($product->exists && $product->published)<a href="{{ $product->url() }}">See it in the shop</a>@elseif($product->exists)<a href="{{ route('admin.shop.preview', $product) }}">See it as buyers will</a>@endif</div>
 @if($product->archived_at)<div class="notice">Archived on {{ $product->archived_at->format('j F Y') }}. Bring it back before you change it.<form method="post" action="{{ route('admin.shop.restore', $product) }}">@csrf<button>Bring it back</button></form></div>@endif
@@ -24,6 +26,7 @@
             <label>{{ ['front' => 'Front (the main picture)', 'worn' => 'Worn by a person', 'detail' => 'Close-up of the print'][$view] ?? $label }}@isset($pictures[$view])<img src="{{ $pictures[$view]->url(480) }}" width="160" height="160" alt="{{ $label }} now">@endisset
             <input type="file" name="{{ $view === 'front' ? 'picture' : 'pictures['.$view.']' }}" accept="image/jpeg,image/png,image/webp" data-shrink></label>
             @if($view !== 'front' && isset($product->pictures[$view]))<label class="check"><input type="checkbox" name="remove_pictures[]" value="{{ $view }}"> Take this picture away</label>@endif
+            @if(in_array($chosen[$view] ?? 0, $newsOnly, true))<p class="error">News only: not shown in the shop. Choose another picture.</p>@endif
         </div>
         @endforeach
     </fieldset>

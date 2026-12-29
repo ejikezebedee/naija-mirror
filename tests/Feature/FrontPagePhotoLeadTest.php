@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\ContentCache;
 use App\Services\HomePage;
+use App\Services\Newsroom\DrawnCovers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -146,6 +147,19 @@ class FrontPagePhotoLeadTest extends TestCase
         // A news-type story with a photo is still preferred over the paid and opinion pieces.
         $withPhoto = $this->story($igbo, 'Anambra assembly passes budget', 200, $this->photo(), ArticleKind::Analysis);
         $this->assertSame($withPhoto->id, $this->build()['lead']->id);
+    }
+
+    public function test_a_story_with_a_graphic_of_our_own_is_not_lifted_like_one_with_a_photo(): void
+    {
+        $category = $this->category('nigeria');
+        $newest = $this->story($category, 'Newest story without a picture', 5);
+        $graphic = $this->photo();
+        $older = $this->story($category, 'Older story with a picture', 30, $graphic);
+        $this->assertSame($older->id, $this->build()['lead']->id);
+        foreach (['', ', with a photo under CC BY 4.0'] as $photo) {
+            $graphic->forceFill(['license' => DrawnCovers::GRAPHIC.$photo])->save();
+            $this->assertSame($newest->id, $this->build()['lead']->id);
+        }
     }
 
     public function test_the_front_page_shows_the_photo_lead_first(): void

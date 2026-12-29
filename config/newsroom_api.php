@@ -201,6 +201,9 @@ return [
         ],
         'refused_licence_pattern' => '/\b(nc|nd)\b|non-?commercial|no-?deriv/i',
         'max_bytes' => 25_000_000,
+        // POST /media/graphic: a cover our own news engine drew for a football story.
+        'graphic' => ['max_bytes' => 8_000_000, 'max_pixels' => 4_000_000, 'min_width' => 1200],
+        'graphics_per_hour' => (int) env('NEWSROOM_GRAPHICS_PER_HOUR', 30),
         'api' => 'https://commons.wikimedia.org/w/api.php',
     ],
 

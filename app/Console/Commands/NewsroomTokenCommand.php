@@ -4,7 +4,9 @@ namespace App\Console\Commands;
 
 use App\Models\NewsroomToken;
 use App\Services\AuditLogger;
+use App\Services\NewsEngine\NewsEngine;
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -82,11 +84,20 @@ class NewsroomTokenCommand extends Command
         $audit->record('newsroom.token_created', 'Newsroom token #'.$token->id, ['name' => $name, 'role' => $token->role(), 'scopes' => implode(',', $scopes), 'days' => $days, 'by' => 'console']);
 
         if ($this->option('plain')) {
+            $this->warnings($name);
             $this->output->writeln($secret, OutputInterface::OUTPUT_RAW);
 
             return self::SUCCESS;
         }
         $this->info('Token "'.$name.'" ('.$token->role().') created with scopes: '.implode(', ', $scopes).'.'.($token->expires_at ? ' It expires on '.$token->expires_at->toDateString().'.' : ' It never expires.'));
+        if (NewsEngine::apart()) {
+            $this->line('It works for the '.self::engine($name).match (self::engine($name)) {
+                'football engine' => ' (Transfer Mirror only).',
+                'live newsroom' => ' (everything but Transfer Mirror).',
+                default => '.',
+            });
+        }
+        $this->warnings($name);
         $this->line('Copy it now into the token file on the newsroom PC. It is shown only this once and cannot be recovered:');
         $this->line($secret);
 
@@ -95,13 +106,33 @@ class NewsroomTokenCommand extends Command
 
     private function listTokens(): int
     {
-        $rows = NewsroomToken::query()->orderBy('id')->get()->map(fn (NewsroomToken $t) => [
-            $t->id, $t->name, $t->role(), implode(',', $t->scopes ?? []), $t->expires_at?->toDateString() ?? 'never',
+        $apart = NewsEngine::apart();
+        $tokens = NewsroomToken::query()->orderBy('id')->get();
+        $rows = $tokens->map(fn (NewsroomToken $t) => [
+            $t->id, $t->name, $t->role(), ...($apart ? [self::engine($t->name)] : []), implode(',', $t->scopes ?? []), $t->expires_at?->toDateString() ?? 'never',
             $t->last_used_at?->toDateTimeString() ?? 'never', $t->revoked_at ? 'revoked '.$t->revoked_at->toDateString() : ($t->refusal() ?? 'active'),
         ])->all();
-        $this->table(['#', 'Name', 'Role', 'Scopes', 'Expires', 'Last used', 'State'], $rows);
+        $this->table(['#', 'Name', 'Role', ...($apart ? ['Engine'] : []), 'Scopes', 'Expires', 'Last used', 'State'], $rows);
+        foreach ($tokens->whereNull('revoked_at') as $token) {
+            $this->warnings($token->name);
+        }
 
         return self::SUCCESS;
+    }
+
+    /** For which of the two engines a key of this name works. */
+    private static function engine(string $name): string
+    {
+        return NewsEngine::unclear($name) ? 'neither engine' : NewsEngine::behind($name)->word('who');
+    }
+
+    /** Says what is probably a slip in the name of a key; with --plain on standard error, like every other message. */
+    private function warnings(string $name): void
+    {
+        $says = NewsEngine::unclear($name) ? '"'.$name.'" fits both engines (NEWS_ENGINE_TOKEN_NAME and NEWS_ENGINE_FOOTBALL_TOKEN_PREFIX), so it may only read.' : NewsEngine::nearly($name);
+        if ($says !== null) {
+            ($this->option('plain') ? $this->output->getErrorStyle() : $this->output)->writeln('<comment>Careful: '.OutputFormatter::escape($says).'</comment>');
+        }
     }
 
     private function revoke(AuditLogger $audit): int

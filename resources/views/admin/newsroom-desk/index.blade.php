@@ -7,24 +7,27 @@
     <h2>Status</h2>
     <dl class="snapshot">
         <dt>Switch</dt><dd>{{ $enabled ? 'On' : 'Off' }}</dd>
-        <dt>Publishing now?</dt><dd>{{ $block['message'] ?? 'Ready' }}</dd>
-        <dt>Paused</dt><dd>{{ $pausedReason ?? 'No' }}</dd>
-        <dt>Refusals in a row</dt><dd>{{ $refusals }} (highest of submission, verification and publication; the newsroom pauses itself at {{ config('newsroom_api.refusals_to_pause') }} submission or publication refusals in a row, or {{ config('newsroom_api.refusals_to_pause_verification', 25) }} failed verifications in a row)</dd>
-        <dt>Stories today</dt><dd>{{ $publishedToday }} of {{ $dailyLimit }}</dd>
+        <dt>Publishing now?</dt><dd>{{ $each(fn ($d) => $d->publishBlock()['message'] ?? 'Ready') }}</dd>
+        <dt>Paused</dt><dd>{{ $each(fn ($d) => $d->pausedReason() ?? 'No') }}</dd>
+        <dt>Refusals in a row</dt><dd>{{ $each(fn ($d) => (string) $d->refusals()) }} (highest of submission, verification and publication; {{ count($desks) > 1 ? 'an engine' : 'the newsroom' }} pauses itself at {{ config('newsroom_api.refusals_to_pause') }} submission or publication refusals in a row, or {{ config('newsroom_api.refusals_to_pause_verification', 25) }} failed verifications in a row)</dd>
+        <dt>Stories today</dt><dd>{{ $each(fn ($d) => $d->publishedToday().' of '.$dailyLimit) }}</dd>
         <dt>Byline account</dt><dd>@if($system){{ $system->name }} (user #{{ $system->id }}, cannot sign in)@else Not created yet: run <code>php artisan newsroom:account</code>@endif</dd>
         <dt>Movements desk</dt><dd>{{ $movementsDesk ? 'On: stories about separatist and autonomist movements, including their own statements (attributed, never linked), may be filed.' : 'Off: the server refuses every story about a separatist or autonomist movement, in every section.' }}</dd>
         <dt>Movement stories today</dt><dd>{{ $movementsToday }}@if($movementDailyLimit > 0) of {{ $movementDailyLimit }}@else (no separate limit)@endif · {{ $movementReview ? 'each waits for a person to approve it' : 'published automatically when every check passes' }}</dd>
         <dt>Approval mode</dt><dd>{{ $independentApproval ? 'Independent approval is on: stories go to editors for review instead of being published.' : 'Single-editor mode: stories that pass every check are published automatically.' }}</dd>
     </dl>
-    @if($pausedReason !== null || $refusals > 0)
-        <form method="post" action="{{ route('admin.newsroom-desk.resume') }}">@csrf<button class="primary">Resume the automated newsroom</button></form>
-    @endif
+    @foreach($desks as $d)
+        @if($d->pausedReason() !== null || $d->refusals() > 0)
+            <form method="post" action="{{ route('admin.newsroom-desk.resume') }}">@csrf @if(count($desks) > 1)<input type="hidden" name="engine" value="{{ $loop->first ? 'news' : 'football' }}">@endif<button class="primary">Resume the {{ $d->name() }}</button></form>
+        @endif
+    @endforeach
 </section>
 
 <form method="post" action="{{ route('admin.newsroom-desk.settings') }}">
     @csrf @method('PUT')
     <fieldset class="panel" id="settings">
         <legend>Settings</legend>
+        @if(count($desks) > 1)<p class="muted">The switch stops both engines. The numbers below are for each of them: neither takes a place from the other.</p>@endif
         <input type="hidden" name="enabled" value="0">
         <label class="check"><input type="checkbox" name="enabled" value="1" @checked(old('enabled') !== null ? (bool) old('enabled') : $enabled)> Switch the automated newsroom on</label>
         <label>Stories per day (at most)<input type="number" name="daily_limit" min="1" max="200" required value="{{ old('daily_limit', $dailyLimit) }}"></label>
@@ -64,7 +67,7 @@
             <tr>
                 <td>{{ $package->id }}</td>
                 <td>{{ $package->created_at?->format('Y-m-d H:i') }}</td>
-                <td>{{ \Illuminate\Support\Str::limit($package->headline(), 90) }}<br><span class="muted">token: {{ $package->token?->name }}</span></td>
+                <td>{{ \Illuminate\Support\Str::limit($package->headline(), 90) }}<br><span class="muted">@if(count($desks) > 1)from: {{ ucfirst($desks[0]->for(\App\Services\NewsEngine\NewsEngine::behind((string) $package->token?->name))->name()) }}<br>@endif token: {{ $package->token?->name }}</span></td>
                 <td>{{ $package->status }}@if($package->reason)<br><span class="muted">{{ \Illuminate\Support\Str::limit($package->reason, 200) }}</span>@endif</td>
                 <td>
                     <details><summary>Gate report</summary>

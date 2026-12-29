@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\ArticleKind;
 use App\Enums\ArticleStatus;
 use App\Services\Newsroom\DrawnCovers;
+use App\Support\PhotoFocus;
+use App\Support\TransferMirror;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -43,6 +45,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property bool $ai_generated
  * @property string|null $provenance
  * @property string|null $provenance_source
+ * @property string|null $football_format
+ * @property string|null $transfer_status
+ * @property string|null $transfer_deal
  * @property-read FactCheck|null $factCheck
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Tag> $tags
  * @property-read \Illuminate\Database\Eloquent\Collection<int, LiveUpdate> $liveUpdates
@@ -54,7 +59,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Article extends Model
 {
     /** Fields whose change alters what readers see; approvals are bound to a hash of these. */
-    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source'];
+    public const CONTENT_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'lead_media_id', 'seo_title', 'seo_description', 'illustration', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source', 'football_format', 'transfer_status', 'transfer_deal'];
 
     /**
      * Where a story's copy came from, for its reader label (audit brief 2026-12-13, P0): our own reporting, or copy from a
@@ -72,7 +77,7 @@ class Article extends Model
     ];
 
     /** Optional content fields hashed only when set, so adding them did not change any existing story's hash. */
-    public const OPTIONAL_HASH_FIELDS = ['ai_generated', 'provenance', 'provenance_source'];
+    public const OPTIONAL_HASH_FIELDS = ['ai_generated', 'provenance', 'provenance_source', 'football_format', 'transfer_status', 'transfer_deal'];
 
     /**
      * Podcast fields are hashed only when set, so adding them did not change the content hash (and so did not
@@ -81,7 +86,7 @@ class Article extends Model
     public const PODCAST_FIELDS = ['audio_id', 'episode_number', 'season_number', 'explicit'];
 
     /** Fields restored by a revision rollback (never status, slug or publication time). */
-    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'provenance', 'provenance_source'];
+    public const RESTORABLE_FIELDS = ['category_id', 'title', 'excerpt', 'body', 'body_format', 'sources', 'kind', 'seo_title', 'seo_description', 'illustration', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links', 'audio_id', 'episode_number', 'season_number', 'explicit', 'provenance', 'provenance_source', 'football_format', 'transfer_status', 'transfer_deal'];
 
     /** @var array<string, list<string>> cover colour => sections (self::coverTone) */
     private const COVER_TONES = [
@@ -91,6 +96,7 @@ class Article extends Model
         'world' => ['world', 'asia', 'americas', 'european-politics', 'international-politics', 'geopolitics'],
         'work' => ['business', 'technology', 'science', 'health', 'education'],
         'arts' => ['culture', 'entertainment', 'opinion'],
+        'football' => ['transfer-mirror'],
         'sport' => ['sports'],
     ];
 
@@ -113,6 +119,7 @@ class Article extends Model
         'content_updated_at', 'revision', 'embargo_until', 'first_published_at', 'archived_at', 'live_ended_at',
         'word_count', 'comments_enabled', 'lead_media_id', 'video_url', 'sponsor', 'affiliate_links',
         'audio_id', 'episode_number', 'season_number', 'explicit', 'ai_generated', 'provenance', 'provenance_source', 'members_only', 'members_until',
+        'football_format', 'transfer_status', 'transfer_deal',
     ];
 
     protected $attributes = ['body_format' => 'text', 'revision' => 1, 'kind' => 'analysis', 'status' => 'draft'];
@@ -158,6 +165,14 @@ class Article extends Model
     public function leadMedia(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'lead_media_id');
+    }
+
+    /** The lead picture; a paid post has none when it may be used for news only (what staff chose stays in lead_media_id). */
+    public function getLeadMediaAttribute(): ?Media
+    {
+        $media = $this->getRelationValue('leadMedia');
+
+        return $this->kind === ArticleKind::Sponsored ? Media::forSaleOnly($media) : $media;
     }
 
     public function audio(): BelongsTo
@@ -258,6 +273,31 @@ class Article extends Model
         $prefix = (string) config('newsroom_api.opinion_headline_prefix');
 
         return $this->ai_generated && $this->kind === ArticleKind::Opinion && $prefix !== '' && str_starts_with(trim((string) $this->title), $prefix);
+    }
+
+    /** The sign that stands wherever this headline stands (TransferMirror::SIGNS); null for a story that tells of no transfer. */
+    public function transferSign(): ?string
+    {
+        $sign = \App\Support\TransferMirror::sign($this->football_format, $this->transfer_status);
+
+        // A story there that speaks of a transfer and does not say how far it is: readers are told that it is a report.
+        return $sign ?? (\App\Support\TransferMirror::speaksOfTransfer($this->title.' | '.$this->excerpt, $this->deal())
+            && \App\Support\TransferMirror::covers($this->category) ? \App\Support\TransferMirror::REPORT : null);
+    }
+
+    /** The facts of the transfer this story tells of (Transfer Mirror), only those that were sent. @return array<string, string|int> */
+    public function deal(): array
+    {
+        return \App\Support\TransferMirror::decode($this->transfer_deal);
+    }
+
+    /** deal() as readers may see it: a fact that names an address we do not show, perhaps marked after publication, is left out. @return array<string, string|int> */
+    public function shownDeal(): array
+    {
+        $facts = $this->deal();
+        $reader = $facts === [] ? null : \App\Services\Newsroom\ReaderText::forSources($this->sourceRecords);
+
+        return array_filter($facts, fn (string|int $value) => $reader?->shown((string) $value) !== null);
     }
 
     /** The reader note under the byline: the kind's note, or the house-editorial note for an AI editorial. */
@@ -442,6 +482,31 @@ class Article extends Model
         $media = $this->leadMedia;
 
         return $media && $media->isPublic() && ! DrawnCovers::isOurs($media) ? $media : null;
+    }
+
+    /**
+     * The classes of the box around the picture of a football story, wherever it stands (transfer-mirror.css): upright photos
+     * keep the whole head, and our own graphics, which hold words, are never cut. Null for other news: nothing changes there.
+     */
+    public function pictureBox(): ?string
+    {
+        $media = $this->leadMedia;
+        if (! $media?->isPublic() || ! TransferMirror::covers($this->category)) {
+            return null;
+        }
+
+        return 'tm-pic '.(DrawnCovers::isGraphic($media) || DrawnCovers::isOurs($media) ? 'tm-whole' : PhotoFocus::box(PhotoFocus::read($media->focus), $media->width, $media->height));
+    }
+
+    /**
+     * The headline, or another title of the story, for places that show nothing else (feeds, the API, newsletters, a shared
+     * link, Google News): a transfer that is not finished has its sign before it, in words.
+     */
+    public function titleWithSign(?string $title = null): string
+    {
+        $sign = $this->transferSign();
+
+        return ($sign === null || in_array($sign, TransferMirror::FINISHED, true) ? '' : TransferMirror::SIGNS[$sign][0].': ').($title ?: $this->title);
     }
 
     /** A story on a page has a picture of its own: a photograph or an older illustration. Without one it is a cover (coverTone). */

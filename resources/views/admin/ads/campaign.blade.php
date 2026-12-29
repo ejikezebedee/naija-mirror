@@ -82,6 +82,7 @@
             <div>
                 <p><strong>{{ $creative->name }}</strong> · {{ \App\Models\AdCreative::SIZES[$creative->size] ?? $creative->size }} · <span class="pill">{{ ucfirst($creative->status) }}</span></p>
                 <p class="muted">Links to {{ $creative->click_url }} · {{ number_format((int) ($cs->impressions ?? 0)) }} impressions · {{ number_format((int) ($cs->clicks ?? 0)) }} clicks</p>
+                @if($creative->media->isNewsOnly())<p class="error">News only: not shown in adverts. Choose another picture.</p>@endif
                 @if($creative->rejection_reason)<p class="muted">Rejected: {{ $creative->rejection_reason }}</p>@endif
                 @if($canApprove && $creative->status !== 'approved' && ($staged || $creative->media->isPublic()))<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'approve']) }}">@csrf<button>Approve advert</button></form>@endif
                 @if($canApprove && $creative->status !== 'rejected')<form method="post" action="{{ route('admin.ads.creatives.decide', [$creative, 'reject']) }}" class="filter">@csrf<input name="reason" maxlength="500" placeholder="Reason" aria-label="Reason for rejecting this advert"><button>Reject advert</button></form>@endif

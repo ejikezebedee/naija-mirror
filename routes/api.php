@@ -38,6 +38,8 @@ Route::prefix('newsroom/v1')->name('api.newsroom.')->group(function () {
     Route::post('/media', [$api, 'media'])->middleware([$auth.':media:submit', $idempotent])->name('media');
     // The site's own cover, drawn by the server from the headline when there is no free photo; no picture is taken in.
     Route::post('/media/cover', [$api, 'drawCover'])->middleware([$auth.':media:submit', $idempotent])->name('media.cover');
+    // A cover our own news engine drew from the facts of a football story; only its own key may hand it in.
+    Route::post('/media/graphic', [$api, 'graphic'])->middleware([$auth.':media:submit', $idempotent])->name('media.graphic');
     Route::post('/packages', [$api, 'submit'])->middleware([$auth.':stories:submit', $idempotent])->name('packages');
     // A dry run: the Idempotency-Key is required but never stored, so every check runs the gates again.
     Route::post('/packages/check', [$api, 'check'])->middleware([$auth.':stories:submit', $idempotent.':dry-run'])->name('packages.check');

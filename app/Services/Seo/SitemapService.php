@@ -2,6 +2,7 @@
 
 namespace App\Services\Seo;
 
+use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Media;
@@ -135,6 +136,17 @@ class SitemapService
             if ($hub && ! \App\Support\Podcast::episodes()->exists()) {
                 continue;
             }
+            // Transfer Mirror: its front page as every section's, then a page for each format with a story to show.
+            if (\App\Support\TransferMirror::covers($category)) {
+                if (! \App\Support\TransferMirror::enabled()) {
+                    continue;
+                }
+                $dates = Article::query()->indexable()->where('category_id', $category->id)->whereNotNull('football_format')
+                    ->groupBy('football_format')->selectRaw('football_format, MAX(publish_at) as newest')->toBase()->pluck('newest', 'football_format');
+                foreach (array_intersect(array_keys(\App\Support\TransferMirror::FORMATS), $dates->keys()->all()) as $format) {
+                    yield ['loc' => route('football.format', $format), 'lastmod' => date(DATE_ATOM, strtotime($dates[$format].' UTC'))];
+                }
+            }
             if ($latest && $category->url() !== route('movements')) {
                 yield ['loc' => $category->url(), 'lastmod' => date(DATE_ATOM, strtotime($latest.' UTC'))];
             }
@@ -265,7 +277,7 @@ class SitemapService
                 // Photos placed in the story's text (markdown "![alt](media:ID)"), the ones the page shows: approved,
                 // with files. Each address once; Google reads at most 1,000 images per page.
                 foreach ($article->body_format === 'markdown' ? ContentRenderer::referencedMediaIds((string) $article->body) : [] as $id) {
-                    if (isset($bodyMedia[$id])) {
+                    if (isset($bodyMedia[$id]) && ($article->kind !== ArticleKind::Sponsored || Media::forSaleOnly($bodyMedia[$id]) !== null)) {
                         $images[] = (string) $bodyMedia[$id]->url(1600);
                     }
                 }
