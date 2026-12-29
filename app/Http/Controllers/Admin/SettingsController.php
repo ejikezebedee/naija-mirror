@@ -45,6 +45,7 @@ class SettingsController
         'features.shop' => ['nullable', 'boolean'],
         'features.storytellers' => ['nullable', 'boolean'],
         'features.storytellers_form' => ['nullable', 'boolean'],
+        'features.football' => ['nullable', 'boolean'],
         'social.youtube_url' => ['nullable', 'string', 'max:300'],
         'show.schedule' => ['nullable', 'string', 'max:2000'],
         'about.headline' => ['nullable', 'string', 'max:120'],
@@ -138,10 +139,10 @@ class SettingsController
             if ($key === 'features.shop' && Rooms::shopEnabled() === $request->boolean($field)) {
                 continue; // on is the default: nothing stored until it changes
             }
-            if (in_array($key, ['features.listen', 'features.storytellers', 'features.storytellers_form'], true) && (! $request->has($field) || (bool) Setting::get($key, true) === $request->boolean($field))) {
+            if (in_array($key, ['features.listen', 'features.storytellers', 'features.storytellers_form', 'features.football'], true) && (! $request->has($field) || (bool) Setting::get($key, true) === $request->boolean($field))) {
                 continue; // on is the default: nothing stored until it changes
             }
-            $value = in_array($key, ['features.comments', 'features.listen', 'features.shop', 'features.storytellers', 'features.storytellers_form'], true) ? $request->boolean($field) : ($data[$field] ?? null);
+            $value = in_array($key, ['features.comments', 'features.listen', 'features.shop', 'features.storytellers', 'features.storytellers_form', 'features.football'], true) ? $request->boolean($field) : ($data[$field] ?? null);
             if (is_string($value)) {
                 // Browsers send textarea line breaks as CRLF; stored texts use LF. Without this, every
                 // save would look like a change to every multi-line text and create false revisions.

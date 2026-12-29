@@ -16,7 +16,7 @@
     @foreach($stories as $story)
     <tr><td style="padding:16px 24px;border-bottom:1px solid #eeebe2">
         <div style="font:bold 11px Arial,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#8b262c">{{ $story->category?->name }}</div>
-        <a href="{{ \App\Models\NewsletterCampaign::tracked($story->url()) }}" style="display:block;color:#1c201d;font-size:21px;font-weight:bold;line-height:1.25;text-decoration:none;margin:4px 0">{{ $story->title }}</a>
+        <a href="{{ \App\Models\NewsletterCampaign::tracked($story->url()) }}" style="display:block;color:#1c201d;font-size:21px;font-weight:bold;line-height:1.25;text-decoration:none;margin:4px 0">{{ $story->titleWithSign() }}</a>
         <div style="font-size:15px;line-height:1.5;color:#45453f">{{ $story->excerpt }}</div>
     </td></tr>
     @if($loop->iteration === 2 && $campaign->hasSponsor())

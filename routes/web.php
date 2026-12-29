@@ -57,6 +57,10 @@ Route::get('/politics/{slug}', [SectionController::class, 'politicsTopic'])->mid
 Route::get('/sections', [SectionController::class, 'index'])->middleware('page-cache')->name('sections');
 Route::get('/sections/{slug}',[SectionController::class, 'section'])->middleware('page-cache:paged')->name('section');
 Route::get('/sections/{slug}/feed.xml', [\App\Http\Controllers\Public\FeedController::class, 'sectionFeed'])->where('slug', '[a-z0-9-]{1,80}')->name('section.feed');
+// Transfer Mirror: the section transfer-mirror has these pages of its own; /sections/transfer-mirror leads here (App\Support\TransferMirror).
+Route::get('/football', [\App\Http\Controllers\Public\FootballController::class, 'index'])->middleware('page-cache')->name('football');
+Route::get('/football/{format}', [\App\Http\Controllers\Public\FootballController::class, 'format'])
+    ->whereIn('format', [...array_keys(\App\Support\TransferMirror::FORMATS), \App\Http\Controllers\Public\FootballController::ALL])->middleware('page-cache:paged')->name('football.format');
 Route::get('/podcast', [PodcastController::class, 'index'])->middleware('page-cache:paged')->name('podcast');
 // Global coverage: country pages and the Autonomist Movements hub (config/coverage.php, config/autonomist_movements.php)
 Route::get('/countries/nigeria/states', [CoverageController::class, 'nigerianStates'])->middleware('page-cache')->name('nigeria.states');

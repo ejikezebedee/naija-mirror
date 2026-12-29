@@ -9,10 +9,13 @@ use App\Models\NewsroomToken;
 use App\Services\AuditLogger;
 use App\Services\Editorial\ArticleWorkflow;
 use App\Services\Newsroom\NewsroomAccount;
+use App\Services\NewsEngine\NewsEngine;
 use App\Services\Newsroom\NewsroomDesk;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\HtmlString;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -37,16 +40,15 @@ class NewsroomDeskController
 
         return view('admin.newsroom-desk.index', [
             'enabled' => $this->desk->enabled(),
-            'pausedReason' => $this->desk->pausedReason(),
-            'refusals' => $this->desk->refusals(),
+            // One line for the automated newsroom; with two engines one line for each, with its name.
+            'desks' => $desks = $this->desk->all(),
+            'each' => fn (callable $say) => new HtmlString(implode('<br>', array_map(fn (NewsroomDesk $d) => e((count($desks) > 1 ? ucfirst($d->name()).': ' : '').$say($d)), $desks))),
             'dailyLimit' => $this->desk->dailyLimit(),
             'gapSeconds' => $this->desk->gapSeconds(),
-            'publishedToday' => $this->desk->publishedToday(),
             'movementsDesk' => $this->desk->movementsDesk(),
             'movementDailyLimit' => $this->desk->movementDailyLimit(),
             'movementsToday' => $this->desk->movementsPublishedToday(),
             'movementReview' => (bool) config('newsroom_api.sections.movement_human_review', false),
-            'block' => $this->desk->publishBlock(),
             'system' => $system,
             'independentApproval' => (bool) config('newsroom.independent_approval'),
             'packages' => NewsroomPackage::query()->with('token:id,name')->latest('id')->limit(50)->get(),
@@ -89,9 +91,10 @@ class NewsroomDeskController
     public function resume(Request $request): RedirectResponse
     {
         Gate::authorize('newsroom.ai_manage');
+        $request->validate(['engine' => ['nullable', Rule::in([NewsEngine::NEWS, NewsEngine::FOOTBALL])]]);
+        $desk = $this->desk->for(new NewsEngine((string) ($request->input('engine') ?? NewsEngine::NEWS)));
 
-        return back()->with('message', $this->desk->resume($request->user()->id)
-            ? 'The automated newsroom may publish again.' : 'The automated newsroom was not paused.');
+        return back()->with('message', 'The '.$desk->name().($desk->resume($request->user()->id) ? ' may publish again.' : ' was not paused.'));
     }
 
     /** Takes an AI story off the site (archived: its page answers 410) through the workflow, as the signed-in person. */

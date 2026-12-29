@@ -6,6 +6,9 @@ use App\Enums\Role;
 use App\Models\Media;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\PhotoFocus;
+use App\Support\ShareCard;
+use App\Support\ShareImage;
 use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -69,6 +72,13 @@ class MediaIngestor
 
         $image = self::decode($path, $mime);
         $variants = $this->derivatives($image, 'media-staging/'.$uuid);
+        $facts = Media::ready() ? array_intersect_key($meta, array_flip(Media::PHOTO_FACTS)) : [];
+        if (Media::ready() && Media::query()->where('sha256', $sha)->where('news_only', true)->exists()) {
+            $facts['news_only'] = true;
+        }
+        if (($point = PhotoFocus::read($facts['focus'] ?? null)) !== null) {
+            $variants[] = $this->sharePicture($image, $point, 'media-staging/'.$uuid);
+        }
         [$finalWidth, $finalHeight] = [imagesx($image), imagesy($image)];
         unset($image);
 
@@ -90,7 +100,7 @@ class MediaIngestor
             'scan_detail' => $scan['detail'],
             'variants' => $variants,
             'uploaded_by' => $uploader->id,
-        ]);
+        ] + $facts);
 
         $this->audit->record('media.uploaded', $media, ['scan' => $scan['status']], $uploader);
 
@@ -113,6 +123,54 @@ class MediaIngestor
             ->when($uploaders !== null, fn ($q) => $q->whereIn('uploaded_by', $uploaders))
             ->when($uploaders === null, fn ($q) => $q->whereNotIn('uploaded_by', User::query()->where('role', Role::Advertiser)->select('id')))
             ->oldest('id')->first();
+    }
+
+    /** Gives a picture that has none the point that stays in view, and with it the cut-out for link previews. */
+    public function focus(Media $media, string $path, string $focus): void
+    {
+        $point = PhotoFocus::read($focus);
+        if ($point === null || ! Media::ready() || filled($media->focus)) {
+            return;
+        }
+        $variant = $this->sharePicture(self::decode($path, $media->mime), $point, $media->stagingPath());
+        if ($media->status === Media::APPROVED) {
+            $target = 'media/'.$media->uuid.'/'.basename($variant['path']);
+            Storage::disk('public')->put($target, (string) Storage::disk('local')->get($variant['path']), 'public');
+            $variant['path'] = $target;
+        }
+        $media->forceFill(['focus' => $focus, 'variants' => [...($media->variants ?? []), $variant]])->save();
+    }
+
+    /**
+     * The picture a link preview shows, 1200 by 630 (never scaled up): a wide photo around the point, an upright one whole on
+     * midnight blue, because the platforms cut from the middle, which takes the head off. Light enough for a chat app (ShareImage::MAX_BYTES).
+     *
+     * @param  array{0: float, 1: float}  $point
+     * @return array{format: string, width: int, height: int, path: string}
+     */
+    private function sharePicture(GdImage $image, array $point, string $directory): array
+    {
+        [$wide, $high] = [imagesx($image), imagesy($image)];
+        $whole = PhotoFocus::isUpright($wide, $high);
+        $part = $whole ? ['x' => 0, 'y' => 0, 'width' => $wide, 'height' => $high] : PhotoFocus::cut($point, $wide, $high, ShareCard::WIDTH, ShareCard::HEIGHT);
+        $height = $whole ? min(ShareCard::HEIGHT, $high) : (int) round(min(ShareCard::WIDTH, $part['width']) * $part['height'] / $part['width']);
+        $width = $whole ? (int) round($height * ShareCard::WIDTH / ShareCard::HEIGHT) : min(ShareCard::WIDTH, $part['width']);
+        $shown = $whole ? (int) round($height * $wide / $high) : $width;
+        $cut = imagecreatetruecolor($width, $height);
+        imagefill($cut, 0, 0, (int) ($whole ? imagecolorallocate($cut, ...PhotoFocus::MIDNIGHT) : imagecolorallocate($cut, 255, 255, 255)));
+        imagecopyresampled($cut, $image, intdiv($width - $shown, 2), 0, $part['x'], $part['y'], $shown, $height, $part['width'], $part['height']);
+        foreach ([82, 70, 55] as $quality) {
+            ob_start();
+            imageinterlace($cut, true);
+            imagejpeg($cut, null, $quality);
+            $bytes = (string) ob_get_clean();
+            if (strlen($bytes) <= ShareImage::MAX_BYTES) {
+                break;
+            }
+        }
+        Storage::disk('local')->put($directory.'/share.jpg', $bytes);
+
+        return ['format' => Media::SHARE, 'width' => $width, 'height' => $height, 'path' => $directory.'/share.jpg'];
     }
 
     /** The picture alone, the right way up, without anything else the file holds. */

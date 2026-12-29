@@ -7,12 +7,14 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Models\Media;
 use App\Models\Setting;
+use App\Services\Newsroom\DrawnCovers;
 use App\Support\Coverage;
 use App\Support\EditorialSections;
 use App\Support\IgboSection;
 use App\Support\Podcast;
 use App\Support\Rooms;
 use App\Support\StoryCover;
+use App\Support\TransferMirror;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -227,7 +229,7 @@ class HomePage
     private function newestWithPhoto(Builder $query): ?Article
     {
         return $query->whereNotIn('kind', self::NOT_LIFTED_FOR_PHOTO)->whereHas('leadMedia', fn (Builder $m) => $m->where('status', Media::APPROVED)->whereNotNull('variants')
-            ->where(fn (Builder $l) => $l->whereNull('license')->orWhere('license', '!=', StoryCover::LICENCE)))
+            ->where(fn (Builder $l) => $l->whereNull('license')->orWhere(fn (Builder $w) => $w->where('license', '!=', StoryCover::LICENCE)->where('license', 'not like', DrawnCovers::GRAPHIC.'%'))))
             ->limit(self::LEAD_PHOTO_POOL)->get()->first(fn (Article $a) => $a->photo() !== null);
     }
 
@@ -432,7 +434,7 @@ class HomePage
             return collect();
         }
 
-        $articles = Article::query()->visible()->whereKey($counts->keys())
+        $articles = TransferMirror::hideWhenOff(Article::query()->visible())->whereKey($counts->keys())
             ->whereDoesntHave('corrections', fn (Builder $q) => $q->where('type', 'retraction'))
             ->with($with)->get($columns)->keyBy('id');
 
@@ -453,7 +455,7 @@ class HomePage
     /** @return Builder<Article> */
     private function articles(): Builder
     {
-        return Article::query()->visible()->where('kind', '!=', ArticleKind::Podcast->value)
+        return TransferMirror::hideWhenOff(Article::query()->visible())->where('kind', '!=', ArticleKind::Podcast->value)
             ->with(['category.parent', 'author', 'leadMedia'])->orderByDesc('publish_at')->orderByDesc('id');
     }
 }

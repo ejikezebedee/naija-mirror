@@ -25,6 +25,17 @@ final class ImageSizes
     /** The image of the first story beside a lead. */
     public const SIDE = '(min-width: 1001px) 400px, (min-width: 721px) 30vw, 112px';
 
+    /** A wide picture that fills the square of a football card: 16:9, so it is drawn 1.78 times as wide as the square. */
+    public const CARD_WIDE_IN_SQUARE = '(min-width: 1001px) 540px, (min-width: 721px) 80vw, calc(178vw - 57px)';
+
+    /** The newest story of the football front page: a square beside the text, or a wide picture. */
+    public const FOOTBALL_LEAD = '(min-width: 1352px) 630px, (min-width: 721px) 48vw, calc(100vw - 32px)';
+
+    /** An upright football photo as the big story of the home page or a section: whole beside the text, a square on smaller screens. */
+    public const LEAD_UPRIGHT = '(min-width: 1001px) 480px, (min-width: 721px) 48vw, 100vw';
+
+    public const FOOTBALL_LEAD_WIDE = '(min-width: 1352px) 790px, (min-width: 721px) 60vw, calc(100vw - 32px)';
+
     /** The lead story's image in a lead block. */
     public const LEAD = '(min-width: 1001px) 500px, (min-width: 721px) 55vw, calc(100vw - 32px)';
 }

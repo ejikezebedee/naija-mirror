@@ -3,8 +3,10 @@
 namespace App\Services\Newsroom;
 
 use App\Models\ArticleSource;
+use App\Support\TransferMirror;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The shape of a candidate package (POST /packages). A package that does not have this shape is refused with 422
@@ -89,6 +91,10 @@ final class PackageRules
             // Igbo desk: Igbo pages that also list the story (section and sub-section slugs, App\Support\IgboSection).
             'also_in' => ['nullable', 'array', 'list', 'max:2'],
             'also_in.*' => ['string', 'distinct', Rule::in(\App\Support\IgboSection::slugs())],
+            // Transfer Mirror (/football): what the story is, how far the transfer is, and its facts (self::football).
+            'format' => ['nullable', 'string', 'max:40'],
+            'transfer_status' => ['nullable', 'string', 'max:40'],
+            'deal' => ['nullable', 'array'],
             'neutrality' => ['nullable', 'array:'.implode(',', $keys)],
             'neutrality.*' => [function (string $attribute, mixed $value, \Closure $fail) use ($keys): void {
                 if (! is_bool($value)) {
@@ -97,7 +103,11 @@ final class PackageRules
             }],
         ], [
             'neutrality.array' => 'neutrality must be an object with only these keys, each true or false: '.implode(', ', $keys).'.',
+            'format.string' => 'format must be a word from the list: '.implode(', ', array_keys(TransferMirror::FORMATS)).'.',
+            'transfer_status.string' => 'transfer_status must be a word from the list: '.implode(', ', array_keys(TransferMirror::STATUSES)).'.',
+            'deal.array' => 'deal must be an object with only these facts: '.implode(', ', array_keys(TransferMirror::DEAL)).'.',
         ])->validate();
+        $data = self::football($data);
 
         foreach ($data['claims'] as $i => $claim) {
             $data['claims'][$i]['consequential'] = filter_var($claim['consequential'], FILTER_VALIDATE_BOOLEAN);
@@ -136,6 +146,38 @@ final class PackageRules
             $data['movement'] = true;
         } else {
             unset($data['movement']);
+        }
+
+        return $data;
+    }
+
+    /**
+     * The football fields, kept only when given, so a package without them keeps the content hash it had before they
+     * existed. The rules are TransferMirror's, which the workflow asks again.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    private static function football(array $data): array
+    {
+        if (is_array($data['deal'] ?? null)) {
+            $data['deal'] = array_filter($data['deal'], fn ($fact, $name) => $fact !== null && (! is_string($fact) || trim($fact) !== '') && ! ($name === 'free_agent' && $fact === false), ARRAY_FILTER_USE_BOTH);
+            foreach ($data['deal'] as $name => $fact) {
+                // "9" is a whole number too; everything else is judged as it was sent.
+                $whole = array_key_exists($name, TransferMirror::DEAL) && TransferMirror::DEAL[$name][1] === null && is_string($fact) && preg_match('/^\d{1,2}$/D', trim($fact)) === 1;
+                $data['deal'][$name] = $whole ? (int) $fact : (is_string($fact) ? trim($fact) : $fact);
+            }
+        }
+        foreach (['format', 'transfer_status', 'deal'] as $field) {
+            if (array_key_exists($field, $data) && blank($data[$field])) {
+                unset($data[$field]);
+            }
+        }
+        $problems = TransferMirror::problems($data['section'], $data['format'] ?? null, $data['transfer_status'] ?? null, $data['deal'] ?? null);
+        if ($problems !== []) {
+            throw ValidationException::withMessages(array_map(fn (string $why) => $why.'.', $problems));
         }
 
         return $data;
@@ -229,6 +271,12 @@ final class PackageRules
         }
 
         return $input;
+    }
+
+    /** The places of a package as the site keeps them, however they are spelled. @param  array<string, mixed>  $input @return list<string> */
+    public static function places(array $input): array
+    {
+        return array_values(array_filter((array) (self::withKnownCountries($input)['countries'] ?? []), is_string(...)));
     }
 
     /** A place as a slug: lower case, spaces and underscores as hyphens ("Western Sahara" is "western-sahara"). */

@@ -50,7 +50,7 @@ final class EditorialSections
     public static function stories(string $slug): Builder
     {
         $rules = array_values(array_filter(self::get($slug)['rules'] ?? [], fn (array $rule) => $rule !== []));
-        $query = Article::query()->visible()->whereNotIn('articles.kind', array_map(fn (ArticleKind $k) => $k->value, self::EXCLUDED_KINDS));
+        $query = TransferMirror::hideWhenOff(Article::query()->visible())->whereNotIn('articles.kind', array_map(fn (ArticleKind $k) => $k->value, self::EXCLUDED_KINDS));
 
         return $rules === [] ? $query->whereRaw('1 = 0') : $query->where(fn (Builder $any) => Hubs::orRules($any, $rules));
     }

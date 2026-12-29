@@ -138,7 +138,7 @@ class DrawnCoverTest extends TestCase
             $this->assertSame([1600, 900], [$size[0], $size[1]]);
             $seen[] = md5($bytes);
         }
-        $this->assertCount(5, array_unique($seen));
+        $this->assertCount(count(StoryCover::DESKS), array_unique($seen));
         $this->assertSame(StoryCover::png(self::HEADLINE, 'nigeria'), StoryCover::png(self::HEADLINE, 'nigeria'));
         $this->assertNotEmpty(StoryCover::png(str_repeat('Wwwwwwwwww ', 10), 'world'));
     }

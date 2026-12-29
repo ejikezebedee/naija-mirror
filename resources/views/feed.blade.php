@@ -9,7 +9,7 @@
 @if($articles->isNotEmpty())<lastBuildDate>{{ $articles->max(fn ($a) => $a->content_updated_at ?? $a->publish_at)->toRssString() }}</lastBuildDate>@endif
 @foreach($articles as $article)
 <item>
-<title>{{ $article->title }}</title>
+<title>{{ $article->titleWithSign() }}</title>
 <link>{{ $article->url() }}</link>
 <guid isPermaLink="true">{{ $article->url() }}</guid>
 <description>{{ $article->excerpt }}</description>

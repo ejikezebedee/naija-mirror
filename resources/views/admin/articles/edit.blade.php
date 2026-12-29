@@ -154,6 +154,21 @@
             </p>
         </div>
         <div>
+            @if($article->football_format !== null)
+                @php($facts = $article->deal())
+                <div class="panel">
+                    <h2>The transfer</h2>
+                    <dl class="snapshot">
+                        <dt>Kind of football story</dt><dd>{{ \App\Support\TransferMirror::FORMATS[$article->football_format][0] ?? $article->football_format }}</dd>
+                        <dt>Readers see</dt><dd>{{ \App\Support\TransferMirror::SIGNS[$article->transferSign() ?? ''][0] ?? 'No sign' }}</dd>
+                        @foreach($facts as $fact => $value)<dt>{{ \App\Support\TransferMirror::DEAL[$fact][0] }}</dt><dd>{{ $value }}</dd>@endforeach
+                    </dl>
+                    @if($article->transfer_status !== null || $facts !== [] || $article->football_format === \App\Support\TransferMirror::SEALED)
+                        <label class="check"><input type="checkbox" name="remove_transfer" value="1" @checked(old('remove_transfer'))> Take the status and the facts of the transfer off this story when I save</label>
+                        <p class="muted">They come with the story and cannot be written here, because “Deal sealed” needs its proof. Please correct the headline and the text too if they are wrong.</p>
+                    @endif
+                </div>
+            @endif
             <div class="panel">
                 <h2>Publishing</h2>
                 <label>Section<select name="category_id" required>
@@ -207,7 +222,6 @@
             </div>
             <div class="panel" id="cover">
                 <h2>Cover image</h2>
-                @php($cover = $article->leadMedia)
                 @if($cover)
                     <figure class="cover-preview">
                         @if($cover->isPublic())
@@ -217,6 +231,7 @@
                         @endif
                         <figcaption>#{{ $cover->id }} · {{ $cover->isPublic() ? 'Approved' : 'Awaiting approval' }}@if(! $cover->isPublic()) · <a href="{{ route('admin.media.edit', $cover) }}">review in media library</a>@endif</figcaption>
                     </figure>
+                    @if($article->kind === \App\Enums\ArticleKind::Sponsored && $cover->isNewsOnly())<p class="error">News only: not shown in a paid post. Choose another picture.</p>@endif
                 @endif
                 <label>Choose from the library<select name="lead_media_id"><option value="">No cover image</option>
                     @foreach($leadMedia as $m)<option value="{{ $m->id }}" @selected((string) old('lead_media_id', $article->lead_media_id) === (string) $m->id)>#{{ $m->id }} · {{ \Illuminate\Support\Str::limit($m->alt, 60) }}{{ $m->isPublic() ? '' : (($approvesOnSave ?? false) && $m->canBeApproved() ? ' (not yet approved: approved when you save)' : ' (awaiting approval)') }}</option>@endforeach

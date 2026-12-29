@@ -58,16 +58,17 @@ class ContentRenderer
         $key = 'article-html:n2:'.$article->id.':'.$article->revision.':'.($paid ? 'paid:' : '')
             .($alsoRead === [] ? '' : 'also:'.sha1((string) json_encode($alsoRead)).':').$this->cache->version();
 
-        return Cache::remember($key, now()->addHours(6), fn () => $this->render($body, $paid, $alsoRead));
+        return Cache::remember($key, now()->addHours(6), fn () => $this->render($body, $paid, $alsoRead, $article->kind === \App\Enums\ArticleKind::Sponsored));
     }
 
     /**
      * @param  bool  $paidLinks  mark external links as paid: rel="sponsored nofollow" (sponsored content, affiliate links)
      * @param  list<array{url: string, title: string}>  $alsoRead  automatic "Also read:" links (renderArticle)
+     * @param  bool  $paidPost  somebody paid for this text: a photo for news only is left out
      */
-    public function render(string $markdown, bool $paidLinks = false, array $alsoRead = []): string
+    public function render(string $markdown, bool $paidLinks = false, array $alsoRead = [], bool $paidPost = false): string
     {
-        $media = $this->resolveMedia($markdown);
+        $media = $this->resolveMedia($markdown)->filter(fn (Media $m) => ! $paidPost || Media::forSaleOnly($m) !== null);
 
         $environment = new Environment([
             'html_input' => 'escape',

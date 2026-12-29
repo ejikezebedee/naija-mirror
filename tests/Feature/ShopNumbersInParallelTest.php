@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Services\Shop\Finance\Ledger;
 use App\Services\Shop\Finance\Seller;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Symfony\Component\Process\Process;
 use Tests\Support\KeepsBooks;
 use Tests\TestCase;
@@ -69,6 +72,24 @@ class ShopNumbersInParallelTest extends TestCase
 
             return json_decode($one->getOutput(), true, flags: JSON_THROW_ON_ERROR);
         }, $all);
+    }
+
+    /** Several processes that make the lock inside their own transactions at the same moment block each other, and more than three tries can fail. */
+    public function test_the_lock_of_the_books_is_there_before_anybody_waits_for_it(): void
+    {
+        DB::table('shop_book_months')->delete();
+        $seen = [];
+        DB::listen(function (QueryExecuted $query) use (&$seen): void {
+            $seen[] = str_starts_with($query->sql, 'insert') ? 'made' : (str_contains($query->sql, 'for update') ? 'waited' : 'looked');
+        });
+        Event::listen(TransactionBeginning::class, function () use (&$seen): void {
+            $seen[] = 'began';
+        });
+        $this->assertSame('done', app(Ledger::class)->locked(fn (): string => 'done'));
+        $this->assertSame(['looked', 'made', 'began', 'waited'], $seen);
+        $seen = [];
+        app(Ledger::class)->locked(fn (): string => 'done');
+        $this->assertSame(['looked', 'began', 'waited'], $seen, 'the second time it is only looked up');
     }
 
     public function test_four_processes_at_once(): void

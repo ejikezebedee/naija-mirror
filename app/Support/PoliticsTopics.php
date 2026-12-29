@@ -54,11 +54,12 @@ final class PoliticsTopics
      * Whether a link to this section may be shown: any section that is not a politics sub-section, or a politics
      * sub-section with at least one visible story. Uses FLAG when the category was loaded withFlag(), else asks the
      * database once. The category's parent must be loaded (or loadable) to know whether it is a politics sub-section.
+     * Transfer Mirror waits for its first story too, and for its switch.
      */
     public static function linkable(Category $category): bool
     {
         if (! $category->isPoliticsTopic()) {
-            return true;
+            return ! TransferMirror::covers($category) || TransferMirror::open();
         }
         $flag = $category->getAttribute(self::FLAG);
         if ($flag !== null) {

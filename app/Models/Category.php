@@ -53,6 +53,13 @@ class Category extends Model
             return route('accountability');
         }
 
+        // Transfer Mirror has its own pages at /football; while it is switched off, its links lead to Sport.
+        if (\App\Support\TransferMirror::covers($this)) {
+            $parent = $this->parent;
+
+            return \App\Support\TransferMirror::enabled() || ! $parent instanceof self ? route('football') : $parent->url();
+        }
+
         return $this->isPoliticsTopic() ? route('politics.topic', $this->slug) : route('section', $this->slug);
     }
 }

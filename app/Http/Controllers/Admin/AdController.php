@@ -178,7 +178,8 @@ class AdController
             'media_id.exists' => 'Choose an approved image from the media library (upload it there first).',
             'click_url.url' => 'The advert must link to a full https:// address.',
         ]);
-        if ($problem = AdCreative::imageProblem(Media::query()->findOrFail($data['media_id']), $data['size'])) {
+        $image = Media::query()->findOrFail($data['media_id']);
+        if ($problem = $image->isNewsOnly() ? Media::NEWS_ONLY : AdCreative::imageProblem($image, $data['size'])) {
             throw ValidationException::withMessages(['media_id' => $problem]);
         }
         $creative = $campaign->creatives()->create($data + ['created_by' => $request->user()->id]);
@@ -197,7 +198,7 @@ class AdController
         if ($decision === 'approve' && ! in_array($creative->media->status, [Media::STAGING, Media::APPROVED], true)) {
             throw ValidationException::withMessages(['creative' => 'This advert\'s image was deleted when it was rejected. New artwork has to be uploaded as a new advert.']);
         }
-        if ($decision === 'approve' && ($problem = AdCreative::imageProblem($creative->media, $creative->size))) {
+        if ($decision === 'approve' && ($problem = $creative->media->isNewsOnly() ? Media::NEWS_ONLY : AdCreative::imageProblem($creative->media, $creative->size))) {
             throw ValidationException::withMessages(['creative' => $problem]);
         }
         $reason = $decision === 'reject' ? $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'] : null;
@@ -349,7 +350,7 @@ class AdController
             'advertisers' => Advertiser::query()->where('is_active', true)->orWhere('id', $campaign->advertiser_id)->orderBy('name')->get(),
             'sections' => Category::query()->with('parent')->orderBy('position')->get(),
             'tags' => Tag::query()->orderBy('name')->limit(300)->get(),
-            'media' => Media::query()->where('status', Media::APPROVED)->latest('approved_at')->limit(80)->get(),
+            'media' => Media::query()->forSale()->where('status', Media::APPROVED)->latest('approved_at')->limit(80)->get(),
             'daily' => $stats,
             'byCreative' => $byCreative,
             'total' => $total,

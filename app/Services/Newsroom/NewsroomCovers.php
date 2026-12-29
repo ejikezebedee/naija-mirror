@@ -10,6 +10,8 @@ use App\Models\NewsroomToken;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Editorial\ArticleWorkflow;
+use App\Services\NewsEngine\NewsEngine;
+use App\Support\TransferMirror;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -52,15 +54,16 @@ class NewsroomCovers
 
     /**
      * Live stories of this desk without any image (no cover, no illustration) that it may still change (no staff edit),
-     * newest first, at most $limit.
+     * newest first, at most $limit. Once there are two engines, only those in the field of the engine whose key asks.
      *
      * @return Collection<int, Article>
      */
-    public function uncovered(User $desk, int $days, int $limit): Collection
+    public function uncovered(User $desk, int $days, int $limit, NewsroomToken $token): Collection
     {
         return Article::query()->visible()->where('user_id', $desk->id)->where('ai_generated', true)
             ->whereNull('lead_media_id')->where(fn ($q) => $q->whereNull('illustration')->orWhere('illustration', ''))
             ->where('publish_at', '>=', now()->subDays($days))
+            ->when(NewsEngine::apart(), fn ($q) => $q->whereRelation('category', 'slug', NewsEngine::behind($token->name)->id === NewsEngine::FOOTBALL ? '=' : '!=', TransferMirror::SECTION))
             ->with('category')->latest('publish_at')->limit($limit * 2)->get()
             ->reject(fn (Article $a) => $a->editedByStaff())->take($limit)->values();
     }
@@ -74,7 +77,7 @@ class NewsroomCovers
      */
     public function propose(Article $article, string $fileUrl, string $alt, ?string $caption, ?int $expectedRevision, User $desk, NewsroomToken $token): array
     {
-        $this->assertDeskOn();
+        $this->assertDeskOn($token);
         $this->assertCoverable($article, $expectedRevision);
         $revision = $expectedRevision ?? (int) $article->revision;
 
@@ -95,7 +98,7 @@ class NewsroomCovers
         if (! $report['passed']) {
             $reason = self::firstReason($report);
             $this->refused($article, $token, $desk, 'gates', $media, $reason);
-            $this->desk->recordRefusal('cover', 'cover proposal for story #'.$article->id);
+            $this->limits($token)->recordRefusal('cover', 'cover proposal for story #'.$article->id);
             throw new NewsroomRefusal('The cover was refused: '.$reason, 'cover_refused', 422);
         }
 
@@ -163,18 +166,18 @@ class NewsroomCovers
      */
     public function attach(Article $article, NewsroomCoverProposal $proposal, User $desk, NewsroomToken $token): array
     {
-        $this->assertDeskOn();
+        $this->assertDeskOn($token);
         try {
             [$fresh, $media] = $this->attachChecked($article, $proposal, $desk, $token);
         } catch (NewsroomRefusal $e) {
             // Audited and counted here, outside the transaction that rolled the attempt back.
             $this->refused($article, $token, $desk, $e->reason, null, $e->getMessage());
             if (in_array($e->reason, ['cover_changed', 'refused', 'wrong_story', 'same_token', 'not_verified'], true)) {
-                $this->desk->recordRefusal('cover', 'cover for story #'.$article->id.' ('.$e->reason.')');
+                $this->limits($token)->recordRefusal('cover', 'cover for story #'.$article->id.' ('.$e->reason.')');
             }
             throw $e;
         }
-        $this->desk->resetRefusals('cover');
+        $this->limits($token)->resetRefusals('cover');
 
         return ['article' => $fresh, 'media' => $media, 'proposal' => $proposal->fresh() ?? $proposal];
     }
@@ -198,8 +201,8 @@ class NewsroomCovers
         if ($proposal->expired()) {
             throw new NewsroomRefusal('This cover proposal is older than '.NewsroomCoverProposal::EXPIRES_AFTER_HOURS.' hours; propose it again.', 'expired', 409);
         }
-        $limit = $this->desk->coverDailyLimit();
-        if ($this->desk->coversAttachedToday() >= $limit) {
+        $limit = $this->limits($token)->coverDailyLimit();
+        if ($this->limits($token)->coversAttachedToday() >= $limit) {
             throw new NewsroomRefusal('The daily limit of '.$limit.' covers is reached.', 'cover_daily_limit', 429);
         }
 
@@ -208,8 +211,8 @@ class NewsroomCovers
         return Cache::lock('newsroom-publish', 120)->block(15, fn () => DB::transaction(function () use ($article, $proposal, $desk, $token) {
             $current = Article::query()->findOrFail($article->id);
             $this->assertCoverable($current, $proposal->story_revision);
-            if ($this->desk->coversAttachedToday() >= $this->desk->coverDailyLimit()) {
-                throw new NewsroomRefusal('The daily limit of '.$this->desk->coverDailyLimit().' covers is reached.', 'cover_daily_limit', 429);
+            if ($this->limits($token)->coversAttachedToday() >= $this->limits($token)->coverDailyLimit()) {
+                throw new NewsroomRefusal('The daily limit of '.$this->limits($token)->coverDailyLimit().' covers is reached.', 'cover_daily_limit', 429);
             }
             $media = Media::query()->lockForUpdate()->findOrFail($proposal->media_id);
             if ($media->status !== Media::APPROVED || ! hash_equals($proposal->content_hash, NewsroomCoverProposal::hashFor($current->id, $proposal->story_revision, $media))) {
@@ -241,9 +244,15 @@ class NewsroomCovers
         }));
     }
 
-    private function assertDeskOn(): void
+    /** The pause and the numbers of the engine whose key this is. */
+    private function limits(NewsroomToken $token): NewsroomDesk
     {
-        if (! $this->desk->enabled() || $this->desk->pausedReason() !== null) {
+        return $this->desk->for(NewsEngine::behind($token->name));
+    }
+
+    private function assertDeskOn(NewsroomToken $token): void
+    {
+        if ($this->limits($token)->storyChangeBlock() !== null) {
             throw new NewsroomRefusal('The automated newsroom is switched off or paused; no cover can be added now.', 'desk_off', 423);
         }
     }

@@ -12,12 +12,21 @@
         @else
             <p class="error">Rejected: {{ $media->rejection_reason }}</p>
         @endif
+        @if($left_out !== [])
+            <div class="notice" role="note">
+                <p><strong>This photo may be used for news only.</strong> It is no longer shown in:</p>
+                <ul>@foreach($left_out as $place)<li>{{ $place }}</li>@endforeach</ul>
+                <p>Nothing was deleted or switched off. Choose another picture there.</p>
+            </div>
+        @endif
         <dl class="snapshot">
             <dt>Status</dt><dd>{{ ucfirst($media->status) }}@if($media->approver) · approved by {{ $media->approver->name }} {{ $media->approved_at->format('Y-m-d H:i') }} UTC @endif</dd>
             <dt>Uploaded</dt><dd>{{ $media->created_at->format('Y-m-d H:i') }} UTC by {{ $media->uploader->name }}</dd>
             <dt>Original</dt><dd>{{ $media->original_name }} · {{ $media->mime }} · {{ number_format($media->size / 1024) }} KB · {{ $media->width }}×{{ $media->height }}</dd>
             <dt>Malware scan</dt><dd>{{ $media->scan_status }} {{ $media->scan_detail ? '('.$media->scan_detail.')' : '' }}</dd>
             <dt>Derivatives</dt><dd>{{ collect($media->variants)->map(fn ($v) => $v['format'].' '.$v['width'].'w')->implode(', ') ?: 'none' }}</dd>
+            @if($media->isNewsOnly())<dt>Use</dt><dd><strong>News only.</strong> Never in the shop, in adverts or in paid posts.</dd>@endif
+            @if($media->taken_year)<dt>Taken in</dt><dd>{{ $media->taken_year }}</dd>@endif
             <dt>SHA-256</dt><dd><code>{{ $media->sha256 }}</code></dd>
         </dl>
     </div>

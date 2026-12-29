@@ -8,11 +8,15 @@ use App\Models\NewsroomCoverProposal;
 use App\Models\NewsroomPackage;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ContentCache;
 use App\Services\Media\MalwareScanner;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
+use App\Services\Media\NewsOnly;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
+use App\Support\PhotoCredit;
+use App\Support\PhotoFocus;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,8 +30,8 @@ use Illuminate\Support\Str;
  * Idempotent by sha256: the same file again returns the existing image; if that image is still in staging because its
  * malware scan did not come back clean (scanner down), the downloaded bytes (same sha256) are scanned again and the
  * image is approved when the scan now allows. The same file with other alt text or caption takes the new text while no
- * story or open package uses the image and its text was set more than 24 hours ago, and is refused with 409
- * image_in_use otherwise (retext()). An image an editor
+ * story or open package uses the image and its text was set more than 24 hours ago, and comes back with the
+ * words it has otherwise (retext(), texts_kept). An image an editor
  * rejected (same Commons title, before any network call and again with the canonical title Commons answers, or same
  * sha256) is refused with 409 previously_rejected. The alt text and caption are checked first (textProblem(), 422
  * text_refused). Stored text is cut to the column lengths.
@@ -47,14 +51,18 @@ class CommonsImporter
         private readonly MediaPublisher $publisher,
         private readonly AuditLogger $audit,
         private readonly MalwareScanner $scanner,
+        private readonly ContentCache $cache,
+        private readonly NewsOnly $newsOnly,
     ) {}
 
     /**
-     * @return array{media: Media, created: bool}
+     * @param  array{0: int|float, 1: int|float}|null  $focus  the point that stays in view when the photo is cut (PhotoFocus)
+     * @param  bool  $newsOnly  the caller knows that the photo is for news only; the page of the file can say so too
+     * @return array{media: Media, created: bool, texts_kept: bool} texts_kept: the photo was here and keeps the words it has
      *
      * @throws NewsroomRefusal when the file is refused (message safe to return)
      */
-    public function import(string $filePageUrl, string $alt, ?string $caption, User $desk): array
+    public function import(string $filePageUrl, string $alt, ?string $caption, User $desk, ?array $focus = null, bool $newsOnly = false): array
     {
         if (preg_match(self::FILE_PAGE, $filePageUrl, $m) !== 1) {
             throw $this->refuse('file_url must be a Wikimedia Commons file page (https://commons.wikimedia.org/wiki/File:...).');
@@ -89,6 +97,13 @@ class CommonsImporter
         if ($artist === '') {
             throw $this->refuse('Commons gives no author for this image, so it cannot be credited.');
         }
+        $facts = Media::ready() ? array_filter([
+            'focus' => $focus === null ? null : PhotoFocus::store($focus),
+            // A note about the rights of the person on it: true of a photo for news, not of one that sells something.
+            'news_only' => $newsOnly || stripos($this->plain($info['extmetadata']['Restrictions']['value'] ?? ''), 'personality') !== false ? true : null,
+            'licence_url' => PhotoCredit::licenceUrl($this->plain($info['extmetadata']['LicenseUrl']['value'] ?? '')),
+            'taken_year' => self::year($this->plain($info['extmetadata']['DateTimeOriginal']['value'] ?? '')),
+        ], fn (string|int|bool|null $fact) => $fact !== null) : [];
         $mime = strtolower((string) ($info['mime'] ?? ''));
         if (! in_array($mime, self::IMAGE_TYPES, true)) {
             throw $this->refuse('Only JPEG, PNG and WebP images are accepted.');
@@ -119,16 +134,23 @@ class CommonsImporter
         $existing = Media::query()->where('sha256', $sha)->whereIn('status', [Media::STAGING, Media::APPROVED])->oldest('id')->first();
         if ($existing !== null) {
             if ((int) $existing->uploaded_by !== (int) $desk->id) {
+                // What the page of the file says about it holds for this copy too, wherever it is used.
+                if (($facts['news_only'] ?? false) === true && ! $existing->isNewsOnly()) {
+                    $this->newsOnly->mark($existing, $desk);
+                }
                 throw $this->refuse('This image is already in the library (media #'.$existing->id.'), added by a person; ask an editor.', 'duplicate', 409);
             }
+            $kept = false;
             if ((string) $existing->alt !== $alt || (filled($existing->caption) ? (string) $existing->caption : null) !== $caption) {
-                $existing = $this->retext($existing, $alt, $caption, $desk);
+                [$existing, $kept] = $this->retext($existing, $alt, $caption, $desk);
             }
+            // Staff may have written another licence since: then the address of this one is not its page.
+            $this->complete($existing, $existing->license === self::fit($licence, 200) ? $facts : array_diff_key($facts, ['licence_url' => 1]), $bytes, $desk);
             if ($existing->status === Media::STAGING && $existing->scan_status !== 'clean') {
                 $existing = $this->rescan($existing, $bytes, $desk);
             }
 
-            return ['media' => $existing, 'created' => false];
+            return ['media' => $existing, 'created' => false, 'texts_kept' => $kept];
         }
 
         $path = tempnam(sys_get_temp_dir(), 'nm-commons-');
@@ -140,10 +162,10 @@ class CommonsImporter
             $media = $this->ingestor->ingest(new UploadedFile($path, $name, $mime, null, true), $desk, [
                 'alt' => $alt,
                 'caption' => $caption,
-                'credit' => self::credit($artist, $licence),
+                'credit' => self::credit($artist, $licence, $this->plain($info['extmetadata']['Attribution']['value'] ?? '')),
                 'license' => self::fit($licence, 200),
                 'source_url' => self::fit($filePageUrl, 2048),
-            ]);
+            ] + $facts);
         } finally {
             @unlink($path);
         }
@@ -153,7 +175,7 @@ class CommonsImporter
         }
         $this->audit->record('newsroom.media_imported', $media, ['licence' => $licence, 'approved' => $media->status === Media::APPROVED ? 'yes' : 'no'], $desk);
 
-        return ['media' => $media, 'created' => true];
+        return ['media' => $media, 'created' => true, 'texts_kept' => false];
     }
 
     /**
@@ -163,7 +185,7 @@ class CommonsImporter
      * quantity other than that year (TextChecks::withoutPhotoYears). Checked before any network call. A refusal costs
      * the story its photo, never the story; the package's gates read both texts again against its sources (G4, G5, G7).
      */
-    private static function textProblem(string $alt, ?string $caption): ?string
+    public static function textProblem(string $alt, ?string $caption): ?string
     {
         foreach (['alt text' => $alt, 'caption' => (string) $caption] as $label => $text) {
             if (($problem = TextChecks::plainTextProblem($text)) !== null) {
@@ -184,17 +206,19 @@ class CommonsImporter
      * The same desk image asked for again with other alt text or caption (another story wants it as its cover). The
      * image's text is what readers see under every story that shows it, so it is changed only while no story shows the
      * image (as cover or in its body), no open package (submitted, verified or held) has it as cover, and the image was
-     * not imported or changed in the last RETEXT_HOLD_HOURS; otherwise the request is refused with 409 image_in_use, and
-     * the story goes without this photo. Before this, a reused photo kept the first story's caption without notice
-     * (review R2-37). The hold covers the stories of a run still being prepared: the runner imports every story's photo
+     * not imported or changed in the last RETEXT_HOLD_HOURS. Otherwise the photo comes back with the words it has, and the
+     * answer says so (texts_kept): both describe the same photo, the package records the words readers will see, and the
+     * gates read them against its sources. No story's caption changes under it (review R2-37). The hold covers the stories of a run still being prepared: the runner imports every story's photo
      * before it submits any of them, so an image another story of the same run took has no open package yet, and its
      * text would otherwise change under that story between its check and its submission.
+     *
+     * @return array{0: Media, 1: bool} the photo, and whether it kept its words
      */
-    private function retext(Media $media, string $alt, ?string $caption, User $desk): Media
+    private function retext(Media $media, string $alt, ?string $caption, User $desk): array
     {
         // The image row is locked while it is checked and changed, and NewsroomCovers::attach locks it while it compares
         // the text with the checked cover and puts it on a story: the two never interleave.
-        $media = DB::transaction(function () use ($media, $alt, $caption) {
+        [$media, $kept] = DB::transaction(function () use ($media, $alt, $caption) {
             $media = Media::query()->lockForUpdate()->findOrFail($media->id);
             $story = Article::query()->where('lead_media_id', $media->id)->value('id')
                 ?? Article::query()->where('body', 'like', '%media:'.$media->id.'%')->get(['id', 'body'])
@@ -205,24 +229,57 @@ class CommonsImporter
             $cover = NewsroomCoverProposal::query()->where('media_id', $media->id)->whereIn('status', NewsroomCoverProposal::OPEN)
                 ->where('created_at', '>=', now()->subHours(NewsroomCoverProposal::EXPIRES_AFTER_HOURS))->value('id');
             $recent = $media->updated_at !== null && $media->updated_at->gt(now()->subHours(self::RETEXT_HOLD_HOURS));
-            $usedBy = match (true) {
-                $story !== null => 'story #'.$story,
-                $package !== null => 'open package #'.$package->id,
-                $cover !== null => 'cover proposal #'.$cover,
-                $recent => 'a story being prepared (its text was set less than '.self::RETEXT_HOLD_HOURS.' hours ago)',
-                default => null,
-            };
-            if ($usedBy !== null) {
-                throw $this->refuse('This photo (media #'.$media->id.') is already used by '.$usedBy
-                    .' with other alt text or another caption, which readers see with it. Send the same alt text and caption, or choose another photo.', 'image_in_use', 409);
+            if ($story !== null || $package !== null || $cover !== null || $recent) {
+                return [$media, true];
             }
             $media->forceFill(['alt' => $alt, 'caption' => $caption])->save();
 
-            return $media;
+            return [$media, false];
         });
-        $this->audit->record('newsroom.media_retexted', $media, [], $desk);
+        if (! $kept) {
+            $this->audit->record('newsroom.media_retexted', $media, [], $desk);
+        }
 
-        return $media;
+        return [$media, $kept];
+    }
+
+    /**
+     * A photo we have learns what it did not know; what it has stays (its point cuts the pictures of other stories).
+     *
+     * @param  array<string, string|int|bool>  $facts
+     */
+    private function complete(Media $media, array $facts, string $bytes, User $desk): void
+    {
+        $new = array_filter($facts, fn (string $fact) => $media->getAttribute($fact) === null, ARRAY_FILTER_USE_KEY);
+        unset($new['news_only']);
+        if (($facts['news_only'] ?? false) === true && $media->news_only !== true) {
+            $this->newsOnly->mark($media, $desk);
+        }
+        $focus = $new['focus'] ?? null;
+        unset($new['focus']);
+        if ($new !== []) {
+            $media->forceFill($new)->save();
+        }
+        if (is_string($focus) && ($path = tempnam(sys_get_temp_dir(), 'nm-focus-')) !== false) {
+            try {
+                file_put_contents($path, $bytes);
+                $this->ingestor->focus($media, $path, $focus);
+            } finally {
+                @unlink($path);
+            }
+        }
+        if ($new !== [] || $focus !== null) {
+            $this->cache->bump();
+        }
+    }
+
+    /** The one year the page gives for the photo; null when it gives none, two, only about one, or one that has not come yet. */
+    private static function year(string $date): ?int
+    {
+        preg_match_all('/(?<!\d)(1[89]\d\d|20\d\d)(?!\d)/', $date, $m);
+        $years = array_unique($m[1]);
+
+        return count($years) !== 1 || (int) $years[0] > (int) now()->year || preg_match('/\b(?:circa|ca|about|before|after|between|unknown|upload\w*|publi\w+)\b/i', $date) === 1 ? null : (int) $years[0];
     }
 
     /**
@@ -295,7 +352,7 @@ class CommonsImporter
     {
         $url = config('newsroom_api.media.api').'?'.http_build_query([
             'action' => 'query', 'format' => 'json', 'formatversion' => 2, 'prop' => 'imageinfo', 'titles' => $title,
-            'iiprop' => 'url|size|mime|extmetadata', 'iiextmetadatafilter' => 'LicenseShortName|Artist|ImageDescription',
+            'iiprop' => 'url|size|mime|extmetadata', 'iiextmetadatafilter' => 'LicenseShortName|LicenseUrl|Artist|Attribution|Restrictions|DateTimeOriginal|ImageDescription',
             'iiurlwidth' => self::downloadWidth(),
         ], '', '&', PHP_QUERY_RFC3986);
         try {
@@ -361,12 +418,29 @@ class CommonsImporter
         return $this->refuse('An editor rejected this image before; it is not offered again.', 'previously_rejected', 409);
     }
 
-    /** "Photo: author, licence, via Wikimedia Commons", within the 200-character column: the author is shortened first. */
-    private static function credit(string $artist, string $licence): string
+    /**
+     * "Photo: author, licence, via Wikimedia Commons", within the 200-character column: the author is shortened first. An
+     * author who asks for a wording (the field Attribution of the page) gets it whole, or the name when it is too long for a
+     * line or names nobody (only the licence and Wikimedia Commons); what the wording says itself is not said again.
+     */
+    private static function credit(string $artist, string $licence, string $asked): string
     {
+        $asked = trim((string) preg_replace('/^(?:photo(?: by|:)|foto:|©)\s*/iu', '', $asked));
         $tail = ', '.self::fit($licence, 60).', via Wikimedia Commons';
+        if (self::namesSomebody($asked) && mb_strlen($asked) <= 120) {
+            return 'Photo: '.$asked.(str_contains($asked, self::fit($licence, 60)) ? '' : ', '.self::fit($licence, 60)).(str_contains($asked, 'Wikimedia Commons') ? '' : ', via Wikimedia Commons');
+        }
 
         return 'Photo: '.self::fit($artist, min(120, 200 - mb_strlen('Photo: '.$tail))).$tail;
+    }
+
+    /** Whether a wording says more than the licence, its address and where the file lies. */
+    private static function namesSomebody(string $asked): bool
+    {
+        $rest = preg_replace(['~https?://\S+~iu', '~\bcreative\s+commons\b|\bwikimedia(?:\s+commons)?\b|\bCC(?=[\s-]*(?:BY|0|zero|SA)\b)|\bpublic\s+domain\b~iu',
+            '~\b(?:BY|SA|zero|attribution|share\s*alike|licen[cs]ed?|international|unported|generic|deed|under|the|via|from|on|by|photo|image|file|source|own\s+work|commons|this|work|is|see|above|below|required|GFDL|GNU\s+Free\s+Documentation)\b|\d+(?:\.\d+)*~iu'], ' ', $asked);
+
+        return preg_match('/\p{L}/u', (string) $rest) === 1;
     }
 
     /** At most $max characters (multibyte-safe, for the column length), with an ellipsis when cut. */

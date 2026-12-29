@@ -141,9 +141,9 @@ final class Members
     public static function photo(): ?Media
     {
         $id = Setting::get('membership.photo_media_id');
-        $media = $id ? Media::query()->find($id) : null;
+        $media = $id ? Media::forSaleOnly(Media::query()->find($id)) : null;
 
-        return $media?->isPublic() ? $media : Rooms::aboutPhoto();
+        return $media?->isPublic() ? $media : Media::forSaleOnly(Rooms::aboutPhoto());
     }
 
     /** @return list<string> */

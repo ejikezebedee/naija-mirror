@@ -10,10 +10,12 @@ use App\Models\Media;
 use App\Models\NewsroomPackage;
 use App\Models\NewsroomVerification;
 use App\Services\Content\ContentRenderer;
+use App\Services\NewsEngine\NewsEngine;
 use App\Services\Newsroom\Fetch\FetchedResource;
 use App\Services\Newsroom\Fetch\FetchException;
 use App\Services\Newsroom\Fetch\SafeFetcher;
 use App\Support\ArticleSlug;
+use App\Support\TransferMirror;
 use Illuminate\Support\Carbon;
 
 /**
@@ -41,12 +43,12 @@ class EditorialGates
      * @param  array<string, mixed>  $payload
      * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
      */
-    public function submissionReport(array $payload, ?int $packageId = null): array
+    public function submissionReport(array $payload, ?int $packageId = null, ?int $submittedBy = null): array
     {
         $gates = [
-            'G1' => $this->g1SourceAuthenticity($payload),
+            'G1' => $this->g1SourceAuthenticity($payload, ownerYes: TransferProof::ownerSaidYes($payload, $submittedBy, $packageId)),
             'G2' => $this->g2Dates($payload),
-            'G3' => $this->g3Corroboration($payload),
+            'G3' => $this->g3Corroboration($payload, $submittedBy, $packageId),
             'G4' => $this->g4Traceability($payload),
             'G5' => $this->g5Rights($payload),
             'G7' => $this->g7Metadata($payload),
@@ -66,9 +68,10 @@ class EditorialGates
         $payload = $package->payload;
         $recorded = $package->gate_report['submission']['gates']['G1']['grounding'] ?? null;
         $gates = [
-            'G1' => $this->g1SourceAuthenticity($payload, false, is_array($recorded) ? array_map('strval', $recorded) : null),
+            'G1' => $this->g1SourceAuthenticity($payload, false, is_array($recorded) ? array_map('strval', $recorded) : null,
+                TransferProof::ownerSaidYes($payload, $package->newsroom_token_id, $package->id)),
             'G2' => $this->g2Dates($payload),
-            'G3' => $this->g3Corroboration($payload),
+            'G3' => $this->g3Corroboration($payload, $package->newsroom_token_id, $package->id),
             'G4' => $this->g4Traceability($payload),
             'G5' => $this->g5Rights($payload),
             'G6' => $this->g6Verification($package, $publishingTokenId),
@@ -142,10 +145,14 @@ class EditorialGates
         if ($article->category->slug !== ($p['section'] ?? null) || $article->kind->value !== ($p['kind'] ?? null)) {
             $reasons[] = 'section: a change keeps the section and the kind of the story';
         }
+        if ($article->football_format !== null && ! isset($p['format'])) {
+            $reasons[] = 'format: this is a football story ("'.$article->football_format.'"), so the change says again what it is: send "format", and "transfer_status" and "deal" where they still hold; what is left out is taken off the story';
+        }
         if (filled($p['slug'] ?? null)) {
             $reasons[] = 'slug: a change keeps the address of the story';
         }
-        if (trim((string) ($p['headline'] ?? '')) === $article->title && trim((string) ($p['summary'] ?? '')) === $article->excerpt && trim((string) ($p['body'] ?? '')) === trim((string) $article->body)) {
+        if (trim((string) ($p['headline'] ?? '')) === $article->title && trim((string) ($p['summary'] ?? '')) === $article->excerpt && trim((string) ($p['body'] ?? '')) === trim((string) $article->body)
+            && NewsroomPublisher::footballFields($p) === array_intersect_key($article->only(TransferMirror::FIELDS), NewsroomPublisher::footballFields($p))) {
             $reasons[] = 'nothing_changed: the text is the one already on the site';
         }
 
@@ -207,18 +214,60 @@ class EditorialGates
         return count(array_intersect($words($article->title.' '.$article->excerpt), $words(($p['headline'] ?? '').' '.($p['summary'] ?? '')))) >= 3;
     }
 
+    /** How a reason ends when the story it names is the other engine's: both may write about the same news at the same time. */
+    private const OTHER_ENGINE = ' and belongs to the other engine';
+
     /**
-     * Whether a package was refused only because the live story it changes has moved on. That is nobody's fault, so it does
-     * not count toward the automatic pause.
+     * Whether a package was refused for nobody's fault: the live story it changes has moved on, the other engine was first,
+     * or ($football: it came with a key of the football engine) the owner has not said yes. That does not count toward the
+     * automatic pause.
      *
      * @param  array{gates: array<string, array{pass: bool, reasons: list<string>}>}  $report
      */
-    public static function onlyMoved(array $report): bool
+    public static function nobodysFault(array $report, bool $football): bool
+    {
+        return self::onlyFor($report, fn (string $gate, string $why) => match ($gate) {
+            'change' => preg_match('/^(?:not_found|needs_person|not_live|too_old|retracted|staff_edited|revision_changed):/', $why) === 1,
+            'duplicate' => str_ends_with($why, self::OTHER_ENGINE),
+            default => $football && self::yesLifts($gate, $why),
+        });
+    }
+
+    /**
+     * Whether the owner's yes to exactly this text would lift every reason of a refused report.
+     *
+     * @param  array{gates: array<string, array{pass: bool, reasons: list<string>}>}  $report
+     */
+    public static function waitsForOwner(array $report): bool
+    {
+        return self::onlyFor($report, self::yesLifts(...));
+    }
+
+    private static function yesLifts(string $gate, string $why): bool
+    {
+        return match ($gate) {
+            'G1' => preg_match('/^source \S+: '.self::NOT_PLAIN.'\b/', $why) === 1,
+            'G3' => str_ends_with($why, TransferProof::YES),
+            default => false,
+        };
+    }
+
+    /**
+     * Whether the report failed, and for reasons of this kind alone.
+     *
+     * @param  array{gates: array<string, array{pass: bool, reasons: list<string>}>}  $report
+     * @param  callable(string, string): bool  $kind
+     */
+    private static function onlyFor(array $report, callable $kind): bool
     {
         $failed = array_filter($report['gates'], fn (array $gate) => ! $gate['pass']);
+        foreach ($failed as $name => $gate) {
+            if ($gate['reasons'] === [] || array_filter($gate['reasons'], fn (string $why) => ! $kind($name, $why)) !== []) {
+                return false;
+            }
+        }
 
-        return array_keys($failed) === ['change'] && array_filter($failed['change']['reasons'],
-            fn (string $why) => preg_match('/^(?:not_found|needs_person|not_live|too_old|retracted|staff_edited|revision_changed):/', $why) !== 1) === [];
+        return $failed !== [];
     }
 
     /** The media types G1 reads for grounding (a page whose text can be checked). */
@@ -249,7 +298,7 @@ class EditorialGates
      * @param  array<string, mixed>  $p
      * @param  array<string, string>|null  $recordedGrounding
      */
-    public function g1SourceAuthenticity(array $p, bool $checkReachability = true, ?array $recordedGrounding = null): GateResult
+    public function g1SourceAuthenticity(array $p, bool $checkReachability = true, ?array $recordedGrounding = null, bool $ownerYes = false): GateResult
     {
         $reasons = [];
         $domains = [];
@@ -324,7 +373,7 @@ class EditorialGates
                 $state = $recordedGrounding[$source['id']] ?? null;
                 if ($state === null) {
                     $reasons[] = 'source '.$source['id'].': no grounding was recorded at submission; submit the package again';
-                } elseif ($state !== 'found') {
+                } elseif ($state !== 'found' && ! ($state === self::NOT_PLAIN && $ownerYes)) {
                     $reasons[] = 'source '.$source['id'].': '.$state.' at submission';
                 }
             }
@@ -379,6 +428,8 @@ class EditorialGates
             $failed = [];
             if (! TextChecks::containsWords($text, $source['excerpt'])) {
                 $failed['excerpt_not_found'] = 'the excerpt does not appear, word for word, in the text of the page';
+            } elseif (! TransferProof::standsPlainly($p, $source, in_array($page->contentType, SafeFetcher::HTML_TYPES, true) ? TextChecks::visibleBlocks($page->body, $page->charset) : $text)) {
+                $failed[self::NOT_PLAIN] = 'the sentence that tells the end of the transfer is not a plain sentence of the page: it is a part of another sentence, a question or in a quotation there; without another proof the owner must say yes to this text first';
             }
             if (! TextChecks::containsWords($named, $source['title'])) {
                 $failed['title_not_found'] = 'the title does not appear, word for word, on the page (its headline, <title> or og:title); copy the page\'s own headline';
@@ -387,6 +438,9 @@ class EditorialGates
                 $failed['outlet_not_found'] = 'the outlet name appears neither on the page nor in its address; name the outlet as its own page does';
             }
             $grounding[$id] = $failed === [] ? 'found' : (string) array_key_first($failed);
+            if ($ownerYes) {
+                unset($failed[self::NOT_PLAIN]); // the story does not rest on this sentence; the state stays recorded for the publication
+            }
             foreach ($failed as $state => $why) {
                 $reasons[] = 'source '.$id.': '.$state.': '.$why;
             }
@@ -456,6 +510,9 @@ class EditorialGates
 
         return $out;
     }
+
+    /** The state of a source whose sentence about the end of a transfer is not plain on its page (TransferProof::standsPlainly). */
+    private const NOT_PLAIN = 'not_plain_on_page';
 
     /** The text of a fetched page that G1 reads: plain text as it is, a feed's items, an HTML page's visible text. */
     private static function pageText(FetchedResource $page): string
@@ -701,11 +758,12 @@ class EditorialGates
 
     /**
      * G3 corroboration: every claim marked consequential (deaths, money, accusations, election results, court rulings,
-     * health) cites sources from at least two different registrable domains.
+     * health) cites sources from at least two different registrable domains. A transfer told as completed or collapsed
+     * needs the official word (TransferProof), for which the submitting key and the package's own number may matter.
      *
      * @param  array<string, mixed>  $p
      */
-    public function g3Corroboration(array $p): GateResult
+    public function g3Corroboration(array $p, ?int $submittedBy = null, ?int $packageId = null): GateResult
     {
         $byId = $this->sourcesById($p);
         $reasons = [];
@@ -796,6 +854,7 @@ class EditorialGates
         } elseif ($singleSource) {
             array_push($reasons, ...$this->movementFramingProblems($p, $byId));
         }
+        array_push($reasons, ...TransferProof::problems($p, $submittedBy, $packageId));
 
         return GateResult::from($reasons);
     }
@@ -1005,6 +1064,16 @@ class EditorialGates
             $reasons[] = 'the cover caption states a figure or quantity not found in any source excerpt: "'.mb_substr($figure, 0, 80)
                 .'" (a caption says who or what the photo shows, where, and the year it was taken)';
         }
+        // The facts of a transfer are shown beside the story: their words and their figures stand in one excerpt. A claim is
+        // the package's own word and proves nothing.
+        $known = [...$excerpts, ...array_column($byId, 'excerpt')];
+        foreach (TransferMirror::facts($p['deal'] ?? null) as $fact => $value) {
+            $value = (string) $value;
+            $told = array_filter($known, fn (string $text) => TextChecks::containsWords($text, $value)) !== [];
+            if (! $told || TextChecks::unsupportedFigure($value, $dated) !== null) {
+                $reasons[] = 'a fact of the deal stands in no source, '.$fact.': "'.mb_substr($value, 0, 80).'" (use the words of a source, or leave the fact out)';
+            }
+        }
 
         return GateResult::from($reasons);
     }
@@ -1026,7 +1095,7 @@ class EditorialGates
     public function g5Rights(array $p): GateResult
     {
         $byId = $this->sourcesById($p);
-        $texts = $this->readerTexts($p) + $this->coverTexts($p);
+        $texts = $this->readerTexts($p) + $this->coverTexts($p) + $this->dealTexts($p);
 
         $reasons = self::copyReasons($texts, $byId);
 
@@ -1170,7 +1239,7 @@ class EditorialGates
         array_push($g5, ...self::copyReasons($cover, $this->sourcesById($p)));
         array_push($g5, ...$this->imageReasons($p));
 
-        $g7 = [];
+        $g7 = TransferProof::pictureProblems($p);
         foreach ($cover as $label => $text) {
             if (($problem = TextChecks::plainTextProblem($text)) !== null) {
                 $g7[] = 'the '.$label.' is shown as plain text, but '.$problem;
@@ -1204,7 +1273,8 @@ class EditorialGates
             } elseif ($media->status === Media::REJECTED) {
                 $reasons[] = 'the image was rejected';
             } else {
-                if (! LicencePolicy::accepts($media->license) && ! DrawnCovers::isOurs($media)) {
+                if (! LicencePolicy::accepts($media->license) && ! DrawnCovers::isOurs($media)
+                    && ! (DrawnCovers::isGraphic($media) && ($p['section'] ?? null) === TransferMirror::SECTION)) {
                     $reasons[] = 'the image licence is not allowed: '.($media->license ?: 'unknown');
                 }
                 if (blank($media->credit)) {
@@ -1265,6 +1335,22 @@ class EditorialGates
 
         return array_filter(['cover caption' => (string) ($cover['caption'] ?? ''), 'cover alt text' => (string) ($cover['alt'] ?? '')],
             fn (string $text) => trim($text) !== '');
+    }
+
+    /**
+     * The facts of a deal (Transfer Mirror) as readers see them beside the story, held to the checks of every other text.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array<string, string>
+     */
+    private function dealTexts(array $p): array
+    {
+        $texts = [];
+        foreach (TransferMirror::facts($p['deal'] ?? null) as $fact => $value) {
+            $texts['fact of the deal "'.$fact.'"'] = (string) $value;
+        }
+
+        return $texts;
     }
 
     /**
@@ -1381,7 +1467,7 @@ class EditorialGates
         // raw and the rendered body, the headline, summary, cover texts and every source's title, outlet and movement
         // (review round 1, findings 2, 3, 9 and 14; subdomains, Markdown escapes and HTML entities included).
         $raw = ['headline' => (string) ($p['headline'] ?? ''), 'summary' => (string) ($p['summary'] ?? ''), 'body' => $body,
-            'body as shown' => TextChecks::renderedText($this->renderer->render($body))] + $this->coverTexts($p);
+            'body as shown' => TextChecks::renderedText($this->renderer->render($body))] + $this->coverTexts($p) + $this->dealTexts($p);
         foreach ($this->sources($p) as $source) {
             $raw['source '.$source['id'].' title'] = $source['title'];
             $raw['source '.$source['id'].' outlet'] = $source['outlet'];
@@ -1394,7 +1480,7 @@ class EditorialGates
         }
         // Movements desk (MV-4): no loaded, endorsing or celebratory words in the desk's own voice.
         if (DeskSections::isMovementStory($p)) {
-            foreach ($this->readerTexts($p) + $this->coverTexts($p) as $field => $text) {
+            foreach ($this->readerTexts($p) + $this->coverTexts($p) + $this->dealTexts($p) as $field => $text) {
                 if (($terms = MovementChecks::loadedTerms($text)) !== []) {
                     $reasons[] = 'the '.$field.' uses loaded or celebratory words in the desk\'s own voice ('.implode(', ', $terms).'): attribute them to whoever used them, or leave them out';
                 }
@@ -1402,7 +1488,7 @@ class EditorialGates
         }
         // Texts shown to readers as plain text: each source's title and outlet (the story's source list) and the cover's
         // caption and alt text (reviews R2-37, R2-40), and the movement a statement is by.
-        $plain = $this->coverTexts($p);
+        $plain = $this->coverTexts($p) + $this->dealTexts($p);
         $maxOutletWords = (int) $gates['outlet_max_words'];
         foreach ($this->sources($p) as $source) {
             $plain['source '.$source['id'].' title'] = $source['title'];
@@ -1446,10 +1532,11 @@ class EditorialGates
         $urls = array_values(array_unique(array_map(fn (array $s) => self::normaliseUrl($s['url']), $this->sources($p))));
         $needed = min(2, max(1, count($urls)));
         $reasons = [];
+        $theirs = fn (string $section) => NewsEngine::ofSection($section)->id === NewsEngine::ofSection((string) ($p['section'] ?? ''))->id ? '' : self::OTHER_ENGINE;
 
-        $articles = Article::query()->whereIn('status', [ArticleStatus::Published->value, ArticleStatus::Scheduled->value])
+        $articles = Article::query()->with('category:id,slug')->whereIn('status', [ArticleStatus::Published->value, ArticleStatus::Scheduled->value])
             ->whereNotNull('publish_at')->where('publish_at', '>=', $since)
-            ->when($p['change']['story'] ?? null, fn ($q, $story) => $q->whereKeyNot($story))->get(['id', 'title', 'slug']);
+            ->when($p['change']['story'] ?? null, fn ($q, $story) => $q->whereKeyNot($story))->get(['id', 'title', 'slug', 'category_id']);
         $articleUrls = ArticleSource::query()->whereIn('article_id', $articles->pluck('id'))->whereNotNull('url')->get(['article_id', 'url'])
             ->groupBy('article_id');
         // A changed story still is the story of the sources it had before.
@@ -1460,7 +1547,7 @@ class EditorialGates
                 ...($earlier[$article->id] ?? collect())->flatMap(fn (NewsroomPackage $x) => array_column((array) ($x->payload['sources'] ?? []), 'url'))->all()];
             $shared = count(array_intersect($urls, array_map(self::normaliseUrl(...), $its)));
             if (self::similarTitles($headline, (string) $article->title) || $shared >= $needed) {
-                $reasons[] = 'looks like a duplicate of story #'.$article->id.' ('.$article->slug.')';
+                $reasons[] = 'looks like a duplicate of story #'.$article->id.' ('.$article->slug.')'.$theirs($article->category->slug);
             }
         }
 
@@ -1471,7 +1558,7 @@ class EditorialGates
             $otherUrls = array_map(fn ($s) => self::normaliseUrl((string) ($s['url'] ?? '')), (array) ($package->payload['sources'] ?? []));
             $shared = count(array_intersect($urls, $otherUrls));
             if (self::similarTitles($headline, $package->headline()) || $shared >= $needed) {
-                $reasons[] = 'looks like a duplicate of package #'.$package->id.', which is still open';
+                $reasons[] = 'looks like a duplicate of package #'.$package->id.', which is still open'.$theirs((string) ($package->payload['section'] ?? ''));
             }
         }
 

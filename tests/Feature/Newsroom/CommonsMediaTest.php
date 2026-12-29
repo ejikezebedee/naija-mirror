@@ -291,8 +291,8 @@ class CommonsMediaTest extends TestCase
 
     /**
      * R2-37: the same photo asked for again with another caption or alt text. The image's text is what readers see with
-     * every story that shows it, so it takes the new text while nothing uses the image, and is refused (409
-     * image_in_use) once a story or an open package does; it never silently keeps another story's caption.
+     * every story that shows it, so it takes the new text while nothing uses the image; once a story or an open package does,
+     * the photo comes back with the words it has, and the answer says so (texts_kept), so nothing is kept in silence.
      */
     public function test_simulated_a_reused_photo_never_keeps_another_storys_caption(): void
     {
@@ -312,18 +312,19 @@ class CommonsMediaTest extends TestCase
         // A story shows it: other text is refused, and the story's caption stays; the same text is still fine.
         $story = $this->published($this->desk, null, ['lead_media_id' => $id]);
         $this->api('POST', '/media', ['caption' => 'File photo: a protest at the bank'] + $second, $this->researchSecret)
-            ->assertStatus(409)->assertJsonPath('error.code', 'image_in_use')->assertJsonPath('error.message', fn (string $m) => str_contains($m, 'story #'.$story->id));
+            ->assertOk()->assertJsonPath('texts_kept', true)->assertJsonPath('media.id', $id)->assertJsonPath('media.caption', $second['caption']);
+        $this->get($story->url())->assertOk()->assertSee($second['caption']);
         $this->assertSame($second['caption'], Media::query()->findOrFail($id)->caption);
         $this->api('POST', '/media', $second, $this->researchSecret)->assertOk()->assertJsonPath('media.id', $id);
 
         // A caption dropped is other text too.
-        $this->api('POST', '/media', array_diff_key($second, ['caption' => true]), $this->researchSecret)->assertStatus(409)->assertJsonPath('error.code', 'image_in_use');
+        $this->api('POST', '/media', array_diff_key($second, ['caption' => true]), $this->researchSecret)->assertOk()->assertJsonPath('texts_kept', true)->assertJsonPath('media.caption', $second['caption']);
     }
 
     /**
      * R2-37 follow-up: the runner imports the photos of every story of a run before it submits any of them, so the server
-     * sees no open package yet. Story B asking for story A's photo with other text in the same run is refused (409
-     * image_in_use) instead of changing A's caption under it; A's text stays, and A submitted then records its own text.
+     * sees no open package yet. Story B asking for story A's photo with other text in the same run gets it with A's words
+     * instead of changing A's caption under it; A's text stays, and A submitted then records its own text.
      */
     public function test_simulated_a_photo_given_text_within_the_last_day_keeps_it_for_the_story_being_prepared(): void
     {
@@ -334,7 +335,7 @@ class CommonsMediaTest extends TestCase
         $this->travel(3)->hours();
         $storyB = ['alt' => 'President Tinubu waving to a crowd', 'caption' => 'File photo: President Tinubu in Kano'] + $storyA;
         $this->api('POST', '/media', $storyB, $this->researchSecret)
-            ->assertStatus(409)->assertJsonPath('error.code', 'image_in_use')->assertJsonPath('error.message', fn (string $m) => str_contains($m, 'less than 24 hours ago'));
+            ->assertOk()->assertJsonPath('texts_kept', true)->assertJsonPath('media.alt', $storyA['alt']);
         $media = Media::query()->findOrFail($id);
         $this->assertSame([$storyA['alt'], $storyA['caption']], [$media->alt, $media->caption]);
         $this->assertFalse(AuditLog::query()->where('event', 'newsroom.media_retexted')->exists());

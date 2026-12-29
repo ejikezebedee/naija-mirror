@@ -6,6 +6,7 @@ use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Services\Content\AlsoRead\AlsoRead;
 use App\Services\ContentCache;
+use App\Support\TransferMirror;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -57,7 +58,7 @@ class RelatedStories
      */
     public function for(Article $article): array
     {
-        return $this->cache->remember('related:v3:'.$article->id, fn () => $this->choose($article));
+        return $this->cache->remember('related:v4:'.$article->id, fn () => $this->choose($article));
     }
 
     /**
@@ -79,7 +80,7 @@ class RelatedStories
      */
     public function coverage(int $sample = 50): array
     {
-        $stories = Article::query()->visible()->whereNotIn('kind', array_map(fn (ArticleKind $k) => $k->value, self::NOT_LINKED))
+        $stories = TransferMirror::hideWhenOff(Article::query()->visible())->whereNotIn('kind', array_map(fn (ArticleKind $k) => $k->value, self::NOT_LINKED))
             ->with(['category', 'tags'])->orderByDesc('publish_at')->orderByDesc('id')->limit($sample)->get();
         $withRelated = $withText = 0;
         foreach ($stories as $story) {
@@ -96,7 +97,7 @@ class RelatedStories
     {
         $topicIds = $article->relationLoaded('tags') ? $article->tags->modelKeys() : $article->tags()->pluck('tags.id')->all();
         $linked = $this->inspector->outgoingSlugs($article);
-        $base = fn (): Builder => Article::query()->visible()
+        $base = fn (): Builder => TransferMirror::hideWhenOff(Article::query()->visible())
             ->whereNotIn('articles.kind', array_map(fn (ArticleKind $k) => $k->value, self::NOT_LINKED))
             ->whereKeyNot($article->id)
             ->when($linked !== [], fn (Builder $q) => $q->whereNotIn('articles.slug', $linked))
@@ -119,11 +120,17 @@ class RelatedStories
             })->values();
 
         $room = in_array($article->kind, self::NO_LINKS_IN_TEXT, true) ? 0 : AlsoRead::slots(AlsoRead::paragraphs($article), self::IN_BODY);
-        $inBody = $scored->filter(fn (array $c) => (bool) $c['story']->indexable && ($c['topics'] >= 2 || ($c['topics'] >= 1 && $c['section'])))
+        $inBody = $scored->filter(fn (array $c) => (bool) $c['story']->indexable && ! self::unfinished($c['story']) && ($c['topics'] >= 2 || ($c['topics'] >= 1 && $c['section'])))
             ->take($room)->pluck('story');
         $grid = $scored->pluck('story')->reject(fn (Article $a) => $inBody->contains('id', $a->id))->take(self::GRID);
 
         return ['in_body' => $inBody->values(), 'grid' => $grid->values()];
+    }
+
+    /** A transfer that is not at its end: a link in the text is a bare headline and cannot carry the sign, so it goes to the grid, which prints it. */
+    private static function unfinished(Article $story): bool
+    {
+        return ! in_array($story->transferSign(), [null, ...TransferMirror::FINISHED], true);
     }
 
     /** @param array{topics: int, section: bool} $candidate */

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Models\Article;
 use App\Models\Category;
 use App\Support\IgboSection;
+use App\Support\TransferMirror;
 use App\Services\ContentCache;
 use App\Services\Seo\SitemapService;
 use Illuminate\Http\Response;
@@ -66,7 +67,7 @@ class FeedController
     {
         $published = DB::raw('COALESCE(first_published_at, publish_at)');
         $articles = config('site.indexable')
-            ? $this->cache->remember('news-sitemap:v2', fn () => Article::query()->indexable()
+            ? $this->cache->remember('news-sitemap:v3', fn () => Article::query()->indexable()->with('category')
                 ->whereIn('kind', ['news', 'analysis', 'fact-check', 'live', 'explainer'])
                 ->where('publish_at', '>=', $cutoff = now()->subDays((int) config('site.news_sitemap_days')))
                 ->where($published, '>=', $cutoff)
@@ -86,7 +87,7 @@ class FeedController
     public function feed(): Response
     {
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss:v3', fn () => Article::query()->visible()->with(['category', 'author', 'leadMedia'])
+            ? $this->cache->remember('rss:v3', fn () => TransferMirror::hideWhenOff(Article::query()->visible())->with(['category', 'author', 'leadMedia'])
                 ->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 
@@ -101,7 +102,7 @@ class FeedController
     public function feedForSearch(): Response
     {
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss-index:v2', fn () => Article::query()->indexable()->with(['category', 'author', 'leadMedia'])
+            ? $this->cache->remember('rss-index:v2', fn () => TransferMirror::hideWhenOff(Article::query()->indexable())->with(['category', 'author', 'leadMedia'])
                 ->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 
@@ -121,9 +122,10 @@ class FeedController
         if ($category->slug === 'podcast' && $category->parent_id === null) {
             return redirect()->route('podcast.feed', status: 301);
         }
+        abort_if(TransferMirror::covers($category) && ! TransferMirror::enabled(), 404);
         $ids = $category->children->pluck('id')->push($category->id)->all();
         $articles = config('site.indexable')
-            ? $this->cache->remember('rss:section:v2:'.$category->id, fn () => IgboSection::scope(Article::query()->visible(), $category, $ids)
+            ? $this->cache->remember('rss:section:v2:'.$category->id, fn () => IgboSection::scope(TransferMirror::hideWhenOff(Article::query()->visible()), $category, $ids)
                 ->with(['category', 'author', 'leadMedia'])->orderByDesc('publish_at')->orderByDesc('id')->limit(30)->get(), 120, 600)
             : collect();
 

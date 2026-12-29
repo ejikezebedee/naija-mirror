@@ -1,7 +1,7 @@
 {{-- What a chat app reads behind a short link (ShortLinkController): only the story's preview tags, the same as on its page. --}}
 @php($retracted = $article->corrections->contains('type', 'retraction'))
 @php($summary = $retracted ? config('app.name').' has retracted this story.' : ($article->seo_description ?: $article->excerpt))
-@section('title', ($retracted ? \App\Support\ShortLink::headline($article) : ($article->seo_title ?: $article->title)).' | '.config('app.name'))
+@section('title', ($retracted ? \App\Support\ShortLink::headline($article) : $article->titleWithSign($article->seo_title)).' | '.config('app.name'))
 @section('description', $summary)
 @section('canonical', $article->url())
 @section('ogtype', 'article')

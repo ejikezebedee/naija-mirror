@@ -3,6 +3,7 @@
 namespace App\Services\Content\Renderers;
 
 use App\Models\Media;
+use App\Support\PhotoCredit;
 use App\Support\YouTube;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use Illuminate\Support\Collection;
@@ -57,15 +58,15 @@ final class FigureParagraphRenderer implements NodeRendererInterface
         }
 
         $alt = trim(MediaImageRenderer::altText($image)) ?: (string) $item->alt;
-        $caption = trim((string) ($image->getTitle() ?: $item->caption));
-        $credit = trim((string) $item->credit);
+        $caption = PhotoCredit::caption($item, $image->getTitle());
+        $credit = (string) PhotoCredit::credit($item);
 
         $captionParts = [];
         if ($caption !== '') {
             $captionParts[] = e($caption);
         }
         if ($credit !== '') {
-            $captionParts[] = new HtmlElement('span', ['class' => 'credit'], e($credit));
+            $captionParts[] = new HtmlElement('span', ['class' => 'credit'], $credit);
         }
 
         $children = [MediaImageRenderer::picture($item, $alt)];

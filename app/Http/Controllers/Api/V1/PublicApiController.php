@@ -13,6 +13,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\Newsroom\StaffPageText;
 use App\Support\Podcast;
+use App\Support\TransferMirror;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -34,7 +35,7 @@ class PublicApiController
             'kind' => ['nullable', 'string', 'max:20'],
             'page' => ['nullable', 'integer', 'min:1', 'max:500'],
         ]);
-        $query = Article::query()->visible()->with(['category.parent', 'author', 'tags', 'leadMedia'])
+        $query = TransferMirror::hideWhenOff(Article::query()->visible())->with(['category.parent', 'author', 'tags', 'leadMedia'])
             ->when($filters['section'] ?? null, function ($q, $slug) {
                 $category = Category::query()->where('slug', $slug)->first();
                 $ids = $category ? Category::query()->where('parent_id', $category->id)->pluck('id')->push($category->id)->all() : [0];
@@ -60,6 +61,7 @@ class PublicApiController
         $slugs = Category::query()->pluck('slug', 'id');
 
         return $this->json(['data' => Category::query()->orderBy('position')->get()
+            ->reject(fn (Category $c) => TransferMirror::covers($c) && ! TransferMirror::enabled())
             ->map(fn (Category $c) => ['name' => $c->name, 'slug' => $c->slug, 'url' => $c->url(), 'parent' => $c->parent_id ? ($slugs[$c->parent_id] ?? null) : null])->values()]);
     }
 
@@ -71,7 +73,7 @@ class PublicApiController
     private function topicData(): array
     {
         $counts = DB::table('article_tag')->join('articles', 'articles.id', '=', 'article_tag.article_id')
-            ->whereIn('articles.id', Article::query()->visible()->select('id'))
+            ->whereIn('articles.id', TransferMirror::hideWhenOff(Article::query()->visible())->select('id'))
             ->groupBy('article_tag.tag_id')->selectRaw('article_tag.tag_id, COUNT(*) AS total')->pluck('total', 'tag_id');
 
         return ['data' => Tag::query()->whereIn('id', $counts->keys())->orderBy('name')->get()
@@ -82,7 +84,7 @@ class PublicApiController
     {
         // One entry per public profile: an account merged into another profile (NewsroomByline) is listed as that profile.
         return $this->json(app(\App\Services\ContentCache::class)->remember('api:authors:v2', fn () => ['data' => User::query()->with('profileUser')
-            ->whereIn('id', Article::query()->visible()->bylined()->distinct()->pluck('user_id'))->whereNotNull('slug')->orderBy('id')->get()
+            ->whereIn('id', TransferMirror::hideWhenOff(Article::query()->visible())->bylined()->distinct()->pluck('user_id'))->whereNotNull('slug')->orderBy('id')->get()
             ->map(fn (User $u) => $u->publicProfile())->unique('id')->sortBy('name')
             ->map(fn (User $u) => ['name' => $u->name, 'slug' => $u->slug, 'job_title' => $u->job_title, 'url' => $u->publicUrl()])->values()->all()], 300, 900));
     }
@@ -179,7 +181,7 @@ class PublicApiController
             'id' => $a->id,
             'slug' => $a->slug,
             'url' => $a->url(),
-            'title' => $a->title,
+            'title' => $a->titleWithSign(),
             'summary' => $a->excerpt,
             'kind' => $a->kind->value,
             'section' => ['name' => $a->category->name, 'slug' => $a->category->slug, 'url' => $a->category->url()],

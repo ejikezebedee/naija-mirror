@@ -9,6 +9,7 @@ use App\Services\ContentCache;
 use App\Support\Coverage;
 use App\Support\ListingPaginator;
 use App\Support\NigerianStates;
+use App\Support\TransferMirror;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -190,7 +191,7 @@ class CoverageController
 
     private function articles(): Builder
     {
-        return Article::query()->visible()->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');
+        return TransferMirror::hideWhenOff(Article::query()->visible())->with(['category.parent', 'author', 'leadMedia', 'audio'])->orderByDesc('publish_at')->orderByDesc('id');
     }
 
     /** One address per page; invalid or out-of-range pages are 404 (App\Support\ListingPaginator). */

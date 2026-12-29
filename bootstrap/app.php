@@ -13,6 +13,8 @@ use App\Http\Middleware\TrustProxies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Support\Facades\View;
+use Symfony\Component\ErrorHandler\Error\FatalError;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -56,5 +58,14 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReportDuplicates();
+        // PHP stopped a page halfway (time or memory). What was made of it goes away first; else it is sent before the error page, and the error page shows its contents a second time.
+        $exceptions->render(function (FatalError $e): null {
+            while (ob_get_level() > 0 && ob_end_clean()) {
+                // each open piece of the page
+            }
+            View::flushState();
+
+            return null; // the usual error page follows
+        });
     })
     ->create();

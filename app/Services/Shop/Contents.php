@@ -105,7 +105,7 @@ final class Contents
                     continue;
                 }
             } elseif ($b['kind'] === 'picture') {
-                $b['picture'] = $media->get($b['media'] ?? 0);
+                $b['picture'] = Media::forSaleOnly($media->get($b['media'] ?? 0));
                 if ($b['picture']?->isPublic() !== true) {
                     continue;
                 }
@@ -274,6 +274,11 @@ final class Contents
         return $done;
     }
 
+    private static function pictureProblem(?Media $picture): ?string
+    {
+        return $picture?->isPublic() !== true ? 'has a picture that still waits for approval in the media library' : ($picture->isNewsOnly() ? 'has a photo that may be used for news only' : null);
+    }
+
     /**
      * @param  array<string, mixed>  $content
      * @return list<string> why it cannot be published yet
@@ -291,7 +296,7 @@ final class Contents
         foreach ($blocks as $i => $b) {
             $why = match ($b['kind']) {
                 'text' => isset($b['heading']) || isset($b['text']) ? null : 'has no text',
-                'picture' => ! isset($b['media']) ? 'has no picture' : (! isset($b['alt']) ? 'does not say what the picture shows' : (Media::query()->find($b['media'])?->isPublic() === true ? null : 'has a picture that still waits for approval in the media library')),
+                'picture' => ! isset($b['media']) ? 'has no picture' : (! isset($b['alt']) ? 'does not say what the picture shows' : self::pictureProblem(Media::query()->find($b['media']))),
                 'banner' => isset($b['heading']) ? null : 'has no title',
                 'products' => isset($b['products']) ? null : 'has no products',
                 'collection' => isset($b['collection']) ? null : 'has no collection',

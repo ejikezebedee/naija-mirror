@@ -1,5 +1,75 @@
 # Changelog
 
+## Not released: Transfer Mirror, the football pages (branch `feature/football-section`, 2026-12-27)
+
+- Football has its own pages at `/football`: the newest story large, then Breaking News, Deal Sealed, Transfer Radar,
+  African Spotlight and the other formats, each only when it has a story, and a page for each. Until the first story is
+  published nothing leads there.
+- A transfer shows how far it is with a word, a shape and a colour, and a key that explains them. Reports are called
+  reports, not confirmed deals. A story lists the facts of a deal, and only those its sources gave.
+- "Deal sealed" is accepted only with the official word: the club, league or federation itself, or two outlets with
+  different owners that both say it was confirmed, or your own yes to that exact text. The words count too: a headline or
+  summary that says a player signs, joins or that a move falls through needs the same proof, whatever the status says, and says
+  it in one of a few fixed sentences, such as "Dayo Testman joins Northgate Athletic from Harbour Rovers". Anything more in that
+  sentence, or a second player, waits for your yes. A story about a transfer that is not finished must show it in its words
+  ("want", "in talks", "reports say"), and a wording the site does not know waits for your yes (the list is in `docs/newsroom/ARCHITECTURE.md`). The site checks this itself, when a story comes in and again before it is published. Which websites are official, and who owns
+  the outlets, stands in a list on the server (`config/football.php`); an outlet that is not on it proves nothing. It names the websites of
+  172 clubs and 46 leagues and federations, each with two proofs.
+- The note of an update, the facts beside a story and the words under its picture are held to the same rule. A story whose own
+  list of proved facts says that the transfer is done waits too, whatever its headline says.
+- A story of a transfer without a status always carries the sign "Report". The signs also stand in the running headlines, the Live list and Most read.
+- Under a story, the website of a club, league or federation is called "Official website", not "Media report".
+- The edit page of a football story shows its kind, status and facts. You can take the status and the facts off, and the audit
+  log keeps what was there; "Deal sealed" can never be written by hand, and going back to an older version does not bring it back.
+- **News engine** shows on top the stories that wait for your yes, with the reason. You read the whole story on its own page
+  and say yes there; the list has no publish button. Your yes is for the words and facts you saw: another text needs another
+  yes. On the **News engine** page the picture is not part of it. The page shows everything the yes covers, with the
+  quotations and each source's title, address and date. New setting on the server: `NEWS_ENGINE_TOKEN_NAME`.
+- Football can have an engine of its own. Then the office has two pages, **News engine** and **Football engine**, each with its own
+  stories, sources and switches, and each with a link to the other. If one engine does not answer, the other page works. A yes
+  or a no counts only for the engine on whose page you gave it, and the audit log names the engine. New settings on the server:
+  `NEWS_ENGINE_FOOTBALL_URL`, `NEWS_ENGINE_FOOTBALL_KEY` and `NEWS_ENGINE_FOOTBALL_TOKEN_PREFIX` (how the names of all its keys
+  begin, such as `football-`); while they are empty nothing changes.
+- Each engine keeps to its own stories. Football's keys can hand in, change, correct, take down and publish only football
+  stories, and all other keys only the rest. The site checks this itself, at every door.
+- If one engine makes too many mistakes in a row, only that one pauses, and the message says which. The stories, updates,
+  covers, corrections and restores of a day are counted for each, so football takes no place from the other news. The main
+  switch on **Automated newsroom** still stops both. That page says from which engine each package came.
+- The football switch is no longer on the **News engine** page when football has an engine of its own. If the news engine still
+  writes football, the page says so, with a button to switch it off.
+- New switch "Ask me before every football story". On: the football engine asks you before every story for Transfer Mirror.
+  The website keeps the switch itself too and takes no story, update, note, older version or other picture from the football
+  engine without your yes to that exact text, whatever the engine says. Your yes covers the words, the facts and the address
+  of a new story, and the picture when the page shows it: then only that picture with the same words goes out, or none. When
+  the page shows none, only the cover this website draws from that headline can go with it; if a photo or a graphic comes
+  later, you are asked again and see it. One yes is good for one publication. A yes given before this release and not used
+  yet is asked for once more, because it did not cover the address. If the two differ, the stricter one counts and the page
+  says so. It is off only when the engine has confirmed it; before that a page says what then goes out by itself and asks
+  once more. Also then, a transfer that is not finished waits for you when its status, the headline or the summary tells of
+  it. Taking a story down never waits. Football that the live newsroom publishes under Sport is not part of it.
+- When the answer of an engine is lost, the page says "We do not know whether this was saved" instead of that it failed, and the
+  audit log has the attempt.
+- Only your yes missing, or the other engine having the same story already, no longer counts toward the automatic pause. A pause
+  from before the two engines holds for football too, until you end it there.
+- Both engine pages say when the football engine is only half set up on the server. `newsroom:token create` and `list` say for
+  which engine a key works, and warn about a name with wrong capital letters.
+- On a phone, the tick boxes and numbers of the desks are wide enough to be seen and pressed.
+- The engine page says "AI today" instead of "Free AI today".
+- The news engine can hand over a finished picture as the cover of a football story (`POST /api/newsroom/v1/media/graphic`).
+  The site checks it, scans it and saves it anew; a photo in it keeps its credit and licence.
+- Photos of players: the news engine can say which point of a photo must stay in view (`focus`), so cards, the lead and link
+  previews never cut a head off, and an upright photo stands whole on its football story. Under a photo stand the words its
+  author asks for, a link to the licence and to its page on Wikimedia Commons, and the year it was taken.
+- A photo of a person that is for news only is marked in the media library; the shop, adverts and paid posts refuse it.
+  When a photo gets the mark later, they stop showing it by themselves; nothing is deleted, and the page of the photo in the
+  media library names the places that need another picture.
+  Football pages show square pictures with the whole head in them, and link previews show an upright photo whole.
+  In RSS, the public API, the newsletters, shared links and Google News a transfer that is not finished starts with its sign, such as "Report: ...".
+- **Publisher settings** has a switch for Transfer Mirror. Off hides its pages, links and front places and deletes nothing.
+- When the server has to stop a page halfway, because it took too long, the visitor now gets only the error page. Before, the unfinished page came first and
+  then its contents a second time.
+- Three packages are newer because of known weaknesses: `league/commonmark` 2.12.0, `egulias/email-validator` 4.0.7 and `nette/utils` 4.1.7. The site's own checks already refused the bad email addresses.
+
 ## Not released: a better shop (branch `feature/shop-upgrade`, 2026-12-24)
 
 - A product can show its back, a person wearing it and a close-up, with small previews, swiping and a large view.

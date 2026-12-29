@@ -3,6 +3,7 @@
 namespace App\Services\Ads;
 
 use App\Models\AdCreative;
+use App\Models\Media;
 use App\Services\Analytics\VisitorId;
 use App\Services\ContentCache;
 use Illuminate\Http\Request;
@@ -96,7 +97,7 @@ class AdServer
                 ->where('status', 'approved')->whereIn('size', $sizes)
                 ->whereHas('campaign', fn ($q) => $q->running())
                 ->get()
-                ->filter(fn (AdCreative $c) => $c->media->isPublic() && (empty($c->campaign->placements) || in_array($slot, $c->campaign->placements, true)))
+                ->filter(fn (AdCreative $c) => Media::forSaleOnly($c->media)?->isPublic() === true && (empty($c->campaign->placements) || in_array($slot, $c->campaign->placements, true)))
                 ->map(function (AdCreative $c) {
                     [$w, $h] = AdCreative::dimensions($c->size);
 

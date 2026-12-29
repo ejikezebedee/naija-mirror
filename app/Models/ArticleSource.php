@@ -24,6 +24,15 @@ class ArticleSource extends Model
         'movement_statement' => 'Statement by a movement',
     ];
 
+    /** What readers see beside the source: the website of a club, league or federation (config/football.php) is no media report. */
+    public function kindLabel(): string
+    {
+        $domain = $this->source_type === 'media' && filled($this->url) ? strtolower((string) RegistrableDomain::ofUrl($this->url)) : '';
+        $official = $domain !== '' && (isset(config('football.clubs', [])[$domain]) || isset(config('football.bodies', [])[$domain]));
+
+        return $official ? 'Official website' : (self::TYPES[$this->source_type] ?? 'Source');
+    }
+
     protected $fillable = ['article_id', 'title', 'url', 'public_url', 'publisher', 'outlet', 'source_type', 'accessed_on', 'published_on', 'on_movement_site', 'verified_by', 'verified_at', 'verification_note', 'position'];
 
     protected function casts(): array

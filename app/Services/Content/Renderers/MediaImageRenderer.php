@@ -82,6 +82,9 @@ final class MediaImageRenderer implements NodeRendererInterface
             'loading' => $lazy ? 'lazy' : 'eager',
             'decoding' => 'async',
         ];
+        if (($classes = $item->focusClasses()) !== null) {
+            $attributes['class'] = $classes;
+        }
         if ($priority && ! $lazy) {
             $attributes['fetchpriority'] = 'high';
         }

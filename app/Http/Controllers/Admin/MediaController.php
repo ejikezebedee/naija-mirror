@@ -6,6 +6,7 @@ use App\Models\Media;
 use App\Services\AuditLogger;
 use App\Services\Media\MediaIngestor;
 use App\Services\Media\MediaPublisher;
+use App\Services\Media\NewsOnly;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ class MediaController
     {
         Gate::authorize('media.upload');
 
-        return view('admin.media.edit', ['media' => $media->load(['uploader', 'approver'])]);
+        return view('admin.media.edit', ['media' => $media->load(['uploader', 'approver']), 'left_out' => $media->isNewsOnly() ? app(NewsOnly::class)->uses($media) : []]);
     }
 
     /** Staff-only view of a staged derivative (staging files are never publicly addressable). */
@@ -93,7 +94,8 @@ class MediaController
             'license' => ['required', 'string', 'max:200'],
             'source_url' => ['nullable', 'url:https,http', 'max:2048'],
         ]);
-        $media->update($data);
+        // Another licence has another page.
+        $media->update($data + ($media->license !== $data['license'] && filled($media->licence_url) ? ['licence_url' => null] : []));
         $this->audit->record('media.updated', $media);
         if ($media->status === Media::APPROVED) {
             app(\App\Services\ContentCache::class)->bump();

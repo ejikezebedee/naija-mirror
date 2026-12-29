@@ -7,6 +7,7 @@ class DatabaseSeeder extends Seeder {
  $names=['Politics','Business','Technology','Africa','World','Education','Science','Health','Culture','Entertainment','Sports','Opinion'];
  foreach($names as $i=>$name){Category::firstOrCreate(['slug'=>strtolower($name)],['name'=>$name,'description'=>\App\Support\SectionIntroductions::TEXTS[strtolower($name)],'position'=>$i]);}
  // Global coverage: on a new database the migration ran before World existed, so Asia and Americas start at the top level; put them under World.
+ Category::firstOrCreate(['slug'=>'transfer-mirror'],['name'=>'Transfer Mirror','parent_id'=>Category::where('slug','sports')->value('id'),'description'=>'Football transfers, African players abroad and the business behind the game.']);
  Category::query()->whereIn('slug',['asia','americas'])->whereNull('parent_id')->update(['parent_id'=>Category::where('slug','world')->value('id')]);
  $politics=Category::where('slug','politics')->firstOrFail();foreach(['Nigeria','African Politics','European Politics','International Politics','Elections','Governance','Geopolitics','Investigations','Fact Check','Public Policy'] as $i=>$name){$slug=\Illuminate\Support\Str::slug($name);Category::firstOrCreate(['slug'=>$slug],['name'=>$name,'description'=>'Political coverage: '.$name.'.','position'=>20+$i,'parent_id'=>$politics->id]);}
  if(!app()->environment('local','testing')||config('site.indexable'))return;
