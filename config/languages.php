@@ -2,7 +2,8 @@
 
 // Country defaults come first. Use browser preference to resolve multilingual markets.
 return [
-    'available' => explode(' ', 'en ig ha yo af am ar ast az ba be bg bn br bs ca ceb cs cy da de el es et fa ff fi fr fy ga gd gl gu he hi hr ht hu hy id ilo is it ja jv ka kk km kn ko lb lg ln lo lt lv mg mk ml mn mr ms my ne nl no ns oc or pa pl ps pt ro ru sd si sk sl so sq sr ss su sv sw ta th tl tn tr uk ur uz vi wo xh yi zh zu'),
+    // Igbo (ig), Hausa (ha) and Yoruba (yo) are out since 30 December 2026: the machine writes nonsense in them (owner).
+    'available' => explode(' ', 'en af am ar ast az ba be bg bn br bs ca ceb cs cy da de el es et fa ff fi fr fy ga gd gl gu he hi hr ht hu hy id ilo is it ja jv ka kk km kn ko lb lg ln lo lt lv mg mk ml mn mr ms my ne nl no ns oc or pa pl ps pt ro ru sd si sk sl so sq sr ss su sv sw ta th tl tn tr uk ur uz vi wo xh yi zh zu'),
     'countries' => [
         'AD' => ['ca', 'es', 'fr'],
         'AE' => ['ar', 'en'],
@@ -154,9 +155,9 @@ return [
         'MZ' => ['pt'],
         'NA' => ['en', 'af'],
         'NC' => ['fr'],
-        'NE' => ['fr', 'ha'],
+        'NE' => ['fr'],
         'NF' => ['en'],
-        'NG' => ['en', 'ig', 'yo', 'ha', 'ff'],
+        'NG' => ['en', 'ff'],
         'NI' => ['es'],
         'NL' => ['nl'],
         'NO' => ['no'],

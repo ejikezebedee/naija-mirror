@@ -19,7 +19,7 @@
     catch { return code.toUpperCase(); }
   };
   const langs = codes.map(code => [code, display(code)]);
-  for (const [code, name] of [...langs.slice(0,4), ...langs.slice(4).sort((a,b)=>a[1].localeCompare(b[1]))]) {
+  for (const [code, name] of [...langs.slice(0,1), ...langs.slice(1).sort((a,b)=>a[1].localeCompare(b[1]))]) {
     const option = new Option(name, code);
     option.lang = languageTag(code);
     select.add(option);

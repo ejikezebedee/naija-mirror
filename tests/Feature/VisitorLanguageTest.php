@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Public\LanguageController;
 use App\Services\Analytics\GeoIp;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class VisitorLanguageTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_local_lookup_is_private_and_never_part_of_the_page_cache(): void
     {
         $this->mock(GeoIp::class)->shouldReceive('country')->once()->andReturn('DE');
@@ -18,13 +21,28 @@ class VisitorLanguageTest extends TestCase
 
     public function test_multilingual_choices_and_missing_geoip(): void
     {
-        foreach ([['NG', ['ig_NG'], 'ig'], ['NG', ['de'], 'en'], ['NG', ['yo'], 'yo'],
+        foreach ([['NG', ['ig_NG'], 'en'], ['NG', ['de'], 'en'], ['NG', ['yo'], 'en'], ['NE', ['ha'], 'fr'],
+            [null, ['ig', 'en'], 'en'],
             ['CA', ['fr_CA'], 'fr'], ['CH', ['it'], 'it'], ['BR', ['es'], 'pt'],
             ['DE', [], 'de'], [null, ['ar_EG'], 'ar'], [null, [], 'en']] as [$country, $languages, $expected]) {
             $this->assertSame($expected, LanguageController::choose($country, $languages));
         }
         foreach (config('languages.countries') as $choices) {
             $this->assertEmpty(array_diff($choices, config('languages.available')));
+        }
+    }
+
+    /** Owner's decision of 2026-12-30: the machine writes nonsense in these three, and no text is better than a false one. */
+    public function test_igbo_hausa_and_yoruba_are_not_offered(): void
+    {
+        $page = $this->get('/')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/data-codes="([^"]+)"/', $page, $found));
+        $codes = explode(' ', $found[1]);
+        $this->assertSame('en', $codes[0]);
+        $this->assertContains('de', $codes);
+        foreach (['ig', 'ha', 'yo'] as $lang) {
+            $this->assertNotContains($lang, $codes);
+            $this->postJson('/edition/text', ['lang' => $lang, 'texts' => ['News']])->assertStatus(422);
         }
     }
 
