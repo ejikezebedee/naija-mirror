@@ -28,7 +28,8 @@ test('automatic language, plain text, persistent override and original', async (
   await page.reload();
   await expect(page.locator('#edition-language')).toHaveValue('en');
   await openMenu(page);
-  await expect(page.locator('#edition-language option[value="ns"]')).toHaveAttribute('lang','nso');
+  await expect(page.locator('#edition-language option[value="ar"]')).toHaveAttribute('lang','ar');
+  await expect(page.locator('#edition-language option[value="ns"]')).toHaveCount(0); // out since 30 December 2026
   await page.selectOption('#edition-language','ar');
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   await page.selectOption('#edition-language','auto');
