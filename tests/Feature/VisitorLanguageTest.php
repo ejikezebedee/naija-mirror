@@ -24,6 +24,8 @@ class VisitorLanguageTest extends TestCase
         foreach ([['NG', ['ig_NG'], 'en'], ['NG', ['de'], 'en'], ['NG', ['yo'], 'en'], ['NE', ['ha'], 'fr'],
             [null, ['ig', 'en'], 'en'],
             ['ET', ['am'], 'en'], ['SO', ['so'], 'en'], ['SO', ['ar'], 'ar'], ['ZA', ['zu'], 'en'], ['SN', ['wo'], 'fr'],
+            ['KE', ['sw'], 'en'], ['IN', ['ta'], 'en'], ['IN', ['hi'], 'hi'], ['LK', ['ta'], 'en'], ['MG', ['mg'], 'fr'], ['BY', ['be'], 'ru'], ['IE', ['ga'], 'en'],
+            ['NP', ['ne'], 'en'], ['PH', ['tl'], 'en'], ['LU', ['lb'], 'fr'], ['PK', ['ur'], 'ur'],
             ['CA', ['fr_CA'], 'fr'], ['CH', ['it'], 'it'], ['BR', ['es'], 'pt'],
             ['DE', [], 'de'], [null, ['ar_EG'], 'ar'], [null, [], 'en']] as [$country, $languages, $expected]) {
             $this->assertSame($expected, LanguageController::choose($country, $languages));
@@ -34,7 +36,7 @@ class VisitorLanguageTest extends TestCase
         }
     }
 
-    /** Owner's decision of 2026-12-30: the machine writes nonsense in these eleven, and no text is better than a false one. */
+    /** Owner's decision of 2026-12-30: the machine writes nonsense or false facts in these, and no text is better than a false one. */
     public function test_languages_the_machine_cannot_write_are_not_offered(): void
     {
         $page = $this->get('/')->assertOk()->getContent();
@@ -42,7 +44,10 @@ class VisitorLanguageTest extends TestCase
         $codes = explode(' ', $found[1]);
         $this->assertSame('en', $codes[0]);
         $this->assertContains('de', $codes);
-        foreach (['ig', 'ha', 'yo', 'ff', 'wo', 'ln', 'lg', 'so', 'am', 'xh', 'zu'] as $lang) {
+        $out = 'ig ha yo ff wo ln lg so am xh zu tn ss ns ht ceb ilo tl ps pa gu kn ne or my km lo mn kk uz ba hy ka yi be ga gd cy br '
+            .'sw mg jv su sd az ta fy lb is';
+        $this->assertCount(51, $codes);
+        foreach (explode(' ', $out) as $lang) {
             $this->assertNotContains($lang, $codes);
             $this->postJson('/edition/text', ['lang' => $lang, 'texts' => ['News']])->assertStatus(422);
         }
