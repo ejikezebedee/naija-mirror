@@ -23,24 +23,26 @@ class VisitorLanguageTest extends TestCase
     {
         foreach ([['NG', ['ig_NG'], 'en'], ['NG', ['de'], 'en'], ['NG', ['yo'], 'en'], ['NE', ['ha'], 'fr'],
             [null, ['ig', 'en'], 'en'],
+            ['ET', ['am'], 'en'], ['SO', ['so'], 'en'], ['SO', ['ar'], 'ar'], ['ZA', ['zu'], 'en'], ['SN', ['wo'], 'fr'],
             ['CA', ['fr_CA'], 'fr'], ['CH', ['it'], 'it'], ['BR', ['es'], 'pt'],
             ['DE', [], 'de'], [null, ['ar_EG'], 'ar'], [null, [], 'en']] as [$country, $languages, $expected]) {
             $this->assertSame($expected, LanguageController::choose($country, $languages));
         }
         foreach (config('languages.countries') as $choices) {
+            $this->assertNotEmpty($choices);
             $this->assertEmpty(array_diff($choices, config('languages.available')));
         }
     }
 
-    /** Owner's decision of 2026-12-30: the machine writes nonsense in these three, and no text is better than a false one. */
-    public function test_igbo_hausa_and_yoruba_are_not_offered(): void
+    /** Owner's decision of 2026-12-30: the machine writes nonsense in these eleven, and no text is better than a false one. */
+    public function test_languages_the_machine_cannot_write_are_not_offered(): void
     {
         $page = $this->get('/')->assertOk()->getContent();
         $this->assertSame(1, preg_match('/data-codes="([^"]+)"/', $page, $found));
         $codes = explode(' ', $found[1]);
         $this->assertSame('en', $codes[0]);
         $this->assertContains('de', $codes);
-        foreach (['ig', 'ha', 'yo'] as $lang) {
+        foreach (['ig', 'ha', 'yo', 'ff', 'wo', 'ln', 'lg', 'so', 'am', 'xh', 'zu'] as $lang) {
             $this->assertNotContains($lang, $codes);
             $this->postJson('/edition/text', ['lang' => $lang, 'texts' => ['News']])->assertStatus(422);
         }
