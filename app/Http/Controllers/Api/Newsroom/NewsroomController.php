@@ -260,6 +260,7 @@ class NewsroomController
         return response()->json([
             'ok' => $report['passed'],
             'gates' => $report['gates'],
+            'quality' => $report['quality'],
             'reasons' => $reasons,
             'content_hash' => NewsroomPackage::hashPayload($payload),
             'warnings' => PackageRules::warnings($input),

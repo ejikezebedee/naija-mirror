@@ -41,12 +41,13 @@ class EditorialGates
      * publication itself).
      *
      * @param  array<string, mixed>  $payload
-     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>, quality: array<string,mixed>}
      */
     public function submissionReport(array $payload, ?int $packageId = null, ?int $submittedBy = null): array
     {
+        $evidence = [];
         $gates = [
-            'G1' => $this->g1SourceAuthenticity($payload, ownerYes: TransferProof::ownerSaidYes($payload, $submittedBy, $packageId)),
+            'G1' => $this->g1SourceAuthenticity($payload, ownerYes: TransferProof::ownerSaidYes($payload, $submittedBy, $packageId), evidence: $evidence),
             'G2' => $this->g2Dates($payload),
             'G3' => $this->g3Corroboration($payload, $submittedBy, $packageId),
             'G4' => $this->g4Traceability($payload),
@@ -55,13 +56,13 @@ class EditorialGates
             'duplicate' => $this->duplicates($payload, $packageId),
         ] + $this->changeGate($payload);
 
-        return self::report($gates);
+        return EditorialQuality::assess($payload, $gates, $evidence);
     }
 
     /**
      * The gates re-run at publication (all but G1's network check, which ran at submission) plus G6.
      *
-     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>}
+     * @return array{passed: bool, gates: array<string, array{pass: bool, reasons: list<string>, grounding?: array<string, string>}>, quality: array<string,mixed>}
      */
     public function publicationReport(NewsroomPackage $package, int $publishingTokenId): array
     {
@@ -79,7 +80,9 @@ class EditorialGates
             'duplicate' => $this->duplicates($payload, $package->id),
         ] + $this->changeGate($payload);
 
-        return self::report($gates);
+        // The verification covers the submitted payload's hash. Recheck copy and overlap under
+        // the publication lock, keeping the evidence findings from the actual source fetch.
+        return EditorialQuality::assess($payload, $gates, [], $package->gate_report['submission']['quality'] ?? null);
     }
 
     /**
@@ -229,6 +232,7 @@ class EditorialGates
         return self::onlyFor($report, fn (string $gate, string $why) => match ($gate) {
             'change' => preg_match('/^(?:not_found|needs_person|not_live|too_old|retracted|staff_edited|revision_changed):/', $why) === 1,
             'duplicate' => str_ends_with($why, self::OTHER_ENGINE),
+            'quality' => true, // Isolate a bad story without stopping the engine.
             default => $football && self::yesLifts($gate, $why),
         });
     }
@@ -298,7 +302,7 @@ class EditorialGates
      * @param  array<string, mixed>  $p
      * @param  array<string, string>|null  $recordedGrounding
      */
-    public function g1SourceAuthenticity(array $p, bool $checkReachability = true, ?array $recordedGrounding = null, bool $ownerYes = false): GateResult
+    public function g1SourceAuthenticity(array $p, bool $checkReachability = true, ?array $recordedGrounding = null, bool $ownerYes = false, ?array &$evidence = null): GateResult
     {
         $reasons = [];
         $domains = [];
@@ -438,6 +442,10 @@ class EditorialGates
                 $failed['outlet_not_found'] = 'the outlet name appears neither on the page nor in its address; name the outlet as its own page does';
             }
             $grounding[$id] = $failed === [] ? 'found' : (string) array_key_first($failed);
+            if ($evidence !== null && $failed === [] && ($source['english'] ?? true) && ! DeskSections::isMovementStatement($source)) {
+                // Bounded, request-local visible text. Never store source pages in a report or fetch them twice.
+                $evidence[$id] = mb_substr($text, 0, 18000);
+            }
             if ($ownerYes) {
                 unset($failed[self::NOT_PLAIN]); // the story does not rest on this sentence; the state stays recorded for the publication
             }

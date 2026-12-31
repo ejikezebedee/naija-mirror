@@ -443,7 +443,8 @@ class StoryCoverTest extends TestCase
     /** Publishes a story with no image through the API (submit, verify, publish) and returns it. */
     private function publishedStory(string $tag = '', ?string $headline = null): Article
     {
-        $overrides = $tag === '' ? [] : ['sources' => $this->otherSources($tag), 'headline' => $headline];
+        $overrides = $tag === '' ? [] : ['sources' => $this->otherSources($tag), 'headline' => $headline,
+            'body' => $headline.".\n\n".self::BODY];
         $id = $this->verifiedPackage($overrides);
         $this->travel(3)->minutes();
 

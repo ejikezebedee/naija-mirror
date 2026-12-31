@@ -259,7 +259,9 @@ class PublishFlowTest extends TestCase
         $first = $this->verifiedPackage();
         $this->api('POST', '/packages/'.$first.'/publish', [], $this->publishSecret)->assertOk();
 
-        $second = $this->verifiedPackage(['headline' => 'Lagos State opens new ferry terminal to ease road traffic jams', 'sources' => $this->otherSources()]);
+        // A distinct follow-up, so the gap and daily limit are tested independently of duplicate detection.
+        $second = $this->verifiedPackage(['headline' => 'Banks weigh changes to lending costs after the Abuja policy meeting',
+            'body' => "Commercial banks are reviewing the cost of business loans after the rate decision.\n\n".self::BODY, 'sources' => $this->otherSources()]);
         $gap = $this->api('POST', '/packages/'.$second.'/publish', [], $this->publishSecret)->assertStatus(429)->assertJsonPath('error.code', 'min_gap');
         $this->assertNotNull($gap->headers->get('Retry-After'));
 
@@ -311,7 +313,8 @@ class PublishFlowTest extends TestCase
 
         $this->travel(3)->minutes();
         $approved = $this->deskMedia(Media::APPROVED);
-        $id = $this->verifiedPackage(['image_media_id' => $approved->id, 'headline' => 'Lagos State opens new ferry terminal to ease road traffic jams', 'sources' => $this->otherSources()]);
+        $id = $this->verifiedPackage(['image_media_id' => $approved->id, 'headline' => 'Banks weigh changes to lending costs after the Abuja policy meeting',
+            'body' => "Commercial banks are reviewing the cost of business loans after the rate decision.\n\n".self::BODY, 'sources' => $this->otherSources()]);
         $article = $this->api('POST', '/packages/'.$id.'/publish', [], $this->publishSecret)->assertOk()->json('article');
         $this->assertSame($approved->id, $article['lead_media_id']);
     }

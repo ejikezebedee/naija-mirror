@@ -153,6 +153,10 @@ class NewsroomPublisher
         $this->cache->bump();
         $limits->resetRefusals('publish');
 
+        if ($status === ArticleStatus::Published) {
+            NewsroomMonitor::afterPublication($limits, NewsEngine::behind($token->name));
+        }
+
         return ['outcome' => $status === ArticleStatus::Published ? 'published' : 'review', 'package' => $package->fresh() ?? $package];
     }
 

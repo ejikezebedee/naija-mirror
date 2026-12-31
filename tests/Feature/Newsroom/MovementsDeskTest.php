@@ -363,6 +363,7 @@ TEXT;
         $claims = $this->movementPackage()['claims'];
         $second = $this->verifiedPackage($this->movementPackage([
             'headline' => 'IPOB says detained members in Enugu were moved to Abuja, a claim the army has not confirmed',
+            'body' => "IPOB says the people held in Enugu have been transferred to Abuja. The army has not confirmed the move.\n\n".self::MOVEMENT_BODY,
             'sources' => array_map(fn (array $s) => ['url' => $s['url'].'?v=2'] + $s, $this->movementPackage()['sources']),
             'claims' => $claims,
         ]));
@@ -384,6 +385,7 @@ TEXT;
 
         $second = $this->verifiedPackage($this->movementPackage([
             'headline' => 'IPOB says detained members in Enugu were moved to Abuja, a claim the army has not confirmed',
+            'body' => "IPOB says the people held in Enugu have been transferred to Abuja. The army has not confirmed the move.\n\n".self::MOVEMENT_BODY,
             'sources' => array_map(fn (array $s) => ['url' => $s['url'].'?v=2'] + $s, $this->movementPackage()['sources']),
         ]));
         $held = $this->api('POST', '/packages/'.$second.'/publish', [], $this->publishSecret);

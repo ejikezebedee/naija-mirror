@@ -1,5 +1,8 @@
 @extends('layouts.admin')
 @section('title', 'Automated newsroom')
+@push('head')
+<script src="{{ asset('assets/newsroom-monitor.js') }}?v=1" defer></script>
+@endpush
 @section('content')
 <div class="admin-heading"><div><div class="kicker">Newsroom / Automated newsroom</div><h1>Automated newsroom</h1><p>Stories prepared on the newsroom PC arrive here through the newsroom API. The website checks every story itself (sources, dates, corroboration, evidence, copyright, independent verification, headline and summary) and publishes only what passes, within the limits below. Readers see no AI notice (owner decision of 2026-12-13); every story can be unpublished here at any time.</p></div></div>
 
@@ -23,6 +26,13 @@
     @endforeach
 </section>
 
+<section class="panel" aria-labelledby="monitor-title" id="quality-monitor">
+    <h2 id="monitor-title">Publishing and editorial quality</h2>
+    <p class="muted" id="monitor-status" role="status">Loading the latest checks…</p>
+    <div id="monitor-content"></div>
+    <a id="monitor-refresh" href="{{ route('admin.newsroom-desk.index', ['monitor' => 1]) }}">Refresh checks</a>
+</section>
+
 <form method="post" action="{{ route('admin.newsroom-desk.settings') }}">
     @csrf @method('PUT')
     <fieldset class="panel" id="settings">
@@ -30,7 +40,12 @@
         @if(count($desks) > 1)<p class="muted">The switch stops both engines. The numbers below are for each of them: neither takes a place from the other.</p>@endif
         <input type="hidden" name="enabled" value="0">
         <label class="check"><input type="checkbox" name="enabled" value="1" @checked(old('enabled') !== null ? (bool) old('enabled') : $enabled)> Switch the automated newsroom on</label>
-        <label>Stories per day (at most)<input type="number" name="daily_limit" min="1" max="200" required value="{{ old('daily_limit', $dailyLimit) }}"></label>
+        @if($dailyLimit > 200)
+            <label>Stories per day (at most)<input type="number" name="daily_limit" min="1" max="200" aria-describedby="daily-limit-hint" value="{{ old('daily_limit') }}"></label>
+            <p id="daily-limit-hint">Leave blank to keep {{ number_format($dailyLimit) }} per engine. You can set a new limit from 1 to 200 here. Restoring a higher limit requires a server change.</p>
+        @else
+            <label>Stories per day (at most)<input type="number" name="daily_limit" min="1" max="200" required value="{{ old('daily_limit', $dailyLimit) }}"></label>
+        @endif
         <label>Seconds between stories (at least)<input type="number" name="gap_seconds" min="0" max="86400" required value="{{ old('gap_seconds', $gapSeconds) }}"></label>
         <input type="hidden" name="movements_desk" value="0">
         <label class="check"><input type="checkbox" name="movements_desk" value="1" @checked(old('movements_desk') !== null ? (bool) old('movements_desk') : $movementsDesk)> Switch the movements desk on (news and statements of separatist and autonomist movements; read docs/newsroom/COVERAGE-DECISIONS.md first)</label>
@@ -70,6 +85,13 @@
                 <td>{{ \Illuminate\Support\Str::limit($package->headline(), 90) }}<br><span class="muted">@if(count($desks) > 1)from: {{ ucfirst($desks[0]->for(\App\Services\NewsEngine\NewsEngine::behind((string) $package->token?->name))->name()) }}<br>@endif token: {{ $package->token?->name }}</span></td>
                 <td>{{ $package->status }}@if($package->reason)<br><span class="muted">{{ \Illuminate\Support\Str::limit($package->reason, 200) }}</span>@endif</td>
                 <td>
+                    @if(isset($package->gate_report['publication']['quality']) || isset($package->gate_report['submission']['quality']))
+                        @php($quality = \App\Services\Newsroom\EditorialQuality::forPackage($package))
+                        <strong>{{ isset($quality['score']) ? $quality['score'].'/100' : 'Score unavailable' }}</strong>
+                        @foreach($quality['findings'] as $finding)
+                            <p>{{ $finding['message'] }}</p>
+                        @endforeach
+                    @endif
                     <details><summary>Gate report</summary>
                         @foreach((array) $package->gate_report as $stage => $report)
                             <p><strong>{{ $stage }}</strong>: {{ ($report['passed'] ?? $report['pass'] ?? false) ? 'passed' : 'failed' }}</p>

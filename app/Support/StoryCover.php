@@ -28,6 +28,8 @@ final class StoryCover
         'football' => ['Transfer Mirror', 'midnight blue', [0x0B, 0x15, 0x40], [0x19, 0xE3, 0x6F]],
     ];
 
+    private const NAME = 'The Naija Mirror';
+
     private const MARGIN = 100;
 
     private const SIZES = [104, 96, 88, 80, 72, 64, 56, 48];
@@ -49,6 +51,14 @@ final class StoryCover
         return 'Cover of The Naija Mirror: the headline of this story in white on '.self::DESKS[$desk][1].', with the word '.self::DESKS[$desk][0].' and its reflection';
     }
 
+    /** 150, or smaller when the word would run into the name of the site at the right of the same line. */
+    public static function wordSize(string $word): int
+    {
+        $room = self::WIDTH - 2 * self::MARGIN - ShareCard::width(self::NAME, 34) - 40;
+
+        return min(150, (int) floor(150 * $room / ShareCard::width($word, 150)));
+    }
+
     public static function png(string $headline, string $desk): string
     {
         [$word, , $ground, $ink] = self::DESKS[$desk];
@@ -64,11 +74,10 @@ final class StoryCover
         foreach ($lines as $i => $line) {
             ShareCard::draw($drawing, $line, self::MARGIN, self::TOP + $size + $i * self::leading($size), $size, [255, 255, 255]);
         }
-        ShareCard::draw($drawing, $word, self::MARGIN, self::LINE - 15, 150, $ink);
+        ShareCard::draw($drawing, $word, self::MARGIN, self::LINE - 15, self::wordSize($word), $ink);
         self::mirror($drawing);
         ShareCard::bar($drawing, self::MARGIN, self::LINE, self::WIDTH - 2 * self::MARGIN, 3, $ink);
-        $name = 'The Naija Mirror';
-        ShareCard::draw($drawing, $name, self::WIDTH - self::MARGIN - ShareCard::width($name, 34), self::LINE - 23, 34, [255, 255, 255]);
+        ShareCard::draw($drawing, self::NAME, self::WIDTH - self::MARGIN - ShareCard::width(self::NAME, 34), self::LINE - 23, 34, [255, 255, 255]);
         imagecopyresampled($image, $drawing, 0, 0, 0, 0, self::WIDTH, self::HEIGHT, imagesx($drawing), imagesy($drawing));
 
         ob_start();
