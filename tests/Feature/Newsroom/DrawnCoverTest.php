@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Media;
 use App\Services\Media\MalwareScanner;
 use App\Services\Media\MediaPublisher;
+use App\Support\ShareCard;
 use App\Support\StoryCover;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -127,6 +128,15 @@ class DrawnCoverTest extends TestCase
         $media = Media::query()->findOrFail($this->cover()->json('media.id'));
         $media->forceFill(['source_url' => 'https://commons.wikimedia.org/wiki/File:Other.jpg'])->save();
         $this->api('POST', '/packages', $this->validPackage(['image_media_id' => $media->id]), $this->researchSecret)->assertStatus(422);
+    }
+
+    public function test_the_word_of_every_desk_stays_clear_of_the_name_of_the_site(): void
+    {
+        $name = StoryCover::WIDTH - 100 - ShareCard::width('The Naija Mirror', 34);
+        foreach (StoryCover::DESKS as $desk => [$word]) {
+            $this->assertLessThanOrEqual($name - 40, 100 + ShareCard::width($word, StoryCover::wordSize($word)), $desk);
+        }
+        $this->assertSame(150, StoryCover::wordSize('Nigeria'), 'a word with room keeps its size');
     }
 
     public function test_every_desk_and_igbo_letters_are_drawn(): void

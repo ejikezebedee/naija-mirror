@@ -252,6 +252,20 @@ class NewsroomDesk
             ->whereNull('changes_article_id')->where('published_at', '>=', now()->startOfDay())->count();
     }
 
+    /** @return array{last:?string,hour:int,burst:int} Only actual new publications, excluding edits and review. */
+    public function publicationWindow(): array
+    {
+        $now = now();
+        $published = $this->handedIn(NewsroomPackage::query())->where('status', NewsroomPackage::PUBLISHED)
+            ->whereNull('changes_article_id')->where('published_at', '<=', $now);
+        $last = (clone $published)->latest('published_at')->first(['published_at'])?->published_at;
+        $counts = $published->where('published_at', '>', $now->copy()->subHour())->toBase()
+            ->selectRaw('COUNT(*) AS total, SUM(CASE WHEN published_at > ? THEN 1 ELSE 0 END) AS burst', [$now->copy()->subMinutes(10)])
+            ->first();
+
+        return ['last' => $last?->utc()->toDateTimeString(), 'hour' => (int) ($counts->total ?? 0), 'burst' => (int) ($counts->burst ?? 0)];
+    }
+
     /** At most this many covers attached to live stories a day (config newsroom_api.cover_daily_limit; 0 = none). */
     public function coverDailyLimit(): int
     {
