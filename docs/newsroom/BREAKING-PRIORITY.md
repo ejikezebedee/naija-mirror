@@ -17,3 +17,7 @@ The live article about renewed US/Israeli strikes on Iran was published at 02:17
 ## Acceptance
 
 Run the new BreakingPriorityTest feature suite and existing FrontPage, cache, newsroom publishing, and scheduler suites on both supported databases. Verify an Iran-like article with registered source records and a separately verified package beats a newer featured sports story (unless explicitly curated by an editor); verify manual overrides, ending, expiry, delay notification, URL matching and duplicate protection. On staging only, simulate this with fixture stories, check the desktop and phone front pages and the breaking bar, inspect the scheduled command, compare editorial queues; then obtain owner release approval, deploy the named image and verify production without republishing the incident.
+
+## CI evidence
+
+The first standard CI run blocked at Composer audit due to pre-existing CBOR advisory GHSA-g5f9-xc77-6mhq. An isolated read-only GitHub Actions resolver generated the minimal 3.5.0 → 3.5.2 lockfile change and passed `composer validate --strict`, `composer audit --locked`, and the focused SQLite regression suite (8 tests, 46 assertions; run 53282037669). The resolver workflow is not part of this release. Full CI and staging verification remain separate gates.
