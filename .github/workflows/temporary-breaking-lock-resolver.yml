@@ -1,0 +1,32 @@
+name: Resolve existing CBOR security advisory
+on:
+  push:
+    branches:
+      - fix/breaking-lock-resolver-20270102
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, xml, curl, gd, exif, fileinfo, intl, pdo_sqlite, pdo_mysql, sodium, zip
+          coverage: none
+      - name: Resolve only the vulnerable dependency
+        run: |
+          composer update spomky-labs/cbor-php:3.5.2 --no-install --no-scripts --no-plugins --no-interaction --prefer-dist --no-progress --minimal-changes
+          composer validate --strict
+          composer audit --locked
+          echo 'LOCK_DIFF_BEGIN'
+          git --no-pager diff --no-color -- composer.lock
+          echo 'LOCK_DIFF_END'
+      - name: Run the breaking news regression suite
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          php vendor/bin/phpunit --filter BreakingPriorityTest
