@@ -61,6 +61,8 @@ return [
     // How many hours an editor's front-page choice holds (App\Services\HomePage rule 5): the chosen lead, a featured
     // story and the pinned top and "Nigeria & South East" stories, counted from the later of the story's publication and
     // the choice. Then the automatic rules take over, so the newsroom's morning stories reach the top.
+    // Existing newsroom only; disable automatic banners/lead without changing publication or manual choices.
+    'auto_breaking_news' => (bool) env('AUTO_BREAKING_NEWS', true),
     'home_lead_max_hours' => max(1, (int) env('HOME_LEAD_MAX_HOURS', 24)),
 
     // Reader-facing dates are shown in West Africa Time; storage and the newsroom use UTC.

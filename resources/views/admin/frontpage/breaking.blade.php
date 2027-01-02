@@ -3,7 +3,7 @@
 @section('content')
 <div class="admin-heading">
     <div><div class="kicker">Newsroom / Breaking news</div><h1>Breaking news</h1>
-        <p>A short line shown in a bar at the top of every page until it expires or you end it. For a running story, publish a live article and link it here.</p></div>
+        <p>A short line shown in a bar at the top of every page until it expires or you end it. Verified breaking reports may also appear automatically. End an automatic alert to dismiss it for that article; your own alerts come first. For a running story, publish a live article and link it here.</p></div>
 </div>
 
 <form class="panel" method="post" action="{{ route('admin.breaking.store') }}">

@@ -28,7 +28,7 @@
 @php($podcastOpen = \App\Support\PodcastMenu::open())
 @php($navRows = \App\Support\PodcastMenu::rows($navRows))
 <a class="skip" href="#main">Skip to content</a>
-@php($breakingBar = \App\Models\BreakingAlert::stillShowing(app(\App\Services\ContentCache::class)->remember('breaking-bar', fn () => \App\Models\BreakingAlert::forBar(), 60, 120)))
+@php($breakingBar = \App\Models\BreakingAlert::stillShowing(app(\App\Services\ContentCache::class)->remember('breaking-bar:v2', fn () => \App\Models\BreakingAlert::forBar(), 60, 120)))
 @if($breakingBar !== [])
 <div class="breaking-bar" role="region" aria-label="Breaking news" data-area="Breaking news bar">
     <div class="wrap">

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ArticleKind;
 use App\Models\Article;
+use App\Models\BreakingAlert;
 use App\Models\Category;
 use App\Models\Media;
 use App\Models\Setting;
@@ -30,7 +31,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Placement rules (audit brief of 2026-12-13, P1 item 8 and P2 item 11), written here and on the Front page screen:
  *  1. Editors' choices come first: the lead, the pinned top stories and the "Nigeria & South East" picks.
- *  2. Without a chosen lead: the featured story, else the newest Nigeria or South-East story of the last
+ *  2. Without a chosen lead: an active breaking alert linked to an eligible news story, then the featured story,
+ *     else the newest Nigeria or South-East story of the last
  *     HOME_DESK_LEAD_HOURS hours, else the newest story. Within each of the last two, a story with its own photograph
  *     comes first (2026-12-17: on a phone the lead is the first thing a reader sees, and a lead without a photo shows
  *     the "No photograph" section card, read as "images don't display"): the newest Nigeria or South-East story of the
@@ -125,6 +127,7 @@ class HomePage
         $recent = now()->subHours(self::HOME_DESK_LEAD_HOURS);
         // Rule 2: editors' choices as they are; in the automatic places, a story with a photo first (same window).
         $lead = ($chosenLead && self::isFresh($chosenLead->publish_at, $chosenAt['lead']) ? $chosenLead : null)
+            ?? $this->breakingLead()
             ?? $this->articles()->where('featured', true)->whereNotIn('id', $this->shown)
                 ->where(fn (Builder $q) => $q->where('publish_at', '>=', $cutoff)->orWhere('featured_at', '>=', $cutoff))->first()
             ?? $this->newestWithPhoto(self::homeDesk($this->articles())->whereNotIn('id', $this->shown)->where('publish_at', '>=', $recent))
@@ -173,6 +176,18 @@ class HomePage
         $products = Rooms::products(self::SHOP_SHELF_SIZE);
 
         return compact('headlines', 'live', 'lead', 'homeDesk', 'briefing', 'trending', 'latest', 'sections', 'editorial', 'podcasts', 'videos', 'products');
+    }
+
+    /** Active breaking news comes before automatic featured, home-desk and photo placement. */
+    private function breakingLead(): ?Article
+    {
+        $ids = BreakingAlert::leadIds();
+        if ($ids === []) {
+            return null;
+        }
+
+        return $this->articles()->whereKey($ids)->whereNotIn('id', $this->shown)->get()
+            ->sortBy(fn (Article $article) => array_search($article->id, $ids, true))->first();
     }
 
     /**

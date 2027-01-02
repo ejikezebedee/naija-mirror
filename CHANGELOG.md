@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released: automatic breaking-news priority (2027-01-02)
+
+- Connect already-published and verified breaking stories to the existing site-wide alert and automatic homepage lead, ahead of routine featured and photograph ordering, while preserving explicit editorial choices.
+- Five-minute monitor, bounded alert lifetime, source-domain proof, one alert per article, manual dismissal, and a deduplicated internal notice for delayed breaking events. No new publisher, service, or database migration. See `docs/newsroom/BREAKING-PRIORITY.md` for checks and rollback.
+
 ## Not released: Transfer Mirror, the football pages (branch `feature/football-section`, 2026-12-27)
 
 - Football has its own pages at `/football`: the newest story large, then Breaking News, Deal Sealed, Transfer Radar,
