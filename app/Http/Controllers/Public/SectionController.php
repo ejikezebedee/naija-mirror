@@ -33,7 +33,7 @@ class SectionController
     public function home(SchemaBuilder $schema): View
     {
         // The key carries the data-shape version: an old cached 'home' entry (other keys) must never be read.
-        $data = $this->cache->remember('home:v10', fn () => app(HomePage::class)->build());
+        $data = $this->cache->remember('home:v11', fn () => app(HomePage::class)->build());
 
         return view('home', $data + [
             'schema' => $schema->website(),
