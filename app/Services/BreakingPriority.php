@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ArticleKind;
 use App\Models\Article;
 use App\Models\BreakingAlert;
+use App\Models\Category;
 use App\Models\NewsroomPackage;
 use App\Services\NewsEngine\EngineTrouble;
 use App\Services\NewsEngine\NewsEngine;
@@ -146,9 +147,11 @@ final class BreakingPriority
 
     private static function editorialDesk(Article $article): bool
     {
-        $section = $article->category?->parent?->slug ?? $article->category?->slug;
+        $category = $article->category;
+        $parent = $category->parent;
+        $section = $parent instanceof Category ? $parent->slug : $category->slug;
 
-        return $section !== null && ! in_array($section, ['sports', 'football', 'entertainment', 'opinion'], true)
+        return ! in_array($section, ['sports', 'football', 'entertainment', 'opinion'], true)
             && $article->football_format === null;
     }
 

@@ -107,7 +107,7 @@ class BreakingAlert extends Model
     {
         $system = fn (Builder $q) => $q->where('is_system', true);
 
-        return static::query()->active()
+        return self::query()->active()
             ->where(function (Builder $q) use ($system) {
                 $q->whereDoesntHave('creator', $system);
                 if (config('site.auto_breaking_news', true)) {
